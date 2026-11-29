@@ -84,7 +84,8 @@ class HostsList extends StatelessWidget {
         ),
         LinkState.unpaired => (c.destructive, t.unpaired),
       };
-      rows.add(
+      final group = <Widget>[];
+      group.add(
         ListTile(
           onLongPress: onRename == null ? null : () => onRename!(l),
           leading: Icon(Icons.circle, size: 10, color: dot),
@@ -100,11 +101,11 @@ class HostsList extends StatelessWidget {
       );
       if (l.state != LinkState.unpaired) {
         if (l.windows.isEmpty && l.state == LinkState.connecting) {
-          rows.add(const _SkeletonRow());
-          rows.add(const _SkeletonRow());
+          group.add(const _SkeletonRow());
+          group.add(const _SkeletonRow());
         }
         if (l.windows.isEmpty && l.state == LinkState.online) {
-          rows.add(
+          group.add(
             Padding(
               padding: const EdgeInsets.fromLTRB(56, 0, 16, 12),
               child: Text(t.noWindows, style: TextStyle(color: c.mutedFg)),
@@ -113,7 +114,7 @@ class HostsList extends StatelessWidget {
         }
         for (final e in groupWindows(l.windows)) {
           final w = e.window;
-          rows.add(
+          group.add(
             _SessionRow(
               icons: icons,
               link: l,
@@ -132,11 +133,36 @@ class HostsList extends StatelessWidget {
           );
         }
       }
-      rows.add(Divider(color: c.borderSoft, height: 1));
+      // the web's paper card (.nb-card): the computer and its windows, the paper between computers
+      rows.add(
+        Container(
+          key: ValueKey('host-card-${l.host.id}'),
+          margin: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: c.card,
+            border: Border.all(color: c.borderSoft),
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x40000000),
+                offset: Offset(0, 1),
+                blurRadius: 3,
+              ),
+            ],
+          ),
+          // the rows ink the card
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(children: group),
+          ),
+        ),
+      );
     }
     final list = ListView(
       // an empty or short list can still be pulled
       physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(bottom: 8),
       children: rows,
     );
     final refresh = onRefresh;
