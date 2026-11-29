@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Phone: landscape leaves room to read.** On a phone turned on its side the tabs sit in the header's row, the header slides away as you scroll up to older messages and comes back as you scroll down (a thin line says what the agent is doing meanwhile), the status bar is hidden until a swipe from the edge, and the message field grows to 3 lines; with the keyboard up the header steps aside. Portrait and tablets are as before.
 - **Phone: the chat list on paper cards.** As on the computer, each computer's windows lie on the theme's card, the millimetre paper showing between the computers. The blur under the message field now starts at its top edge, with no fade above it.
 - **Phone: the millimetre paper behind the screens.** The hosts, the chat, the file and change lists, tasks, usage and Settings sit on the computer's paper in each theme; it stays still while the content scrolls. Sheets and menus keep their colour, and code, diffs, images and video their own.
 - **Phone: notifications come with the app closed.** The periodic check that runs without the app never started (its entry point was left out of the build), so a finished reply was notified only once the app was open again.
