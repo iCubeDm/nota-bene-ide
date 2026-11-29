@@ -108,8 +108,8 @@ class ProjectIconAvatar extends StatefulWidget {
 
   final HostLink link;
 
-  /// Where the window's picture is asked for.
-  final AgentAddress address;
+  /// Where the window's picture is asked for; none: only a picture already fetched is shown.
+  final AgentAddress? address;
 
   /// The version the window list names; null: no picture.
   final String? icon;
@@ -166,8 +166,8 @@ class _ProjectIconAvatarState extends State<ProjectIconAvatar> {
 
   WindowHttp? get _http {
     final ch = widget.link.channel;
-    if (ch == null) return null;
     final a = widget.address;
+    if (ch == null || a == null) return null;
     return (method, path, {headers, body}) =>
         ch.http(a.port, method, a.at(path), headers: headers, body: body);
   }

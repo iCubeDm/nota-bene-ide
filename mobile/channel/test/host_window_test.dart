@@ -99,6 +99,38 @@ void main() {
     },
   );
 
+  test(
+    'parseRecent (issue 750): the recent folders; one that does not parse or names an unknown agent is left out',
+    () {
+      final list = parseRecent([
+        {
+          'root': '/home/u/site',
+          'provider': 'codex',
+          'at': 1700000000000,
+          'icon': 'abcdef0123456789',
+        },
+        {'root': '/home/u/old', 'provider': 'claude', 'at': 0},
+        {'root': '/home/u/x', 'provider': 'gemini', 'at': 1},
+        {'provider': 'claude', 'at': 1},
+        'junk',
+      ]);
+      expect(
+        [for (final r in list) (r.root, r.provider, r.at, r.icon)],
+        [
+          (
+            '/home/u/site',
+            AgentProvider.codex,
+            1700000000000,
+            'abcdef0123456789',
+          ),
+          ('/home/u/old', AgentProvider.claude, 0, null),
+        ],
+      );
+      // a host before it sends none
+      expect(parseRecent(null), isEmpty);
+    },
+  );
+
   test('parseWindows: an unknown agent is kept, as unknown', () {
     final list = parseWindows([
       raw({'provider': 'gemini'}),

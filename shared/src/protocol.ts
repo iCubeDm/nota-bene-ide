@@ -157,9 +157,10 @@ export { FEATURES, has, type Feature } from './features.ts';
  * connector of an older protocol is replaced. 39 (issue 174): every socket of a window is attached and live, with no
  * `occupied`, `taken-over`, `takeover` or close code 4001 (only `occupied` is still typed: the page's notice of an older
  * server). 40: the shared draft (`FEATURES.draft`).
- * 41: the shared read state (`FEATURES.looking`).
+ * 41: the shared read state (`FEATURES.looking`). 42 (issue 750): the host stream's `recent` and the channel's `open`
+ * stream; only the connector speaks them, so a managed connector of an older protocol is replaced.
  */
-export const PROTOCOL = 41;
+export const PROTOCOL = 42;
 
 /** The form of an agent id (epic 383): `<provider>-<6 base32>`, as in `/a/<id>/`. */
 export const AGENT_ID = /^[a-z]+-[a-z2-7]{6}$/;
@@ -777,7 +778,7 @@ export function parseClientMessage(raw: string): ClientMessage | { error: string
 }
 
 export type { AgentEvent, AgentProvider, StopReason, WireAgentEvent } from './agent.ts';
-export { HOST_WINDOW_INFO, type HostStreamMessage, type HostWindow, type LastMessage } from './host.ts';
+export { HOST_WINDOW_INFO, type HostOpenAnswer, type HostRecent, type HostStreamMessage, type HostWindow, type LastMessage } from './host.ts';
 export { FINISHED_CAP, orderedTasks, reduceTasks, shortModel, taskKind, type Task, type TaskKind, type TasksState, type TaskStatus } from './tasks.ts';
 export { BATCH_HEAD, BATCH_HEADS, DEFAULT_THEME, isThemeId, isUiLang, isUiScale, THEME_KIND, THEMES, UI_LANGS, UI_SCALES, type ThemeId, type UiLang, type UiScale } from './lang.ts';
 export type { GitSwitchAnswer, GitSwitched, GitSwitchError, GitSwitchRefusal, VcsBaseHow, VcsBranch, VcsCommit, VcsCommitDetail, VcsDiff, VcsFile, VcsLog, VcsNoRepo, VcsPatch, VcsRepoDiff } from './vcs.ts';

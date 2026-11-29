@@ -50,6 +50,7 @@ void main() {
       'GitSwitchAnswer': GitSwitchAnswer.fromJson,
       'TreeEntry': TreeEntry.fromJson,
       'ProjectIconAnswer': ProjectIconAnswer.fromJson,
+      'HostOpenAnswer': HostOpenAnswer.fromJson,
     };
     for (final MapEntry(:key, :value) in asMap(answers).entries) {
       for (final item in value as List) {

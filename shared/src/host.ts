@@ -56,8 +56,29 @@ export type HostWindow = {
   agent?: string;
 };
 
-/** What the host stream sends: the whole list on open and on every change, one row per agent of every server (protocol 38). */
-export type HostStreamMessage = { t: 'windows'; windows: HostWindow[] };
+/** Issue 750: a folder of the project switcher's Recent that no window shows, as the host stream lists it. */
+export type HostRecent = {
+  root: string;
+  /** the agent it was last opened with, which the `open` stream opens it with */
+  provider: AgentProvider;
+  /** ms since the epoch of its last launch; 0 for a folder known from before the list */
+  at: number;
+  /** the version (a hash) of the folder's picture; null when it has none */
+  icon?: string | null;
+};
+
+/**
+ * What the host stream sends: the whole list on open and on every change, one row per agent of every server (protocol 38).
+ * `recent` (issue 750): the recent folders with no window, newest first, one per folder; absent from a host before protocol 42.
+ */
+export type HostStreamMessage = { t: 'windows'; windows: HostWindow[]; recent?: HostRecent[] };
+
+/** Issue 750: the answer of the `open` stream, the agent the folder opened as (its row of the host stream). */
+export type HostOpenAnswer = {
+  /** @asType integer */
+  port: number;
+  agent: string;
+};
 
 /** The fields of a window's /info the host stream passes on. */
 export const HOST_WINDOW_INFO = ['title', 'session', 'model', 'busy', 'supervised', 'pending', 'last', 'replies', 'unseen', 'icon'] as const satisfies readonly (keyof HostWindow)[];

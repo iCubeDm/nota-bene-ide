@@ -642,4 +642,107 @@ void main() {
       links.dispose();
     });
   });
+
+  group('issue 750: recent folders', () {
+    final site = HostRecent(
+      root: '/home/u/site',
+      provider: AgentProvider.codex,
+      at: now.millisecondsSinceEpoch,
+    );
+
+    Future<(Links, FakeChannel, List<String>)> pumpRecent(
+      WidgetTester t,
+    ) async {
+      await hosts.add(paired(a, 'laptop'));
+      final ch = FakeChannel([window(4791, '/home/u/notes', title: 'Plan')])
+        ..recent = [site];
+      f.results.add(ch);
+      final opened = <String>[];
+      return (await pump(t, opened: opened), ch, opened);
+    }
+
+    testWidgets(
+      'a host\'s recent folders show dimmed under its windows; a tap starts one and opens its chat once listed',
+      (t) async {
+        final (links, ch, opened) = await pumpRecent(t);
+        expect(find.text('site'), findsOneWidget);
+        expect(find.text('Not open'), findsOneWidget);
+        expect(find.text('15:30'), findsOneWidget);
+        // on the computer's card with its windows
+        expect(
+          find.descendant(
+            of: find.byKey(ValueKey('host-card-$a')),
+            matching: find.text('Not open'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          t.getTopLeft(find.text('Plan')).dy <
+              t.getTopLeft(find.text('site')).dy,
+          isTrue,
+        );
+        expect(
+          t
+              .widget<Opacity>(
+                find.byKey(const ValueKey('recent-/home/u/site')),
+              )
+              .opacity,
+          lessThan(1),
+        );
+        final gate = Completer<AgentAddress>();
+        ch.onOpen = (_) => gate.future;
+        await t.tap(find.text('site'));
+        await t.pump();
+        expect(find.text('Starting…'), findsOneWidget);
+        expect(ch.opens, [site]);
+        // a second tap while it starts asks nothing more
+        await t.tap(find.text('site'));
+        await t.pump();
+        expect(ch.opens, hasLength(1));
+        gate.complete(const AgentAddress(4791, 'codex-s2s2s2'));
+        await t.pump();
+        ch.push([
+          window(4791, '/home/u/notes', title: 'Plan'),
+          window(
+            4791,
+            '/home/u/site',
+            provider: AgentProvider.codex,
+            agent: 'codex-s2s2s2',
+            id: 'codex:0123456789abcdef',
+          ),
+        ], recent: []);
+        await t.pumpAndSettle();
+        expect(opened, ['$a 4791']);
+        expect(find.text('chat /home/u/site'), findsOneWidget);
+        expect(hosts.lastChat, '$a codex:0123456789abcdef');
+        links.dispose();
+      },
+    );
+
+    testWidgets('a folder the computer does not open says so', (t) async {
+      final (links, ch, opened) = await pumpRecent(t);
+      await t.tap(find.text('site'));
+      await t.pumpAndSettle();
+      expect(find.text('Could not open site on the computer.'), findsOneWidget);
+      expect(find.text('Not open'), findsOneWidget);
+      expect(opened, isEmpty);
+      links.dispose();
+    });
+
+    testWidgets('an offline host\'s recent folders cannot be tapped', (
+      t,
+    ) async {
+      final (links, ch, _) = await pumpRecent(t);
+      await t.runAsync(() async {
+        ch.drop();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
+      await t.pumpAndSettle();
+      expect(find.text('site'), findsOneWidget);
+      await t.tap(find.text('site'));
+      await t.pumpAndSettle();
+      expect(ch.opens, isEmpty);
+      links.dispose();
+    });
+  });
 }

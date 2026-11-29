@@ -126,6 +126,27 @@ class _HomeState extends State<Home> {
       );
   }
 
+  /// A recent folder (issue 750): the computer opens it, then its chat opens as a tapped window's does, unless another
+  /// screen came up meanwhile.
+  void _openRecent(HostLink link, HostRecent r) {
+    final t = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    link
+        .open(r)
+        .then(
+          (w) {
+            if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
+              _open(link, w);
+            }
+          },
+          onError: (Object _) {
+            messenger.showSnackBar(
+              SnackBar(content: Text(t.openFailed(folderOf(r.root)))),
+            );
+          },
+        );
+  }
+
   /// Mark read: the window marks its session read for every client (issue 174); the row shows none at once, held until
   /// a list after it says so (an older computer has no such route: the phone alone holds it).
   void _markRead(HostLink link, HostWindow w) {
@@ -191,6 +212,7 @@ class _HomeState extends State<Home> {
                 onOpen: _open,
                 onForget: (l) => widget.hosts.forget(l.host.id),
                 onMarkRead: _markRead,
+                onOpenRecent: _openRecent,
                 onRename: (l) =>
                     renameHostDialog(context, widget.hosts, l.host),
                 onRefresh: widget.links.refresh,

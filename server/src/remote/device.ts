@@ -4,9 +4,17 @@
 import { timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
 import os from 'node:os';
-import { HOST_WINDOW_INFO, type AgentProvider, type HostStreamMessage, type HostWindow } from '@nota-bene/shared';
+import path from 'node:path';
+import { HOST_WINDOW_INFO, type AgentProvider, type HostOpenAnswer, type HostRecent, type HostStreamMessage, type HostWindow } from '@nota-bene/shared';
 import WebSocket from 'ws';
+import { rememberAgent } from '../agent/choice.ts';
+import { attachAgent, OpenRefused } from '../attach.ts';
 import { agentPrefix } from '../http.ts';
+import { notAProject, realpathNative } from '../platform.ts';
+import { ProjectIconStore } from '../projectIcon.ts';
+import { readRecent, recordRecent } from '../recent.ts';
+import { stateBaseDir } from '../state.ts';
+import { wirePath } from '../wirePath.ts';
 import { windowKey } from '../windows.ts';
 import { SERVER_PROVIDER, serverAgents } from '../servers.ts';
 import type { ProvedWindow, Windows } from './discover.ts';
@@ -19,6 +27,7 @@ export const FORWARDED = ['accept', 'content-type', 'range', 'if-none-match', 'i
 const DROPPED = new Set(['set-cookie', 'connection', 'keep-alive', 'transfer-encoding']);
 export const MAX_BODY = 32 * 1024 * 1024; // a request body is buffered whole, so a refused bearer can be retried
 const INFO_MS = 5000;
+const RECENT_LISTED = 10; // as many as the switcher shows
 
 /**
  * A path the proxy sends on: one of the window's own routes, never another host, never the control routes, never the
@@ -60,6 +69,33 @@ function windowIds(list: readonly Pick<HostWindow, 'port' | 'provider' | 'root'>
   return list.map((w, i) => (lowest.get(keys[i]!) === w.port ? keys[i]! : `${keys[i]}:${w.port}`));
 }
 
+/** A folder a project can be: not the home folder or a file system root, which the launcher and the switcher refuse. */
+const projectFolder = (root: string): boolean => {
+  try {
+    return !notAProject(realpathNative(root), root);
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Issue 750: the switcher's Recent that no window shows (`shown`), newest first, one per folder (its newest launch), as the
+ * switcher lists it (recent.ts, hidden ones out).
+ */
+function recentRows(shown: readonly { root: string }[]): HostRecent[] {
+  const base = stateBaseDir();
+  const icons = new ProjectIconStore({ dir: path.join(base, 'project-icons') });
+  const taken = new Set(shown.map((w) => wirePath(w.root)));
+  const out: HostRecent[] = [];
+  for (const e of readRecent(base)) {
+    if (out.length === RECENT_LISTED) break;
+    if (taken.has(wirePath(e.root)) || !projectFolder(e.root)) continue;
+    taken.add(wirePath(e.root));
+    out.push({ ...e, icon: icons.versionOrNull(e.root) });
+  }
+  return out;
+}
+
 export type DeviceOptions = {
   hostKey: KeyPair;
   /** one Noise message to the phone */
@@ -76,6 +112,8 @@ export type DeviceOptions = {
   deviceHash?: string;
   /** the computer's name, sent in the welcome so the phone can label this host (default: `computerName()`) */
   hostName?: string;
+  /** the way into a running server that the `open` stream takes (default: attach.ts `attachAgent`) */
+  attach?: typeof attachAgent;
 };
 
 /** A socket from another device never follows the launcher (epic 383, `go=1`): only a page on this computer is moved. */
@@ -97,6 +135,10 @@ export class DeviceChannel {
   #pub: Buffer | undefined;
   #dead = false;
   #cleanups = new Set<() => void>();
+  /** the host streams' looks, for a change the windows do not announce (an agent opened in a running server) */
+  #looks = new Set<() => void>();
+  /** issue 750: the recent folders the host stream listed last, the only ones `open` opens */
+  #recent: HostRecent[] = [];
 
   constructor(o: DeviceOptions) {
     this.#o = o;
@@ -191,8 +233,9 @@ export class DeviceChannel {
   }
 
   #openKind(s: Stream, open: unknown): void {
-    const o = (open && typeof open === 'object' ? open : {}) as { kind?: unknown; port?: unknown; path?: unknown; method?: unknown; headers?: unknown };
+    const o = (open && typeof open === 'object' ? open : {}) as { kind?: unknown; port?: unknown; path?: unknown; method?: unknown; headers?: unknown; root?: unknown; provider?: unknown };
     if (o.kind === 'host') return this.#hostStream(s);
+    if (o.kind === 'open') return this.#openStream(s, o.root, o.provider);
     if (o.kind !== 'ws' && o.kind !== 'http' && o.kind !== 'public') return s.close(BAD_FRAME, 'unknown stream kind');
     if (!goodPath(o.path)) return s.close(BAD_FRAME, 'bad path');
     const w = typeof o.port === 'number' ? this.#o.windows.get(o.port) : undefined;
@@ -236,20 +279,47 @@ export class DeviceChannel {
       });
       const ids = windowIds(shown);
       const windows = shown.map(({ info, ...w }, i): HostWindow => ({ id: ids[i]!, ...w, ...(info ? fields(info) : {}) }));
-      const m = JSON.stringify({ t: 'windows', windows } satisfies HostStreamMessage);
+      // with no server, nothing could open a recent folder: none is listed
+      const recent = (this.#recent = list.length ? recentRows(shown) : []);
+      const m = JSON.stringify({ t: 'windows', windows, recent } satisfies HostStreamMessage);
       if (m === last) return;
       last = m;
       s.write(Buffer.from(m));
     };
     const onChange = () => void push();
     this.#o.windows.on('change', onChange);
+    this.#looks.add(onChange);
     const timer = setInterval(onChange, INFO_MS);
     this.#track(s, () => {
       clearInterval(timer);
       this.#o.windows.off('change', onChange);
+      this.#looks.delete(onChange);
     });
     s.ondata = () => {}; // the phone sends nothing here
     void push();
+  }
+
+  /**
+   * Issue 750: a folder of the host stream's `recent` opens as an agent of the first running server, the way the launcher
+   * and the switcher open one (attach.ts, the server's /control/open), and goes on the Recent list again as their launch
+   * does. Only a folder and agent the host stream listed last: what the phone can open is what it was shown; any other
+   * ask is refused before anything starts.
+   */
+  #openStream(s: Stream, root: unknown, provider: unknown): void {
+    s.ondata = () => {}; // the ask is the OPEN alone
+    const e = this.#recent.find((x) => x.root === root && x.provider === provider);
+    if (!e) return s.close(BAD_FRAME, 'not a recent folder');
+    (this.#o.attach ?? attachAgent)({ root: e.root, provider: e.provider, mode: 'resume', show: false }).then((a) => {
+      if (this.#dead || s.closed) return; // the phone went: nothing of it is recorded
+      if (!a) return s.close(UNREACHABLE, 'no running server');
+      const base = stateBaseDir();
+      rememberAgent(base, e.root, e.provider);
+      recordRecent(base, e.root, e.provider);
+      for (const look of this.#looks) look();
+      s.write(Buffer.from(JSON.stringify({ port: a.port, agent: a.agent } satisfies HostOpenAnswer)));
+      s.end();
+      // only the server's own refusal: an error here could name this computer's files
+    }, (err: unknown) => s.close(UNREACHABLE, err instanceof OpenRefused ? err.message : 'the folder did not open'));
   }
 
   #wsStream(s: Stream, w: ProvedWindow, path: string): void {

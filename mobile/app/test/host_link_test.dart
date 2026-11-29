@@ -431,4 +431,86 @@ void main() {
       l.stop();
     });
   });
+
+  group('issue 750: recent folders', () {
+    const site = HostRecent(
+      root: '/home/u/site',
+      provider: AgentProvider.codex,
+      at: 1700000000000,
+    );
+    final opened = window(
+      4791,
+      '/home/u/site',
+      provider: AgentProvider.codex,
+      agent: 'codex-s2s2s2',
+    );
+
+    Future<(HostLink, FakeChannel)> online() async {
+      final ch = FakeChannel([window(4791, '/home/u/notes')])..recent = [site];
+      f.results.add(ch);
+      final l = link()..start();
+      await settle();
+      return (l, ch);
+    }
+
+    test(
+      'the link keeps the host\'s recent folders; open starts one and completes with its row once listed',
+      () async {
+        final (l, ch) = await online();
+        expect(l.recent, [site]);
+        final gate = Completer<AgentAddress>();
+        ch.onOpen = (_) => gate.future;
+        final done = l.open(site);
+        expect(l.starting(site), isTrue);
+        gate.complete(const AgentAddress(4791, 'codex-s2s2s2'));
+        await settle();
+        expect(l.starting(site), isTrue, reason: 'until the host lists it');
+        ch.push([window(4791, '/home/u/notes'), opened], recent: []);
+        final w = await done;
+        expect(w.agent, 'codex-s2s2s2');
+        expect(l.starting(site), isFalse);
+        expect(l.recent, isEmpty);
+        expect(ch.opens, [site]);
+        l.stop();
+      },
+    );
+
+    test(
+      'a refusal or a window never listed fails, and the row stops starting',
+      () async {
+        final (l, ch) = await online();
+        await expectLater(l.open(site), throwsA(isA<StreamClosed>()));
+        expect(l.starting(site), isFalse);
+        ch.onOpen = (_) async => const AgentAddress(4791, 'codex-s2s2s2');
+        await expectLater(
+          l.open(site, wait: const Duration(milliseconds: 10)),
+          throwsA(isA<TimeoutException>()),
+        );
+        expect(l.starting(site), isFalse);
+        // the host does not answer at all: the one bound covers the ask too
+        ch.onOpen = (_) => Completer<AgentAddress>().future;
+        await expectLater(
+          l.open(site, wait: const Duration(milliseconds: 10)),
+          throwsA(isA<TimeoutException>()),
+        );
+        expect(l.starting(site), isFalse);
+        ch.onOpen = (_) async => const AgentAddress(4791, 'codex-s2s2s2');
+        // the host goes offline while the window starts
+        final waiting = l.open(site);
+        await settle();
+        ch.drop();
+        await expectLater(waiting, throwsA(isA<ChannelError>()));
+        expect(l.starting(site), isFalse);
+        l.stop();
+      },
+    );
+
+    test('offline, nothing is asked', () async {
+      f.results.add(ChannelError('no answer'));
+      final l = link()..start();
+      await settle();
+      await expectLater(l.open(site), throwsA(isA<ChannelError>()));
+      l.stop();
+    });
+  });
 }

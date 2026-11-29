@@ -71,7 +71,7 @@ void main() {
   late Directory home;
   late Host host;
   late int port;
-  late String root;
+  late String root, later;
   late KeyPair key;
   late Uri relay;
   late Uint8List hostPub;
@@ -85,6 +85,7 @@ void main() {
     final ready = await host.next('ready');
     port = ready['port'] as int;
     root = ready['root'] as String;
+    later = ready['later'] as String;
     key = await generateKeyPair();
   });
 
@@ -286,6 +287,35 @@ void main() {
     );
     await srv.close();
   });
+
+  // last but the revoke: the folder's agent stays open, a second row
+  test(
+    'issue 750: a recent folder is listed, opens as an agent of the window, and is listed as a window',
+    () async {
+      final ch = await Channel.connect(
+        relay: relay,
+        hostPub: hostPub,
+        key: key,
+      );
+      await ch.windows.first;
+      final r = ch.recent.single;
+      expect(r.root, later);
+      expect(r.provider, AgentProvider.claude);
+      final at = await ch.open(r);
+      expect(at.port, port);
+      final list = await ch.windows.firstWhere(
+        (l) => l.any((w) => w.agent == at.agent),
+      );
+      expect(list.firstWhere((w) => w.agent == at.agent).root, later);
+      expect(ch.recent, isEmpty);
+      // anything but a recent folder is refused
+      await expectLater(
+        ch.open(HostRecent(root: root, provider: AgentProvider.codex, at: 0)),
+        throwsA(isA<StreamClosed>().having((e) => e.code, 'code', 4900)),
+      );
+      await ch.close();
+    },
+  );
 
   test('a revoked phone gets 4403', () async {
     final ch = await Channel.connect(relay: relay, hostPub: hostPub, key: key);

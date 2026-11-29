@@ -40,6 +40,10 @@ class HostLink extends ChangeNotifier {
   LinkState _state = LinkState.connecting;
   DateTime? _lastSeen;
   List<HostWindow> _windows = const [];
+  List<HostRecent> _recent = const [];
+
+  /// The roots of the recent folders asked to open, until their window is listed or the ask fails.
+  final _starting = <String>{};
 
   /// Window lists received since the current connection was made: 0 while the host has not listed its windows yet
   /// (the link is online from the handshake on, the list comes after).
@@ -61,6 +65,59 @@ class HostLink extends ChangeNotifier {
 
   /// The windows the host listed last; kept while offline.
   List<HostWindow> get windows => _windows;
+
+  /// The recent folders with no window the host listed last (issue 750); kept while offline.
+  List<HostRecent> get recent => _recent;
+
+  bool starting(HostRecent r) => _starting.contains(r.root);
+
+  /// Asks the host to open [r]'s window and completes with it once the host lists it (issue 750). Fails when the host is
+  /// or goes offline, refuses it or could not open it, or has not listed it within [wait] of the ask: longer than the
+  /// host's own bound on an open (CHANNEL.md).
+  Future<HostWindow> open(
+    HostRecent r, {
+    Duration wait = const Duration(seconds: 90),
+  }) async {
+    final ch = _channel;
+    if (ch == null) throw ChannelError('offline');
+    _starting.add(r.root);
+    _notify();
+    final found = Completer<HostWindow>();
+    AgentAddress? at;
+    void look() {
+      if (found.isCompleted) return;
+      final a = at;
+      final w = a == null
+          ? null
+          : _windows
+                .where((w) => w.port == a.port && w.agent == a.agent)
+                .firstOrNull;
+      if (w != null) return found.complete(w);
+      if (_state != LinkState.online) {
+        found.completeError(ChannelError('offline'));
+      }
+    }
+
+    addListener(look);
+    ch
+        .open(r)
+        .then(
+          (a) {
+            at = a;
+            look();
+          },
+          onError: (Object e) {
+            if (!found.isCompleted) found.completeError(e);
+          },
+        );
+    try {
+      return await found.future.timeout(wait);
+    } finally {
+      removeListener(look);
+      _starting.remove(r.root);
+      _notify();
+    }
+  }
 
   Channel? get channel => _channel;
 
@@ -93,6 +150,7 @@ class HostLink extends ChangeNotifier {
         final list = await ch.refreshWindows(wait: timeout).timeout(timeout);
         if (identical(_channel, ch)) {
           _windows = list;
+          _recent = ch.recent;
           _notify();
         }
       } on Object {
@@ -185,6 +243,7 @@ class HostLink extends ChangeNotifier {
       _lists = 0;
       final sub = ch.windows.listen((l) {
         _windows = l;
+        _recent = ch.recent;
         _lists++;
         _notify();
       });

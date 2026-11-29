@@ -5,8 +5,8 @@ import { FEATURES, PROTOCOL } from '@nota-bene/shared';
 import type { JSONSchema7Definition } from 'json-schema';
 import { createGenerator } from 'ts-json-schema-generator';
 
-/** the HTTP answers the phone reads, so it parses them with generated classes (issue 511) */
-export const ANSWERS = ['VcsDiff', 'VcsPatch', 'VcsLog', 'VcsCommitDetail', 'GitSwitchAnswer', 'TreeEntry', 'CompleteAnswer', 'ProjectIconAnswer'] as const;
+/** the HTTP answers the phone reads, and the `open` stream's (issue 750), so it parses them with generated classes (issue 511) */
+export const ANSWERS = ['VcsDiff', 'VcsPatch', 'VcsLog', 'VcsCommitDetail', 'GitSwitchAnswer', 'TreeEntry', 'CompleteAnswer', 'ProjectIconAnswer', 'HostOpenAnswer'] as const;
 export const ROOTS = ['ClientMessage', 'ServerEvent', 'UsageReport', 'HostStreamMessage', ...ANSWERS] as const;
 export const SCHEMA_PATH = 'shared/schema/protocol.schema.json';
 

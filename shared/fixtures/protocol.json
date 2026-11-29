@@ -1727,6 +1727,36 @@
     {
       "t": "windows",
       "windows": []
+    },
+    {
+      "t": "windows",
+      "windows": [
+        {
+          "id": "claude:0123456789abcdef",
+          "port": 4781,
+          "provider": "claude",
+          "root": "/home/u/notes",
+          "agent": "claude-abcdef"
+        }
+      ],
+      "recent": [
+        {
+          "root": "/home/u/site",
+          "provider": "codex",
+          "at": 1700000000000,
+          "icon": "abcdef0123456789"
+        },
+        {
+          "root": "/home/u/old",
+          "provider": "claude",
+          "at": 0
+        },
+        {
+          "root": "/home/u/draft",
+          "provider": "omp",
+          "at": 1690000000000
+        }
+      ]
     }
   ],
   "answers": {
@@ -1880,6 +1910,12 @@
     "ProjectIconAnswer": [
       {
         "icon": "0123456789abcdef"
+      }
+    ],
+    "HostOpenAnswer": [
+      {
+        "port": 4781,
+        "agent": "claude-abcdef"
       }
     ]
   }
