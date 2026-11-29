@@ -36,6 +36,7 @@ class HostsList extends StatelessWidget {
     required this.onOpen,
     required this.onForget,
     required this.onMarkRead,
+    this.onOpenRecent,
     this.onRename,
     this.onRefresh,
     this.onSetIcon,
@@ -55,6 +56,9 @@ class HostsList extends StatelessWidget {
 
   /// Mark read in a row's menu.
   final void Function(HostLink link, HostWindow w) onMarkRead;
+
+  /// A tap on a recent folder with no window (issue 750).
+  final void Function(HostLink link, HostRecent r)? onOpenRecent;
 
   /// Long-press on a host row.
   final void Function(HostLink link)? onRename;
@@ -131,6 +135,19 @@ class HostsList extends StatelessWidget {
             ),
           );
         }
+        for (final r in l.recent) {
+          rows.add(
+            _RecentRow(
+              icons: icons,
+              link: l,
+              recent: r,
+              online: l.state == LinkState.online && onOpenRecent != null,
+              starting: l.starting(r),
+              now: clock(),
+              onOpen: () => onOpenRecent?.call(l, r),
+            ),
+          );
+        }
       }
       rows.add(Divider(color: c.borderSoft, height: 1));
     }
@@ -201,6 +218,141 @@ class _SkeletonRow extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A row's picture: the folder's when there is one, else the agent's letter. [address] fetches it; none (a folder with no
+/// window): only a picture this phone already has.
+Widget _avatar(
+  NbColors c,
+  HostLink link,
+  ProjectIcons icons,
+  AgentAddress? address,
+  String? icon,
+  AgentProvider provider,
+) => ProjectIconAvatar(
+  icons: icons,
+  link: link,
+  address: address,
+  icon: icon,
+  size: 54,
+  semanticLabel: providerName(provider),
+  badge: ProviderBadge(
+    letter: providerLetter(provider),
+    size: 20,
+    fill: c.muted,
+    fg: c.foreground,
+    ring: c.paneBg,
+  ),
+  fallback: Container(
+    alignment: Alignment.center,
+    decoration: BoxDecoration(color: c.muted, shape: BoxShape.circle),
+    child: Text(
+      providerLetter(provider),
+      style: TextStyle(
+        fontSize: 21,
+        fontWeight: FontWeight.w600,
+        color: c.foreground,
+      ),
+    ),
+  ),
+);
+
+/// A recent folder with no window (issue 750), dimmed under the host's windows: a tap asks the computer to open it.
+class _RecentRow extends StatelessWidget {
+  const _RecentRow({
+    required this.link,
+    required this.icons,
+    required this.recent,
+    required this.online,
+    required this.starting,
+    required this.now,
+    required this.onOpen,
+  });
+
+  final HostLink link;
+  final ProjectIcons icons;
+  final HostRecent recent;
+  final bool online, starting;
+  final DateTime now;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final c = Theme.of(context).extension<NbColors>()!;
+    final r = recent;
+    final at = r.at > 0
+        ? DateTime.fromMillisecondsSinceEpoch(r.at.toInt())
+        : null;
+    return Opacity(
+      key: ValueKey('recent-${r.root}'),
+      opacity: starting ? 1 : 0.5,
+      child: InkWell(
+        onTap: online && !starting ? onOpen : null,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          child: Row(
+            children: [
+              _avatar(c, link, icons, null, r.icon, r.provider),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            folderOf(r.root),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        if (at != null) ...[
+                          const SizedBox(width: 8),
+                          Text(
+                            rowTime(
+                              at,
+                              now,
+                              Localizations.localeOf(context).languageCode,
+                            ),
+                            style: TextStyle(fontSize: 13, color: c.mutedFg),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            starting ? t.startingProject : t.notOpen,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 15, color: c.mutedFg),
+                          ),
+                        ),
+                        if (starting)
+                          const SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -300,36 +452,7 @@ class _SessionRow extends StatelessWidget {
                 dimension: 54,
                 child: Stack(
                   children: [
-                    ProjectIconAvatar(
-                      icons: icons,
-                      link: link,
-                      address: w.address,
-                      icon: w.icon,
-                      size: 54,
-                      semanticLabel: providerName(w.provider),
-                      badge: ProviderBadge(
-                        letter: providerLetter(w.provider),
-                        size: 20,
-                        fill: c.muted,
-                        fg: c.foreground,
-                        ring: c.paneBg,
-                      ),
-                      fallback: Container(
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: c.muted,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Text(
-                          providerLetter(w.provider),
-                          style: TextStyle(
-                            fontSize: 21,
-                            fontWeight: FontWeight.w600,
-                            color: c.foreground,
-                          ),
-                        ),
-                      ),
-                    ),
+                    _avatar(c, link, icons, w.address, w.icon, w.provider),
                     if (w.busy == true)
                       Positioned(
                         right: 0,

@@ -17,6 +17,7 @@ import { generateKeyPair, type KeyPair } from './noise.ts';
 import { b64u, hostKey, pairProof } from './store.ts';
 import { Phone } from './testPhone.ts';
 import { launchServer } from '../testing.ts';
+import { forgetRecent, readRecent, recordRecent } from '../recent.ts';
 
 let tmp: string;
 const prevHome = process.env.NOTA_BENE_HOME;
@@ -435,6 +436,92 @@ describe('device channel', () => {
     expect(slow.phone.dataIn).toBeLessThanOrEqual(CONN_WINDOW);
     // and the host stopped reading from the window instead of queueing the rest of the file
     expect(slow.channel.queuedBytes).toBeLessThan(256 * 1024);
+  });
+});
+
+describe('recent folders (issue 750)', () => {
+  const base = () => process.env.NOTA_BENE_HOME!;
+  const dir = (name: string) => {
+    const d = path.join(tmp, name);
+    fs.mkdirSync(d, { recursive: true });
+    return d;
+  };
+  const agentsOf = async (port: number) =>
+    ((await (await fetch(`http://127.0.0.1:${port}/info`, { headers: { authorization: (await verifiedBearer(port, 2000))! } })).json()) as { agents: { id: string; root: string }[] }).agents;
+
+  it('the host stream lists the recent folders with no window: newest first, one per folder, none hidden', async () => {
+    await window();
+    const other = dir('other'), old = dir('old'), gone = dir('gone');
+    recordRecent(base(), other, 'claude', 500);
+    recordRecent(base(), old, 'claude', 1000);
+    recordRecent(base(), other, 'codex', 2000);
+    recordRecent(base(), path.join(tmp, 'proj'), 'claude', 3000);
+    recordRecent(base(), gone, 'claude', 4000);
+    forgetRecent(base(), gone);
+    const l = await paired(await windows());
+    const h = l.phone.host();
+    await until(() => h.lists.length > 0);
+    // proj has a window; other is listed once, by its newest launch
+    expect(h.recents.at(-1)).toEqual([
+      { root: other, provider: 'codex', at: 2000, icon: null },
+      { root: old, provider: 'claude', at: 1000, icon: null },
+    ]);
+  });
+
+  it('open: the folder opens as an agent of a running server, as the switcher opens it, and leaves the recent list', async () => {
+    const a = await window();
+    const other = dir('other');
+    recordRecent(base(), other, 'claude', 1000);
+    const l = await paired(await windows());
+    const h = l.phone.host();
+    await until(() => h.recents.some((r) => r.length === 1));
+    const r = await l.phone.ask({ kind: 'open', root: other, provider: 'claude' });
+    expect(r).toMatchObject({ code: 1000, body: { port: a.port, agent: expect.stringMatching(/^claude-/) } });
+    const agent = (r.body as { agent: string }).agent;
+    expect((await agentsOf(a.port)).find((x) => x.id === agent)?.root).toBe(other);
+    // the host stream lists it at once, and no longer as a recent folder
+    await until(() => h.lists.some((x) => x.some((w) => w.agent === agent)), 2000);
+    expect(h.recents.at(-1)).toEqual([]);
+    expect(readRecent(base())[0]).toMatchObject({ root: other, provider: 'claude' });
+    // asked again (a second tap), the same agent
+    expect((await l.phone.ask({ kind: 'open', root: other, provider: 'claude' })).body).toEqual({ port: a.port, agent });
+  });
+
+  it('open refuses anything but a recent folder with its agent: no window opens', async () => {
+    const a = await window();
+    const other = dir('other'), hidden = dir('hidden');
+    dir('stranger');
+    recordRecent(base(), other, 'claude', 1000);
+    recordRecent(base(), hidden, 'claude', 2000);
+    forgetRecent(base(), hidden);
+    const l = await paired(await windows());
+    const before = (await agentsOf(a.port)).length;
+    for (const ask of [
+      { root: path.join(tmp, 'stranger'), provider: 'claude' }, // not in Recent
+      { root: hidden, provider: 'claude' }, // removed from Recent
+      { root: path.relative(process.cwd(), other), provider: 'claude' },
+      { root: 'other', provider: 'claude' },
+      { root: `${other}/`, provider: 'claude' },
+      { root: `${tmp}/x/../other`, provider: 'claude' },
+      { root: '', provider: 'claude' },
+      { root: 42, provider: 'claude' },
+      { provider: 'claude' },
+      { root: other, provider: 'gemini' }, // an unknown agent
+      { root: other, provider: 'codex' }, // an agent it was not opened with
+      { root: other },
+    ]) {
+      expect(await l.phone.ask({ kind: 'open', ...ask }), JSON.stringify(ask)).toMatchObject({ code: 4900 });
+    }
+    expect(await agentsOf(a.port)).toHaveLength(before);
+    // the channel goes on
+    expect((await l.phone.http(a.port, 'GET', `${a.at}/info`)).status).toBe(200);
+  });
+
+  it('open with no server running says it could not open the folder', async () => {
+    const other = dir('other');
+    recordRecent(base(), other, 'claude', 1000);
+    const l = await paired(await windows());
+    expect(await l.phone.ask({ kind: 'open', root: other, provider: 'claude' })).toMatchObject({ code: 4902 });
   });
 });
 

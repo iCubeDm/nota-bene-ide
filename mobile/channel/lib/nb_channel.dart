@@ -3,4 +3,4 @@ export 'src/channel.dart';
 export 'src/mux.dart';
 export 'src/pairing.dart';
 export 'package:nb_protocol/nb_protocol.dart'
-    show AgentProvider, HostWindow, LastMessage, LastMessageRole;
+    show AgentProvider, HostRecent, HostWindow, LastMessage, LastMessageRole;

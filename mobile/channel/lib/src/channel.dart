@@ -88,6 +88,25 @@ List<HostWindow> parseWindows(List<Object?> raw, List<HostWindow>? before) => [
               },
 ];
 
+/// The recent folders of a host stream message (issue 750): none from a host before them. One that does not parse, or
+/// whose agent this app does not know (it could not ask for it), is left out.
+List<HostRecent> parseRecent(Object? raw) => [
+  if (raw is List)
+    for (final m in raw)
+      if (m is Map)
+        if (_recent(m.cast<String, Object?>()) case final r?
+            when r.provider != AgentProvider.$unknown)
+          r,
+];
+
+HostRecent? _recent(Map<String, Object?> m) {
+  try {
+    return HostRecent.fromJson(m);
+  } on Object {
+    return null;
+  }
+}
+
 HostWindow? _window(Map<String, Object?> m) {
   try {
     return HostWindow.fromJson(m);
@@ -205,6 +224,7 @@ class Channel {
   final _closed = Completer<int>();
   final _windows = StreamController<List<HostWindow>>.broadcast();
   List<HostWindow>? _last;
+  List<HostRecent> _recent = const [];
 
   /// What the host's computer calls itself (the welcome's `host`); null when the host sent none (an older host).
   final String? hostName;
@@ -342,6 +362,7 @@ class Channel {
         final raw = j['windows'] as List;
         final list = parseWindows(raw, _last);
         _last = list;
+        _recent = parseRecent(j['recent']);
         _windows.add(list);
       }
     });
@@ -395,6 +416,29 @@ class Channel {
   }
 
   List<HostWindow>? get lastWindows => _last;
+
+  /// The recent folders with no window, as the latest list named them (issue 750).
+  List<HostRecent> get recent => _recent;
+
+  /// Asks the host to open a recent folder's window (the `open` stream, issue 750): where its agent opened, a row of the
+  /// host stream's next list. Fails with [StreamClosed] when the host refuses it or could not open it.
+  Future<AgentAddress> open(HostRecent r) async {
+    final s = _mux.open({
+      'kind': 'open',
+      'root': r.root,
+      'provider': r.provider.toJson(),
+    });
+    s.end();
+    final m = await s.messages.toList();
+    final c = await s.closed;
+    if (c.code != normalClose || m.isEmpty) {
+      throw StreamClosed(c.code, c.reason);
+    }
+    final a = HostOpenAnswer.fromJson(
+      (jsonDecode(utf8.decode(m.first.data)) as Map).cast<String, Object?>(),
+    );
+    return AgentAddress(a.port, a.agent);
+  }
 
   /// Completes with the relay's close code (0 when there was none) once the channel is gone.
   Future<int> get closed => _closed.future;

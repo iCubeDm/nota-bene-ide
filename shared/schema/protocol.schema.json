@@ -889,9 +889,60 @@
       ],
       "type": "object"
     },
-    "HostStreamMessage": {
-      "description": "What the host stream sends: the whole list on open and on every change, one row per agent of every server (protocol 38).",
+    "HostOpenAnswer": {
+      "description": "Issue 750: the answer of the `open` stream, the agent the folder opened as (its row of the host stream).",
       "properties": {
+        "agent": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "port",
+        "agent"
+      ],
+      "type": "object"
+    },
+    "HostRecent": {
+      "description": "Issue 750: a folder of the project switcher's Recent that no window shows, as the host stream lists it.",
+      "properties": {
+        "at": {
+          "description": "ms since the epoch of its last launch; 0 for a folder known from before the list",
+          "type": "number"
+        },
+        "icon": {
+          "description": "the version (a hash) of the folder's picture; null when it has none",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider": {
+          "$ref": "#/definitions/AgentProvider",
+          "description": "the agent it was last opened with, which the `open` stream opens it with"
+        },
+        "root": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "provider",
+        "at"
+      ],
+      "type": "object"
+    },
+    "HostStreamMessage": {
+      "description": "What the host stream sends: the whole list on open and on every change, one row per agent of every server (protocol 38). `recent` (issue 750): the recent folders with no window, newest first, one per folder; absent from a host before protocol 42.",
+      "properties": {
+        "recent": {
+          "items": {
+            "$ref": "#/definitions/HostRecent"
+          },
+          "type": "array"
+        },
         "t": {
           "const": "windows",
           "type": "string"
@@ -4075,5 +4126,5 @@
     "voiceDetect": 18,
     "wholePicture": 25
   },
-  "x-protocol": 41
+  "x-protocol": 42
 }

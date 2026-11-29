@@ -124,7 +124,7 @@ phone sees the relay's close (4403) and shows that it is not paired.
 The `OPEN` body names what the stream is:
 
 - `{"kind":"host"}`: the host's own stream. The host sends one message
-  `{"t":"windows","windows":[{id?, port, provider, root, title?, session?, model?, busy?, supervised?, pending?, last?, replies?, unseen?, icon?, agent?}]}`, one row per agent of every server
+  `{"t":"windows","windows":[{id?, port, provider, root, title?, session?, model?, busy?, supervised?, pending?, last?, replies?, unseen?, icon?, agent?}],"recent"?:[{root, provider, at, icon?}]}`, one row per agent of every server
   (`HostStreamMessage` in `shared/src/host.ts`, generated for the phone;
   `id`: the window's stable id, `<provider>:<first 16 hex of sha1(root)>`, the
   same across restarts and port changes; a second window of the same folder and
@@ -151,6 +151,11 @@ The `OPEN` body names what the stream is:
   one agent answers at the top.
   when the stream opens and again whenever the list or a field changes (it
   checks every 5 s while the stream is open). The phone sends nothing on it.
+  `recent` (protocol 42, issue 750): the folders of the project switcher's Recent
+  that no row shows, newest first, one per folder, at most 10, none the person
+  removed from it: `provider` is the agent it was last opened with, `at` that
+  launch in ms since epoch (0 for a folder known from before the list), `icon` as
+  a window's. A host before it sends none.
   The phone ignores fields it does not know and treats every field but `port`,
   `provider` and `root` as optional; a window without those three is left out.
   The channel being up is the host's online state.
@@ -175,6 +180,20 @@ The `OPEN` body names what the stream is:
   logged in to the proxy. A host that does not know the kind closes it with
   4900, so an older one never answers such a request with credentials.
 
+- `{"kind":"open","root":"<a recent root>","provider":"claude"|"codex"|"omp"}`
+  (protocol 42, issue 750): open a recent folder's window. The phone sends `END`
+  and nothing else. The host opens it only when the root and provider are one
+  of its Recent entries (byte for byte as `recent` lists them, removed ones out),
+  as the launcher and the switcher open a folder: an agent of the first running
+  server, the one the folder has when it is open already, its last session (if
+  any) resumed. It answers with one message `{"port":n,"agent":"<id>"}`, the row the
+  host stream lists from its next message, and `END`. Refused with `CLOSE` 4900:
+  any other root or provider (a path not on the list, a relative or
+  non-canonical spelling of one, another agent); 4902: no server is running, or
+  the server could not open it (the reason says why). Nothing else of the
+  switcher is reachable: no other folder, no new folder, no other window's login.
+  A host that does not know the kind closes it with 4900.
+
 Path rule, for `http`, `public` and `ws` alike (`device.ts` `goodPath`). Refused with
 `CLOSE` 4900: a path longer than 8192 bytes, one that does not start with `/`
 or starts with `//`, one that holds anything but printable ASCII
@@ -184,7 +203,8 @@ prefixes (case-insensitive):
 - `/control`: the connector's own control routes.
 - `/remote`: pairing, revoking and switching access stay on the computer.
 - `/system/projects`, `/system/folders`, `/system/agents`: the project
-  switcher starts windows, creates folders and hands out other windows' logins.
+  switcher starts windows, creates folders and hands out other windows' logins
+  (a recent folder opens through the `open` stream instead).
 - `/system/remote`: reaches the computers this one is paired with as a device.
 - `/os`: Show in Finder and Open act on this computer's desktop.
 

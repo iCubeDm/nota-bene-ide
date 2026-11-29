@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Phone: open a recent project.** Under each computer's sessions, the folders of its Recent that are not open are listed dimmed; a tap opens one on the computer with its agent, shows it starting and then opens its chat. The phone can open only those folders, nothing else of the project switcher. The computer needs this release (its remote connector is replaced when a window of it starts).
 - **Phone: the millimetre paper behind the screens.** The hosts, the chat, the file and change lists, tasks, usage and Settings sit on the computer's paper in each theme; it stays still while the content scrolls. Sheets and menus keep their colour, and code, diffs, images and video their own.
 - **Phone: notifications come with the app closed.** The periodic check that runs without the app never started (its entry point was left out of the build), so a finished reply was notified only once the app was open again.
 - **Video editor: drag the edge between the preview and the timeline.** It shares the height between a big frame and many lanes, as a docked panel's edge sets its width: ↑/↓ when focused, double-click or Home for the default 3:2; kept across reloads, the same for every edit.

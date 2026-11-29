@@ -48,16 +48,27 @@ export class Phone extends DeviceEnd {
     return { stream: s, events, closed, send: (m: unknown) => s.write(Buffer.from(JSON.stringify(m))) };
   }
 
-  /** The host stream: every `windows` message the host sent, newest last. */
+  /** The host stream: every `windows` message the host sent, newest last, and the `recent` of each. */
   host() {
     const s = this.open({ kind: 'host' });
     const lists: { port: number; provider: string; root: string; [k: string]: unknown }[][] = [];
+    const recents: { root: string; provider: string; at: number; icon?: string | null }[][] = [];
     collect(s, (data) => {
-      const m = JSON.parse(data.toString('utf8')) as { t: string; windows: (typeof lists)[number] };
+      const m = JSON.parse(data.toString('utf8')) as { t: string; windows: (typeof lists)[number]; recent?: (typeof recents)[number] };
       if (m.t !== 'windows') return;
       lists.push(m.windows);
+      recents.push(m.recent ?? []);
     });
-    return { stream: s, lists };
+    return { stream: s, lists, recents };
+  }
+
+  /** A stream that asks once: `OPEN`, `END`, then the host's one message (if any) and how it closed. */
+  ask(open: unknown): Promise<{ code: number; reason?: string; body?: unknown }> {
+    const s = this.open(open);
+    s.end();
+    let body: unknown;
+    collect(s, (data) => { body = JSON.parse(data.toString('utf8')); });
+    return new Promise((resolve) => s.on('close', (c: { code: number; reason?: string }) => resolve({ ...c, ...(body === undefined ? {} : { body }) })));
   }
 }
 

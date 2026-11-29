@@ -66,9 +66,28 @@ class FakeChannel implements Channel {
       .last
       .stream;
 
-  void push(List<HostWindow> l) {
+  /// A list, with the recent folders it names when given (issue 750).
+  void push(List<HostWindow> l, {List<HostRecent>? recent}) {
+    if (recent != null) this.recent = recent;
     _last = l;
     _ctl.add(l);
+  }
+
+  @override
+  List<HostRecent> recent = const [];
+
+  /// Answers [open]; none set: the host refuses it, as one that does not know the stream does.
+  Future<AgentAddress> Function(HostRecent r)? onOpen;
+
+  /// Every recent folder the phone asked to open.
+  final opens = <HostRecent>[];
+
+  @override
+  Future<AgentAddress> open(HostRecent r) async {
+    opens.add(r);
+    final f = onOpen;
+    if (f == null) throw StreamClosed(4900, 'unknown stream kind');
+    return f(r);
   }
 
   /// The relay or the network went away.
