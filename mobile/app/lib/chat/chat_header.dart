@@ -159,7 +159,7 @@ class ChatHeader extends StatelessWidget {
                     color: c.foreground,
                   ),
                 ),
-                _StateLine(tab: tab),
+                StateLine(tab: tab),
               ],
             ),
           ),
@@ -237,15 +237,15 @@ class ChatHeader extends StatelessWidget {
 }
 
 /// The pill's second line. It ticks once a second while the agent works, for the elapsed time.
-class _StateLine extends StatefulWidget {
-  const _StateLine({required this.tab});
+class StateLine extends StatefulWidget {
+  const StateLine({super.key, required this.tab});
   final WindowTab tab;
 
   @override
-  State<_StateLine> createState() => _StateLineState();
+  State<StateLine> createState() => _StateLineState();
 }
 
-class _StateLineState extends State<_StateLine> {
+class _StateLineState extends State<StateLine> {
   Timer? _tick;
   Duration? _every;
 
@@ -256,7 +256,7 @@ class _StateLineState extends State<_StateLine> {
   }
 
   @override
-  void didUpdateWidget(_StateLine old) {
+  void didUpdateWidget(StateLine old) {
     super.didUpdateWidget(old);
     if (old.tab.connection.link != widget.tab.connection.link) {
       old.tab.connection.link.removeListener(_relink);

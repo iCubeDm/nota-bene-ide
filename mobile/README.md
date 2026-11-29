@@ -89,7 +89,9 @@ protocol 18 or later (an older one says to update Nota Bene on the computer). Wi
 ## Panes and files
 
 A chat is three panes, Files <- Chat -> Comments (`app/lib/chat/panes.dart`): on a narrow screen one at a time under the
-header, with a strip of tabs and a swipe across the screen; from 840 dp side by side. Back on Files goes up a folder,
+header, with a strip of tabs and a swipe across the screen; from 840 dp side by side. On a short screen (a phone on its
+side) the tabs join the header's row, the header slides away while older messages are read and the status bar is
+hidden. Back on Files goes up a folder,
 then, like back on Comments, to the chat. The Files pane (`app/lib/files/files_pane.dart`) reads the window's `/tree`,
 `/complete` and `/file`: "This session" on top, then the project's folders and files; a file opens full screen, Markdown,
 images and video as before and anything else as read-only text in the code view (the first 2 MiB; a binary or larger
