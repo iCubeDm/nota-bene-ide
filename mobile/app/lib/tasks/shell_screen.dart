@@ -14,6 +14,7 @@ import 'ansi.dart';
 import 'poll.dart';
 import 'tasks.dart';
 import 'tasks_sheet.dart';
+import '../ui/paper.dart';
 
 const shellPoll = Duration(seconds: 1);
 const _retry = Duration(seconds: 3);
@@ -147,49 +148,51 @@ class _ShellScreenState extends State<ShellScreen> {
           const SizedBox(width: 12),
         ],
       ),
-      body: _gone
-          ? note(webString(WebKey.shellGone, lang))
-          : out == null
-          ? (_error != null
-                ? note(
-                    batchTemplate(BatchKey.shellFailed, lang, [_error!]),
-                    color: c.destructive,
-                  )
-                : note(webString(WebKey.shellLoading, lang)))
-          : SingleChildScrollView(
-              reverse: true, // sticks to the end while it is there
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        batchTemplate(BatchKey.shellStale, lang, [_error!]),
-                        style: TextStyle(fontSize: 12, color: c.destructive),
+      body: Paper(
+        child: _gone
+            ? note(webString(WebKey.shellGone, lang))
+            : out == null
+            ? (_error != null
+                  ? note(
+                      batchTemplate(BatchKey.shellFailed, lang, [_error!]),
+                      color: c.destructive,
+                    )
+                  : note(webString(WebKey.shellLoading, lang)))
+            : SingleChildScrollView(
+                reverse: true, // sticks to the end while it is there
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          batchTemplate(BatchKey.shellStale, lang, [_error!]),
+                          style: TextStyle(fontSize: 12, color: c.destructive),
+                        ),
+                      ),
+                    if (earlier > 0)
+                      Text(
+                        batchTemplate(BatchKey.shellEarlier, lang, [
+                          byteSize(earlier, lang),
+                        ]),
+                        style: muted.copyWith(fontSize: 11),
+                      ),
+                    SelectableText(
+                      text.isEmpty ? webString(WebKey.shellEmpty, lang) : text,
+                      key: const ValueKey('shell-output'),
+                      style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 12.5,
+                        height: 1.45,
+                        color: c.foreground,
                       ),
                     ),
-                  if (earlier > 0)
-                    Text(
-                      batchTemplate(BatchKey.shellEarlier, lang, [
-                        byteSize(earlier, lang),
-                      ]),
-                      style: muted.copyWith(fontSize: 11),
-                    ),
-                  SelectableText(
-                    text.isEmpty ? webString(WebKey.shellEmpty, lang) : text,
-                    key: const ValueKey('shell-output'),
-                    style: TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 12.5,
-                      height: 1.45,
-                      color: c.foreground,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
+      ),
     );
   }
 }

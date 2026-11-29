@@ -34,6 +34,8 @@ class NbColors extends ThemeExtension<NbColors> {
     required this.synAddBg,
     required this.synDel,
     required this.synDelBg,
+    required this.paneBg,
+    required this.paper,
   });
 
   final Color background, foreground, card, popover, muted, mutedFg;
@@ -45,6 +47,26 @@ class NbColors extends ThemeExtension<NbColors> {
   final Color synText, synKeyword, synString, synFunction, synNumber;
   final Color synComment, synType, synVariable, synProperty, synTag;
   final Color synAdd, synAddBg, synDel, synDelBg;
+
+  /// `--pane-bg` and `--pane-image`: the paper behind the screens ([Paper]), its lines as (colour, spacing in logical
+  /// pixels), each drawn 1 px wide across and down.
+  final Color paneBg;
+  final List<(Color, double)> paper;
+
+  /// CSS's millimetre: 96 px to the inch.
+  static const mm = 96 / 25.4;
+
+  /// The millimetre paper, in white and in black: lines at 10, 5 and 1 mm, the finer layers also over the coarser lines.
+  static const _whiteMm = [
+    (Color(0x07ffffff), 10 * mm),
+    (Color(0x04ffffff), 5 * mm),
+    (Color(0x05ffffff), 1 * mm),
+  ];
+  static const _blackMm = [
+    (Color(0x07000000), 10 * mm),
+    (Color(0x04000000), 5 * mm),
+    (Color(0x05000000), 1 * mm),
+  ];
 
   static const darcula = NbColors(
     background: Color(0xff2b2b2b),
@@ -76,6 +98,8 @@ class NbColors extends ThemeExtension<NbColors> {
     synAddBg: Color(0xff294436),
     synDel: Color(0xffffb4ae),
     synDelBg: Color(0xff5c2e2e),
+    paneBg: Color(0xff2a2b2c),
+    paper: _whiteMm,
   );
 
   static const plannotator = NbColors(
@@ -108,6 +132,8 @@ class NbColors extends ThemeExtension<NbColors> {
     synAddBg: Color(0xff033a16),
     synDel: Color(0xffffdcd7),
     synDelBg: Color(0xff67060c),
+    paneBg: Color(0xff070b14),
+    paper: [(Color(0x09dadee5), 24.0)],
   );
 
   static const intellijLight = NbColors(
@@ -140,6 +166,8 @@ class NbColors extends ThemeExtension<NbColors> {
     synAddBg: Color(0xffdff3e1),
     synDel: Color(0xffa3141f),
     synDelBg: Color(0xfffbe1e1),
+    paneBg: Color(0xfff7f8fa),
+    paper: _blackMm,
   );
 
   static const githubLight = NbColors(
@@ -172,6 +200,8 @@ class NbColors extends ThemeExtension<NbColors> {
     synAddBg: Color(0xffdafbe1),
     synDel: Color(0xff82071e),
     synDelBg: Color(0xffffebe9),
+    paneBg: Color(0xfff3f5f7),
+    paper: _blackMm,
   );
 
   static const solarizedLight = NbColors(
@@ -204,6 +234,8 @@ class NbColors extends ThemeExtension<NbColors> {
     synAddBg: Color(0xffe9efd0),
     synDel: Color(0xffcd1e21),
     synDelBg: Color(0xfffaece4),
+    paneBg: Color(0xfff5eedb),
+    paper: _blackMm,
   );
 
   static const solarizedDark = NbColors(
@@ -236,6 +268,8 @@ class NbColors extends ThemeExtension<NbColors> {
     synAddBg: Color(0xff12382a),
     synDel: Color(0xffff9d94),
     synDelBg: Color(0xff3d1f24),
+    paneBg: Color(0xff00222b),
+    paper: _whiteMm,
   );
 
   @override
@@ -317,7 +351,7 @@ enum NbTheme {
     return ThemeData(
       colorScheme: scheme,
       brightness: dark ? Brightness.dark : Brightness.light,
-      scaffoldBackgroundColor: c.background,
+      scaffoldBackgroundColor: c.paneBg,
       dividerColor: c.border,
       appBarTheme: AppBarTheme(
         backgroundColor: c.popover,

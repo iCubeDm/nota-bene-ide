@@ -12,6 +12,7 @@ import 'store/sizes.dart';
 import 'store/theme_choice.dart';
 import 'store/voice_lang.dart';
 import 'theme.dart';
+import 'ui/paper.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
@@ -134,134 +135,136 @@ class SettingsScreen extends StatelessWidget {
     final c = Theme.of(context).extension<NbColors>()!;
     return Scaffold(
       appBar: AppBar(title: Text(t.settings)),
-      body: ListenableBuilder(
-        listenable: Listenable.merge([
-          hosts,
-          themes,
-          ?langs,
-          ?voiceLang,
-          ?sizes,
-          ?notify?.choice,
-        ]),
-        builder: (context, _) => ListView(
-          children: [
-            ListTile(
-              title: Text(
-                t.pairedHosts,
-                style: TextStyle(color: c.mutedFg, fontSize: 13),
-              ),
-            ),
-            for (final h in hosts.all)
-              ListTile(
-                onTap: () => renameHostDialog(context, hosts, h),
-                onLongPress: () => renameHostDialog(context, hosts, h),
-                title: Text(h.label),
-                subtitle: Text(h.relay.host),
-                trailing: TextButton(
-                  onPressed: () => _forget(context, h),
-                  child: Text(t.forget),
-                ),
-              ),
-            ListTile(
-              leading: const Icon(Icons.qr_code_scanner),
-              title: Text(t.pairHost),
-              onTap: onPair,
-            ),
-            const Divider(),
-            ListTile(
-              title: Text(t.phoneFingerprint),
-              subtitle: FutureBuilder<String>(
-                future: identity.fingerprint,
-                builder: (_, s) => SelectableText(
-                  s.data ?? '',
-                  style: const TextStyle(fontFamily: 'monospace'),
-                ),
-              ),
-            ),
-            if (notify case final n?) ...[
-              const Divider(),
-              SwitchListTile(
-                key: const ValueKey('notify'),
-                secondary: const Icon(Icons.notifications_outlined),
-                title: Text(t.notifySetting),
-                subtitle: Text(t.notifyHint),
-                value: n.choice.on,
-                onChanged: (on) async {
-                  await n.choice.set(on);
-                  await n.apply(on);
-                },
-              ),
-              FutureBuilder<String>(
-                future: n.platform.permission(),
-                builder: (context, s) => s.data != 'denied'
-                    ? const SizedBox.shrink()
-                    : ListTile(
-                        subtitle: Text(t.notifyDenied),
-                        trailing: TextButton(
-                          onPressed: n.platform.openSettings,
-                          child: Text(t.notifyOpenSettings),
-                        ),
-                      ),
-              ),
-            ],
-            if (langs case final langs?) ...[
-              const Divider(),
-              ListTile(
-                key: const ValueKey('language'),
-                leading: const Icon(Icons.translate),
-                title: Text(t.language),
-                subtitle: Text(
-                  appLangs.where((l) => l.$1 == langs.code).firstOrNull?.$2 ??
-                      t.languageSystem,
-                ),
-                onTap: () => _pickLang(context, langs),
-              ),
-            ],
-            if (voiceLang case final voice?) ...[
-              const Divider(),
-              ListTile(
-                key: const ValueKey('voice-language'),
-                leading: const Icon(Icons.record_voice_over_outlined),
-                title: Text(t.voiceLanguage),
-                subtitle: Text(
-                  voice.isAuto
-                      ? t.voiceLanguageAuto
-                      : voiceLangName(voice.code),
-                ),
-                onTap: () => _pickVoiceLang(context, voice),
-              ),
-            ],
-            if (sizes case final z?) ...[
-              const Divider(),
-              _SizeControls(sizes: z),
-            ],
-            const Divider(),
-            for (final dark in [true, false]) ...[
+      body: Paper(
+        child: ListenableBuilder(
+          listenable: Listenable.merge([
+            hosts,
+            themes,
+            ?langs,
+            ?voiceLang,
+            ?sizes,
+            ?notify?.choice,
+          ]),
+          builder: (context, _) => ListView(
+            children: [
               ListTile(
                 title: Text(
-                  dark ? t.darkThemes : t.lightThemes,
+                  t.pairedHosts,
                   style: TextStyle(color: c.mutedFg, fontSize: 13),
                 ),
               ),
-              for (final th in NbTheme.values.where((x) => x.dark == dark))
+              for (final h in hosts.all)
                 ListTile(
-                  leading: CircleAvatar(
-                    radius: 10,
-                    backgroundColor: th.colors.background,
-                    child: CircleAvatar(
-                      radius: 4,
-                      backgroundColor: th.colors.primary,
-                    ),
+                  onTap: () => renameHostDialog(context, hosts, h),
+                  onLongPress: () => renameHostDialog(context, hosts, h),
+                  title: Text(h.label),
+                  subtitle: Text(h.relay.host),
+                  trailing: TextButton(
+                    onPressed: () => _forget(context, h),
+                    child: Text(t.forget),
                   ),
-                  title: Text(th.label),
-                  trailing: th == themes.theme
-                      ? Icon(Icons.check, color: c.primary)
-                      : null,
-                  selected: th == themes.theme,
-                  onTap: () => themes.choose(th),
                 ),
+              ListTile(
+                leading: const Icon(Icons.qr_code_scanner),
+                title: Text(t.pairHost),
+                onTap: onPair,
+              ),
+              const Divider(),
+              ListTile(
+                title: Text(t.phoneFingerprint),
+                subtitle: FutureBuilder<String>(
+                  future: identity.fingerprint,
+                  builder: (_, s) => SelectableText(
+                    s.data ?? '',
+                    style: const TextStyle(fontFamily: 'monospace'),
+                  ),
+                ),
+              ),
+              if (notify case final n?) ...[
+                const Divider(),
+                SwitchListTile(
+                  key: const ValueKey('notify'),
+                  secondary: const Icon(Icons.notifications_outlined),
+                  title: Text(t.notifySetting),
+                  subtitle: Text(t.notifyHint),
+                  value: n.choice.on,
+                  onChanged: (on) async {
+                    await n.choice.set(on);
+                    await n.apply(on);
+                  },
+                ),
+                FutureBuilder<String>(
+                  future: n.platform.permission(),
+                  builder: (context, s) => s.data != 'denied'
+                      ? const SizedBox.shrink()
+                      : ListTile(
+                          subtitle: Text(t.notifyDenied),
+                          trailing: TextButton(
+                            onPressed: n.platform.openSettings,
+                            child: Text(t.notifyOpenSettings),
+                          ),
+                        ),
+                ),
+              ],
+              if (langs case final langs?) ...[
+                const Divider(),
+                ListTile(
+                  key: const ValueKey('language'),
+                  leading: const Icon(Icons.translate),
+                  title: Text(t.language),
+                  subtitle: Text(
+                    appLangs.where((l) => l.$1 == langs.code).firstOrNull?.$2 ??
+                        t.languageSystem,
+                  ),
+                  onTap: () => _pickLang(context, langs),
+                ),
+              ],
+              if (voiceLang case final voice?) ...[
+                const Divider(),
+                ListTile(
+                  key: const ValueKey('voice-language'),
+                  leading: const Icon(Icons.record_voice_over_outlined),
+                  title: Text(t.voiceLanguage),
+                  subtitle: Text(
+                    voice.isAuto
+                        ? t.voiceLanguageAuto
+                        : voiceLangName(voice.code),
+                  ),
+                  onTap: () => _pickVoiceLang(context, voice),
+                ),
+              ],
+              if (sizes case final z?) ...[
+                const Divider(),
+                _SizeControls(sizes: z),
+              ],
+              const Divider(),
+              for (final dark in [true, false]) ...[
+                ListTile(
+                  title: Text(
+                    dark ? t.darkThemes : t.lightThemes,
+                    style: TextStyle(color: c.mutedFg, fontSize: 13),
+                  ),
+                ),
+                for (final th in NbTheme.values.where((x) => x.dark == dark))
+                  ListTile(
+                    leading: CircleAvatar(
+                      radius: 10,
+                      backgroundColor: th.colors.background,
+                      child: CircleAvatar(
+                        radius: 4,
+                        backgroundColor: th.colors.primary,
+                      ),
+                    ),
+                    title: Text(th.label),
+                    trailing: th == themes.theme
+                        ? Icon(Icons.check, color: c.primary)
+                        : null,
+                    selected: th == themes.theme,
+                    onTap: () => themes.choose(th),
+                  ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

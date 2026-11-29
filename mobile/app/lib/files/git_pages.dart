@@ -18,6 +18,7 @@ import '../ui/insets.dart';
 import 'diff_screen.dart';
 import 'git.dart';
 import 'repository.dart';
+import '../ui/paper.dart';
 import 'text_file_screen.dart' show ErrorRetry;
 
 Color statusColor(NbColors c, VcsFileStatus status) => switch (status) {
@@ -415,48 +416,53 @@ class _CommitPageState extends State<CommitPage> {
           style: const TextStyle(fontFamily: 'monospace', fontSize: 16),
         ),
       ),
-      body: _error != null
-          ? Center(
-              child: ErrorRetry(message: failText(t, _error!), onRetry: _load),
-            )
-          : d == null
-          ? const Center(child: CircularProgressIndicator())
-          : ListView.builder(
-              padding: EdgeInsets.only(bottom: bottomRoom(context)),
-              itemCount: 3 + d.files.length,
-              itemBuilder: (context, i) {
-                if (i == 0) {
-                  return Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                    child: Text(
-                      d.message,
-                      style: const TextStyle(fontSize: 14),
+      body: Paper(
+        child: _error != null
+            ? Center(
+                child: ErrorRetry(
+                  message: failText(t, _error!),
+                  onRetry: _load,
+                ),
+              )
+            : d == null
+            ? const Center(child: CircularProgressIndicator())
+            : ListView.builder(
+                padding: EdgeInsets.only(bottom: bottomRoom(context)),
+                itemCount: 3 + d.files.length,
+                itemBuilder: (context, i) {
+                  if (i == 0) {
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      child: Text(
+                        d.message,
+                        style: const TextStyle(fontSize: 14),
+                      ),
+                    );
+                  }
+                  if (i == 1) {
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: Text(
+                        '${d.sha.substring(0, 7)} · ${d.author} · ${when(context, d.at)}',
+                        style: TextStyle(color: c.mutedFg, fontSize: 12),
+                      ),
+                    );
+                  }
+                  if (i == 2) return const Divider(height: 1);
+                  final f = d.files[i - 3];
+                  return GitFileRow(
+                    file: f,
+                    onTap: () => openDiff(
+                      context,
+                      widget.tab,
+                      f,
+                      () => widget.tab.repository.commitPatch(d.sha, f),
+                      ref: d.sha.substring(0, 7),
                     ),
                   );
-                }
-                if (i == 1) {
-                  return Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: Text(
-                      '${d.sha.substring(0, 7)} · ${d.author} · ${when(context, d.at)}',
-                      style: TextStyle(color: c.mutedFg, fontSize: 12),
-                    ),
-                  );
-                }
-                if (i == 2) return const Divider(height: 1);
-                final f = d.files[i - 3];
-                return GitFileRow(
-                  file: f,
-                  onTap: () => openDiff(
-                    context,
-                    widget.tab,
-                    f,
-                    () => widget.tab.repository.commitPatch(d.sha, f),
-                    ref: d.sha.substring(0, 7),
-                  ),
-                );
-              },
-            ),
+                },
+              ),
+      ),
     );
   }
 }

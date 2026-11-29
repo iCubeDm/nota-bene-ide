@@ -78,6 +78,24 @@ Color parse(String v) {
   throw FormatException('not a colour: $v');
 }
 
+/// `--pane-image` as (colour, spacing in thousandths of a pixel, across): a plain gradient draws once per `--pane-size`
+/// tile, a repeating one at its own spacing; `90deg` draws the lines down, the default across.
+Set<(Color, int, bool)> paperLines(Map<String, String> css) {
+  double px(String n, String unit) =>
+      double.parse(n) * (unit == 'mm' ? NbColors.mm : 1);
+  final tile = RegExp(r'^([\d.]+)(mm|px)').firstMatch(css['pane-size']!)!;
+  return {
+    for (final m in RegExp(
+      r'(repeating-)?linear-gradient\((90deg, )?(.+?) (?:0 )?1px, transparent 1px(?: ([\d.]+)(mm|px))?\)',
+    ).allMatches(css['pane-image']!))
+      (
+        parse(m[3]!),
+        (px(m[4] ?? tile[1]!, m[5] ?? tile[2]!) * 1000).round(),
+        m[2] == null,
+      ),
+  };
+}
+
 void main() {
   for (final theme in NbTheme.values) {
     test('${theme.name} matches theme.css', () {
@@ -116,6 +134,12 @@ void main() {
       ]) {
         expect(field, parse(css[token]!), reason: '--$token');
       }
+      expect(c.paneBg, parse(css['pane-bg']!), reason: '--pane-bg');
+      expect(paperLines(css), {
+        for (final (colour, step) in c.paper)
+          for (final across in [true, false])
+            (colour, (step * 1000).round(), across),
+      }, reason: '--pane-image');
     });
   }
 
@@ -141,7 +165,7 @@ void main() {
       final t = theme.data;
       expect(t.brightness, theme.dark ? Brightness.dark : Brightness.light);
       expect(t.extension<NbColors>(), theme.colors);
-      expect(t.scaffoldBackgroundColor, theme.colors.background);
+      expect(t.scaffoldBackgroundColor, theme.colors.paneBg);
     }
   });
 
