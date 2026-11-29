@@ -72,49 +72,12 @@ void main() {
     expect(spread(c, 192, 200), greaterThan(150));
   });
 
-  testWidgets('the bottom band is clear where it starts, blurred below', (
-    t,
-  ) async {
-    final c = await column(
-      t,
-      const BlurBand(top: false, fade: blurFade),
-      false,
-    );
-    expect(spread(c, 0, 8), greaterThan(150));
+  // no fade above the field: the blur starts at its top edge
+  testWidgets('the bottom band is blurred from its top edge down', (t) async {
+    final c = await column(t, const BlurBand(top: false), false);
+    expect(spread(c, 0, 8), lessThan(40));
     expect(spread(c, 192, 200), lessThan(40));
   });
-
-  // no frame: the band is blur and a fading tint only, and its blur steps are many and small so none reads as a strip
-  testWidgets(
-    'the bottom band is no frame: no border, a fading mask, blur in several steps',
-    (t) async {
-      await column(t, const BlurBand(top: false, fade: blurFade), false);
-      final band = find.byType(BlurBand);
-      expect(
-        find.descendant(of: band, matching: find.byType(Divider)),
-        findsNothing,
-      );
-      expect(
-        find.descendant(of: band, matching: find.byType(DecoratedBox)),
-        findsNothing,
-      );
-      final mask = t.widget<ShaderMask>(
-        find.descendant(of: band, matching: find.byType(ShaderMask)),
-      );
-      expect(mask.blendMode, BlendMode.dstIn);
-      final g = mask.shaderCallback(const Rect.fromLTWH(0, 0, 100, 200));
-      expect(g, isNotNull);
-      // the blur itself ramps in over the fade in small steps
-      final strips = find.descendant(
-        of: band,
-        matching: find.byType(BackdropFilter),
-      );
-      expect(
-        strips.evaluate().length,
-        greaterThanOrEqualTo(BlurBand.stepCount),
-      );
-    },
-  );
 
   // the bands lie over the paper, so they dim towards it, not towards the page colour
   testWidgets('a band tints towards the paper', (t) async {
@@ -122,7 +85,7 @@ void main() {
     await t.pumpWidget(
       MaterialApp(
         theme: NbTheme.githubLight.data,
-        home: const BlurBand(top: true, fade: blurFade),
+        home: const BlurBand(top: true),
       ),
     );
     final tint = t.widget<ColoredBox>(
