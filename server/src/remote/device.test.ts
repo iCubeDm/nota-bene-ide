@@ -10,7 +10,8 @@ import { verifiedBearer } from '../auth.ts';
 import { CONTROL_HEADER, controlToken } from '../system.ts';
 import { HOST_WINDOW_INFO } from '@nota-bene/shared';
 import { registerWindow, windowKey } from '../windows.ts';
-import { cleanName, computerName, DeviceChannel, goodPath } from './device.ts';
+import { cleanName, computerName, DeviceChannel, goodPath, type DeviceOptions } from './device.ts';
+import { OpenRefused, type Attached } from '../attach.ts';
 import { Windows, type ProvedWindow } from './discover.ts';
 import { CONN_WINDOW } from './mux.ts';
 import { generateKeyPair, type KeyPair } from './noise.ts';
@@ -72,7 +73,7 @@ async function windows() {
 }
 
 type Link = { phone: Phone; channel: DeviceChannel; dropped: () => boolean };
-function link(o: { windows: Windows; host: KeyPair; listed?: Set<string>; secret?: Buffer; onPaired?: (pub: Buffer, name?: string) => boolean; key?: KeyPair; expectHash?: string; hostName?: string }): Link {
+function link(o: { windows: Windows; host: KeyPair; listed?: Set<string>; secret?: Buffer; onPaired?: (pub: Buffer, name?: string) => boolean; key?: KeyPair; expectHash?: string; hostName?: string; attach?: DeviceOptions['attach'] }): Link {
   let dropped = false;
   let phone!: Phone;
   const channel = new DeviceChannel({
@@ -85,6 +86,7 @@ function link(o: { windows: Windows; host: KeyPair; listed?: Set<string>; secret
     isListed: (pub) => o.listed?.has(b64u(pub)) ?? false,
     ...(o.expectHash ? { deviceHash: o.expectHash } : {}),
     ...(o.hostName ? { hostName: o.hostName } : {}),
+    ...(o.attach ? { attach: o.attach } : {}),
   });
   phone = new Phone({ hostPub: o.host.pub, ...(o.key ? { key: o.key } : {}), send: (b) => queueMicrotask(() => channel.receive(b)) });
   closers.push(() => channel.close());
@@ -92,9 +94,9 @@ function link(o: { windows: Windows; host: KeyPair; listed?: Set<string>; secret
 }
 
 /** A listed phone with a finished handshake. */
-async function paired(w: Windows) {
+async function paired(w: Windows, attach?: DeviceOptions['attach']) {
   const key = generateKeyPair();
-  const l = link({ windows: w, host: hostKey(), listed: new Set([b64u(key.pub)]), key });
+  const l = link({ windows: w, host: hostKey(), listed: new Set([b64u(key.pub)]), key, ...(attach ? { attach } : {}) });
   l.phone.hello();
   await l.phone.ready;
   return l;
@@ -448,8 +450,15 @@ describe('recent folders (issue 750)', () => {
   };
   const agentsOf = async (port: number) =>
     ((await (await fetch(`http://127.0.0.1:${port}/info`, { headers: { authorization: (await verifiedBearer(port, 2000))! } })).json()) as { agents: { id: string; root: string }[] }).agents;
+  /** a phone that has seen the host stream list `n` recent folders */
+  const shown = async (n: number, attach?: DeviceOptions['attach']) => {
+    const l = await paired(await windows(), attach);
+    const h = l.phone.host();
+    await until(() => h.recents.some((r) => r.length === n));
+    return { ...l, h };
+  };
 
-  it('the host stream lists the recent folders with no window: newest first, one per folder, none hidden', async () => {
+  it('the host stream lists the recent folders with no window: newest first, one per folder, none hidden, never home or a root', async () => {
     await window();
     const other = dir('other'), old = dir('old'), gone = dir('gone');
     recordRecent(base(), other, 'claude', 500);
@@ -458,6 +467,9 @@ describe('recent folders (issue 750)', () => {
     recordRecent(base(), path.join(tmp, 'proj'), 'claude', 3000);
     recordRecent(base(), gone, 'claude', 4000);
     forgetRecent(base(), gone);
+    // no project can be the home folder or a file system root (the launcher and the switcher refuse them)
+    recordRecent(base(), os.homedir(), 'claude', 5000);
+    recordRecent(base(), path.parse(tmp).root, 'claude', 6000);
     const l = await paired(await windows());
     const h = l.phone.host();
     await until(() => h.lists.length > 0);
@@ -468,14 +480,22 @@ describe('recent folders (issue 750)', () => {
     ]);
   });
 
-  it('open: the folder opens as an agent of a running server, as the switcher opens it, and leaves the recent list', async () => {
-    const a = await window();
+  it('with no server running the host stream lists no recent folder, and open refuses: nothing could open it', async () => {
     const other = dir('other');
     recordRecent(base(), other, 'claude', 1000);
     const l = await paired(await windows());
     const h = l.phone.host();
-    await until(() => h.recents.some((r) => r.length === 1));
-    const r = await l.phone.ask({ kind: 'open', root: other, provider: 'claude' });
+    await until(() => h.lists.length > 0);
+    expect(h.recents.at(-1)).toEqual([]);
+    expect(await l.phone.ask({ kind: 'open', root: other, provider: 'claude' })).toMatchObject({ code: 4900 });
+  });
+
+  it('open: the folder opens as an agent of a running server, as the switcher opens it, and leaves the recent list', async () => {
+    const a = await window();
+    const other = dir('other');
+    recordRecent(base(), other, 'claude', 1000);
+    const { phone, h } = await shown(1);
+    const r = await phone.ask({ kind: 'open', root: other, provider: 'claude' });
     expect(r).toMatchObject({ code: 1000, body: { port: a.port, agent: expect.stringMatching(/^claude-/) } });
     const agent = (r.body as { agent: string }).agent;
     expect((await agentsOf(a.port)).find((x) => x.id === agent)?.root).toBe(other);
@@ -483,22 +503,32 @@ describe('recent folders (issue 750)', () => {
     await until(() => h.lists.some((x) => x.some((w) => w.agent === agent)), 2000);
     expect(h.recents.at(-1)).toEqual([]);
     expect(readRecent(base())[0]).toMatchObject({ root: other, provider: 'claude' });
-    // asked again (a second tap), the same agent
-    expect((await l.phone.ask({ kind: 'open', root: other, provider: 'claude' })).body).toEqual({ port: a.port, agent });
+    // what the phone is no longer shown, it cannot open
+    expect(await phone.ask({ kind: 'open', root: other, provider: 'claude' })).toMatchObject({ code: 4900 });
+    expect((await agentsOf(a.port)).filter((x) => x.root === other)).toHaveLength(1);
   });
 
-  it('open refuses anything but a recent folder with its agent: no window opens', async () => {
+  it('open refuses anything but a folder the host stream lists, with its agent: no window opens', async () => {
     const a = await window();
     const other = dir('other'), hidden = dir('hidden');
     dir('stranger');
+    // 11 more: the oldest is not among the 10 listed
+    for (let i = 0; i < 11; i++) recordRecent(base(), dir(`p${i}`), 'claude', 100 + i);
+    recordRecent(base(), path.join(tmp, 'proj'), 'claude', 900); // it has a window
     recordRecent(base(), other, 'claude', 1000);
     recordRecent(base(), hidden, 'claude', 2000);
     forgetRecent(base(), hidden);
-    const l = await paired(await windows());
+    recordRecent(base(), os.homedir(), 'claude', 3000);
+    recordRecent(base(), path.parse(tmp).root, 'claude', 4000);
+    const { phone } = await shown(10);
     const before = (await agentsOf(a.port)).length;
     for (const ask of [
       { root: path.join(tmp, 'stranger'), provider: 'claude' }, // not in Recent
       { root: hidden, provider: 'claude' }, // removed from Recent
+      { root: path.join(tmp, 'p1'), provider: 'claude' }, // in Recent, not listed
+      { root: path.join(tmp, 'proj'), provider: 'claude' }, // open already: not listed
+      { root: os.homedir(), provider: 'claude' },
+      { root: path.parse(tmp).root, provider: 'claude' },
       { root: path.relative(process.cwd(), other), provider: 'claude' },
       { root: 'other', provider: 'claude' },
       { root: `${other}/`, provider: 'claude' },
@@ -510,18 +540,37 @@ describe('recent folders (issue 750)', () => {
       { root: other, provider: 'codex' }, // an agent it was not opened with
       { root: other },
     ]) {
-      expect(await l.phone.ask({ kind: 'open', ...ask }), JSON.stringify(ask)).toMatchObject({ code: 4900 });
+      expect(await phone.ask({ kind: 'open', ...ask }), JSON.stringify(ask)).toMatchObject({ code: 4900 });
     }
     expect(await agentsOf(a.port)).toHaveLength(before);
     // the channel goes on
-    expect((await l.phone.http(a.port, 'GET', `${a.at}/info`)).status).toBe(200);
+    expect((await phone.http(a.port, 'GET', `${a.at}/info`)).status).toBe(200);
   });
 
-  it('open with no server running says it could not open the folder', async () => {
+  it('an open that ends after its channel went records nothing', async () => {
+    await window();
     const other = dir('other');
     recordRecent(base(), other, 'claude', 1000);
-    const l = await paired(await windows());
-    expect(await l.phone.ask({ kind: 'open', root: other, provider: 'claude' })).toMatchObject({ code: 4902 });
+    const gate = Promise.withResolvers<Attached | null>();
+    let asked = 0;
+    const { phone, channel } = await shown(1, () => (asked++, gate.promise));
+    void phone.ask({ kind: 'open', root: other, provider: 'claude' });
+    await until(() => asked === 1);
+    channel.close();
+    gate.resolve({ port: 1, agent: 'claude-abcdef', opened: true, shown: false, url: 'x' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(readRecent(base())[0]).toMatchObject({ root: other, at: 1000 });
+  });
+
+  it('a failed open passes on only what the server refused it with; anything else is a fixed reason', async () => {
+    await window();
+    const other = dir('other');
+    recordRecent(base(), other, 'claude', 1000);
+    let fail: Error = new OpenRefused('no such folder');
+    const { phone } = await shown(1, async () => { throw fail; });
+    expect(await phone.ask({ kind: 'open', root: other, provider: 'claude' })).toEqual({ code: 4902, reason: 'no such folder' });
+    fail = new Error(`EACCES: permission denied, open '${tmp}/private'`);
+    expect(await phone.ask({ kind: 'open', root: other, provider: 'claude' })).toEqual({ code: 4902, reason: 'the folder did not open' });
   });
 });
 

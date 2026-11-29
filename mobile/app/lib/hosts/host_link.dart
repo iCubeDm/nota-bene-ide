@@ -72,37 +72,48 @@ class HostLink extends ChangeNotifier {
   bool starting(HostRecent r) => _starting.contains(r.root);
 
   /// Asks the host to open [r]'s window and completes with it once the host lists it (issue 750). Fails when the host is
-  /// or goes offline, refuses it or could not open it, or does not list it within [wait].
+  /// or goes offline, refuses it or could not open it, or has not listed it within [wait] of the ask: longer than the
+  /// host's own bound on an open (CHANNEL.md).
   Future<HostWindow> open(
     HostRecent r, {
-    Duration wait = const Duration(seconds: 30),
+    Duration wait = const Duration(seconds: 90),
   }) async {
     final ch = _channel;
     if (ch == null) throw ChannelError('offline');
     _starting.add(r.root);
     _notify();
-    try {
-      final at = await ch.open(r);
-      final found = Completer<HostWindow>();
-      void look() {
-        if (found.isCompleted) return;
-        final w = _windows
-            .where((w) => w.port == at.port && w.agent == at.agent)
-            .firstOrNull;
-        if (w != null) return found.complete(w);
-        if (_state != LinkState.online) {
-          found.completeError(ChannelError('offline'));
-        }
+    final found = Completer<HostWindow>();
+    AgentAddress? at;
+    void look() {
+      if (found.isCompleted) return;
+      final a = at;
+      final w = a == null
+          ? null
+          : _windows
+                .where((w) => w.port == a.port && w.agent == a.agent)
+                .firstOrNull;
+      if (w != null) return found.complete(w);
+      if (_state != LinkState.online) {
+        found.completeError(ChannelError('offline'));
       }
+    }
 
-      addListener(look);
-      look();
-      try {
-        return await found.future.timeout(wait);
-      } finally {
-        removeListener(look);
-      }
+    addListener(look);
+    ch
+        .open(r)
+        .then(
+          (a) {
+            at = a;
+            look();
+          },
+          onError: (Object e) {
+            if (!found.isCompleted) found.completeError(e);
+          },
+        );
+    try {
+      return await found.future.timeout(wait);
     } finally {
+      removeListener(look);
       _starting.remove(r.root);
       _notify();
     }

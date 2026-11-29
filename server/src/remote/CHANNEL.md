@@ -153,9 +153,12 @@ The `OPEN` body names what the stream is:
   checks every 5 s while the stream is open). The phone sends nothing on it.
   `recent` (protocol 42, issue 750): the folders of the project switcher's Recent
   that no row shows, newest first, one per folder, at most 10, none the person
-  removed from it: `provider` is the agent it was last opened with, `at` that
-  launch in ms since epoch (0 for a folder known from before the list), `icon` as
-  a window's. A host before it sends none.
+  removed from it, never the home folder or a file system root, and none while
+  no server runs (nothing could open them): `provider` is the agent it was last
+  opened with, `at` that launch in ms since epoch (0 for a folder known from
+  before the list), `icon` as a window's. A `root` here is in the form the
+  launch stored (native: `C:\Users\x\proj` on Windows), not the wire form of
+  the rows. A host before it sends none.
   The phone ignores fields it does not know and treats every field but `port`,
   `provider` and `root` as optional; a window without those three is left out.
   The channel being up is the host's online state.
@@ -182,15 +185,19 @@ The `OPEN` body names what the stream is:
 
 - `{"kind":"open","root":"<a recent root>","provider":"claude"|"codex"|"omp"}`
   (protocol 42, issue 750): open a recent folder's window. The phone sends `END`
-  and nothing else. The host opens it only when the root and provider are one
-  of its Recent entries (byte for byte as `recent` lists them, removed ones out),
-  as the launcher and the switcher open a folder: an agent of the first running
+  and nothing else. The host opens it only when the root and provider are a row
+  of the latest `recent` it sent on this channel, byte for byte (what the phone
+  can open is what it was shown; a folder open already is not listed, so it is
+  refused, and one opened since that list gets the agent it has), as the launcher and the switcher open a folder: an agent of the first running
   server, the one the folder has when it is open already, its last session (if
   any) resumed. It answers with one message `{"port":n,"agent":"<id>"}`, the row the
   host stream lists from its next message, and `END`. Refused with `CLOSE` 4900:
   any other root or provider (a path not on the list, a relative or
   non-canonical spelling of one, another agent); 4902: no server is running, or
-  the server could not open it (the reason says why). Nothing else of the
+  the server could not open it (the reason is the server's refusal, or a fixed
+  text). The host takes up to about 61.5 s per running server (1.5 s to prove
+  it, 60 s for the open), so the phone waits longer (90 s for the answer and the
+  row together). Nothing else of the
   switcher is reachable: no other folder, no new folder, no other window's login.
   A host that does not know the kind closes it with 4900.
 

@@ -15,6 +15,9 @@ import { pidAlive } from './windows.ts';
 const PROVE_MS = 1500;
 const OPEN_MS = 60_000; // a backend's first start (Codex app-server, an ACP agent) may take a while
 
+/** A server refused the ask itself (its /control/open's 400: a bad folder or session); the message is its answer. */
+export class OpenRefused extends Error {}
+
 /** `shown`: a tab of that server shows the agent now (it was there, or moved to it): no browser to open */
 export type Attached = { port: number; agent: string; opened: boolean; shown: boolean; url: string };
 /**
@@ -64,7 +67,7 @@ export async function attachAgent(ask: AttachAsk, fetchFn: typeof fetch = fetch)
     } catch {
       continue;
     }
-    if (r.status === 400) throw new Error(await r.text());
+    if (r.status === 400) throw new OpenRefused(await r.text());
     if (!r.ok) continue; // 404, 501: an older server; 503: still starting
     const j = (await r.json().catch(() => null)) as { agent?: unknown; opened?: unknown; shown?: unknown } | null;
     if (typeof j?.agent !== 'string' || !AGENT_ID.test(j.agent)) continue;

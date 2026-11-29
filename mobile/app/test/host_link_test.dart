@@ -487,6 +487,14 @@ void main() {
           throwsA(isA<TimeoutException>()),
         );
         expect(l.starting(site), isFalse);
+        // the host does not answer at all: the one bound covers the ask too
+        ch.onOpen = (_) => Completer<AgentAddress>().future;
+        await expectLater(
+          l.open(site, wait: const Duration(milliseconds: 10)),
+          throwsA(isA<TimeoutException>()),
+        );
+        expect(l.starting(site), isFalse);
+        ch.onOpen = (_) async => const AgentAddress(4791, 'codex-s2s2s2');
         // the host goes offline while the window starts
         final waiting = l.open(site);
         await settle();
