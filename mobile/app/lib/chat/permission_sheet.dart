@@ -273,7 +273,7 @@ class _PromptCardState extends State<PromptCard> {
               20,
               20,
               20,
-              20 + BandInset.of(context) + blurFade,
+              20 + BandInset.of(context),
             ),
             obscureText: f.secret == true,
             autocorrect: false,

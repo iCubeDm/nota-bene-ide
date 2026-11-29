@@ -186,7 +186,7 @@ class _ChatScreenState extends State<ChatScreen> {
       if (target.currentContext != null) {
         // a third of the way down the part of the feed the bands leave free
         final view = _scroll.position.viewportDimension;
-        final free = view - _topClear - _band.value - blurFade;
+        final free = view - _topClear - _band.value;
         await Scrollable.ensureVisible(
           innerTarget?.currentContext ?? target.currentContext!,
           alignment: view <= 0
@@ -250,14 +250,12 @@ class _ChatScreenState extends State<ChatScreen> {
             key: const ValueKey('feed'),
             controller: _scroll,
             reverse: true,
-            // full width: the bubbles keep their own margins
+            // the card's width: the bubbles keep their own margins inside it
             padding: EdgeInsets.fromLTRB(
-              inset.left,
+              inset.left + 6,
               top,
-              inset.right,
+              inset.right + 6,
               band +
-                  // the blur's fade above the field
-                  (widget.bottom == null ? 0 : blurFade) +
                   // the floating Stop and paperclip must not cover the end of the last bubble
                   (clip ||
                           (widget.tab.connection.state == TabState.open &&
@@ -384,14 +382,40 @@ class _ChatScreenState extends State<ChatScreen> {
                 child: BackdropGroup(
                   child: Stack(
                     children: [
+                      // the web's paper card (.nb-card) between the bands, still: the feed scrolls over it and the paper
+                      // shows around it
+                      ValueListenableBuilder<double>(
+                        valueListenable: _band,
+                        builder: (context, band, _) => Positioned(
+                          top: top,
+                          left: inset.left + 6,
+                          right: inset.right + 6,
+                          bottom: band + 6,
+                          child: DecoratedBox(
+                            key: const ValueKey('chat-card'),
+                            decoration: BoxDecoration(
+                              color: c.card,
+                              border: Border.all(color: c.borderSoft),
+                              borderRadius: BorderRadius.circular(12),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x40000000),
+                                  offset: Offset(0, 1),
+                                  blurRadius: 3,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                       Positioned.fill(
                         child: Stack(
                           children: [_feed(inset, top), ?widget.overlay],
                         ),
                       ),
                       if (widget.bottom case final bottom?)
-                        // the field floats over the feed: the blur starts a little above it and runs to the nav bar; the field's
-                        // margins and the nav bar take taps, the fade above passes them to the feed
+                        // the field floats over the feed on a blur from its top edge to the nav bar; the field's margins and the
+                        // nav bar take taps
                         Positioned(
                           left: 0,
                           right: 0,
@@ -401,11 +425,11 @@ class _ChatScreenState extends State<ChatScreen> {
                             children: [
                               const Positioned(
                                 key: ValueKey('blur-bottom'),
-                                top: -blurFade,
+                                top: 0,
                                 left: 0,
                                 right: 0,
                                 bottom: 0,
-                                child: BlurBand(top: false, fade: blurFade),
+                                child: BlurBand(top: false),
                               ),
                               SizeReporter(
                                 onSize: (s) => _band.value = s.height,
