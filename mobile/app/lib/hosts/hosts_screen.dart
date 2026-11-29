@@ -340,10 +340,7 @@ class _SessionRow extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: c.accent,
                             shape: BoxShape.circle,
-                            border: Border.all(
-                              color: c.paneBg,
-                              width: 2,
-                            ),
+                            border: Border.all(color: c.paneBg, width: 2),
                           ),
                         ),
                       ),
