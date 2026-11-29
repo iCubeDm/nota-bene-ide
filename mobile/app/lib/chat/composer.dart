@@ -24,6 +24,7 @@ import 'draft_sync.dart';
 import 'media_card.dart' show WindowPicture;
 import 'message_field.dart';
 import 'nest_buttons.dart';
+import 'panes.dart' show shortScreen;
 import 'send_now.dart';
 import 'window_tab.dart';
 
@@ -366,6 +367,8 @@ class _ComposerState extends State<Composer> {
     controller: _text,
     focus: _focus,
     hint: t.messageHint,
+    // a short screen keeps its height for the feed
+    maxLines: shortScreen(context) ? 3 : 6,
     session: _session,
     open: open,
     whisperAvailable: transcribes(widget.tab),

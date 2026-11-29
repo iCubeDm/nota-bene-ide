@@ -250,11 +250,11 @@ class _ChatScreenState extends State<ChatScreen> {
             key: const ValueKey('feed'),
             controller: _scroll,
             reverse: true,
-            // the card's width: the bubbles keep their own margins inside it
+            // full width: the bubbles keep their own margins
             padding: EdgeInsets.fromLTRB(
-              inset.left + 6,
+              inset.left,
               top,
-              inset.right + 6,
+              inset.right,
               band +
                   // the floating Stop and paperclip must not cover the end of the last bubble
                   (clip ||
@@ -382,32 +382,6 @@ class _ChatScreenState extends State<ChatScreen> {
                 child: BackdropGroup(
                   child: Stack(
                     children: [
-                      // the web's paper card (.nb-card) between the bands, still: the feed scrolls over it and the paper
-                      // shows around it
-                      ValueListenableBuilder<double>(
-                        valueListenable: _band,
-                        builder: (context, band, _) => Positioned(
-                          top: top,
-                          left: inset.left + 6,
-                          right: inset.right + 6,
-                          bottom: band + 6,
-                          child: DecoratedBox(
-                            key: const ValueKey('chat-card'),
-                            decoration: BoxDecoration(
-                              color: c.card,
-                              border: Border.all(color: c.borderSoft),
-                              borderRadius: BorderRadius.circular(12),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Color(0x40000000),
-                                  offset: Offset(0, 1),
-                                  blurRadius: 3,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
                       Positioned.fill(
                         child: Stack(
                           children: [_feed(inset, top), ?widget.overlay],

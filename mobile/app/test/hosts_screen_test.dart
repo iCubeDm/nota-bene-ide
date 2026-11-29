@@ -11,6 +11,7 @@ import 'package:nb_app/hosts/hosts_screen.dart' show rowTime;
 import 'package:nb_app/hosts/host_link.dart';
 import 'package:nb_app/main.dart';
 import 'package:nb_app/store/hosts.dart';
+import 'package:nb_app/theme.dart';
 import 'package:nb_app/store/unread.dart';
 import 'package:nb_app/store/vault.dart';
 import 'package:nb_app/store/project_icons.dart';
@@ -127,6 +128,51 @@ void main() {
     final second = t.getTopLeft(find.text('Second')).dy;
     final site = t.getTopLeft(find.text('Site')).dy;
     expect(lead < second && second < site, isTrue);
+    links.dispose();
+  });
+
+  // the web's paper card (.nb-card), one per computer: its name and its windows on it, the paper between
+  testWidgets('each computer\'s windows lie on a paper card of its own', (
+    t,
+  ) async {
+    await hosts.add(paired(a, 'laptop'));
+    await hosts.add(paired(b, 'desktop'));
+    f.results.add(FakeChannel([window(4791, '/home/u/notes')]));
+    f.results.add(FakeChannel([window(4792, '/home/u/music')]));
+    final links = await pump(t);
+    final one = find.byKey(ValueKey('host-card-$a'));
+    final two = find.byKey(ValueKey('host-card-$b'));
+    expect(find.descendant(of: one, matching: find.text('laptop')), findsOne);
+    expect(
+      find.descendant(of: one, matching: find.textContaining('notes')),
+      findsOne,
+    );
+    expect(
+      find.descendant(of: two, matching: find.textContaining('music')),
+      findsOne,
+    );
+    final c = Theme.of(t.element(one)).extension<NbColors>()!;
+    final box = t.widget<Container>(one).decoration as BoxDecoration;
+    expect(box.color, c.card);
+    expect(box.border, Border.all(color: c.borderSoft));
+    expect(box.borderRadius, BorderRadius.circular(12));
+    // the paper shows between the cards, no line
+    Rect sheet(Finder card) => t.getRect(
+      find.descendant(of: card, matching: find.byType(DecoratedBox)).first,
+    );
+    expect(sheet(two).top, greaterThan(sheet(one).bottom));
+    expect(find.byType(Divider), findsNothing);
+    // a tap inks the card, not the Scaffold's Material under the paper
+    expect(
+      find.descendant(
+        of: one,
+        matching: find.ancestor(
+          of: find.textContaining('notes'),
+          matching: find.byType(Material),
+        ),
+      ),
+      findsWidgets,
+    );
     links.dispose();
   });
 
@@ -622,6 +668,14 @@ void main() {
         expect(find.text('site'), findsOneWidget);
         expect(find.text('Not open'), findsOneWidget);
         expect(find.text('15:30'), findsOneWidget);
+        // on the computer's card with its windows
+        expect(
+          find.descendant(
+            of: find.byKey(ValueKey('host-card-$a')),
+            matching: find.text('Not open'),
+          ),
+          findsOneWidget,
+        );
         expect(
           t.getTopLeft(find.text('Plan')).dy <
               t.getTopLeft(find.text('site')).dy,
