@@ -3,7 +3,7 @@ import 'package:flutter/gestures.dart' show HitTestResult;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nb_app/comments/comment_strip.dart';
 import 'package:nb_app/comments/comments_pane.dart';
-import 'package:nb_app/ui/blur_band.dart';
+import 'package:nb_app/theme.dart';
 import 'package:nb_protocol/nb_protocol.dart';
 
 import 'comments_test.dart' show c;
@@ -56,6 +56,29 @@ void main() {
     expect(box.bottom, 800);
   });
 
+  // the web's .nb-card: the paper shows around it and under the bands, the feed scrolls over it
+  testWidgets('the feed lies on a paper card between the bands', (t) async {
+    await open(t, events: many(3));
+    final card = find.byKey(const ValueKey('chat-card'));
+    final composer = t.getTopLeft(find.byKey(const ValueKey('composer'))).dy;
+    expect(t.getRect(card), Rect.fromLTRB(6, cover, 394, composer - 6));
+    final c = Theme.of(t.element(card)).extension<NbColors>()!;
+    final box = t.widget<DecoratedBox>(card).decoration as BoxDecoration;
+    expect(box.color, c.card);
+    expect(box.border, Border.all(color: c.borderSoft));
+    expect(box.borderRadius, BorderRadius.circular(12));
+    // under the feed: a message over it is the feed's
+    await t.pumpAndSettle();
+    expect(t.getRect(find.text('message 2')).overlaps(t.getRect(card)), isTrue);
+    expect(
+      find.ancestor(of: find.text('message 2'), matching: card),
+      findsNothing,
+    );
+    // the bubbles keep their 8 px margin inside the card, not from the screen's edge
+    final bubble = t.getRect(find.byKey(const ValueKey('bubble')).first);
+    expect(bubble.right, t.getRect(card).right - 8);
+  });
+
   testWidgets('the paddings keep the first and last message readable', (
     t,
   ) async {
@@ -65,12 +88,11 @@ void main() {
     final composer = t.getTopLeft(find.byKey(const ValueKey('composer'))).dy;
     // the band's own height (field, strip, nav bar) and a little air; a turn in progress adds room for Stop
     expect(r.tab!.windowState.busy, isTrue);
-    expect(p.bottom, closeTo(800 - composer + blurFade + 8 + 56, 0.5));
+    expect(p.bottom, closeTo(800 - composer + 8 + 56, 0.5));
     // at the end the newest message is above the field
-    // and clear of the blur's fade above the field
     expect(
       t.getBottomLeft(find.text('message 39')).dy,
-      lessThanOrEqualTo(composer - blurFade),
+      lessThanOrEqualTo(composer),
     );
     // at the other end the oldest is under the tabs, not behind them
     await t.fling(feed(), const Offset(0, 3000), 8000);
@@ -122,8 +144,12 @@ void main() {
         .evaluate()
         .length;
     expect(filters('blur-top'), 2);
-    // the bottom's blur grows in several small steps, so none shows as a strip
-    expect(filters('blur-bottom'), greaterThan(2));
+    // the bottom is one blur, from the field's top edge down
+    expect(filters('blur-bottom'), 1);
+    expect(
+      t.getRect(find.byKey(const ValueKey('blur-bottom'))).top,
+      t.getTopLeft(find.byKey(const ValueKey('composer'))).dy,
+    );
   });
 
   testWidgets('the message field has no border line of its own', (t) async {
@@ -223,7 +249,8 @@ void main() {
     expect(field.left, greaterThanOrEqualTo(40));
     expect(field.right, lessThanOrEqualTo(380));
     final p = padding(t);
-    expect((p.left, p.right), (40, 20));
+    // and the card's margin inside them
+    expect((p.left, p.right), (46, 26));
   });
 
   testWidgets('wide: Comments keeps the status bar clear without a header', (
@@ -258,7 +285,7 @@ void main() {
     expect(padding(t).bottom, greaterThan(before));
     expect(
       t.getBottomLeft(find.text('message 2')).dy,
-      lessThanOrEqualTo(strip - blurFade),
+      lessThanOrEqualTo(strip),
     );
   });
 
