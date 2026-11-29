@@ -115,4 +115,22 @@ void main() {
       );
     },
   );
+
+  // the bands lie over the paper, so they dim towards it, not towards the page colour
+  testWidgets('a band tints towards the paper', (t) async {
+    final c = NbTheme.githubLight.colors;
+    await t.pumpWidget(
+      MaterialApp(
+        theme: NbTheme.githubLight.data,
+        home: const BlurBand(top: true, fade: blurFade),
+      ),
+    );
+    final tint = t.widget<ColoredBox>(
+      find.descendant(
+        of: find.byType(BlurBand),
+        matching: find.byType(ColoredBox),
+      ),
+    );
+    expect(tint.color, c.paneBg.withValues(alpha: 0.55));
+  });
 }

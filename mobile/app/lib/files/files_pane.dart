@@ -65,15 +65,17 @@ class _FilesPaneState extends State<FilesPane>
       onGenerateRoute: (_) =>
           MaterialPageRoute<void>(builder: (_) => _PaneHome(tab: widget.tab)),
     );
-    return Padding(
-      padding: EdgeInsets.only(top: widget.topInset),
-      child: widget.topInset > 0
-          ? MediaQuery.removePadding(
-              context: context,
-              removeTop: true,
-              child: navigator,
-            )
-          : navigator,
+    return Paper(
+      child: Padding(
+        padding: EdgeInsets.only(top: widget.topInset),
+        child: widget.topInset > 0
+            ? MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                child: navigator,
+              )
+            : navigator,
+      ),
     );
   }
 }

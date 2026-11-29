@@ -8,6 +8,8 @@ import 'package:nb_app/chat/code_screen.dart';
 import 'package:nb_channel/nb_channel.dart';
 import 'package:nb_protocol/nb_protocol.dart' show TreeEntry;
 
+import 'package:nb_app/ui/paper.dart';
+
 import 'files_entry_test.dart' show tool, result;
 import 'support/fakes.dart';
 import 'support/rig.dart';
@@ -119,6 +121,18 @@ void main() {
         double top() =>
             t.getTopLeft(find.byKey(const ValueKey('folder-path'))).dy;
         expect(top(), greaterThanOrEqualTo(100));
+        // the paper runs under the header, as in the chat
+        expect(
+          t.getTopLeft(
+            find
+                .descendant(
+                  of: find.byType(FilesPane),
+                  matching: find.byType(Paper),
+                )
+                .first,
+          ),
+          t.getTopLeft(find.byType(FilesPane)),
+        );
         await t.tap(find.text('src'));
         await t.pumpAndSettle();
         expect(top(), greaterThanOrEqualTo(100));

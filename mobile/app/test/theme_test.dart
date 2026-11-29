@@ -165,7 +165,8 @@ void main() {
       final t = theme.data;
       expect(t.brightness, theme.dark ? Brightness.dark : Brightness.light);
       expect(t.extension<NbColors>(), theme.colors);
-      expect(t.scaffoldBackgroundColor, theme.colors.paneBg);
+      // a screen without paper keeps the page colour: the paper brings its own
+      expect(t.scaffoldBackgroundColor, theme.colors.background);
     }
   });
 

@@ -16,7 +16,10 @@ class Paper extends StatelessWidget {
       child: CustomPaint(
         painter: _Lines(c.paneBg, c.paper),
         isComplex: true,
-        child: RepaintBoundary(child: child),
+        child: RepaintBoundary(
+          // taps ink this surface; the Scaffold's Material lies under the paper, where its ripples would not show
+          child: Material(type: MaterialType.transparency, child: child),
+        ),
       ),
     );
   }

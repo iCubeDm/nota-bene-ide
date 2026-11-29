@@ -312,7 +312,7 @@ class _SessionRow extends StatelessWidget {
                         size: 20,
                         fill: c.muted,
                         fg: c.foreground,
-                        ring: Theme.of(context).scaffoldBackgroundColor,
+                        ring: c.paneBg,
                       ),
                       fallback: Container(
                         alignment: Alignment.center,
@@ -341,7 +341,7 @@ class _SessionRow extends StatelessWidget {
                             color: c.accent,
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: Theme.of(context).scaffoldBackgroundColor,
+                              color: c.paneBg,
                               width: 2,
                             ),
                           ),

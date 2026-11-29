@@ -35,4 +35,28 @@ void main() {
         ..rect(rect: Rect.fromLTWH(cm, 0, 1, 20), color: ten),
     );
   });
+
+  // an InkWell inks the nearest Material, which must be above the paper, not the Scaffold's under it
+  testWidgets('a tap ripples over the paper', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: NbTheme.darcula.data,
+        home: Scaffold(
+          body: Paper(
+            child: InkWell(key: const Key('row'), onTap: () {}),
+          ),
+        ),
+      ),
+    );
+    expect(
+      find.descendant(
+        of: find.byType(Paper),
+        matching: find.ancestor(
+          of: find.byKey(const Key('row')),
+          matching: find.byType(Material),
+        ),
+      ),
+      findsOneWidget,
+    );
+  });
 }

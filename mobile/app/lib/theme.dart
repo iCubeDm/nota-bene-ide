@@ -351,7 +351,7 @@ enum NbTheme {
     return ThemeData(
       colorScheme: scheme,
       brightness: dark ? Brightness.dark : Brightness.light,
-      scaffoldBackgroundColor: c.paneBg,
+      scaffoldBackgroundColor: c.background,
       dividerColor: c.border,
       appBarTheme: AppBarTheme(
         backgroundColor: c.popover,
