@@ -1718,6 +1718,20 @@
       "t": "windows",
       "windows": [
         {
+          "port": 4781,
+          "provider": "omp",
+          "root": "/home/u/notes"
+        }
+      ]
+    },
+    {
+      "t": "windows",
+      "windows": []
+    },
+    {
+      "t": "windows",
+      "windows": [
+        {
           "id": "claude:0123456789abcdef",
           "port": 4781,
           "provider": "claude",
@@ -1735,8 +1749,7 @@
         {
           "root": "/home/u/old",
           "provider": "claude",
-          "at": 0,
-          "icon": null
+          "at": 0
         },
         {
           "root": "/home/u/draft",
@@ -1744,20 +1757,6 @@
           "at": 1690000000000
         }
       ]
-    },
-    {
-      "t": "windows",
-      "windows": [
-        {
-          "port": 4781,
-          "provider": "omp",
-          "root": "/home/u/notes"
-        }
-      ]
-    },
-    {
-      "t": "windows",
-      "windows": []
     }
   ],
   "answers": {
