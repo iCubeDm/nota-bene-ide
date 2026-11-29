@@ -88,9 +88,7 @@ class BlurBand extends StatelessWidget {
                       ],
                       stops: stops,
                     ).createShader(r),
-                    child: ColoredBox(
-                      color: c.background.withValues(alpha: 0.55),
-                    ),
+                    child: ColoredBox(color: c.paneBg.withValues(alpha: 0.55)),
                   ),
                 ),
               ],

@@ -5,6 +5,7 @@ import 'package:local_auth/local_auth.dart';
 import 'package:local_auth_android/local_auth_android.dart';
 
 import '../l10n/app_localizations.dart';
+import '../ui/paper.dart';
 
 enum AuthResult { ok, failed, unavailable }
 
@@ -126,28 +127,30 @@ class _LockGateState extends State<LockGate> {
   Widget _lockScreen(BuildContext context) {
     final t = AppLocalizations.of(context);
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.lock_outline, size: 48),
-                const SizedBox(height: 16),
-                Text(
-                  t.lockTitle,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 12),
-                if (_last == AuthResult.unavailable)
-                  Text(t.noScreenLock, textAlign: TextAlign.center)
-                else ...[
-                  if (_last == AuthResult.failed) Text(t.lockFailed),
+      body: Paper(
+        child: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.lock_outline, size: 48),
                   const SizedBox(height: 16),
-                  FilledButton(onPressed: _ask, child: Text(t.unlock)),
+                  Text(
+                    t.lockTitle,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 12),
+                  if (_last == AuthResult.unavailable)
+                    Text(t.noScreenLock, textAlign: TextAlign.center)
+                  else ...[
+                    if (_last == AuthResult.failed) Text(t.lockFailed),
+                    const SizedBox(height: 16),
+                    FilledButton(onPressed: _ask, child: Text(t.unlock)),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

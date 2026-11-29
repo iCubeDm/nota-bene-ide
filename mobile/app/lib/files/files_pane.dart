@@ -17,6 +17,7 @@ import '../ui/insets.dart';
 import '../ui/folder_tabs.dart';
 import 'git_pages.dart';
 import 'repository.dart';
+import '../ui/paper.dart';
 import 'text_file_screen.dart' show ErrorRetry;
 
 /// How many of the session's files show before "Show all".
@@ -64,15 +65,17 @@ class _FilesPaneState extends State<FilesPane>
       onGenerateRoute: (_) =>
           MaterialPageRoute<void>(builder: (_) => _PaneHome(tab: widget.tab)),
     );
-    return Padding(
-      padding: EdgeInsets.only(top: widget.topInset),
-      child: widget.topInset > 0
-          ? MediaQuery.removePadding(
-              context: context,
-              removeTop: true,
-              child: navigator,
-            )
-          : navigator,
+    return Paper(
+      child: Padding(
+        padding: EdgeInsets.only(top: widget.topInset),
+        child: widget.topInset > 0
+            ? MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                child: navigator,
+              )
+            : navigator,
+      ),
     );
   }
 }
@@ -127,32 +130,34 @@ class _PaneHomeState extends State<_PaneHome> {
     final at = repo ? _at : 0;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: Column(
-        children: [
-          if (repo)
-            SizedBox(
-              height: 40,
-              child: FolderTabs(
-                labels: [
-                  t.tabFiles,
-                  webString(WebKey.vcsChanges, lang),
-                  t.tabLog,
+      body: Paper(
+        child: Column(
+          children: [
+            if (repo)
+              SizedBox(
+                height: 40,
+                child: FolderTabs(
+                  labels: [
+                    t.tabFiles,
+                    webString(WebKey.vcsChanges, lang),
+                    t.tabLog,
+                  ],
+                  at: at.toDouble(),
+                  onTap: (i) => setState(() => _at = i),
+                ),
+              ),
+            Expanded(
+              child: IndexedStack(
+                index: at,
+                children: [
+                  FolderPage(tab: widget.tab, dir: ''),
+                  if (repo) ChangesPage(tab: widget.tab),
+                  if (repo) LogPage(tab: widget.tab),
                 ],
-                at: at.toDouble(),
-                onTap: (i) => setState(() => _at = i),
               ),
             ),
-          Expanded(
-            child: IndexedStack(
-              index: at,
-              children: [
-                FolderPage(tab: widget.tab, dir: ''),
-                if (repo) ChangesPage(tab: widget.tab),
-                if (repo) LogPage(tab: widget.tab),
-              ],
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -431,62 +436,64 @@ class _FolderPageState extends State<FolderPage> {
         : widget.dir;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              if (!_root)
-                IconButton(
-                  tooltip: t.folderUp,
-                  icon: const Icon(Icons.arrow_back),
-                  onPressed: () => Navigator.of(context).maybePop(),
-                )
-              else
-                const SizedBox(width: 16),
-              Expanded(
-                child: Text(
-                  pathTail(title),
-                  key: const ValueKey('folder-path'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: c.foreground,
+      body: Paper(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                if (!_root)
+                  IconButton(
+                    tooltip: t.folderUp,
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  )
+                else
+                  const SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    pathTail(title),
+                    key: const ValueKey('folder-path'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: c.foreground,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+              child: TextField(
+                controller: _query,
+                onChanged: _typed,
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: t.searchFiles,
+                  prefixIcon: const Icon(Icons.search, size: 20),
+                  suffixIcon: _query.text.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.close, size: 18),
+                          onPressed: () {
+                            _query.clear();
+                            _typed('');
+                          },
+                        ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(22),
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-            child: TextField(
-              controller: _query,
-              onChanged: _typed,
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: t.searchFiles,
-                prefixIcon: const Icon(Icons.search, size: 20),
-                suffixIcon: _query.text.isEmpty
-                    ? null
-                    : IconButton(
-                        icon: const Icon(Icons.close, size: 18),
-                        onPressed: () {
-                          _query.clear();
-                          _typed('');
-                        },
-                      ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(22),
-                ),
-              ),
             ),
-          ),
-          Expanded(child: _hits != null ? _results(t, c) : _listing(t, c)),
-        ],
+            Expanded(child: _hits != null ? _results(t, c) : _listing(t, c)),
+          ],
+        ),
       ),
     );
   }

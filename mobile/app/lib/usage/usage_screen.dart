@@ -12,6 +12,7 @@ import '../files/repository.dart' show FilesError;
 import '../l10n/app_localizations.dart';
 import '../ui/insets.dart';
 import 'format.dart';
+import '../ui/paper.dart';
 
 const _pollMs = 2000;
 const _agentsShown = 12,
@@ -165,52 +166,54 @@ class _UsageScreenState extends State<UsageScreen> {
           ),
         ],
       ),
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(16, 16, 16, bottomRoom(context)),
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              for (final (p, label) in _providers)
-                ChoiceChip(
-                  label: Text(label),
-                  selected: _provider == p,
-                  onSelected: (_) => _choose(provider: p),
-                ),
-            ],
-          ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              for (final (p, key) in _periods)
-                ChoiceChip(
-                  label: Text(usageString(key, lang)),
-                  selected: _period == p,
-                  onSelected: (_) => _choose(period: p),
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          if (_error != null)
-            Text(
-              usageTemplate(UsageKey.usageLoadFail, lang, [_error!]),
-              style: TextStyle(color: theme.colorScheme.error, fontSize: 13),
+      body: Paper(
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(16, 16, 16, bottomRoom(context)),
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final (p, label) in _providers)
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: _provider == p,
+                    onSelected: (_) => _choose(provider: p),
+                  ),
+              ],
             ),
-          if (shown?.importing ?? false)
-            Text(
-              usageString(UsageKey.usageImporting, lang),
-              style: const TextStyle(color: Colors.orange, fontSize: 13),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final (p, key) in _periods)
+                  ChoiceChip(
+                    label: Text(usageString(key, lang)),
+                    selected: _period == p,
+                    onSelected: (_) => _choose(period: p),
+                  ),
+              ],
             ),
-          if (shown == null && _error == null)
-            Text(usageString(UsageKey.usageLoading, lang), style: muted),
-          if (shown != null)
-            if (_live(shown))
-              _Report(r: shown, lang: lang)
-            else
-              Text(usageString(UsageKey.usageEmpty, lang), style: muted),
-        ],
+            const SizedBox(height: 16),
+            if (_error != null)
+              Text(
+                usageTemplate(UsageKey.usageLoadFail, lang, [_error!]),
+                style: TextStyle(color: theme.colorScheme.error, fontSize: 13),
+              ),
+            if (shown?.importing ?? false)
+              Text(
+                usageString(UsageKey.usageImporting, lang),
+                style: const TextStyle(color: Colors.orange, fontSize: 13),
+              ),
+            if (shown == null && _error == null)
+              Text(usageString(UsageKey.usageLoading, lang), style: muted),
+            if (shown != null)
+              if (_live(shown))
+                _Report(r: shown, lang: lang)
+              else
+                Text(usageString(UsageKey.usageEmpty, lang), style: muted),
+          ],
+        ),
       ),
     );
   }

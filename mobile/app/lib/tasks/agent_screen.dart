@@ -15,6 +15,7 @@ import '../comments/strings.g.dart';
 import '../files/repository.dart';
 import '../theme.dart';
 import 'poll.dart';
+import '../ui/paper.dart';
 
 const agentPoll = Duration(milliseconds: 1500);
 const _backoffMax = Duration(seconds: 30);
@@ -160,51 +161,54 @@ class _AgentScreenState extends State<AgentScreen> {
             ),
         ],
       ),
-      body: FileOpener(
-        tab: widget.tab,
-        child: _gone && feed == null
-            ? note(webString(WebKey.agentGone, lang))
-            : feed == null
-            ? (_error != null
-                  ? note(
-                      batchTemplate(BatchKey.agentFailed, lang, [_error!]),
-                      color: c.destructive,
-                    )
-                  : note(webString(WebKey.agentLoading, lang)))
-            : ListView.builder(
-                key: const ValueKey('agent-feed'),
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                itemCount: rows.length + (_error != null ? 1 : 0),
-                itemBuilder: (context, i) {
-                  if (i == rows.length) {
-                    return note(
-                      batchTemplate(BatchKey.agentFailed, lang, [_error!]),
-                      color: c.destructive,
-                    );
-                  }
-                  final row = rows[i];
-                  final it = row.items.first;
-                  final inner = row.isGroup
-                      ? ToolGroup(
-                          items: row.items.cast<ToolItem>(),
-                          live: _running && i == rows.length - 1,
-                        )
-                      : FeedItemView(it);
-                  return KeyedSubtree(
-                    key: ValueKey(row.key),
-                    child: inAgentTurn(it)
-                        ? AgentBubble(
-                            first:
-                                i == 0 || !inAgentTurn(rows[i - 1].items.last),
-                            last:
-                                i == rows.length - 1 ||
-                                !inAgentTurn(rows[i + 1].items.first),
-                            child: inner,
+      body: Paper(
+        child: FileOpener(
+          tab: widget.tab,
+          child: _gone && feed == null
+              ? note(webString(WebKey.agentGone, lang))
+              : feed == null
+              ? (_error != null
+                    ? note(
+                        batchTemplate(BatchKey.agentFailed, lang, [_error!]),
+                        color: c.destructive,
+                      )
+                    : note(webString(WebKey.agentLoading, lang)))
+              : ListView.builder(
+                  key: const ValueKey('agent-feed'),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  itemCount: rows.length + (_error != null ? 1 : 0),
+                  itemBuilder: (context, i) {
+                    if (i == rows.length) {
+                      return note(
+                        batchTemplate(BatchKey.agentFailed, lang, [_error!]),
+                        color: c.destructive,
+                      );
+                    }
+                    final row = rows[i];
+                    final it = row.items.first;
+                    final inner = row.isGroup
+                        ? ToolGroup(
+                            items: row.items.cast<ToolItem>(),
+                            live: _running && i == rows.length - 1,
                           )
-                        : inner,
-                  );
-                },
-              ),
+                        : FeedItemView(it);
+                    return KeyedSubtree(
+                      key: ValueKey(row.key),
+                      child: inAgentTurn(it)
+                          ? AgentBubble(
+                              first:
+                                  i == 0 ||
+                                  !inAgentTurn(rows[i - 1].items.last),
+                              last:
+                                  i == rows.length - 1 ||
+                                  !inAgentTurn(rows[i + 1].items.first),
+                              child: inner,
+                            )
+                          : inner,
+                    );
+                  },
+                ),
+        ),
       ),
     );
   }

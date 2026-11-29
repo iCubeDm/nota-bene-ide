@@ -24,6 +24,7 @@ import 'message_selection.dart';
 import 'paragraph.dart';
 import 'tool_group.dart';
 import 'window_tab.dart';
+import '../ui/paper.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -370,121 +371,123 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     _seeded = true;
     return Scaffold(
-      body: FileOpener(
-        tab: widget.tab,
-        child: ParagraphHost(
-          targets: _paragraphs..topInset = top,
-          child: FloatingRoom(
-            clip: _clip,
-            band: _bandTop,
-            child: BandInset(
-              inset: _band,
-              child: BackdropGroup(
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: Stack(
-                        children: [_feed(inset, top), ?widget.overlay],
-                      ),
-                    ),
-                    if (widget.bottom case final bottom?)
-                      // the field floats over the feed: the blur starts a little above it and runs to the nav bar; the field's
-                      // margins and the nav bar take taps, the fade above passes them to the feed
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
+      body: Paper(
+        child: FileOpener(
+          tab: widget.tab,
+          child: ParagraphHost(
+            targets: _paragraphs..topInset = top,
+            child: FloatingRoom(
+              clip: _clip,
+              band: _bandTop,
+              child: BandInset(
+                inset: _band,
+                child: BackdropGroup(
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
                         child: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            const Positioned(
-                              key: ValueKey('blur-bottom'),
-                              top: -blurFade,
-                              left: 0,
-                              right: 0,
-                              bottom: 0,
-                              child: BlurBand(top: false, fade: blurFade),
-                            ),
-                            SizeReporter(
-                              onSize: (s) => _band.value = s.height,
-                              child: Listener(
-                                key: const ValueKey('band-solid-bottom'),
-                                behavior: HitTestBehavior.opaque,
-                                child: Padding(
-                                  padding: EdgeInsets.fromLTRB(
-                                    inset.left,
-                                    0,
-                                    inset.right,
-                                    safe,
-                                  ),
-                                  child: CompositedTransformTarget(
-                                    link: _bandTop,
-                                    child: bottom,
+                          children: [_feed(inset, top), ?widget.overlay],
+                        ),
+                      ),
+                      if (widget.bottom case final bottom?)
+                        // the field floats over the feed: the blur starts a little above it and runs to the nav bar; the field's
+                        // margins and the nav bar take taps, the fade above passes them to the feed
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              const Positioned(
+                                key: ValueKey('blur-bottom'),
+                                top: -blurFade,
+                                left: 0,
+                                right: 0,
+                                bottom: 0,
+                                child: BlurBand(top: false, fade: blurFade),
+                              ),
+                              SizeReporter(
+                                onSize: (s) => _band.value = s.height,
+                                child: Listener(
+                                  key: const ValueKey('band-solid-bottom'),
+                                  behavior: HitTestBehavior.opaque,
+                                  child: Padding(
+                                    padding: EdgeInsets.fromLTRB(
+                                      inset.left,
+                                      0,
+                                      inset.right,
+                                      safe,
+                                    ),
+                                    child: CompositedTransformTarget(
+                                      link: _bandTop,
+                                      child: bottom,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                    ValueListenableBuilder<double>(
-                      valueListenable: _band,
-                      builder: (context, band, _) => Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: band,
-                        child: ListenableBuilder(
-                          listenable: widget.tab.windowState,
-                          builder: (context, _) =>
-                              widget.tab.windowState.feed.compacting
-                              ? IgnorePointer(
-                                  child: LinearProgressIndicator(
-                                    minHeight: 2,
-                                    color: c.accent,
-                                  ),
-                                )
-                              : const SizedBox.shrink(),
-                        ),
-                      ),
-                    ),
-                    if (widget.showHeader)
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        height: top,
-                        child: const BlurBand(
-                          key: ValueKey('blur-top'),
-                          top: true,
-                        ),
-                      ),
-                    if (widget.showHeader)
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        height: top - 4,
-                        child: const Listener(
-                          key: ValueKey('band-solid-top'),
-                          behavior: HitTestBehavior.opaque,
-                        ),
-                      ),
-                    if (widget.showHeader)
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        child: SafeArea(
-                          bottom: false,
-                          child: ChatHeader(
-                            tab: widget.tab,
-                            onTapTitle: widget.onTapTitle,
-                            onTapRing: widget.onTapRing,
-                            actions: widget.actions,
+                      ValueListenableBuilder<double>(
+                        valueListenable: _band,
+                        builder: (context, band, _) => Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: band,
+                          child: ListenableBuilder(
+                            listenable: widget.tab.windowState,
+                            builder: (context, _) =>
+                                widget.tab.windowState.feed.compacting
+                                ? IgnorePointer(
+                                    child: LinearProgressIndicator(
+                                      minHeight: 2,
+                                      color: c.accent,
+                                    ),
+                                  )
+                                : const SizedBox.shrink(),
                           ),
                         ),
                       ),
-                  ],
+                      if (widget.showHeader)
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          height: top,
+                          child: const BlurBand(
+                            key: ValueKey('blur-top'),
+                            top: true,
+                          ),
+                        ),
+                      if (widget.showHeader)
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          height: top - 4,
+                          child: const Listener(
+                            key: ValueKey('band-solid-top'),
+                            behavior: HitTestBehavior.opaque,
+                          ),
+                        ),
+                      if (widget.showHeader)
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          child: SafeArea(
+                            bottom: false,
+                            child: ChatHeader(
+                              tab: widget.tab,
+                              onTapTitle: widget.onTapTitle,
+                              onTapRing: widget.onTapRing,
+                              actions: widget.actions,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),

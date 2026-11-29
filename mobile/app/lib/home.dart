@@ -15,6 +15,7 @@ import 'l10n/app_localizations.dart';
 import 'notify/visible.dart';
 import 'store/hosts.dart';
 import 'store/unread.dart';
+import 'ui/paper.dart';
 
 typedef ChatBuilder = Widget Function(String hostId, HostWindow w);
 
@@ -163,37 +164,40 @@ class _HomeState extends State<Home> {
             ),
         ],
       ),
-      body: empty
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(t.noHosts, textAlign: TextAlign.center),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: widget.onPair,
-                      icon: const Icon(Icons.qr_code_scanner),
-                      label: Text(t.pairHost),
-                    ),
-                  ],
+      body: Paper(
+        child: empty
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(t.noHosts, textAlign: TextAlign.center),
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        onPressed: widget.onPair,
+                        icon: const Icon(Icons.qr_code_scanner),
+                        label: Text(t.pairHost),
+                      ),
+                    ],
+                  ),
                 ),
+              )
+            : HostsList(
+                links: widget.links.all,
+                unread: widget.unread,
+                icons: widget.icons,
+                clock: widget.clock,
+                onOpen: _open,
+                onForget: (l) => widget.hosts.forget(l.host.id),
+                onMarkRead: _markRead,
+                onRename: (l) =>
+                    renameHostDialog(context, widget.hosts, l.host),
+                onRefresh: widget.links.refresh,
+                onSetIcon: (l, w) => setProjectIconFlow(context, l, w),
+                onRemoveIcon: (l, w) => removeProjectIconFlow(context, l, w),
               ),
-            )
-          : HostsList(
-              links: widget.links.all,
-              unread: widget.unread,
-              icons: widget.icons,
-              clock: widget.clock,
-              onOpen: _open,
-              onForget: (l) => widget.hosts.forget(l.host.id),
-              onMarkRead: _markRead,
-              onRename: (l) => renameHostDialog(context, widget.hosts, l.host),
-              onRefresh: widget.links.refresh,
-              onSetIcon: (l, w) => setProjectIconFlow(context, l, w),
-              onRemoveIcon: (l, w) => removeProjectIconFlow(context, l, w),
-            ),
+      ),
     );
   }
 }
