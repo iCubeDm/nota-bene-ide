@@ -27,6 +27,10 @@ void main() {
 
   Rect rectOf(WidgetTester t, Finder f) => t.getRect(f);
 
+  // the margins are inside the chat's paper card
+  Rect card(WidgetTester t) =>
+      t.getRect(find.byKey(const ValueKey('chat-card')));
+
   testWidgets(
     'a reply fills the width from 8 px at the left to 28 at the right',
     (t) async {
@@ -35,8 +39,8 @@ void main() {
         agent({'t': 'message', 'id': 'a1', 'text': 'Short'}),
       ]);
       final b = rectOf(t, find.byKey(const ValueKey('agent-bubble')));
-      expect(b.left, 8);
-      expect(b.right, 400 - 28);
+      expect(b.left, card(t).left + 8);
+      expect(b.right, card(t).right - 28);
       final c = Theme.of(
         t.element(find.byType(ChatScreen)),
       ).extension<NbColors>()!;
@@ -48,20 +52,23 @@ void main() {
     },
   );
 
-  testWidgets('a short user message shrinks to the right, 8 px from the edge', (
+  testWidgets(
+    'a short user message shrinks to the right, 8 px from the card\'s edge',
+    (t) async {
+      await open(t, [user('u1', 'Hi')]);
+      final b = rectOf(t, find.byKey(const ValueKey('bubble')));
+      expect(b.right, card(t).right - 8);
+      expect(b.width, lessThan(100));
+    },
+  );
+
+  testWidgets('a long user message stops 28 px from the card\'s left edge', (
     t,
   ) async {
-    await open(t, [user('u1', 'Hi')]);
-    final b = rectOf(t, find.byKey(const ValueKey('bubble')));
-    expect(b.right, 400 - 8);
-    expect(b.width, lessThan(100));
-  });
-
-  testWidgets('a long user message stops 28 px from the left edge', (t) async {
     await open(t, [user('u1', 'word ' * 120)]);
     final b = rectOf(t, find.byKey(const ValueKey('bubble')));
-    expect(b.left, 28);
-    expect(b.right, 400 - 8);
+    expect(b.left, card(t).left + 28);
+    expect(b.right, card(t).right - 8);
   });
 
   testWidgets(

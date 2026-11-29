@@ -1,5 +1,6 @@
 // The blur under floating chrome (the header and tabs on top, the message field below), as in Telegram: what scrolls
-// under it is blurred and dimmed, strongest at the screen's edge and fading to clear toward the feed, no hard edge.
+// under it is blurred and dimmed: on top strongest at the screen's edge and fading to clear toward the feed, below
+// evenly from the field's top edge.
 // One backdrop filter per band, shared through the nearest BackdropGroup.
 import 'dart:ui' show ImageFilter;
 
@@ -8,24 +9,13 @@ import 'package:flutter/rendering.dart';
 
 import '../theme.dart';
 
-/// How far above the field's top the bottom blur begins to fade in.
-const blurFade = 44.0;
-
-/// The blurred band: [top] puts the strong end at its top edge, else at its bottom edge. The blur is stepped, strips of
-/// less and less sigma toward the clear end (a backdrop filter inside a mask would read an empty layer and blur nothing),
-/// and the dimming over it is a gradient. The top band is all fade; the bottom's clear end is [fade] long. Passes touches
-/// through: the solid parts of the chrome take their own.
+/// The blurred band: [top] puts it at the top, strongest at its top edge and fading to clear toward the feed; the bottom
+/// band is one even blur from its top edge (the field's) down. The top band's blur is stepped, strips of less sigma toward
+/// its clear end (a backdrop filter inside a mask would read an empty layer and blur nothing), and its dimming is a
+/// gradient. Passes touches through: the solid parts of the chrome take their own.
 class BlurBand extends StatelessWidget {
-  const BlurBand({super.key, required this.top, this.fade});
+  const BlurBand({super.key, required this.top});
   final bool top;
-  final double? fade;
-
-  // the bottom band's sigma, from the clear end in
-  static const _steps = [1.0, 2.5, 4.5, 7.0, 9.5];
-
-  /// How many strips the bottom's ramp has (the last, the strongest, comes after them).
-  @visibleForTesting
-  static int get stepCount => _steps.length + 1;
 
   Widget _strip(double sigma) => ClipRect(
     child: BackdropFilter.grouped(
@@ -42,66 +32,52 @@ class BlurBand extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).extension<NbColors>()!;
+    final tint = ColoredBox(color: c.paneBg.withValues(alpha: 0.55));
     return IgnorePointer(
       child: ExcludeSemantics(
-        child: LayoutBuilder(
-          builder: (context, box) {
-            // the dimming along the band: 1 at the strong end, 0 at the clear one
-            final ramp = fade == null || box.maxHeight <= 0
-                ? 0.6
-                : (fade! / box.maxHeight).clamp(0.0, 1.0);
-            final alphas = top ? [1.0, 1.0, 0.0] : [0.0, 1.0, 1.0];
-            final stops = top ? [0.0, 1 - ramp, 1.0] : [0.0, ramp, 1.0];
-            return Stack(
-              children: [
-                // the last stretch before the clear end is not blurred at all
-                Positioned.fill(
-                  child: top
-                      ? Column(
-                          children: [
-                            Expanded(flex: 4, child: _strip(12)),
-                            Expanded(flex: 3, child: _strip(5)),
-                            const Spacer(flex: 3),
-                          ],
-                        )
-                      : Column(
-                          children: [
-                            // many small steps from nothing to full: one big step would show as the edge of a strip
-                            for (final s in _steps)
-                              SizedBox(
-                                height: (fade ?? 0) / _steps.length,
-                                child: _strip(s),
-                              ),
-                            Expanded(child: _strip(12)),
-                          ],
-                        ),
-                ),
-                Positioned.fill(
-                  child: ShaderMask(
-                    blendMode: BlendMode.dstIn,
-                    shaderCallback: (r) => LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        for (final a in alphas)
-                          Colors.black.withValues(alpha: a),
+        child: top
+            ? Stack(
+                children: [
+                  // the last stretch before the clear end is not blurred at all
+                  Positioned.fill(
+                    child: Column(
+                      children: [
+                        Expanded(flex: 4, child: _strip(12)),
+                        Expanded(flex: 3, child: _strip(5)),
+                        const Spacer(flex: 3),
                       ],
-                      stops: stops,
-                    ).createShader(r),
-                    child: ColoredBox(color: c.paneBg.withValues(alpha: 0.55)),
+                    ),
                   ),
-                ),
-              ],
-            );
-          },
-        ),
+                  Positioned.fill(
+                    child: ShaderMask(
+                      blendMode: BlendMode.dstIn,
+                      shaderCallback: (r) => LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          for (final a in const [1.0, 1.0, 0.0])
+                            Colors.black.withValues(alpha: a),
+                        ],
+                        stops: const [0.0, 0.4, 1.0],
+                      ).createShader(r),
+                      child: tint,
+                    ),
+                  ),
+                ],
+              )
+            : Stack(
+                children: [
+                  Positioned.fill(child: _strip(12)),
+                  Positioned.fill(child: tint),
+                ],
+              ),
       ),
     );
   }
 }
 
-/// The room the floating chrome takes at the bottom of a feed (the field, its strip, the nav bar and the fade above
-/// them), for what scrolls into view in it.
+/// The room the floating chrome takes at the bottom of a feed (the field, its strip and the nav bar), for what scrolls
+/// into view in it.
 class BandInset extends InheritedNotifier<ValueNotifier<double>> {
   const BandInset({
     super.key,
