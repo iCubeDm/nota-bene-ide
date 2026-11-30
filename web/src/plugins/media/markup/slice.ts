@@ -1,6 +1,6 @@
 import { type RootState, enterRoot } from '@/sdk';
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
-import { MARK_COLORS, type MarkColor, type MediaShape } from '@nota-bene/shared';
+import { MARK_COLORS, type MarkColor, type MediaPage, type MediaShape } from '@nota-bene/shared';
 
 /** `polygon`: the Mask tool (issue 447, from `polygons`); `select`: picks a drawn shape to move, reshape or delete (issue 729). */
 export type MarkTool = 'select' | 'rect' | 'ellipse' | 'pen' | 'arrow' | 'polygon';
@@ -15,6 +15,8 @@ export type Draft = {
    * shape was added after it, else drops the last shape.
    */
   edits?: { index: number; prev: MediaShape; n: number; removed?: true }[];
+  /** The page the picture was opened from to be marked up (issue 754): its drawings name it; leaving the mode forgets it. */
+  page?: MediaPage;
 };
 /** `drafts`: the current folder's, by tab id; `parked`: the other folders' (by root), put back on a switch back. */
 export type MarkupState = { drafts: Record<string, Draft>; root: string | null; parked: Record<string, Record<string, Draft>> };
@@ -27,8 +29,21 @@ export const markupSlice = createSlice({
   initialState: (): MarkupState => ({ drafts: {}, root: null, parked: {} }),
   reducers: {
     setMode: {
-      reducer: (s, a: PayloadAction<{ tabId: string; on: boolean }>) => void (draftOf(s, a.payload.tabId).on = a.payload.on),
+      reducer: (s, a: PayloadAction<{ tabId: string; on: boolean }>) => {
+        const d = draftOf(s, a.payload.tabId);
+        d.on = a.payload.on;
+        if (!d.on) delete d.page;
+      },
       prepare: (tabId: string, on: boolean) => ({ payload: { tabId, on } }),
+    },
+    /** The mode on for a picture of `page` (issue 754): what is drawn now is on that page. */
+    markOnPage: {
+      reducer: (s, a: PayloadAction<{ tabId: string; page: MediaPage }>) => {
+        const d = draftOf(s, a.payload.tabId);
+        d.on = true;
+        d.page = a.payload.page;
+      },
+      prepare: (tabId: string, page: MediaPage) => ({ payload: { tabId, page } }),
     },
     setTool: {
       reducer: (s, a: PayloadAction<{ tabId: string; tool: MarkTool }>) => {
@@ -138,6 +153,6 @@ export const markupSlice = createSlice({
   }),
 });
 
-export const { setMode, setTool, setColor, addShape, select, removeShape, replaceShape, commitEdit, undo, clear, dropShapes } = markupSlice.actions;
+export const { setMode, markOnPage, setTool, setColor, addShape, select, removeShape, replaceShape, commitEdit, undo, clear, dropShapes } = markupSlice.actions;
 
 export const selectDraft = (s: RootState, tabId: string): Draft => s.markup.drafts[tabId] ?? EMPTY;

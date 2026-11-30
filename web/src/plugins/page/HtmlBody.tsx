@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isPageAnchor, isTextAnchor, type FileSource } from '@nota-bene/shared';
 import { scrollRangeIntoView, scrollRectIntoView, rangeForAnchor, useT, useAppDispatch, useAppSelector, openFile, clearJump, selectJump, editable, useFeature, type FileBar, outOf, pageRendered, type PendingComment, useService } from '@/sdk';
-import { areaAnchor, areaRect, elementAnchor, nearOf, pickTarget, resolvePage, toUserBox } from './anchor.ts';
+import { areaAnchor, areaRect, elementAnchor, nearOf, pagePicture, pickTarget, resolvePage, toUserBox } from './anchor.ts';
 import { preparePage } from './prep.ts';
 
 /** how often (ms) a shown page is measured: the frame takes the page's height, so the pane scrolls it */
@@ -38,6 +38,7 @@ export function HtmlBody({ text: html, path, src, fileRef, tabId, active, bar }:
   text: string; path: string; src: string; fileRef: string | undefined; tabId: string; active: boolean; bar: FileBar;
 }) {
   const { CommentPopup, HighlightLayer, flashRange, flashRects, selectComments } = useService('comments');
+  const { markPageImage } = useService('media');
   const t = useT();
   const dispatch = useAppDispatch();
   const baseDir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : undefined;
@@ -162,6 +163,9 @@ export function HtmlBody({ text: html, path, src, fileRef, tabId, active, bar }:
       }
       const el = pickTarget(targetOf(e) ?? doc.body);
       if (!el) return;
+      // a picture of the project is marked up in its own tab, as an image on this page (issue 754)
+      const pic = pagePicture(s, el);
+      if (pic) return markPageImage(dispatch, pic.path, now.current.src, pic.page);
       const anchor = elementAnchor(s, el);
       if (anchor) setPopup({ anchor, rect: outOf(el, el.getBoundingClientRect()) });
     };
@@ -203,7 +207,7 @@ export function HtmlBody({ text: html, path, src, fileRef, tabId, active, bar }:
       doc.removeEventListener('keydown', onKey);
       doc.removeEventListener('mouseleave', onLeave);
     };
-  }, [rendered, dispatch]);
+  }, [rendered, dispatch, markPageImage]);
 
   // marking: the page shows it by its cursor; leaving it drops what was being shown
   useEffect(() => {

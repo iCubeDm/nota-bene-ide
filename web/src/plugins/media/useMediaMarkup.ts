@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { type MediaAnchor, type MediaShape } from '@nota-bene/shared';
-import { useT, toast, useAppDispatch, useMedia, headVersion, type PendingComment } from '@/sdk';
+import { useT, toast, useAppDispatch, useAppSelector, useMedia, headVersion, type PendingComment } from '@/sdk';
 import { deleteMarks, prepareMediaComment } from './markup/createMediaComment.ts';
-import { dropShapes } from './markup/slice.ts';
+import { dropShapes, selectDraft } from './markup/slice.ts';
 
 /**
  * The media pane's markup side: which element the markup layer draws over, the media controller registration, and the
@@ -32,6 +32,7 @@ export function useMediaMarkup({ tabId, path, ref, active, marking, mediaUrl, me
     };
   }, [mediaCtl, tabId, mediaEl]);
   const imgRef = useCallback((el: HTMLImageElement | null) => setMarkable(el), []);
+  const page = useAppSelector((s) => selectDraft(s, tabId).page);
   const { version, markPopup, setMarkPopup, closeMarkPopup, markAdded, saving, onPopupBusy } = useMarkPopup({ tabId, active, marking, mediaUrl });
   const onMarkAdd = useCallback((shapes: MediaShape[], at: DOMRect) => {
     const el = markable;
@@ -45,11 +46,12 @@ export function useMediaMarkup({ tabId, path, ref, active, marking, mediaUrl, me
       // for the popup's quote; prepare pauses the video and re-reads the time at the moment it captures the frame
       ...(video && { time: Math.round(el.currentTime * 1000) / 1000 }),
       shapes,
+      ...(page && { page }),
     };
     const id = crypto.randomUUID();
     const v = version.current;
     setMarkPopup({ anchor, rect: at, id, prepare: () => prepareMediaComment(id, el, anchor, { version: v }), discard: () => deleteMarks(id) });
-  }, [markable, path, ref, t]);
+  }, [markable, path, ref, t, page]);
 
   return { markable, player, mediaRef, imgRef, markPopup, onMarkAdd, closeMarkPopup, markAdded, saving, onPopupBusy };
 }

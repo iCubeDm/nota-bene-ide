@@ -29,3 +29,10 @@ it('a page of another source reads its resources from that source', () => {
   const d = parse(preparePage('<img src="a.png">', undefined, 'ref:feature/x').doc);
   expect(d.querySelector('img')!.getAttribute('src')).toBe('/file?path=a.png&src=ref%3Afeature%2Fx');
 });
+
+it('issue 754: a picture keeps its project path, without its query; one outside the project has none', () => {
+  const d = parse(preparePage('<img src="shot.png?v=2#x"><img src="../../x.png"><img src="https://e.x/b.png"><img src="a%20b.png">', 'docs', 'here').doc);
+  const imgs = [...d.querySelectorAll('img')];
+  expect(imgs.map((e) => e.getAttribute('data-nb-file'))).toEqual(['docs/shot.png', null, null, 'docs/a b.png']);
+  expect(imgs[0]!.getAttribute('src')).toBe('/file?path=docs%2Fshot.png');
+});

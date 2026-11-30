@@ -4,6 +4,7 @@ import { Provider } from 'react-redux';
 import { expect, it, vi } from 'vitest';
 import { testStore } from '@/core/testing';
 import { useMediaMarkup } from './useMediaMarkup.ts';
+import { markPageImage } from './markPageImage.ts';
 
 const deleteMarks = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('./markup/createMediaComment.ts', async (orig) => ({ ...(await orig<object>()), deleteMarks }));
@@ -21,4 +22,18 @@ it('a drawing\'s pending comment discards its own marks', () => {
   const pending = result.current.markPopup!;
   void pending.discard!();
   expect(deleteMarks).toHaveBeenCalledWith(pending.id);
+});
+
+it('issue 754: a drawing on a page picture carries the page', () => {
+  const { store } = testStore();
+  const page = { source: { kind: 'file' as const, path: 'docs/map.html' }, selector: 'body>:nth-child(3)', trail: ['img «Town»'] };
+  markPageImage(store.dispatch, 'docs/shot.png', 'here', page);
+  const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>;
+  const { result } = renderHook(() => useMediaMarkup({
+    tabId: 'file:docs/shot.png', path: 'docs/shot.png', ref: undefined, active: true, marking: true, mediaUrl: '', mediaEl: { current: null },
+  }), { wrapper });
+  const img = Object.defineProperties(document.createElement('img'), { naturalWidth: { value: 40 }, naturalHeight: { value: 30 } });
+  act(() => result.current.imgRef(img));
+  act(() => result.current.onMarkAdd([], new DOMRect()));
+  expect(result.current.markPopup!.anchor).toMatchObject({ kind: 'media', source: { path: 'docs/shot.png' }, page });
 });
