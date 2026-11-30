@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../files/file_screen.dart';
 import '../files/image_screen.dart';
+import '../files/page_screen.dart';
 import '../files/text_file_screen.dart';
 import '../files/video_screen.dart';
 import 'feed.dart';
@@ -75,8 +76,8 @@ List<String> sessionFiles(WindowTab tab) {
   ];
 }
 
-/// Opens [rel] full screen over everything (also from inside a pane's own navigator): Markdown, an image or a video as
-/// they are, any other file as read-only text.
+/// Opens [rel] full screen over everything (also from inside a pane's own navigator): Markdown, an image, a video or
+/// an HTML page as they are, any other file as read-only text.
 void openFile(BuildContext context, WindowTab tab, String rel, {double? at}) =>
     Navigator.of(context, rootNavigator: true).push(
       MaterialPageRoute<void>(
@@ -84,6 +85,7 @@ void openFile(BuildContext context, WindowTab tab, String rel, {double? at}) =>
           FileKind.image => ImageScreen(tab: tab, path: rel),
           FileKind.video => VideoScreen(tab: tab, path: rel, at: at),
           FileKind.markdown => FileScreen(tab: tab, path: rel),
+          FileKind.html => PageScreen(tab: tab, path: rel),
           null => TextFileScreen(tab: tab, path: rel),
         },
       ),

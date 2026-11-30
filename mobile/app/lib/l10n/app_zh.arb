@@ -342,5 +342,6 @@
   "notifyServiceWaiting": "有代理在等你",
   "notifyWaitingText": "代理在等你",
   "notifyReplyPublic": "{project} 有新回复",
-  "notifyWaitingPublic": "{project}：代理在等你"
+  "notifyWaitingPublic": "{project}：代理在等你",
+  "pageSource": "源代码"
 }

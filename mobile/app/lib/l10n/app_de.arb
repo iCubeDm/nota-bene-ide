@@ -342,5 +342,6 @@
   "notifyServiceWaiting": "Ein Agent wartet auf dich",
   "notifyWaitingText": "Der Agent wartet auf dich",
   "notifyReplyPublic": "Neue Antwort in {project}",
-  "notifyWaitingPublic": "{project}: Der Agent wartet auf dich"
+  "notifyWaitingPublic": "{project}: Der Agent wartet auf dich",
+  "pageSource": "Quelltext"
 }
