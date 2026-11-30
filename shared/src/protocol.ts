@@ -51,6 +51,8 @@ export type MediaAnchor = {
   scale?: number;
   /** empty (protocol 25, issue 494): a comment on the whole picture, as the phone makes one */
   shapes: MediaShape[];
+  /** the picture is an `<img>` of this page (protocol 43, issue 754) */
+  page?: MediaPage;
 };
 export type TextAnchor = { source: AnchorSource; start: number; end: number; quote: string; prefix: string; suffix: string };
 /** the most entries a page anchor's `trail` and `near` may carry, and the longest of each */
@@ -64,6 +66,8 @@ export const PAGE_SELECTOR_MAX = 2000;
  * also how it is found again when the page changed. `box`: the area in the SVG's own user units (its viewBox).
  * `near`: what an area covers or lies next to.
  */
+/** The page a marked picture stands on and the `<img>`'s place there, as a PageAnchor names an element. */
+export type MediaPage = { source: FileSource; selector: string; trail: string[] };
 export type PageAnchor = {
   kind: 'page'; source: FileSource; selector: string; trail: string[];
   box?: { x: number; y: number; w: number; h: number };
@@ -160,7 +164,7 @@ export { FEATURES, has, type Feature } from './features.ts';
  * 41: the shared read state (`FEATURES.looking`). 42 (issue 750): the host stream's `recent` and the channel's `open`
  * stream; only the connector speaks them, so a managed connector of an older protocol is replaced.
  */
-export const PROTOCOL = 42;
+export const PROTOCOL = 43;
 
 /** The form of an agent id (epic 383): `<provider>-<6 base32>`, as in `/a/<id>/`. */
 export const AGENT_ID = /^[a-z]+-[a-z2-7]{6}$/;
@@ -517,7 +521,13 @@ function isMediaAnchorShape(v: Obj): boolean {
     && (v.time === undefined || (typeof v.time === 'number' && Number.isFinite(v.time) && v.time >= 0))
     && (v.version === undefined || (typeof v.version === 'string' && v.version.length <= 200))
     && (v.scale === undefined || (typeof v.scale === 'number' && v.scale > 0 && v.scale < 1))
-    && Array.isArray(v.shapes) && v.shapes.every(isMediaShape);
+    && Array.isArray(v.shapes) && v.shapes.every(isMediaShape)
+    && (v.page === undefined || isMediaPage(v.page));
+}
+
+function isMediaPage(v: unknown): boolean {
+  return isObj(v) && isObj(v.source) && isFileSource(v.source) && typeof v.selector === 'string' && v.selector.length > 0
+    && v.selector.length <= PAGE_SELECTOR_MAX && isPageList(v.trail) && v.trail.length > 0;
 }
 
 function isAttachmentAnchorShape(v: Obj): boolean {
@@ -631,6 +641,7 @@ export function toAnchor(a: Anchor): Anchor {
       ...(a.version === undefined ? {} : { version: a.version }),
       ...(a.scale === undefined ? {} : { scale: a.scale }),
       shapes: a.shapes.map(toShape),
+      ...(a.page === undefined ? {} : { page: { source: toSource(a.page.source) as FileSource, selector: a.page.selector, trail: [...a.page.trail] } }),
     };
   }
   if (isPageAnchor(a)) {

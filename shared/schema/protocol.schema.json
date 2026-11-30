@@ -1261,6 +1261,10 @@
           "const": "media",
           "type": "string"
         },
+        "page": {
+          "$ref": "#/definitions/MediaPage",
+          "description": "the picture is an `<img>` of this page (protocol 43, issue 754)"
+        },
         "scale": {
           "description": "set only when the frame and layer files were downscaled to fit MARK_MAX_BYTES (0 < scale < 1; both files)",
           "type": "number"
@@ -1293,6 +1297,29 @@
         "width",
         "height",
         "shapes"
+      ],
+      "type": "object"
+    },
+    "MediaPage": {
+      "description": "The page a marked picture stands on and the `<img>`'s place there, as a PageAnchor names an element.",
+      "properties": {
+        "selector": {
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/definitions/FileSource"
+        },
+        "trail": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "source",
+        "selector",
+        "trail"
       ],
       "type": "object"
     },
@@ -1447,7 +1474,6 @@
       "type": "object"
     },
     "PageAnchor": {
-      "description": "A place on a rendered HTML page (protocol 13): an element, or an area of an inline SVG. `selector`: the element by its child positions from `body` (an area: its `svg`). `trail`: how it reads, outermost first, the element itself last; also how it is found again when the page changed. `box`: the area in the SVG's own user units (its viewBox). `near`: what an area covers or lies next to.",
       "properties": {
         "box": {
           "properties": {
@@ -4111,6 +4137,7 @@
     "modeAck": 2,
     "models": 6,
     "pageAnchors": 13,
+    "pageMedia": 43,
     "polygons": 24,
     "projectIcon": 15,
     "providerModes": 12,
@@ -4126,5 +4153,5 @@
     "voiceDetect": 18,
     "wholePicture": 25
   },
-  "x-protocol": 42
+  "x-protocol": 43
 }

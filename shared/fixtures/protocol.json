@@ -1055,7 +1055,18 @@
                 "x2": 0.5,
                 "y2": 0.5
               }
-            ]
+            ],
+            "page": {
+              "source": {
+                "kind": "file",
+                "path": "docs/map.html"
+              },
+              "selector": "body>:nth-child(3)",
+              "trail": [
+                "h2 «Map»",
+                "img «Town»"
+              ]
+            }
           },
           "text": "angle",
           "status": "pending",

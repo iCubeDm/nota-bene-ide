@@ -130,6 +130,11 @@ export const FEATURES = {
    * gone. Only `looking` is gated; an older server gets none.
    */
   looking: 41,
+  /**
+   * a media anchor may name the page its picture stands on (`MediaAnchor.page`, issue 754); the phone comments on a
+   * page and marks up its pictures only on a host that has it
+   */
+  pageMedia: 43,
 } as const;
 
 export type Feature = keyof typeof FEATURES;
