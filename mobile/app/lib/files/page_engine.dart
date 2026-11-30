@@ -30,7 +30,7 @@ abstract class PageEngine {
   /// The tapped block's outline goes (its menu closed).
   Future<void> clearTarget();
 
-  /// What the page says: `{t: 'tap' | 'image' | 'area' | 'mark' | 'link' | 'stale', ...}` (scripts/mobile-page.ts).
+  /// What the page says: `{t: 'tap' | 'image' | 'area' | 'mark' | 'link', ...}` (scripts/mobile-page.ts).
   Stream<Map<String, Object?>> get events;
 
   Widget get view;

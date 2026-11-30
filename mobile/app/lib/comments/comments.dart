@@ -159,6 +159,20 @@ class Comments extends ChangeNotifier {
         c,
   ];
 
+  /// The comments on the HTML page [path] (issue 754): its places, the desktop's text comments on it (its rendered
+  /// text), and the pictures marked on it.
+  List<Comment> forPage(String path) => [
+    for (final c in all)
+      if (switch (c.anchor) {
+        PageAnchor(:final source) => source.path == path && source.ref == null,
+        TextAnchor(source: AnchorSourceFile(path: final p, ref: null)) =>
+          p == path,
+        MediaAnchor(page: MediaPage(:final source)) => source.path == path,
+        _ => false,
+      })
+        c,
+  ];
+
   /// The batch the agent gets for [items] (after [general]), as the desktop writes it, with the images that go along:
   /// one place for the typed send, the comments pane's Send and a recording that carries comments. A media comment is
   /// "changed" only when the current version of its file is known in [w] (it was opened here) and differs from the

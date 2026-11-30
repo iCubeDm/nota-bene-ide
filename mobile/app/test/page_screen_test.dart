@@ -5,12 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nb_app/chat/code_screen.dart';
 import 'package:nb_app/chat/files.dart';
+import 'package:nb_app/chat/message_menu.dart' show barLabels;
+import 'package:nb_app/files/image_screen.dart';
 import 'package:nb_app/files/file_screen.dart';
 import 'package:nb_app/files/page_engine.dart';
 import 'package:nb_app/files/page_screen.dart';
 import 'package:nb_protocol/nb_protocol.dart';
 
 import 'support/fakes.dart';
+import 'support/sheet.dart';
 import 'support/rig.dart';
 
 const map =
@@ -152,6 +155,145 @@ void main() {
   testWidgets('an older host shows the page without comments', (t) async {
     final (:r, :e) = await openPage(t, protocol: 41);
     expect(e.shown.single.canComment, isFalse);
+    r.dispose();
+  });
+
+  const market = {
+    'kind': 'page',
+    'source': {'kind': 'file', 'path': 'docs/map.html'},
+    'selector': 'body>:nth-child(2)',
+    'trail': ['h2 «Map»', 'p «The market opens…»'],
+  };
+  Map<String, Object?> tap() => {
+    't': 'tap',
+    'anchor': market,
+    'quote': 'The market opens on Fridays.',
+    'rect': {'x': 20, 'y': 200, 'w': 300, 'h': 40},
+  };
+
+  testWidgets('a tap on a block offers labels, Comment and Copy', (t) async {
+    final (:r, :e) = await openPage(t);
+    e.say(tap());
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('para-labels')), findsOneWidget);
+    expect(find.byKey(const ValueKey('para-bar')), findsOneWidget);
+    expect(find.text('Copy'), findsOneWidget);
+    r.dispose();
+  });
+
+  testWidgets(
+    'a label makes a page comment; the same label again takes it back',
+    (t) async {
+      final (:r, :e) = await openPage(t);
+      final l = barLabels.first;
+      e.say(tap());
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip(l.textIn('en')));
+      await t.pumpAndSettle();
+      final added = r.tab!.comments.pending.single;
+      expect(added.anchor.toJson(), market);
+      expect(added.label, l.id);
+      expect(find.byKey(const ValueKey('para-bar')), findsNothing);
+      expect(
+        e.cleared,
+        greaterThan(0),
+        reason: 'the outline goes with the menu',
+      );
+      e.say(tap());
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip(l.textIn('en')));
+      await t.pumpAndSettle();
+      expect(r.tab!.comments.pending, isEmpty);
+      r.dispose();
+    },
+  );
+
+  testWidgets('Comment opens the sheet with the place as its quote', (t) async {
+    final (:r, :e) = await openPage(t);
+    e.say(tap());
+    await t.pumpAndSettle();
+    await t.tap(find.text('Comment'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('p «The market opens…»'), findsWidgets);
+    await t.enterText(find.byType(TextField), 'which day?');
+    await sendNote(t);
+    expect(r.tab!.comments.pending.single.text, 'which day?');
+    r.dispose();
+  });
+
+  testWidgets('a picture opens its markup with the page', (t) async {
+    final (:r, :e) = await openPage(t);
+    final page = {
+      'source': {'kind': 'file', 'path': 'docs/map.html'},
+      'selector': 'body>:nth-child(3)',
+      'trail': ['img «Town»'],
+    };
+    e.say({
+      't': 'image',
+      'path': 'docs/shot.png',
+      'page': page,
+      'rect': {'x': 0, 'y': 0, 'w': 10, 'h': 10},
+    });
+    await t.pumpAndSettle();
+    final shown = t.widget<ImageScreen>(find.byType(ImageScreen));
+    expect(shown.page?.toJson(), page);
+    expect(shown.items.single.path, 'docs/shot.png');
+    r.dispose();
+  });
+
+  testWidgets('an area opens the comment sheet', (t) async {
+    final (:r, :e) = await openPage(t);
+    e.say({
+      't': 'area',
+      'anchor': {
+        ...market,
+        'trail': ['svg#map «Town»'],
+        'box': {'x': 10, 'y': 20, 'w': 30, 'h': 40},
+      },
+      'rect': {'x': 0, 'y': 0, 'w': 10, 'h': 10},
+    });
+    await t.pumpAndSettle();
+    expect(find.textContaining('area x 10, y 20'), findsWidgets);
+    await t.enterText(find.byType(TextField), 'a road');
+    await sendNote(t);
+    expect(r.tab!.comments.pending.single.anchor, isA<PageAnchor>());
+    r.dispose();
+  });
+
+  testWidgets('the page\'s comments are outlined; a tap on one opens it', (
+    t,
+  ) async {
+    final (:r, :e) = await openPage(
+      t,
+      comments: [
+        {
+          'id': 'p1',
+          'anchor': market,
+          'text': 'which day?',
+          'status': 'pending',
+          'createdAt': 1,
+        },
+        {
+          'id': 'x',
+          'anchor': {
+            ...market,
+            'source': {'kind': 'file', 'path': 'other.html'},
+          },
+          'text': 'elsewhere',
+          'status': 'pending',
+          'createdAt': 1,
+        },
+      ],
+    );
+    expect(e.marked.last.map((m) => m['id']), ['p1']);
+    expect(e.marked.last.single['n'], 1);
+    e.say({'t': 'mark', 'id': 'p1'});
+    await t.pumpAndSettle();
+    expect(
+      find.byTooltip('Delete comment'),
+      findsOneWidget,
+      reason: 'the edit sheet',
+    );
     r.dispose();
   });
 }

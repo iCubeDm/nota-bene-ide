@@ -98,8 +98,7 @@ type Message =
   | { t: 'image'; path: string; page: MediaPage; rect: Rect }
   | { t: 'area'; anchor: PageAnchor; rect: Rect }
   | { t: 'mark'; id: string }
-  | { t: 'link'; path?: string; url?: string }
-  | { t: 'stale'; ids: string[] };
+  | { t: 'link'; path?: string; url?: string };
 
 declare global {
   interface Window {
@@ -269,14 +268,12 @@ const api = {
     listen();
     for (const img of document.images) img.addEventListener('load', () => api.marks(state!.marks));
   },
-  /** The comments on this page, outlined (numbered as the app's strip numbers them); those not found are reported. */
+  /** The comments on this page, outlined (numbered as the app's strip numbers them); one no longer found is not. */
   marks(list: Mark[]): void {
     if (!state) return;
     state.marks = list;
-    const r = resolveMarks(document, list);
-    shown = { found: r.found, boxes: [] };
+    shown = { found: resolveMarks(document, list).found, boxes: [] };
     draw();
-    post({ t: 'stale', ids: r.stale });
   },
   /** The tapped block's outline goes (its menu closed). */
   clearTarget(): void {

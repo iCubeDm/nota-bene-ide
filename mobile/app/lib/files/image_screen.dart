@@ -49,6 +49,7 @@ Future<bool> saveMediaComment(
   List<String> images = const [],
   String? version,
   double? time,
+  MediaPage? page,
 }) async {
   final t = AppLocalizations.of(context);
   final messenger = ScaffoldMessenger.of(context);
@@ -73,6 +74,7 @@ Future<bool> saveMediaComment(
         version: version,
         scale: r.scale,
         shapes: [...shapes],
+        page: page,
       ),
       text,
       label,
@@ -124,9 +126,13 @@ class ImageScreen extends StatefulWidget {
     String? path,
     List<ViewerImage>? items,
     this.index = 0,
+    this.page,
   }) : items = items ?? [ViewerImage.file(path!)];
 
   final WindowTab tab;
+
+  /// The page the picture was opened from (issue 754): its comments name it.
+  final MediaPage? page;
 
   /// what the viewer swipes through
   final List<ViewerImage> items;
@@ -279,6 +285,7 @@ class _ImageScreenState extends State<ImageScreen>
       voice: res.voice,
       images: res.images,
       version: _page?.etag,
+      page: widget.page,
     );
     if (!mounted) return;
     setState(() => _busy = false);

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nb_protocol/nb_protocol.dart';
 import 'package:image/image.dart' as img;
 import 'package:nb_app/files/image_screen.dart';
 import 'package:nb_app/media/picker.dart';
@@ -43,6 +44,7 @@ Future<Rig> openImage(
   List<ViewerImage>? items,
   int index = 0,
   num protocol = 41,
+  MediaPage? page,
 }) async {
   final r = Rig();
   await r.open(
@@ -75,7 +77,7 @@ Future<Rig> openImage(
   Navigator.of(t.element(find.byType(Scaffold).first)).push(
     MaterialPageRoute<void>(
       builder: (_) => items == null
-          ? ImageScreen(tab: r.tab!, path: 'img/shot.png')
+          ? ImageScreen(tab: r.tab!, path: 'img/shot.png', page: page)
           : ImageScreen(tab: r.tab!, items: items, index: index),
     ),
   );
@@ -692,6 +694,27 @@ void main() {
     );
     r.dispose();
   });
+
+  testWidgets(
+    'a picture opened from a page: its comment names the page (issue 754)',
+    (t) async {
+      const page = MediaPage(
+        source: FileSource(kind: 'file', path: 'docs/map.html'),
+        selector: 'body>:nth-child(3)',
+        trail: ['h2 «Map»', 'img «Town»'],
+      );
+      final r = await openImage(t, page: page);
+      await t.tap(find.byKey(const ValueKey('act-comment')));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField), 'crop');
+      await tapSend(t);
+      await settleReal(t, 10);
+      final op = r.sent.lastWhere((m) => m['type'] == 'comment-op');
+      final added = ((op['ops'] as List).single as Map)['comment'] as Map;
+      expect((added['anchor'] as Map)['page'], page.toJson());
+      r.dispose();
+    },
+  );
 
   testWidgets('Share hands the bytes to the system', (t) async {
     final calls = <MethodCall>[];

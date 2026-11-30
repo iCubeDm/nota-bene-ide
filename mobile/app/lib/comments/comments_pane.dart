@@ -54,6 +54,8 @@ class _CommentsPaneState extends State<CommentsPane>
         widget.onChat(id);
       case TextAnchor(source: AnchorSourceFile(:final path)):
         openFile(context, tab, path);
+      case PageAnchor(:final source):
+        openFile(context, tab, source.path);
       case MediaAnchor(:final source, :final time):
         openFile(context, tab, source.path, at: time?.toDouble());
       // an edit opens as its file: the phone has no timeline (issue 430)
