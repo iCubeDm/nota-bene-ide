@@ -26,6 +26,9 @@ class FakePageEngine implements PageEngine {
       <({String html, Map<String, String> inline, bool canComment})>[];
   final marked = <List<Map<String, Object?>>>[];
   var cleared = 0;
+
+  /// what show does before it is done (null: done at once)
+  Future<void> Function()? showing;
   final _events = StreamController<Map<String, Object?>>.broadcast();
 
   void say(Map<String, Object?> e) => _events.add(e);
@@ -40,7 +43,10 @@ class FakePageEngine implements PageEngine {
     Map<String, String> inline,
     FileSource source,
     bool canComment,
-  ) async => shown.add((html: html, inline: inline, canComment: canComment));
+  ) async {
+    await showing?.call();
+    shown.add((html: html, inline: inline, canComment: canComment));
+  }
 
   @override
   Future<void> marks(List<Map<String, Object?>> list) async => marked.add(list);
@@ -65,8 +71,9 @@ Future<({Rig r, FakePageEngine e})> openPage(
   String path = 'docs/map.html',
   int protocol = 43,
   List<Map<String, Object?>> comments = const [],
+  Future<void> Function()? showing,
 }) async {
-  final e = FakePageEngine();
+  final e = FakePageEngine()..showing = showing;
   pageEngine = () => e;
   final r = Rig();
   await r.open(
@@ -90,12 +97,22 @@ Future<({Rig r, FakePageEngine e})> openPage(
   r.event({'kind': 'comments', 'items': comments});
   await t.pumpAndSettle();
   openFile(t.element(find.byType(Scaffold).first), r.tab!, path);
-  await t.pumpAndSettle();
+  // a page still being shown spins: it never settles
+  if (showing == null) {
+    await t.pumpAndSettle();
+  } else {
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+  }
   return (r: r, e: e);
 }
 
 void main() {
-  tearDown(() => pageEngine = WebViewPageEngine.new);
+  tearDown(() {
+    pageEngine = WebViewPageEngine.new;
+    pageInlineBytes = 32000000;
+  });
 
   testWidgets('an .html file opens as the page', (t) async {
     final (:r, :e) = await openPage(t);
@@ -122,6 +139,44 @@ void main() {
       r.dispose();
     },
   );
+
+  testWidgets('the page\'s files are inlined up to one budget for them all', (
+    t,
+  ) async {
+    pageInlineBytes = 5;
+    final (:r, :e) = await openPage(
+      t,
+      files: {
+        'docs/map.html': map,
+        'docs/shot.png': 'PNG',
+        'docs/s.css': 'CSS',
+      },
+    );
+    expect(e.shown.single.inline, hasLength(1));
+    r.dispose();
+  });
+
+  testWidgets('a spinner shows until the page is shown', (t) async {
+    final done = Completer<void>();
+    final (:r, :e) = await openPage(t, showing: () => done.future);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    done.complete();
+    await t.pump();
+    await t.pump();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    r.dispose();
+  });
+
+  testWidgets('a page the WebView cannot show says it could not be read', (
+    t,
+  ) async {
+    final (:r, :e) = await openPage(
+      t,
+      showing: () async => throw TimeoutException('no page.js'),
+    );
+    expect(find.textContaining('could not be read'), findsOneWidget);
+    r.dispose();
+  });
 
   testWidgets('Source shows the text', (t) async {
     final (:r, e: _) = await openPage(t);

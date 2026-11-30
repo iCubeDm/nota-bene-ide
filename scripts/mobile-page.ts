@@ -19,7 +19,9 @@ const BLOCK = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'blockquot
 const INLINE = new Set(['a', 'abbr', 'b', 'bdi', 'bdo', 'br', 'cite', 'code', 'data', 'del', 'dfn', 'em', 'i', 'ins', 'kbd', 'label', 'mark', 'q', 's', 'samp', 'small', 'span', 'strong', 'sub', 'sup', 'time', 'u', 'var']);
 
 const tagOf = (el: Element): string => el.tagName.toLowerCase();
-const ownText = (el: Element): boolean => [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && !!n.textContent?.trim());
+/** Words of its own: a text child, or one inside a child that is part of its line (`<strong>42</strong> <span>users</span>`). */
+const ownText = (el: Element): boolean => [...el.childNodes].some((n) =>
+  (n.nodeType === Node.TEXT_NODE || (n instanceof Element && INLINE.has(tagOf(n)))) && !!n.textContent?.trim());
 
 /**
  * What a tap on `el` comments on: in a diagram the desktop's pick (the titled shape, else its group); elsewhere the
@@ -57,8 +59,14 @@ export function build(html: string, baseDir: string, inline: Record<string, stri
     const url = p ? inline[p] : undefined;
     if (url) e.setAttribute(attr, url);
     else e.removeAttribute(attr);
-    if (p && tagOf(e) === 'img') e.setAttribute('data-nb-file', p);
+    // only a picture that is shown is offered for markup
+    if (url && tagOf(e) === 'img') e.setAttribute('data-nb-file', p!);
   }
+  // no sandbox around the page here, as the desktop's frame is: a frame of it runs nothing (the app's channel is in every
+  // frame) and an object or embed loads nothing; each keeps its place
+  for (const e of doc.querySelectorAll('iframe, frame')) e.setAttribute('sandbox', '');
+  for (const e of doc.querySelectorAll('object')) e.removeAttribute('data');
+  for (const e of doc.querySelectorAll('embed')) e.removeAttribute('src');
   if (!doc.querySelector('meta[name=viewport]')) {
     const vp = doc.createElement('meta');
     vp.setAttribute('name', 'viewport');
@@ -120,6 +128,7 @@ let state: { source: FileSource; baseDir: string; canComment: boolean; marks: Ma
 /** what the app draws over the page lives outside `body`: the page's text and element paths stay the desktop's */
 let layer: HTMLElement | null = null;
 let picked: HTMLElement | null = null;
+/** the comments found, and the pending ones' boxes in page coordinates (a tap finds them however the page scrolled) */
 let shown: { found: Found[]; boxes: { id: string; r: DOMRect }[] } = { found: [], boxes: [] };
 
 function box(r: DOMRect, style: string): HTMLElement {
@@ -143,7 +152,8 @@ function draw(): void {
   for (const f of shown.found) {
     const rs = rectsOf(f);
     for (const r of rs) {
-      shown.boxes.push({ id: f.id, r });
+      // a sent comment is history: outlined, but a tap there is a tap on the page
+      if (!f.sent) shown.boxes.push({ id: f.id, r: new DOMRect(r.left + scrollX, r.top + scrollY, r.width, r.height) });
       box(r, f.range ? `background:${ACCENT}${f.sent ? '22' : '33'};` : `border:2px solid ${ACCENT}${f.sent ? '88' : ''};border-radius:3px;`);
     }
     const first = rs[0];
@@ -158,7 +168,7 @@ function draw(): void {
   }
 }
 
-/** The comment whose place is under (x, y), the smallest first. */
+/** The pending comment whose place is under the page point (x, y), the smallest first. */
 function markAt(x: number, y: number): string | null {
   const hit = shown.boxes.filter(({ r }) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
   hit.sort((a, b) => a.r.width * a.r.height - b.r.width * b.r.height);
@@ -178,7 +188,7 @@ function onTap(target: Element, x: number, y: number): void {
     }
     return;
   }
-  const mark = markAt(x, y);
+  const mark = markAt(x + scrollX, y + scrollY);
   if (mark) return post({ t: 'mark', id: mark });
   if (!s.canComment) return;
   const pic = pagePicture(s.source, target);

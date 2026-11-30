@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { FileSource } from '../shared/src/protocol.ts';
 import { makeAnchor } from '../web/src/core/anchors/resolve.ts';
 import { textOf } from '../web/src/core/anchors/text.ts';
@@ -22,6 +22,19 @@ it('an inline element climbs to its paragraph; a list item and a cell are blocks
   expect(phoneTarget(d.querySelector('span')!)).toBe(d.querySelector('td'));
 });
 
+it('a card whose words are all in inline children is a target of its own', () => {
+  const d = page('<div class="grid"><div class="stat"><strong>42</strong> <span>users</span></div></div>');
+  expect(phoneTarget(d.querySelector('span')!)).toBe(d.querySelector('.stat'));
+});
+
+it('a frame of the page runs nothing and an object loads nothing: the app\'s channel is not theirs', () => {
+  const d = build('<p>a</p><iframe src="https://e.x/"></iframe><object data="x.html"></object><embed src="y.html"><p>b</p>', '', {});
+  expect(d.querySelector('iframe')!.getAttribute('sandbox')).toBe('');
+  expect(d.querySelector('object')!.hasAttribute('data')).toBe(false);
+  expect(d.querySelector('embed')!.hasAttribute('src')).toBe(false);
+  expect(d.body.children).toHaveLength(5); // the places of the page stay the desktop's
+});
+
 it('body is never a target; a picture is one; in a diagram the titled shape is', () => {
   const d = page('text<div><img src="data:,x"></div><svg><g class="node"><circle><title>Mill</title></circle></g></svg>');
   expect(phoneTarget(d.body)).toBeNull();
@@ -41,7 +54,8 @@ it('a resource left out keeps its element, so the places on the page stay where 
   const img = d.querySelector('img')!;
   expect(img.hasAttribute('src')).toBe(false);
   expect(selectorOf(img)).toBe(selectorOf(desktop.querySelector('img')!));
-  expect(img.getAttribute('data-nb-file')).toBe('docs/gone.png');
+  // not read: not offered for markup (it would open on nothing), its place unchanged
+  expect(img.hasAttribute('data-nb-file')).toBe(false);
 });
 
 it('a resource read is inlined; the page gets the phone\'s width when it has no viewport of its own', () => {
@@ -87,4 +101,38 @@ it('a picture marked on this page is outlined at its <img>', () => {
     page: { source: SRC, selector: selectorOf(img), trail: elementAnchor(SRC, img)!.trail },
   };
   expect(resolveMarks(d, [{ id: 'm', anchor, n: 1, sent: false }]).found[0]!.el).toBe(img);
+});
+
+describe('in the WebView', () => {
+  const msgs: Record<string, unknown>[] = [];
+  let scroll = 0;
+  beforeAll(() => {
+    globalThis.ResizeObserver = class { observe() {} disconnect() {} unobserve() {} } as never;
+    window.NbPage = { postMessage: (m: string) => void msgs.push(JSON.parse(m)) };
+    Object.defineProperty(window, 'scrollY', { get: () => scroll, configurable: true });
+    window.nbPage!.show('<h1>Map</h1><p>The market</p><p>The mill</p>', 'docs', {}, SRC, true);
+    const [market, mill] = [...document.querySelectorAll('p')];
+    market!.getBoundingClientRect = () => new DOMRect(0, 1000 - scroll, 300, 20);
+    mill!.getBoundingClientRect = () => new DOMRect(0, 1100 - scroll, 300, 20);
+  });
+  const tapAt = (el: Element, y: number) => {
+    msgs.length = 0;
+    el.dispatchEvent(new MouseEvent('click', { clientX: 10, clientY: y, bubbles: true, cancelable: true }));
+    return msgs.at(-1);
+  };
+
+  it('a tap on a comment\'s outline finds it after the page scrolled', () => {
+    const market = document.querySelectorAll('p')[0]!;
+    scroll = 0;
+    window.nbPage!.marks([{ id: 'm', anchor: elementAnchor(SRC, market)!, n: 1, sent: false }]);
+    scroll = 600;
+    expect(tapAt(market, 410)).toEqual({ t: 'mark', id: 'm' });
+  });
+
+  it('a sent comment\'s outline does not stand in the way of a new comment there', () => {
+    const mill = document.querySelectorAll('p')[1]!;
+    scroll = 0;
+    window.nbPage!.marks([{ id: 's', anchor: elementAnchor(SRC, mill)!, n: 0, sent: true }]);
+    expect(tapAt(mill, 1110)).toMatchObject({ t: 'tap', quote: 'The mill' });
+  });
 });

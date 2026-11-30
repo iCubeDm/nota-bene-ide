@@ -31,6 +31,10 @@ enum _Fail { notFound, outside, tooLarge, unreadable }
 /// at most this many of a page's files are read at once
 const _reads = 4;
 
+/// What a page's pictures and stylesheets may weigh together (each goes to the WebView as base64 in one call): those
+/// past it are left out, as a missing one is. Tests lower it.
+int pageInlineBytes = imageMaxBytes;
+
 const _mime = {
   'png': 'image/png',
   'jpg': 'image/jpeg',
@@ -109,33 +113,43 @@ class _PageScreenState extends State<PageScreen> {
     if (!mounted) return;
     if (html == null) return setState(() => _fail = fail);
     final inline = <String, String>{};
-    final todo = [...await _engine.resources(html, _base)];
-    Future<void> worker() async {
-      while (todo.isNotEmpty) {
-        final p = todo.removeLast();
-        try {
-          final r = await repo.get('/file?path=${Uri.encodeQueryComponent(p)}');
-          // one that cannot be read is left out: the page shows without it
-          if (r.status == 200 && r.body.length <= imageMaxBytes) {
-            inline[p] = 'data:${_mimeOf(p)};base64,${base64Encode(r.body)}';
+    var left = pageInlineBytes;
+    try {
+      final todo = (await _engine.resources(html, _base)).reversed.toList();
+      Future<void> worker() async {
+        while (todo.isNotEmpty) {
+          final p = todo.removeLast();
+          try {
+            final r = await repo.get(
+              '/file?path=${Uri.encodeQueryComponent(p)}',
+            );
+            // one that cannot be read, or past the budget, is left out: the page shows without it
+            if (r.status == 200 && r.body.length <= left) {
+              left -= r.body.length;
+              inline[p] = 'data:${_mimeOf(p)};base64,${base64Encode(r.body)}';
+            }
+          } on Object {
+            // left out
           }
-        } on Object {
-          // left out
         }
       }
-    }
 
-    await Future.wait([for (var i = 0; i < _reads; i++) worker()]);
+      await Future.wait([for (var i = 0; i < _reads; i++) worker()]);
+      if (!mounted) return;
+      await _engine.show(
+        html,
+        _base,
+        inline,
+        FileSource(kind: 'file', path: widget.path),
+        widget.tab.connection.has(Feature.pageMedia),
+      );
+    } on Object {
+      // the WebView did not take it (no page code, a timeout)
+      if (mounted) setState(() => _fail = _Fail.unreadable);
+      return;
+    }
     if (!mounted) return;
-    await _engine.show(
-      html,
-      _base,
-      inline,
-      FileSource(kind: 'file', path: widget.path),
-      widget.tab.connection.has(Feature.pageMedia),
-    );
-    if (!mounted) return;
-    _shown = true;
+    setState(() => _shown = true);
     widget.tab.comments.addListener(_marks);
     _marks();
   }
@@ -321,6 +335,8 @@ class _PageScreenState extends State<PageScreen> {
                 return Stack(
                   children: [
                     Positioned.fill(child: _engine.view),
+                    if (!_shown)
+                      const Center(child: CircularProgressIndicator()),
                     if (target != null)
                       Positioned.fill(
                         child: TargetMenu(
