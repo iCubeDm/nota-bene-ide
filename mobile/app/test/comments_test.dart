@@ -427,44 +427,42 @@ void main() {
       expect(cs.all.map((x) => x.id), ['a', n.id]);
     });
 
-    test(
-      'comments with images are sent; page comments stay for the desktop',
-      () {
-        final x = c('a', 'x', 'see');
-        final media = (fixture['comments'] as Map)['video'] as Map;
-        Comment page() => Comment.fromJson({
-          'id': 'page',
-          'anchor': {
-            'kind': 'page',
-            'source': {'kind': 'file', 'path': 'a.html'},
-            'selector': 'body>div',
-            'trail': ['div'],
-          },
-          'text': 't',
-          'status': 'pending',
-          'createdAt': 1,
-        });
+    test('comments with images and page comments are sent (issue 754)', () {
+      final x = c('a', 'x', 'see');
+      final media = (fixture['comments'] as Map)['video'] as Map;
+      Comment page() => Comment.fromJson({
+        'id': 'page',
+        'anchor': {
+          'kind': 'page',
+          'source': {'kind': 'file', 'path': 'a.html'},
+          'selector': 'body>div',
+          'trail': ['div'],
+        },
+        'text': 't',
+        'status': 'pending',
+        'createdAt': 1,
+      });
 
-        cs.apply([
-          Comment(
-            id: 'img',
-            anchor: x.anchor,
-            text: 'look',
-            status: CommentStatus.pending,
-            createdAt: 1,
-            images: const ['i1'],
-          ),
-          Comment.fromJson(media.cast<String, Object?>()),
-          page(),
-          x,
-        ]);
-        expect(cs.sendable.map((x) => x.id), [
-          'img',
-          '22222222-2222-4222-8222-222222222222',
-          'a',
-        ]);
-      },
-    );
+      cs.apply([
+        Comment(
+          id: 'img',
+          anchor: x.anchor,
+          text: 'look',
+          status: CommentStatus.pending,
+          createdAt: 1,
+          images: const ['i1'],
+        ),
+        Comment.fromJson(media.cast<String, Object?>()),
+        page(),
+        x,
+      ]);
+      expect(cs.sendable.map((x) => x.id), [
+        'img',
+        '22222222-2222-4222-8222-222222222222',
+        'page',
+        'a',
+      ]);
+    });
 
     test(
       'comments being sent are not offered again until the server answers',

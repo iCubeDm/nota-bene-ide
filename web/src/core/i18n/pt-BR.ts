@@ -889,6 +889,7 @@ export const ptBR: Dict = {
   pageArea: (x: number, y: number, w: number, h: number) => `área x ${x}, y ${y}, ${w}×${h} (unidades do viewBox)`,
   pageNear: (names: string[]) => `abrange ou fica ao lado de: ${names.join(', ')}`,
   pageElement: (selector: string) => `elemento: ${selector}`,
+  onPage: (path: string, trail: string) => `na página ${path}: ${trail}`,
   markSaveFailed: (e) => `Não foi possível salvar o desenho: ${e}`,
   markNoFrame: 'o quadro do vídeo não carregou (tente de novo quando o vídeo o mostrar)',
   markNoSize: 'Não é possível marcar este arquivo: ele ainda não tem tamanho (ainda carregando, ou um SVG sem tamanho)',

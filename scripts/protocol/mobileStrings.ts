@@ -61,6 +61,8 @@ const counted = (d: Record<string, unknown>, key: string): Record<string, string
 const TEMPLATE_KEYS: Record<string, ('n' | 'list')[]> = {
   imgLabel: ['n'], imgLabelC: ['n', 'n'], imgRef: ['list'], imgRefMedia: ['list'], filesLine: ['list'], scaledSfx: ['n'],
   srcTool: ['n', 'n'], srcAgentReply: ['n'], srcAgentTool: ['n', 'n'],
+  // a page comment (protocol 13) and a picture marked on a page (issue 754): their quote lines
+  pageArea: ['n', 'n', 'n', 'n'], pageNear: ['list'], pageElement: ['n'], onPage: ['n', 'n'],
   // a comment on an edit's timeline (issue 430): the card shows it as text
   srcCut: ['n', 'n'], cutClipQ: ['n', 'n', 'n', 'n'], cutClipPhotoQ: ['n', 'n', 'n'],
   // the mic's Whisper sheet (Settings → Dictation's question): sizes and the folder

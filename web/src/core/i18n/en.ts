@@ -908,6 +908,7 @@ export const en: Dict = {
   pageArea: (x: number, y: number, w: number, h: number) => `area x ${x}, y ${y}, ${w}×${h} (viewBox units)`,
   pageNear: (names: string[]) => `covers or is next to: ${names.join(', ')}`,
   pageElement: (selector: string) => `element: ${selector}`,
+  onPage: (path: string, trail: string) => `on the page ${path}: ${trail}`,
   markSaveFailed: (e) => `Could not save the drawing: ${e}`,
   markNoFrame: 'the video frame did not load (try again once the video shows it)',
   markNoSize: 'Cannot mark up this file: it has no size yet (still loading, or an SVG without one)',

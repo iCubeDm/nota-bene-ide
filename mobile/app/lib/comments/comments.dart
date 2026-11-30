@@ -121,6 +121,7 @@ class Comments extends ChangeNotifier {
             switch (c.anchor) {
               TextAnchor() => true,
               MediaAnchor() => true,
+              PageAnchor() => true,
               _ => false,
             })
           c,
@@ -359,6 +360,7 @@ String whereOf(Comment c, Feed feed, String lang) => switch (c.anchor) {
   ),
   TextAnchor(source: AnchorSourceMessage(:final id, :final agent)) =>
     whereOfChat(id, feed, lang, agent: agent),
+  PageAnchor(:final source) => _file(source.path, source.ref),
   CutAnchor(:final source, :final time) => batchTemplate(
     BatchKey.srcCut,
     lang,
@@ -379,6 +381,7 @@ String quoteOf(Comment c, [String lang = 'en']) => switch (c.anchor) {
   TextAnchor(:final quote) => quote,
   MediaAnchor(:final source, :final time) =>
     '${source.path.split('/').last}${time != null ? ' @ ${mediaTime(time.toDouble())}' : ''}',
+  PageAnchor() => pageQuote(c.anchor as PageAnchor, lang),
   CutAnchor(clip: null) => batchString(BatchKey.cutMomentQ, lang),
   CutAnchor(clip: final CutAnchorClip k) => () {
     final track = k.trackName != null ? '${k.trackName} (${k.track})' : k.track;
@@ -393,6 +396,33 @@ String quoteOf(Comment c, [String lang = 'en']) => switch (c.anchor) {
   }(),
   _ => '',
 };
+
+/// The page and the picture's place on it, as the desktop's batchQuote writes it for a marked page picture (issue 754).
+String onPageLine(MediaPage p, String lang) =>
+    batchTemplate(BatchKey.onPage, lang, [p.source.path, p.trail.join(' › ')]);
+
+String _area(PageAnchorBox b, String lang) => batchTemplate(
+  BatchKey.pageArea,
+  lang,
+  [jsNum(b.x), jsNum(b.y), jsNum(b.w), jsNum(b.h)],
+);
+
+/// What a page comment's card shows: the element itself, or the diagram and the area's size (quote.ts, pageQuote).
+String pageQuote(PageAnchor a, String lang) {
+  final self = a.trail.isEmpty ? '' : a.trail.last;
+  final box = a.box;
+  return box == null ? self : '$self · ${_area(box, lang)}';
+}
+
+/// The quoted lines the agent gets for a page comment (quote.ts, pageLines): where it is in the page, the area and what
+/// it covers, and the element's path.
+List<String> pageLines(PageAnchor a, String lang) => [
+  a.trail.join(' › '),
+  if (a.box case final b?) _area(b, lang),
+  if (a.near case final n? when n.isNotEmpty)
+    batchTemplate(BatchKey.pageNear, lang, [n.join(', ')]),
+  batchTemplate(BatchKey.pageElement, lang, [a.selector]),
+];
 
 /// `👍 Looks good` in [lang], or '' without a quick label.
 String labelLine(QuickLabelId? id, String lang) {
@@ -450,12 +480,18 @@ int generatedImages(Comment c) =>
         ];
         final a = c.anchor;
         final quote = switch (a) {
-          MediaAnchor(:final shapes, :final width, :final height) =>
-            shapes
-                .map(
-                  (s) => '> ${describeShape(s, width.toInt(), height.toInt())}',
-                )
-                .join('\n'),
+          MediaAnchor(
+            :final shapes,
+            :final width,
+            :final height,
+            :final page,
+          ) =>
+            [
+              if (page != null) onPageLine(page, lang),
+              for (final s in shapes)
+                describeShape(s, width.toInt(), height.toInt()),
+            ].map((l) => '> $l').join('\n'),
+          PageAnchor() => pageLines(a, lang).map((l) => '> $l').join('\n'),
           TextAnchor(:final quote) =>
             quote.split('\n').map((l) => '> $l').join('\n'),
           _ => '',

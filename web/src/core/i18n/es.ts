@@ -889,6 +889,7 @@ export const es: Dict = {
   pageArea: (x: number, y: number, w: number, h: number) => `zona x ${x}, y ${y}, ${w}×${h} (unidades del viewBox)`,
   pageNear: (names: string[]) => `abarca o está junto a: ${names.join(', ')}`,
   pageElement: (selector: string) => `elemento: ${selector}`,
+  onPage: (path: string, trail: string) => `en la página ${path}: ${trail}`,
   markSaveFailed: (e) => `No se pudo guardar el dibujo: ${e}`,
   markNoFrame: 'el fotograma del vídeo no se cargó (inténtalo de nuevo cuando el vídeo lo muestre)',
   markNoSize: 'No se puede marcar este archivo: aún no tiene tamaño (sigue cargando, o es un SVG sin tamaño)',
