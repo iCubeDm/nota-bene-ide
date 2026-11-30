@@ -1,5 +1,5 @@
 import type { FC, MutableRefObject, Ref, SyntheticEvent } from 'react';
-import type { Anchor, Comment, ImageRef, ImageType, MediaAnchor, TextAnchor } from '@nota-bene/shared';
+import type { Anchor, Comment, ImageRef, ImageType, MediaAnchor, MediaPage, TextAnchor } from '@nota-bene/shared';
 import type { I18nKey, Lang, t } from '../i18n/index.ts';
 import type { ru } from '../i18n/ru.ts';
 import type { AppDispatch, AppStore, AppThunk, RootState } from '../store/store.ts';
@@ -216,6 +216,8 @@ export interface MediaService {
   ChatPlayer: FC<{ media: HTMLMediaElement; box: HTMLElement }>;
   /** the full-window markup of the message's attached image `id`, over the composer */
   AttachmentMarkup: FC<{ id: string; onClose: () => void }>;
+  /** opens the picture `path` (of source `src`) of a page in its tab with the markup on, its drawings on `page` (issue 754) */
+  markPageImage(d: AppDispatch, path: string, src: string, page: MediaPage): void;
 }
 
 /**

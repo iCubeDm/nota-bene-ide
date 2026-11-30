@@ -4,7 +4,10 @@ import 'package:nb_protocol/nb_protocol.dart';
 
 import 'package:nb_app/comments/comments_pane.dart';
 import 'package:nb_app/comments/swipe_delete.dart';
+import 'package:nb_app/files/page_engine.dart';
+import 'package:nb_app/files/page_screen.dart';
 import 'comments_test.dart' show c, json;
+import 'page_screen_test.dart' show FakePageEngine;
 import 'support/rig.dart';
 
 // A swipe left on a pending comment of the Comments pane deletes it; the snackbar's Undo brings it back.
@@ -96,6 +99,42 @@ void main() {
     await t.pumpAndSettle();
     expect(t.getCenter(strip).dx, isNot(before));
   });
+
+  testWidgets(
+    'a page comment and a desktop text comment on a page open the page (issue 754)',
+    (t) async {
+      pageEngine = FakePageEngine.new;
+      addTearDown(() => pageEngine = WebViewPageEngine.new);
+      final page = Comment.fromJson({
+        'id': 'p',
+        'anchor': {
+          'kind': 'page',
+          'source': {'kind': 'file', 'path': 'docs/map.html'},
+          'selector': 'body>p',
+          'trail': ['p «Mill»'],
+        },
+        'text': 'on the page',
+        'status': 'pending',
+        'createdAt': 1,
+      });
+      await open(t, [
+        page,
+        c(
+          'd',
+          'Mill',
+          'from the desktop',
+          source: const AnchorSourceFile(path: 'docs/map.html'),
+        ),
+      ]);
+      for (final text in ['on the page', 'from the desktop']) {
+        await t.tap(row(text));
+        await t.pumpAndSettle();
+        expect(find.byType(PageScreen), findsOneWidget);
+        await t.pageBack();
+        await t.pumpAndSettle();
+      }
+    },
+  );
 
   testWidgets('a swipe right on a pending row goes back to Chat', (t) async {
     await open(t, [c('a', 'qa', 'first')]);

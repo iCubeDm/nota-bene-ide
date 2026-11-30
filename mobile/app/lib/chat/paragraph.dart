@@ -18,19 +18,14 @@ import 'package:nb_protocol/nb_protocol.dart';
 import '../comments/anchor.dart';
 import '../comments/chat_anchor.dart';
 import '../comments/comment_sheet.dart';
+import '../comments/target_menu.dart';
 import '../comments/strings.g.dart';
 import '../l10n/app_localizations.dart';
 import '../store/sizes.dart';
 import '../theme.dart';
-import '../ui/nb_icon.dart';
 import 'feed.dart';
-import 'message_menu.dart' show barLabels, cutQuote;
+import 'message_menu.dart' show cutQuote;
 import 'window_tab.dart';
-
-const _bar = 48.0;
-const _chip = 44.0;
-const _gap = 6.0;
-const _edge = 8.0;
 
 /// The top-level blocks that are paragraphs of a reply. Code, diagrams, math blocks and rules keep their own taps.
 const _targetTags = {
@@ -370,7 +365,6 @@ class _Popup extends StatefulWidget {
 }
 
 class _PopupState extends State<_Popup> {
-  bool _all = false;
   Rect? _para;
   Rect? _bounds;
   double? _viewLeft;
@@ -448,251 +442,17 @@ class _PopupState extends State<_Popup> {
     if (targets._sel == null || para == null || bounds == null) {
       return const SizedBox.shrink();
     }
-    final c = Theme.of(context).extension<NbColors>()!;
-    final width = MediaQuery.sizeOf(context).width;
-    return Material(
-      type: MaterialType.transparency,
-      child: Stack(
-        children: [
-          // a press outside the popup and the paragraph clears the target; the press goes on to what is under it
-          Positioned.fill(
-            child: Listener(
-              behavior: HitTestBehavior.translucent,
-              onPointerDown: (e) {
-                if (!(_para?.contains(e.localPosition) ?? false)) {
-                  targets.clear();
-                }
-              },
-            ),
-          ),
-          Positioned.fill(
-            child: CustomMultiChildLayout(
-              delegate: _Place(para, bounds),
-              children: [
-                LayoutId(
-                  id: #bubble,
-                  child: _Panel(
-                    c: c,
-                    pad: 4,
-                    child: _labels(context, math.min(width - 2 * _edge, 336)),
-                  ),
-                ),
-                LayoutId(
-                  id: #bar,
-                  child: _Panel(c: c, pad: 0, child: _actions(context)),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _labels(BuildContext context, double gridWidth) {
-    final t = AppLocalizations.of(context);
-    final c = Theme.of(context).extension<NbColors>()!;
-    final lang = Localizations.localeOf(context).languageCode;
-    final targets = widget.targets;
-    final fold = IconButton(
-      key: const ValueKey('para-more'),
-      tooltip: t.labelsAll,
-      visualDensity: VisualDensity.compact,
-      constraints: const BoxConstraints.tightFor(width: _chip, height: _chip),
-      padding: EdgeInsets.zero,
-      color: c.mutedFg,
-      icon: Icon(_all ? Icons.expand_less : Icons.expand_more),
-      onPressed: () => setState(() => _all = !_all),
-    );
-    Widget content;
-    if (!_all) {
-      // wraps when the screen is narrower than the six, as at a large interface size
-      content = Wrap(
-        key: const ValueKey('para-labels'),
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          for (final l in barLabels)
-            Tooltip(
-              message: l.textIn(lang),
-              child: InkResponse(
-                onTap: () => targets._label(l),
-                radius: _chip / 2,
-                child: SizedBox.square(
-                  dimension: _chip,
-                  child: Center(
-                    child: Text(l.emoji, style: const TextStyle(fontSize: 24)),
-                  ),
-                ),
-              ),
-            ),
-          fold,
-        ],
-      );
-    } else {
-      final cell = (gridWidth - 16) / 4;
-      // the cell grows with the text scale: the emoji and two lines of the name
-      final sc = MediaQuery.textScalerOf(context);
-      final iconH = math.max(30.0, sc.scale(24) * 1.25);
-      final cellH = math.max(66.0, 7 + iconH + 2 * sc.scale(11) * 1.15);
-      Widget one(Widget top, String name, VoidCallback onTap, {Color? color}) =>
-          InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(8),
-            child: SizedBox(
-              width: cell,
-              height: cellH,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(2, 4, 2, 2),
-                child: Column(
-                  children: [
-                    SizedBox(
-                      height: iconH,
-                      child: Center(child: top),
-                    ),
-                    Text(
-                      name,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        height: 1.15,
-                        color: color ?? c.foreground,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-      content = SizedBox(
-        key: const ValueKey('para-labels'),
-        width: gridWidth - 16,
-        child: Wrap(
-          children: [
-            for (final l in quickLabels)
-              one(
-                Text(l.emoji, style: const TextStyle(fontSize: 24)),
-                l.textIn(lang),
-                () => targets._label(l),
-              ),
-            KeyedSubtree(
-              key: const ValueKey('para-more'),
-              child: one(
-                Icon(Icons.expand_less, color: c.mutedFg),
-                t.paragraphLess,
-                () => setState(() => _all = false),
-                color: c.mutedFg,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 150),
-      alignment: Alignment.bottomLeft,
-      child: content,
-    );
-  }
-
-  Widget _actions(BuildContext context) {
-    final t = AppLocalizations.of(context);
-    final c = Theme.of(context).extension<NbColors>()!;
-    final targets = widget.targets;
-    Widget button(Widget icon, String label, VoidCallback? onTap) {
-      final color = onTap == null
-          ? c.mutedFg.withValues(alpha: 0.5)
-          : c.foreground;
-      return InkWell(
-        onTap: onTap,
-        child: SizedBox(
-          height: _bar,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconTheme.merge(
-                  data: IconThemeData(color: color, size: 18),
-                  child: icon,
-                ),
-                const SizedBox(width: 8),
-                Text(label, style: TextStyle(color: color, fontSize: 14)),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
     final p = targets._sel!;
-    return Wrap(
-      key: const ValueKey('para-bar'),
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        button(
-          const NbIcon(NbGlyph.comments),
-          t.comment,
-          () => targets.comment(p.ctx, p.item, p.block, p.li),
-        ),
-        // pins come with their own feature
-        button(const Icon(Icons.push_pin_outlined), t.paragraphPin, null),
-        button(const NbIcon(NbGlyph.copy), t.menuCopy, targets._copy),
-      ],
+    return TargetMenu(
+      target: para,
+      bounds: bounds,
+      onOutside: targets.clear,
+      onLabel: targets._label,
+      onComment: () => targets.comment(p.ctx, p.item, p.block, p.li),
+      onCopy: targets._copy,
+      pin: true,
     );
   }
-}
-
-/// The bubble above the paragraph and the bar below it, kept inside the feed: a bubble that does not fit above sits at
-/// the top of the feed, a bar that does not fit below at its bottom (over the paragraph, when that is taller than the
-/// feed). Both start at the paragraph's left edge unless the screen's edge is in the way.
-class _Place extends MultiChildLayoutDelegate {
-  _Place(this.para, this.bounds);
-  final Rect para, bounds;
-
-  @override
-  void performLayout(Size size) {
-    final room = BoxConstraints.loose(
-      Size(size.width - 2 * _edge, size.height),
-    );
-    final b = layoutChild(#bubble, room), a = layoutChild(#bar, room);
-    double x(Size s) => math
-        .min(para.left, size.width - _edge - s.width)
-        .clamp(_edge, double.infinity);
-    final bt = math
-        .max(bounds.top + _gap, para.top - _gap - b.height)
-        .clamp(bounds.top, math.max(bounds.top, bounds.bottom - b.height))
-        .toDouble();
-    final at = math
-        .min(bounds.bottom - a.height, para.bottom + _gap)
-        .clamp(bounds.top, math.max(bounds.top, bounds.bottom - a.height))
-        .toDouble();
-    positionChild(#bubble, Offset(x(b), bt));
-    positionChild(#bar, Offset(x(a), at));
-  }
-
-  @override
-  bool shouldRelayout(_Place old) => old.para != para || old.bounds != bounds;
-}
-
-class _Panel extends StatelessWidget {
-  const _Panel({required this.c, required this.pad, required this.child});
-  final NbColors c;
-  final double pad;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: EdgeInsets.all(pad),
-    decoration: BoxDecoration(
-      color: c.popover,
-      borderRadius: BorderRadius.circular(24),
-      border: Border.all(color: c.border),
-      boxShadow: const [BoxShadow(color: Color(0x44000000), blurRadius: 12)],
-    ),
-    child: ClipRRect(borderRadius: BorderRadius.circular(24), child: child),
-  );
 }
 
 class _Back extends PopEntry<Object?> {

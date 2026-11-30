@@ -342,5 +342,6 @@
   "notifyServiceWaiting": "Агент ждёт тебя",
   "notifyWaitingText": "Агент ждёт тебя",
   "notifyReplyPublic": "Новый ответ в {project}",
-  "notifyWaitingPublic": "{project}: агент ждёт тебя"
+  "notifyWaitingPublic": "{project}: агент ждёт тебя",
+  "pageSource": "Исходник"
 }

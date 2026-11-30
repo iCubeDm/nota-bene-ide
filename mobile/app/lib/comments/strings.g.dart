@@ -47,6 +47,10 @@ enum BatchKey {
   srcTool,
   srcAgentReply,
   srcAgentTool,
+  pageArea,
+  pageNear,
+  pageElement,
+  onPage,
   srcCut,
   cutClipQ,
   cutClipPhotoQ,
@@ -1769,6 +1773,38 @@ const _json = r'''
    "es": "{0} · subagente «{1}»",
    "pt": "{0} · subagente «{1}»",
    "de": "{0} · Subagent «{1}»"
+  },
+  "pageArea": {
+   "en": "area x {0}, y {1}, {2}×{3} (viewBox units)",
+   "ru": "область x {0}, y {1}, {2}×{3} (в единицах viewBox)",
+   "zh": "区域 x {0}, y {1}, {2}×{3}（viewBox 单位）",
+   "es": "zona x {0}, y {1}, {2}×{3} (unidades del viewBox)",
+   "pt": "área x {0}, y {1}, {2}×{3} (unidades do viewBox)",
+   "de": "Bereich x {0}, y {1}, {2}×{3} (viewBox-Einheiten)"
+  },
+  "pageNear": {
+   "en": "covers or is next to: {0}",
+   "ru": "захватывает или рядом: {0}",
+   "zh": "覆盖或靠近：{0}",
+   "es": "abarca o está junto a: {0}",
+   "pt": "abrange ou fica ao lado de: {0}",
+   "de": "umfasst oder liegt neben: {0}"
+  },
+  "pageElement": {
+   "en": "element: {0}",
+   "ru": "элемент: {0}",
+   "zh": "元素：{0}",
+   "es": "elemento: {0}",
+   "pt": "elemento: {0}",
+   "de": "Element: {0}"
+  },
+  "onPage": {
+   "en": "on the page {0}: {1}",
+   "ru": "на странице {0}: {1}",
+   "zh": "在页面 {0} 上：{1}",
+   "es": "en la página {0}: {1}",
+   "pt": "na página {0}: {1}",
+   "de": "auf der Seite {0}: {1}"
   },
   "srcCut": {
    "en": "{0} · timeline {1}",

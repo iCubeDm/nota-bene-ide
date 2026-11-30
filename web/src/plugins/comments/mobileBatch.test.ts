@@ -54,6 +54,25 @@ const comments: Record<string, Comment> = {
     ...base, id: '66666666-6666-4666-8666-666666666666', text: '', images: [hex('5')], genImages: 1,
     anchor: { kind: 'media', source: { kind: 'file', path: 'img/shot.png' }, width: 1920, height: 1080, shapes: [{ kind: 'rect', color: '#ff3b30', x: 0.1, y: 0.1, w: 0.2, h: 0.2 }] },
   },
+  pageEl: { // issue 754: a page comment from the phone
+    ...base, id: 'c-page-el', text: 'move it closer to the harbour', label: 'fire',
+    anchor: { kind: 'page', source: { kind: 'file', path: 'docs/map.html' }, selector: 'body>:nth-child(6)>:nth-child(2)', trail: ['h2 «Map»', 'svg#map «Town»', 'g.node «Market»'] },
+  },
+  pageArea: {
+    ...base, id: 'c-page-area', text: 'a road is missing here',
+    anchor: {
+      kind: 'page', source: { kind: 'file', path: 'docs/map.html', ref: 'main' }, selector: 'body>:nth-child(6)', trail: ['h2 «Map»', 'svg#map «Town»'],
+      box: { x: 100, y: 60.5, w: 60, h: 80 }, near: ['g.node «Mill»', 'g.node «Market»'],
+    },
+  },
+  pageImage: { // issue 754: a picture marked on a page
+    ...base, id: '77777777-7777-4777-8777-777777777777', text: 'crop this', images: [hex('6')], genImages: 1,
+    anchor: {
+      kind: 'media', source: { kind: 'file', path: 'docs/shot.png' }, width: 800, height: 600,
+      shapes: [{ kind: 'rect', color: '#ff3b30', x: 0.1, y: 0.1, w: 0.5, h: 0.5 }],
+      page: { source: { kind: 'file', path: 'docs/map.html' }, selector: 'body>:nth-child(3)', trail: ['h2 «Map»', 'img «Town»'] },
+    },
+  },
   mask: { // issue 447: a polygon, so mask.png too
     ...base, id: '44444444-4444-4444-8444-444444444444', text: 'inpaint this', images: [hex('1')], genImages: 1,
     anchor: {

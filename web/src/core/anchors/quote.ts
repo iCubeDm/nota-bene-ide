@@ -105,7 +105,8 @@ export function anchorLine(a: Anchor, lang: Lang): string {
 
 /** The quoted lines of a batch item, each `> `-prefixed; '' for a kind this client does not know (no quote). */
 export function batchQuote(a: Anchor, lang: Lang): string {
-  return isMediaAnchor(a) || isAttachmentAnchor(a) ? a.shapes.map((s) => '> ' + describeShape(s, a.width, a.height)).join('\n')
+  return isMediaAnchor(a) || isAttachmentAnchor(a)
+    ? [...(isMediaAnchor(a) && a.page ? [tIn(lang, 'onPage', a.page.source.path, a.page.trail.join(' › '))] : []), ...a.shapes.map((s) => describeShape(s, a.width, a.height))].map((l) => '> ' + l).join('\n')
     : isPageAnchor(a) ? pageLines(a, lang).map((l) => '> ' + l).join('\n')
     : isCutAnchor(a) ? '> ' + cutQuote(a, lang)
     : isTextAnchor(a) ? a.quote.split('\n').map((l) => '> ' + l).join('\n')

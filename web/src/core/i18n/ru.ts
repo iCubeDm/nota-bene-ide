@@ -906,6 +906,7 @@ export const ru = {
   pageArea: (x: number, y: number, w: number, h: number) => `область x ${x}, y ${y}, ${w}×${h} (в единицах viewBox)`,
   pageNear: (names: string[]) => `захватывает или рядом: ${names.join(', ')}`,
   pageElement: (selector: string) => `элемент: ${selector}`,
+  onPage: (path: string, trail: string) => `на странице ${path}: ${trail}`,
   markSaveFailed: (e: string) => `Не удалось сохранить рисунок: ${e}`,
   markNoFrame: 'кадр видео не загрузился (попробуйте ещё раз, когда видео его покажет)',
   markNoSize: 'Этот файл не разметить: у него ещё нет размера (грузится, или это SVG без размеров)',

@@ -52,3 +52,4 @@ lib/l10n/app_localizations*.dart
 
 # copied by npm run mobile:assets from the web dependencies
 assets/mermaid/mermaid.min.js
+assets/page/page.js

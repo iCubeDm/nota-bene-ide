@@ -1,7 +1,7 @@
 // Places on a rendered HTML page (PageAnchor): what an element is called, the path to it, and how it is found again.
 // Pure DOM reads over the page's own document; no layout except where a function says so.
 
-import { PAGE_LIST_MAX, PAGE_SELECTOR_MAX, PAGE_TEXT_MAX, type FileSource, type PageAnchor } from '@nota-bene/shared';
+import { PAGE_LIST_MAX, PAGE_SELECTOR_MAX, PAGE_TEXT_MAX, type FileSource, type MediaPage, type PageAnchor } from '@nota-bene/shared';
 
 /** the longest name an element is described by */
 const NAME_MAX = 60;
@@ -95,6 +95,19 @@ export function pickTarget(el: Element): Element | null {
 export function elementAnchor(source: FileSource, el: Element): PageAnchor | null {
   const selector = selectorOf(el);
   return selector.length > PAGE_SELECTOR_MAX ? null : { kind: 'page', source, selector, trail: trailOf(el) };
+}
+
+/** the pictures both the desktop's markup and the phone's open (the phone's image screen reads no other) */
+const PICTURE = /\.(png|jpe?g|gif|webp|bmp)$/i;
+
+/**
+ * A picture of the page that is a project file (`data-nb-file`, set when the page was prepared): its path and its place
+ * on the page, to be marked up as an image (issue 754). null for anything else, or one nested too deep to name.
+ */
+export function pagePicture(source: FileSource, el: Element): { path: string; page: MediaPage } | null {
+  const path = tagOf(el) === 'img' ? el.getAttribute('data-nb-file') : null;
+  const a = path && PICTURE.test(path) ? elementAnchor(source, el) : null;
+  return a && path ? { path, page: { source, selector: a.selector, trail: a.trail } } : null;
 }
 
 /** The anchor for an area of `svg`: `box` in its user units, `near` what it covers (from layout, see nearOf). */

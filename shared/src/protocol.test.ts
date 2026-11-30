@@ -213,6 +213,23 @@ test('issue 494: a refused comment-op keeps its opId and names the op and the fi
   expect(parseClientMessage(op([ok], ''))).not.toHaveProperty('opId');
 });
 
+const onPage = { source: { kind: 'file', path: 'docs/map.html' }, selector: 'body>:nth-child(3)', trail: ['h2 «Map»', 'img «Town»'] };
+test('issue 754: a media anchor may say which page its picture stands on', () => {
+  const a = mediaAnchor({ page: onPage });
+  expect(parseMedia(a)).toEqual({ type: 'comments', sessionId: null, items: [comment({ anchor: a })] });
+  expect(toAnchor({ ...a, page: { ...onPage, junk: 1 } } as never)).toEqual(a);
+});
+
+test.each([
+  ['an empty selector', { ...onPage, selector: '' }],
+  ['no trail', { ...onPage, trail: [] }],
+  ['13 trail entries', { ...onPage, trail: new Array(13).fill('g') }],
+  ['source is a message', { ...onPage, source: { kind: 'message', id: 'm1' } }],
+  ['not an object', 'docs/map.html'],
+])('issue 754: rejects a media anchor\'s page: %s', (_name, page) => {
+  expect(parseMedia(mediaAnchor({ page }))).toHaveProperty('error');
+});
+
 test.each(rejectCases)('rejects a media anchor: %s', (_name, a) => {
   expect(parseMedia(a)).toHaveProperty('error');
 });

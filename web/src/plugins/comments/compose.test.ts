@@ -70,6 +70,14 @@ it('a media comment: shape lines, image labels, files', () => {
   );
 });
 
+it('issue 754: a picture marked on a page says which page and where, first among its quote lines', () => {
+  const page = { source: { kind: 'file' as const, path: 'docs/map.html' }, selector: 'body>:nth-child(3)', trail: ['h2 «Map»', 'img «Town»'] };
+  const out = composeBatch('', [media('m1', 'Here', { page })], 'en', none, mwhere, () => undefined, [[1]]);
+  expect(out).toContain('1. [media/scene_v6.png · 1920×1080]\n> on the page docs/map.html: h2 «Map» › img «Town»\n> rect x=0.42');
+  const whole = composeBatch('', [media('m1', 'All', { page, shapes: [] })], 'ru', none, mwhere, () => undefined, [[1]]);
+  expect(whole).toContain('1. [media/scene_v6.png · 1920×1080]\n> на странице docs/map.html: h2 «Map» › img «Town»\n→ All');
+});
+
 it('issue 494: a comment on the whole picture has no quote line, so no blank line before the arrow', () => {
   const out = composeBatch('', [media('m1', 'All of it', { shapes: [] })], 'en', none, mwhere, () => undefined, [[1]]);
   expect(out).toBe(

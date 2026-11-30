@@ -612,5 +612,9 @@
         "type": "String"
       }
     }
+  },
+  "pageSource": "Source",
+  "@pageSource": {
+    "description": "An HTML page's action: show its text instead of the page"
   }
 }

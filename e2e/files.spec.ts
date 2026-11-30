@@ -1295,4 +1295,9 @@ test('an html page: scripts off, text, element and area comments, links, the sou
   await expect(page.locator(`[data-file-path="${PAGE}"]`)).toContainText('<svg id="map"');
   await page.getByRole('button', { name: /^(Page|Страница)$/ }).click();
   await expect(frame.locator('h1')).toHaveText('Town map');
+  // a picture of the project: Mark opens it in its own tab with the markup on, its drawings on this page (issue 754)
+  await page.getByRole('button', { name: /^(Mark|Отметить)$/ }).click();
+  await frame.locator('img').click();
+  await expect(tabOf(page, 'docs/pic.png')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('toolbar', { name: /^(Markup|Разметка)$/ })).toBeVisible();
 });

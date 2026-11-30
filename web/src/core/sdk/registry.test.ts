@@ -208,7 +208,7 @@ it('the files, git, projects, feed, tasks, edits, media and composer services ar
   expect(keys('feedUi')).toEqual(['Feed', 'revealTool', 'selectFolds']);
   expect(keys('tasks')).toEqual(['CallMenu']);
   expect(keys('cut')).toEqual(['liveCutState']);
-  expect(keys('media')).toEqual(['AttachmentMarkup', 'ChatPlayer']);
+  expect(keys('media')).toEqual(['AttachmentMarkup', 'ChatPlayer', 'markPageImage']);
   expect(keys('composer')).toEqual(['field']);
   expect(() => buildRegistry([{ id: 'a', files: r.files }, { id: 'b', files: r.files }])).toThrow('two plugins provide the files');
   const bare = makeStore({ url: 'u', connect: () => ({ send: () => true, close() {} }), plugins: [] });

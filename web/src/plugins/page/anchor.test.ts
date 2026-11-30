@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { describe as describeEl, elementAnchor, pickTarget, resolvePage, selectorOf, trailOf } from './anchor.ts';
+import { describe as describeEl, elementAnchor, pagePicture, pickTarget, resolvePage, selectorOf, trailOf } from './anchor.ts';
 
 const SRC = { kind: 'file', path: 'docs/map.html' } as const;
 const page = (body: string) => new DOMParser().parseFromString(`<!doctype html><body>${body}</body>`, 'text/html');
@@ -46,4 +46,15 @@ it('found again at its path; moved, by what it reads as; gone or ambiguous, not 
   const twice = page('<p>new</p>' + MAP + '<svg><circle><title>Market: Fridays</title></circle></svg>');
   expect(resolvePage(twice, a)).toBe(twice.querySelectorAll('circle')[1]);
   expect(resolvePage(d, { ...a, selector: '>>>' })).toBe(d.querySelectorAll('circle')[1]); // not a selector: by name
+});
+
+it('issue 754: a project picture of the page is marked up as an image, with its place on the page', () => {
+  const d = page('<h2>Map</h2><img data-nb-file="docs/shot.png" alt="Town"><img src="https://e.x/b.png"><img data-nb-file="docs/x.tiff">');
+  const [own, web, odd] = [...d.querySelectorAll('img')];
+  expect(pagePicture(SRC, own!)).toEqual({
+    path: 'docs/shot.png', page: { source: SRC, selector: selectorOf(own!), trail: trailOf(own!) },
+  });
+  expect(pagePicture(SRC, web!)).toBeNull();
+  expect(pagePicture(SRC, odd!)).toBeNull();
+  expect(pagePicture(SRC, d.querySelector('h2')!)).toBeNull();
 });
