@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Phone: a table cell in a reply is a target of its own.** A tap on a cell comments on that cell, not the whole table, as a tap on a list item does.
 - **Phone: HTML pages open as pages and take comments.** An `.html` file opens as the page at the phone's width, scripts off, with the project's pictures and stylesheets; a tap on a block or a diagram's shape comments on it, a long press and a drag in a diagram on an area, with the computer's own places, so each side shows the other's comments. Agents no longer need to render a page to a picture for the phone.
 - **A picture on a page is marked up as an image.** On the computer (Mark, then a click on it) and on the phone (a tap) a project picture of an HTML page opens in the image markup; the agent gets the drawing and which page it stands on and where. The computer needs this release.
 - **Phone: open a recent project.** Under each computer's sessions, the folders of its Recent that are not open are listed dimmed; a tap opens one on the computer with its agent, shows it starting and then opens its chat. The phone can open only those folders, nothing else of the project switcher. The computer needs this release (its remote connector is replaced when a window of it starts).

@@ -611,7 +611,7 @@ class _MarkedState extends State<_Marked> {
       inertMarks: _inert,
       wrapBlock: targets == null || item is! AssistantItem
           ? null
-          : (i, n, child) => isParagraphNode(n) && !isListNode(n)
+          : (i, n, child) => isParagraphNode(n) && !hasItems(n)
                 ? ParagraphBlock(
                     targets: targets,
                     item: item,
@@ -619,7 +619,7 @@ class _MarkedState extends State<_Marked> {
                     child: child,
                   )
                 : child,
-      // a list's items are the targets, not the list
+      // a list's items and a table's cells are the targets, not the list or the table
       wrapItem: targets == null || item is! AssistantItem
           ? null
           : (i, li, child, bullet) => ParagraphBlock(

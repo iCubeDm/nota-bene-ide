@@ -119,11 +119,11 @@ class RenderedText {
   /// where each top-level node starts in [text], in the order of the nodes
   final List<int> blocks;
 
-  /// Per top-level node, the part of [text] each of its list items covers, in document order (a parent before its
-  /// nested items; a parent's part holds them). Empty for a node with no list.
+  /// Per top-level node, the part of [text] each of its items covers, in document order (a parent before its nested
+  /// items; a parent's part holds them): a list's items, a table's cells. Empty for a node with neither.
   final List<List<({int start, int end})>> items;
 
-  /// The part of [text] list item [ordinal] of top-level node [i] covers, or null when there is none.
+  /// The part of [text] item [ordinal] of top-level node [i] covers, or null when there is none.
   ({int start, int end})? item(int i, int ordinal) =>
       i < items.length && ordinal >= 0 && ordinal < items[i].length
       ? items[i][ordinal]
@@ -136,17 +136,29 @@ class RenderedText {
   );
 }
 
-/// Whether top-level node [n] is a list, whose items (not the list) are the targets of a comment by paragraph.
+/// Whether top-level node [n] is a list.
 bool isListNode(md.Node n) =>
     n is md.Element && (n.tag == 'ul' || n.tag == 'ol');
 
-/// The `li` elements under [n], in document order: a parent before its nested items. The same order
-/// [RenderedText.items] keeps, so an item's ordinal names both its widget and its part of the text.
+/// Whether top-level node [n] is a table.
+bool isTableNode(md.Node n) => n is md.Element && n.tag == 'table';
+
+/// Whether the items of top-level node [n] (a list's, a table's cells), not the node, are the targets of a comment
+/// by paragraph.
+bool hasItems(md.Node n) => isListNode(n) || isTableNode(n);
+
+/// What an item of top-level node [n] is: a table's cell, else a list item.
+Set<String> _itemTags(md.Node n) =>
+    isTableNode(n) ? const {'td', 'th'} : const {'li'};
+
+/// The items under top-level node [n] ([_itemTags]), in document order: a parent before its nested items. The same
+/// order [RenderedText.items] keeps, so an item's ordinal names both its widget and its part of the text.
 List<md.Element> listItems(md.Node n) {
+  final tags = _itemTags(n);
   final out = <md.Element>[];
   void walk(md.Node x) {
     if (x is! md.Element) return;
-    if (x.tag == 'li') out.add(x);
+    if (tags.contains(x.tag)) out.add(x);
     x.children?.forEach(walk);
   }
 
@@ -208,6 +220,7 @@ RenderedText renderedText(List<md.Node> nodes) {
   }
 
   var found = <({int start, int end})>[];
+  var itemTags = const <String>{};
   void visit(md.Node n) {
     if (n is md.Text) return visitText(n, n.text);
     if (n is! md.Element) return;
@@ -219,7 +232,7 @@ RenderedText renderedText(List<md.Node> nodes) {
     final block = _blocks.contains(tag);
     if (block) pending = true;
     // an item's part is registered at its start, so that a parent comes before its nested items
-    final slot = tag == 'li' ? found.length : -1;
+    final slot = itemTags.contains(tag) ? found.length : -1;
     final from = len;
     if (slot >= 0) found.add((start: from, end: from));
     if (tag == 'math') {
@@ -240,6 +253,7 @@ RenderedText renderedText(List<md.Node> nodes) {
   for (final n in nodes) {
     blocks.add(len);
     found = [];
+    itemTags = _itemTags(n);
     visit(n);
     items.add(found);
   }

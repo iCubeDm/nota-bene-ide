@@ -203,12 +203,17 @@ class _BadgeBuilder extends MarkdownElementBuilder {
 }
 
 /// Draws a list item's content itself, so that it can be wrapped (null: the package's own).
+const _cell = 'nbcell';
+
 class _ItemBuilder extends MarkdownElementBuilder {
-  _ItemBuilder(this.draw);
+  _ItemBuilder(this.draw, {this.block = true});
   final Widget? Function(md.Element item) draw;
 
+  /// a list item is a block; a table cell's content is inline in its cell
+  final bool block;
+
   @override
-  bool isBlockElement() => true;
+  bool isBlockElement() => block;
 
   @override
   Widget? visitElementAfterWithContext(
@@ -249,9 +254,10 @@ class FileMarkdown extends StatefulWidget {
   /// Dresses top-level block [i] (node [n], drawn as the given widget): the chat makes a reply's paragraphs targets.
   final Widget Function(int i, md.Node n, Widget block)? wrapBlock;
 
-  /// Dresses list item [item] (its ordinal in document order, a parent before its nested items) of top-level block
-  /// [block], a list: the item's own text and nested items, without its bullet. A list is then no block for [wrapBlock]
-  /// to dress (the caller leaves it out there): its items are the targets.
+  /// Dresses item [item] (its ordinal in document order, a parent before its nested items) of top-level block [block],
+  /// a list or a table: a list item's own text and nested items, without its bullet, reaching left by [bullet] over it;
+  /// a table cell's text. A list or a table is then no block for [wrapBlock] to dress (the caller leaves it out
+  /// there): its items are the targets.
   final Widget Function(int block, int item, Widget content, double bullet)?
   wrapItem;
 
@@ -338,11 +344,15 @@ class _FileMarkdownState extends State<FileMarkdown>
     final drawn = <md.Element, Widget>{};
     var block = -1, bulletOf = -1;
     late final Map<String, MarkdownElementBuilder> withItems;
-    List<Widget> build(md.Node n, {bool items = false}) => MarkdownBuilder(
+    List<Widget> build(
+      md.Node n, {
+      bool items = false,
+      MarkdownStyleSheet? styles,
+    }) => MarkdownBuilder(
       delegate: this,
       selectable: false,
       softLineBreak: widget.softLineBreak,
-      styleSheet: sheet,
+      styleSheet: styles ?? sheet,
       imageDirectory: null,
       imageBuilder: null,
       checkboxBuilder: null,
@@ -392,6 +402,39 @@ class _FileMarkdownState extends State<FileMarkdown>
         bulletOf = at;
         return content;
       }),
+      // a cell's text, which the Markdown package draws as the cell's inline children, as a paragraph of its own
+      _cell: _ItemBuilder((e) {
+        final at = itemOf[e];
+        if (at == null || wrapItem == null) return null;
+        final head = e.attributes['head'] != null;
+        final align = switch (e.attributes['align'] ??
+            (head ? sheet.tableHeadAlign?.name : null)) {
+          'center' => WrapAlignment.center,
+          'right' || 'end' => WrapAlignment.end,
+          _ => WrapAlignment.start,
+        };
+        final styles = sheet.copyWith(
+          p: head ? sheet.tableHead : sheet.tableBody,
+          textAlign: align,
+        );
+        for (final k in ['nbmark', 'nbsent']) {
+          styles.styles[k] = sheet.styles[k];
+        }
+        return drawn[e] ??= wrapItem(
+          block,
+          at,
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: build(
+              md.Element('p', e.children),
+              items: true,
+              styles: styles,
+            ),
+          ),
+          9,
+        );
+      }, block: false),
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -401,17 +444,30 @@ class _FileMarkdownState extends State<FileMarkdown>
           () {
             block = i;
             bulletOf = -1;
-            final inList = wrapItem != null && isListNode(n);
-            if (inList) {
+            final inItems = wrapItem != null && hasItems(n);
+            if (inItems) {
               itemOf.clear();
               drawn.clear();
               for (final (k, li) in listItems(n).indexed) {
-                itemOf[li] = k;
+                if (li.tag == 'li') {
+                  itemOf[li] = k;
+                  continue;
+                }
+                // a cell's text goes under one element its builder draws
+                final cell = md.Element(_cell, [...?li.children])
+                  ..attributes.addAll({
+                    if (li.tag == 'th') 'head': '',
+                    'align': ?li.attributes['align'],
+                  });
+                li.children
+                  ?..clear()
+                  ..add(cell);
+                itemOf[cell] = k;
               }
             }
             final drawnBlock = Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: build(n, items: inList),
+              children: build(n, items: inItems),
             );
             final wrap = widget.wrapBlock;
             final dressed = wrap == null ? drawnBlock : wrap(i, n, drawnBlock);
