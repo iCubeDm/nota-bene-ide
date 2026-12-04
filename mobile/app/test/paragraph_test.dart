@@ -767,4 +767,48 @@ void main() {
       expect(find.byKey(const ValueKey('para-target:a1:0')), findsOneWidget);
     });
   });
+
+  group('table cells', () {
+    const table =
+        'Intro line.\n\n| Step | Time |\n|---|---|\n| tunnel | 30 s |\n| depot | 40 s |';
+    // document order: Step 0, Time 1, tunnel 2, 30 s 3, depot 4, 40 s 5 (the table is block 1)
+    ValueKey<String> target(int cell) => ValueKey('para-target:a1:1.$cell');
+
+    testWidgets('a tap on a cell targets that cell, not the whole table', (
+      t,
+    ) async {
+      await open(t, text: table);
+      await tapPara(t, '30 s');
+      expect(bubble, findsOneWidget);
+      expect(find.byKey(target(3)), findsOneWidget);
+      expect(find.byKey(const ValueKey('para-target:a1:1')), findsNothing);
+      final tint = t.getRect(find.byKey(target(3)));
+      expect(tint.contains(t.getRect(find.text('30 s')).center), isTrue);
+      expect(
+        tint.contains(t.getRect(find.text('tunnel')).center),
+        isFalse,
+        reason: 'the next cell of the row is not in it',
+      );
+      await tapPara(t, 'Step');
+      expect(find.byKey(target(0)), findsOneWidget, reason: 'a header cell');
+    });
+
+    testWidgets('a label and Comment anchor the cell\'s own text', (t) async {
+      await open(t, text: table);
+      await tapPara(t, 'depot');
+      await t.tap(
+        find.descendant(of: bubble, matching: find.text(quickLabels[2].emoji)),
+      );
+      await t.pumpAndSettle();
+      final text = chatText(r.tab!.windowState.feed.items.last).text;
+      final a = r.tab!.comments.all.single.anchor as TextAnchor;
+      expect(a.quote, 'depot');
+      expect(a.start, text.indexOf('depot'));
+      expect(
+        find.byKey(ValueKey('badge:${r.tab!.comments.all.single.id}')),
+        findsOneWidget,
+        reason: 'painted at the cell',
+      );
+    });
+  });
 }
