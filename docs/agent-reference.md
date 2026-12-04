@@ -109,7 +109,7 @@ The folder's layout is the guide's [State on disk](guide.md#state-on-disk). `NOT
 server's own state (token, control token, registry, `prefs.json`) is in the base itself (`serverStateDir`); an agent's is
 its provider's folder (`agentContext`): the base for Claude, `providers/codex` and `providers/omp` for the others.
 `server/src/prefsMigration.ts` brings in the `prefs.json` an older server kept in a provider's folder. Never in the repo.
-The only write into a project is `<root>/.nota-bene/marks/` (`server/src/marks.ts`).
+The server writes into a project only under `<root>/.nota-bene/`: `marks/` (`server/src/marks.ts`), the video editor's `reverse/`, and a game's notes (`server/src/inbox.ts`: it reads `inbox/`, keeps the pictures in `notes/`).
 
 ## In-app update
 

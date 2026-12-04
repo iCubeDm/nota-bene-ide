@@ -157,6 +157,43 @@ Only absolute paths in the system temp folders (`/tmp`, `/private/tmp`, `os.tmpd
 
 </details>
 
+### Notes from a running game
+
+A game you are building can stop on a picture of its screen, let you mark it and comment each mark, and hand the result
+to the window of its project: the comments appear on that picture as pending comments, as if drawn here, ready to send.
+The game writes each stop as a folder `.nota-bene/inbox/<stop>/` (`<stop>`: letters, digits, `-` and `_`, up to 64; no
+dots) in the project the window has open; the window looks every 2 seconds.
+
+<details><summary>The stop's files</summary>
+
+| File | What it holds |
+|---|---|
+| `shot.png` or `shot.jpg` | the clean picture |
+| `1.jpg`, `2.jpg`, … | for comment k: the picture with that comment's marks, the shot's size (at most 3.75 MB) |
+| `1.png`, `2.png`, … | for comment k: its marks alone on transparent, the same size |
+| `detail.md` (optional) | anything longer (coordinates, the last moments of play), up to 1 MB; each comment links to it |
+| `note.json` | written last (to a temporary name, then renamed), up to 64 KB |
+
+```json
+{
+  "v": 1,
+  "where": "Depot yard · map 3, seed 81723 · 58 fps",
+  "comments": [
+    { "text": "the ramp hides the mine", "shapes": [{ "kind": "rect", "color": "#ff3b30", "x": 0.1, "y": 0.2, "w": 0.3, "h": 0.2 }] },
+    { "text": "too dark overall", "shapes": [] }
+  ]
+}
+```
+
+1 to 20 comments; a comment's text is 1 to 10,000 characters, `where` (optional) up to 500 and ends each comment.
+Shapes are in fractions of the picture: `rect` and `ellipse` (`x`, `y`, `w`, `h`), `arrow` (`x1`, `y1`, `x2`, `y2`),
+`pen` (`points`: x, y, x, y, …); colours are the markup's five: `#ff3b30`, `#ffcc00`, `#34c759`, `#0a84ff`, `#ffffff`.
+No shapes: a comment on the whole picture. The window keeps the shot as `.nota-bene/notes/<stop>.png` (and the
+detail as `<stop>.md`) and removes the stop. A stop it cannot take is renamed `<stop>.rejected` with the reason in
+`reason.txt`, and the window says so once. A folder without `note.json` is left until it has one.
+
+</details>
+
 ## HTML pages and diagrams
 
 An `.html` file opens as the page; **Page** / **Source** switch views. Images and stylesheets beside it load; project links open as tabs, web links in a browser tab. Scripts never run, because the window holds your access key ("scripts off" shows when a page needs them).
@@ -709,7 +746,7 @@ Modes are omp's approval levels: **Yolo** (default: only restricted folders and 
 
 ## State on disk
 
-Everything is in `~/.nota-bene/` (`NOTA_BENE_HOME` to move it; `npm run dev` uses `~/.nota-bene-dev`), except media marks. Rows marked *per agent* are Claude's at the root and Codex's and omp's under `providers/codex/` and `providers/omp/`; the rest is shared by every agent.
+Everything is in `~/.nota-bene/` (`NOTA_BENE_HOME` to move it; `npm run dev` uses `~/.nota-bene-dev`), except media marks and a game's notes (in the project's `.nota-bene/`). Rows marked *per agent* are Claude's at the root and Codex's and omp's under `providers/codex/` and `providers/omp/`; the rest is shared by every agent.
 
 | Path | Holds |
 |---|---|

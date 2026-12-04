@@ -174,6 +174,7 @@ The menu is a list of chats: the web folds the agents of one folder into one row
 | `attachments.ts` | Content-addressed images (`sha256.ext`) up to 3.75 MiB, and voice recordings (`sha256.wav`, protocol 14). `POST /attach`, `GET /attach/<id>`, restoring from the trash. |
 | `voice/`, `dictation/` | Voice messages: `POST /voice` stores a 16 kHz mono WAV, `GET /voice/<id>` serves it, `POST /voice/<id>/text` transcribes it through the Whisper host. A `send` with `voice` is transcribed in the send queue before the agent gets the text. `dictation/` holds the install, the host and its client. |
 | `marks.ts` | The marks in the project folder: `<root>/.nota-bene/marks/<commentId>/{frame.jpg,layer.png,mask.png}` (`mask.png`: a drawing with polygons), with a self-ignoring `.nota-bene/.gitignore` (`projectDir`, which the video editor's reversed copies in `.nota-bene/reverse/` share). Magic-byte check, symlinks refused. |
+| `inbox.ts` | Notes from a running game (issue 758): each window looks into `<root>/.nota-bene/inbox/` every 2 s; a complete stop (`note.json` written last) becomes pending media comments of the current session, its pictures their marks and attached images, the shot kept in `.nota-bene/notes/`; a bad stop is set aside as `<stop>.rejected/` with `reason.txt` and reported once. Nothing is drawn; no symlinks followed; the stop's folder name is the only name from outside. |
 | `fileRoutes.ts`, `files.ts`, `git.ts` | `/tree`, `/file` (Range, sandbox headers), `/complete`, `/sources`, `/git-status`. Sources: the current checkout, other worktrees (from disk) and branches (through git blobs). |
 | `vcs.ts` | The read-only git views: `/vcs-diff`, `/vcs-file`, `/vcs-branches`, `/vcs-log`, `/vcs-commit`, `/vcs-commit-file`. Every call runs with `--no-optional-locks`, so polling never takes `index.lock` from an agent. A failed git is a 503, never an empty answer. |
 | `system.ts` | Settings: about, prefs, storage and cleaning into the trash, windows, the control token. |
@@ -232,7 +233,7 @@ Protocol rules:
 
 ### 3.4 Stores (server)
 
-The state folder's layout is the guide's [State on disk](guide.md#state-on-disk). The only write into a project is `<root>/.nota-bene/marks/<commentId>/` (`marks.ts`).
+The state folder's layout is the guide's [State on disk](guide.md#state-on-disk). The server writes into a project only under `<root>/.nota-bene/`: `marks/<commentId>/` (`marks.ts`), `reverse/` (the video editor) and a game's notes (`inbox.ts`).
 
 The native provider owns the source conversation. For Claude this is its
 transcript under `~/.claude/projects/...`; the SDK replays only since the last
