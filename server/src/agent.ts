@@ -18,6 +18,7 @@ import { AttachmentStore, attachmentRoutes } from './attachments.ts';
 import { ProjectIconStore, projectIconRoutes } from './projectIcon.ts';
 import { MarkFiles, markRoutes } from './marks.ts';
 import { CommentStore } from './comments.ts';
+import { importInbox } from './inbox.ts';
 import { DraftStore } from './drafts.ts';
 import { PromptStore, promptRoutes } from './prompts.ts';
 import { EventHub } from './hub.ts';
@@ -55,6 +56,8 @@ import { KEY_PROTOCOL } from './auth.ts';
 
 /** ping period of every socket: one whose last ping got no pong is ended (R-M7-7) */
 export const HEARTBEAT_MS = 30_000;
+/** how often a window looks into its project's inbox for a game's notes (issue 758) */
+const INBOX_EVERY_MS = 2000;
 
 // every running agent's hub: the process-wide handlers report to them (server.ts)
 export const hubs = new Set<EventHub>();
@@ -285,6 +288,26 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
     manager.onSessionId(() => order.moved());
     manager.onSwitch((_id, { restart: same }) => { if (!same) order.enter(manager.archiveId()); });
     const marks = new MarkFiles({ root, stateDir: () => agent.stateDir });
+    // notes from a running game (issue 758): its stops in the project's inbox become the current session's comments
+    const takeInbox = () => {
+      if (manager.switching()) return;
+      try {
+        const { rejected } = importInbox({
+          root: root(), stateDir: () => agent.stateDir, marks, attachments,
+          add: (cs) => {
+            store.apply(manager.info().id, cs.map((comment) => ({ op: 'add' as const, comment })));
+            broadcastComments();
+          },
+        });
+        for (const r of rejected) reportError(hub, 'inbox', new Error(r));
+      } catch (e) {
+        reportError(hub, 'inbox', e);
+      }
+    };
+    takeInbox();
+    const inboxTimer = setInterval(takeInbox, INBOX_EVERY_MS);
+    inboxTimer.unref();
+    undo.push(() => clearInterval(inboxTimer));
     // the video editor's export (epic 406): ffmpeg is looked up again at each connect and start, so one installed later is found
     const cutExporter = new CutExporter({ root, ...(o.ffmpeg ? { ffmpeg: o.ffmpeg } : {}) });
     cutExporter.ffmpegState(); // warm: ffmpeg's version is asked now, in the background, so the first hello already knows it

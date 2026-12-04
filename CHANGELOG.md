@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Notes from a running game arrive as comments.** A game in development that stops on a picture of its screen and lets you mark and comment it can leave each stop in the project's `.nota-bene/inbox/`; the window turns it into pending comments on that picture, as if drawn in Nota Bene, ready to send. The format is in the guide.
 - **Phone: a table cell in a reply is a target of its own.** A tap on a cell comments on that cell, not the whole table, as a tap on a list item does.
 - **Phone: HTML pages open as pages and take comments.** An `.html` file opens as the page at the phone's width, scripts off, with the project's pictures and stylesheets; a tap on a block or a diagram's shape comments on it, a long press and a drag in a diagram on an area, with the computer's own places, so each side shows the other's comments. Agents no longer need to render a page to a picture for the phone.
 - **A picture on a page is marked up as an image.** On the computer (Mark, then a click on it) and on the phone (a tap) a project picture of an HTML page opens in the image markup; the agent gets the drawing and which page it stands on and where. The computer needs this release.

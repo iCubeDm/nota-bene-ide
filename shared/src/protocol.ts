@@ -496,7 +496,8 @@ const isPos = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 const EDGE_EPS = 1e-4;
 const isMarkColor = (v: unknown): v is MarkColor => (MARK_COLORS as readonly unknown[]).includes(v);
 
-function isMediaShape(v: unknown): v is MediaShape {
+/** A shape of a media anchor as drawn (also the check of a game's notes, issue 758). */
+export function isMediaShape(v: unknown): v is MediaShape {
   if (!isObj(v) || !isMarkColor(v.color)) return false;
   switch (v.kind) {
     case 'rect':
