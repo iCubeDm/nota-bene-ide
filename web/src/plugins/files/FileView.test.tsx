@@ -190,6 +190,12 @@ it('video and audio carry data-media-tab', () => {
   expect(a.r.container.querySelector('audio[data-media-tab="file:s.mp3"]')).not.toBeNull();
 });
 
+it('a PDF shows in the browser\'s viewer in a frame, its text never fetched (issue 762)', () => {
+  const { r } = setup('docs/report.pdf');
+  expect(r.container.querySelector('iframe')?.getAttribute('src')).toContain('/file?path=docs%2Freport.pdf');
+  expect(calls.filter((c) => c.method === 'GET')).toEqual([]);
+});
+
 it('a large text file is not highlighted and says so in the toolbar', async () => {
   spec.body = 'const a = 1;\n'.repeat(20_000); // 260k chars
   const { r } = setup('big.ts');

@@ -406,6 +406,7 @@ A one-line draft starting with `!` is a shell command ("Shell · Enter runs", bu
 - **✎** edits a text file; Alt+S or Cmd/Ctrl+S saves. Unsaved text survives closing and reloads; a change on disk meanwhile is never overwritten without asking. Other branches are read-only.
 - Paths in `code` spans and links in the chat open files; missing ones are struck through.
 - A video edit (`*.nbcut.json`) opens as its timeline; **Source** shows its JSON ([video edits](#video-edits-nbcutjson)).
+- A PDF opens in the browser's own viewer, in its tab or (**Open raw**) a browser tab of its own; it takes no comments.
 - Files over 2 MB and binaries are not shown; **Open raw** serves the file as is.
 - A file tab shows the file's name; open files that share a name show as much of their folder as tells them apart (`src/app.ts`, `lib/app.ts`).
 - Tab menu: Close, Close others, Close to the right, Close all, Copy path. Middle click closes; Alt+W closes, Alt+Shift+T reopens.

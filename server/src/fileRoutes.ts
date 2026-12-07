@@ -22,6 +22,8 @@ const MIME: Record<string, string> = {
   '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.m4v': 'video/mp4',
   '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg',
   '.md': 'text/plain; charset=utf-8', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8',
+  // the browser's own viewer shows it, sandbox and all (issue 762); without the type it saved it as "file"
+  '.pdf': 'application/pdf',
 };
 const TEXT_EXT = new Set([
   '.md', '.txt', '.json', '.ts', '.tsx', '.js', '.mjs', '.css', '.html', '.py', '.sh', '.yml', '.yaml', '.toml', '.csv', '.log',
