@@ -159,6 +159,32 @@ void main() {
       expect(find.text('plan.md'), findsOneWidget);
     });
 
+    testWidgets('the session and the listing lie on paper cards (issue 760)', (
+      t,
+    ) async {
+      await open(
+        t,
+        events: [
+          tool('a', 'Read', {'file_path': '/home/u/notes/README.md'}),
+          result('a'),
+        ],
+      );
+      PaperCard card(Finder of) => t.widget<PaperCard>(
+        find.ancestor(of: of, matching: find.byType(PaperCard)),
+      );
+      // the session is one card with its heading
+      final session = card(find.text('This session'));
+      expect(session.first && session.last, isTrue);
+      // the listing is one card in pieces: the top row rounds its top, the bottom row its bottom
+      expect(card(find.text('Alpha')).first, isTrue);
+      expect(card(find.text('Alpha')).last, isFalse);
+      expect(card(find.text('zeta.txt')).last, isTrue);
+      expect(
+        card(find.text('src')).first || card(find.text('src')).last,
+        isFalse,
+      );
+    });
+
     testWidgets('the root lists folders first, then files, by name', (t) async {
       await open(t);
       expect(titles(t), ['Alpha', 'src', 'beta.dart', 'README.md', 'zeta.txt']);

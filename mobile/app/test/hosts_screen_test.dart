@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nb_app/ui/paper.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:nb_app/home.dart';
 import 'package:nb_app/notify/visible.dart';
@@ -152,10 +153,30 @@ void main() {
       findsOne,
     );
     final c = Theme.of(t.element(one)).extension<NbColors>()!;
-    final box = t.widget<Container>(one).decoration as BoxDecoration;
-    expect(box.color, c.card);
-    expect(box.border, Border.all(color: c.borderSoft));
-    expect(box.borderRadius, BorderRadius.circular(12));
+    expect(
+      t.widget<PaperCard>(one).first && t.widget<PaperCard>(one).last,
+      isTrue,
+    );
+    // the card's colour inside a rim of the soft border, rounded 12
+    final rim =
+        t
+                .widget<Container>(
+                  find
+                      .descendant(of: one, matching: find.byType(Container))
+                      .first,
+                )
+                .decoration
+            as BoxDecoration;
+    expect(rim.color, c.borderSoft);
+    expect(rim.borderRadius, BorderRadius.circular(12));
+    expect(
+      t
+          .widget<Material>(
+            find.descendant(of: one, matching: find.byType(Material)).first,
+          )
+          .color,
+      c.card,
+    );
     // the paper shows between the cards, no line
     Rect sheet(Finder card) => t.getRect(
       find.descendant(of: card, matching: find.byType(DecoratedBox)).first,
