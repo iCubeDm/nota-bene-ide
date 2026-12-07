@@ -256,6 +256,18 @@ void main() {
       },
     );
 
+    testWidgets(
+      'Files, Changes and Log are a smaller pill, inset from the pane\'s (issue 760)',
+      (t) async {
+        await open(t);
+        final tabs = find.byType(FolderTabs);
+        expect(t.widget<FolderTabs>(tabs).pill, isTrue);
+        expect(t.widget<FolderTabs>(tabs).fontSize, 13);
+        expect(t.getSize(tabs).height, 32);
+        expect(t.getRect(tabs).left, 16);
+      },
+    );
+
     testWidgets('a changed file opens its diff: numbers, tints, no wrap', (
       t,
     ) async {

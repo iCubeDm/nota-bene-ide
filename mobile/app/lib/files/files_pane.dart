@@ -80,7 +80,7 @@ class _FilesPaneState extends State<FilesPane>
   }
 }
 
-/// The pane's first page: tabs like Telegram's folders (Files, Changes, Log; the last two only in a git repository)
+/// The pane's first page: a pill of tabs (Files, Changes, Log; the last two only in a git repository)
 /// over the project tree, the working tree's changes and the log. A folder or a commit opens as a page over it.
 class _PaneHome extends StatefulWidget {
   const _PaneHome({required this.tab});
@@ -133,9 +133,11 @@ class _PaneHomeState extends State<_PaneHome> {
       body: Paper(
         child: Column(
           children: [
+            // a smaller pill than the pane strip's, inset more: a level inside Files
             if (repo)
-              SizedBox(
+              Container(
                 height: 40,
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
                 child: FolderTabs(
                   labels: [
                     t.tabFiles,
@@ -144,6 +146,8 @@ class _PaneHomeState extends State<_PaneHome> {
                   ],
                   at: at.toDouble(),
                   onTap: (i) => setState(() => _at = i),
+                  pill: true,
+                  fontSize: 13,
                 ),
               ),
             Expanded(

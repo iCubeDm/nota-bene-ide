@@ -14,6 +14,7 @@ class FolderTabs extends StatelessWidget {
     this.badges = const {},
     this.subs = const {},
     this.pill = false,
+    this.fontSize = 14,
   });
   final List<String> labels;
 
@@ -29,6 +30,9 @@ class FolderTabs extends StatelessWidget {
 
   /// A floating stadium with a sliding lighter one for the current tab, instead of an underline.
   final bool pill;
+
+  /// The labels' size: a second strip of tabs inside a pane is smaller than the pane's own.
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) {
@@ -72,7 +76,7 @@ class FolderTabs extends StatelessWidget {
                                     Text(
                                       label,
                                       style: TextStyle(
-                                        fontSize: 14,
+                                        fontSize: fontSize,
                                         fontWeight: FontWeight.w600,
                                         height: subs[i] == null ? null : 1.1,
                                         color: (at - i).abs() < .5
