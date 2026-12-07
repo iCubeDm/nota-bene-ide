@@ -72,61 +72,74 @@ class _CommentsPaneState extends State<CommentsPane>
       x.text,
       for (final v in x.voice ?? const <VoiceClip>[]) v.text,
     ].where((s) => s.isNotEmpty).join(' ');
-    final row = InkWell(
-      onTap: () => _go(x),
-      onLongPress: pending ? () => editComment(context, tab, x) : null,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              whereOf(x, tab.windowState.feed, lang),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: c.mutedFg, fontSize: 11),
-            ),
-            if (quoteOf(x, lang).isNotEmpty)
-              Container(
-                margin: const EdgeInsets.only(top: 2),
-                padding: const EdgeInsets.only(left: 8),
-                decoration: BoxDecoration(
-                  border: Border(left: BorderSide(color: c.accent, width: 2)),
-                ),
-                child: Text(
-                  quoteOf(x, lang),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: c.mutedFg, fontSize: 13),
-                ),
+    // each comment on its own paper card; the swipe carries the card, so the room around it lies outside
+    final row = PaperCard(
+      margin: EdgeInsets.zero,
+      child: InkWell(
+        onTap: () => _go(x),
+        onLongPress: pending ? () => editComment(context, tab, x) : null,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                whereOf(x, tab.windowState.feed, lang),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: c.mutedFg, fontSize: 11),
               ),
-            if (body.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  '→ $body',
-                  maxLines: 4,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 14),
+              if (quoteOf(x, lang).isNotEmpty)
+                Container(
+                  margin: const EdgeInsets.only(top: 2),
+                  padding: const EdgeInsets.only(left: 8),
+                  decoration: BoxDecoration(
+                    border: Border(left: BorderSide(color: c.accent, width: 2)),
+                  ),
+                  child: Text(
+                    quoteOf(x, lang),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: c.mutedFg, fontSize: 13),
+                  ),
                 ),
-              ),
-          ],
+              if (body.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    '→ $body',
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 14),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
+    const margin = EdgeInsets.fromLTRB(8, 8, 8, 0);
     // one that went out with a message waits for the server's answer: deleting it now could be undone into a second send
-    if (!pending || tab.comments.isSending(x.id)) return row;
+    if (!pending || tab.comments.isSending(x.id)) {
+      return Padding(padding: margin, child: row);
+    }
     // a swipe left deletes a pending one, and a snackbar brings it back
-    return SwipeDelete(
-      key: ValueKey('swipe:${x.id}'),
-      background: Container(
-        color: c.destructive,
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        child: const NbIcon(NbGlyph.trash, color: Colors.white),
+    return Padding(
+      padding: margin,
+      child: SwipeDelete(
+        key: ValueKey('swipe:${x.id}'),
+        background: Container(
+          decoration: BoxDecoration(
+            color: c.destructive,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          alignment: Alignment.centerRight,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: const NbIcon(NbGlyph.trash, color: Colors.white),
+        ),
+        onDeleted: () => _delete(x),
+        child: row,
       ),
-      onDeleted: () => _delete(x),
-      child: row,
     );
   }
 

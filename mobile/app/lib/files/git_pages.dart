@@ -208,14 +208,19 @@ class _ChangesPageState extends State<ChangesPage> {
         itemCount: lead.length + ch.files.length,
         itemBuilder: (context, i) {
           if (i < lead.length) return lead[i];
-          final f = ch.files[i - lead.length];
-          return GitFileRow(
-            file: f,
-            onTap: () => openDiff(
-              context,
-              widget.tab,
-              f,
-              () => widget.tab.repository.changePatch(f),
+          final at = i - lead.length, f = ch.files[at];
+          // the files are one card, a piece a row
+          return PaperCard(
+            first: at == 0,
+            last: at == ch.files.length - 1,
+            child: GitFileRow(
+              file: f,
+              onTap: () => openDiff(
+                context,
+                widget.tab,
+                f,
+                () => widget.tab.repository.changePatch(f),
+              ),
             ),
           );
         },
@@ -332,30 +337,34 @@ class _LogPageState extends State<LogPage> {
               ),
             );
           }
-          final k = commits[i - lead];
-          return ListTile(
-            dense: true,
-            title: Text(
-              k.subject,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: Text(
-              [
-                k.short,
-                k.author,
-                when(context, k.at),
-                for (final r in k.refs)
-                  if (!r.endsWith('/HEAD'))
-                    r.replaceFirst('HEAD -> ', '').replaceFirst('tag: ', ''),
-              ].join(' · '),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: c.mutedFg, fontSize: 12),
-            ),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => CommitPage(tab: widget.tab, commit: k),
+          final at = i - lead, k = commits[at];
+          return PaperCard(
+            first: at == 0,
+            last: at == commits.length - 1,
+            child: ListTile(
+              dense: true,
+              title: Text(
+                k.subject,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                [
+                  k.short,
+                  k.author,
+                  when(context, k.at),
+                  for (final r in k.refs)
+                    if (!r.endsWith('/HEAD'))
+                      r.replaceFirst('HEAD -> ', '').replaceFirst('tag: ', ''),
+                ].join(' · '),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: c.mutedFg, fontSize: 12),
+              ),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => CommitPage(tab: widget.tab, commit: k),
+                ),
               ),
             ),
           );
@@ -428,7 +437,7 @@ class _CommitPageState extends State<CommitPage> {
             ? const Center(child: CircularProgressIndicator())
             : ListView.builder(
                 padding: EdgeInsets.only(bottom: bottomRoom(context)),
-                itemCount: 3 + d.files.length,
+                itemCount: 2 + d.files.length,
                 itemBuilder: (context, i) {
                   if (i == 0) {
                     return Padding(
@@ -448,16 +457,19 @@ class _CommitPageState extends State<CommitPage> {
                       ),
                     );
                   }
-                  if (i == 2) return const Divider(height: 1);
-                  final f = d.files[i - 3];
-                  return GitFileRow(
-                    file: f,
-                    onTap: () => openDiff(
-                      context,
-                      widget.tab,
-                      f,
-                      () => widget.tab.repository.commitPatch(d.sha, f),
-                      ref: d.sha.substring(0, 7),
+                  final at = i - 2, f = d.files[at];
+                  return PaperCard(
+                    first: at == 0,
+                    last: at == d.files.length - 1,
+                    child: GitFileRow(
+                      file: f,
+                      onTap: () => openDiff(
+                        context,
+                        widget.tab,
+                        f,
+                        () => widget.tab.repository.commitPatch(d.sha, f),
+                        ref: d.sha.substring(0, 7),
+                      ),
                     ),
                   );
                 },
