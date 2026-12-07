@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nb_app/ui/paper.dart';
 import 'package:nb_app/files/diff_screen.dart';
 import 'package:nb_app/files/files_pane.dart';
 import 'package:nb_app/files/git.dart';
@@ -232,6 +233,28 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('lib'), findsOneWidget);
     });
+
+    testWidgets(
+      'changes, the log and a commit lie on paper cards (issue 760)',
+      (t) async {
+        await open(t);
+        bool on(String text) => find
+            .ancestor(of: find.text(text), matching: find.byType(PaperCard))
+            .evaluate()
+            .isNotEmpty;
+        await t.tap(find.text('Changes'));
+        await t.pumpAndSettle();
+        expect(on('a.dart'), isTrue);
+        expect(on('new.txt'), isTrue);
+        expect(on('feature against main'), isFalse);
+        await t.tap(find.text('Log'));
+        await t.pumpAndSettle();
+        expect(on('Add the thing'), isTrue);
+        await t.tap(find.text('Add the thing'));
+        await t.pumpAndSettle();
+        expect(on('a.dart'), isTrue);
+      },
+    );
 
     testWidgets('a changed file opens its diff: numbers, tints, no wrap', (
       t,

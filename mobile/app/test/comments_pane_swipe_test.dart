@@ -6,7 +6,7 @@ import 'package:nb_app/comments/comments_pane.dart';
 import 'package:nb_app/comments/swipe_delete.dart';
 import 'package:nb_app/files/page_engine.dart';
 import 'package:nb_app/files/page_screen.dart';
-import 'package:nb_app/theme.dart';
+import 'package:nb_app/ui/paper.dart';
 import 'comments_test.dart' show c, json;
 import 'page_screen_test.dart' show FakePageEngine;
 import 'support/rig.dart';
@@ -89,21 +89,18 @@ void main() {
     );
   });
 
-  testWidgets('each comment lies on its own card (issue 760)', (t) async {
+  testWidgets('each comment lies on its own paper card (issue 760)', (t) async {
     await open(t, [c('a', 'qa', 'first'), sent('s', 'old note')]);
     await t.tap(find.byKey(const ValueKey('sent-fold')));
     await t.pumpAndSettle();
-    final paper = Theme.of(
-      t.element(find.byType(CommentsPane)),
-    ).extension<NbColors>()!.agentBubble;
     for (final text in ['first', 'old note']) {
       final card = find.ancestor(
         of: row(text),
-        matching: find.byWidgetPredicate(
-          (w) => w is Material && w.color == paper,
-        ),
+        matching: find.byType(PaperCard),
       );
       expect(card, findsOneWidget, reason: text);
+      expect(t.widget<PaperCard>(card).first, isTrue);
+      expect(t.widget<PaperCard>(card).last, isTrue);
       expect(t.getRect(card).left, 8);
       expect(t.getRect(card).right, 392);
     }

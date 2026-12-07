@@ -317,30 +317,32 @@ class _FolderPageState extends State<FolderPage> {
         fontWeight: FontWeight.w600,
         color: c.mutedFg,
       );
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
-            child: Text(t.thisSession, style: label),
-          ),
-          for (final f in shown)
-            _row(
-              c,
-              icon: fileIcon(f),
-              title: f.split('/').last,
-              subtitle: f.contains('/')
-                  ? f.substring(0, f.lastIndexOf('/'))
-                  : null,
-              onTap: () => openFile(context, widget.tab, f),
+      // a card of its own above the listing's
+      return PaperCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
+              child: Text(t.thisSession, style: label),
             ),
-          if (session.length > shown.length)
-            TextButton(
-              onPressed: () => setState(() => _allSession = true),
-              child: Text(t.showAll('${session.length}')),
-            ),
-          const Divider(height: 16),
-        ],
+            for (final f in shown)
+              _row(
+                c,
+                icon: fileIcon(f),
+                title: f.split('/').last,
+                subtitle: f.contains('/')
+                    ? f.substring(0, f.lastIndexOf('/'))
+                    : null,
+                onTap: () => openFile(context, widget.tab, f),
+              ),
+            if (session.length > shown.length)
+              TextButton(
+                onPressed: () => setState(() => _allSession = true),
+                child: Text(t.showAll('${session.length}')),
+              ),
+          ],
+        ),
       );
     },
   );
@@ -374,15 +376,20 @@ class _FolderPageState extends State<FolderPage> {
       itemBuilder: (context, i) {
         if (i < head) return _session(t, c);
         if (note != null && i == head) return note;
-        final e = rows[i - lead];
-        return _row(
-          c,
-          icon: e.dir ? Icons.folder_outlined : fileIcon(e.name),
-          title: e.name,
-          folder: e.dir,
-          onTap: () => e.dir
-              ? _openFolder(_join(e.name))
-              : openFile(context, widget.tab, _join(e.name)),
+        final at = i - lead, e = rows[at];
+        // the entries are one card, a piece a row
+        return PaperCard(
+          first: at == 0,
+          last: at == rows.length - 1,
+          child: _row(
+            c,
+            icon: e.dir ? Icons.folder_outlined : fileIcon(e.name),
+            title: e.name,
+            folder: e.dir,
+            onTap: () => e.dir
+                ? _openFolder(_join(e.name))
+                : openFile(context, widget.tab, _join(e.name)),
+          ),
         );
       },
     );
@@ -411,13 +418,19 @@ class _FolderPageState extends State<FolderPage> {
         if (note != null) return note;
         final h = hits[i];
         final p = h.endsWith('/') ? h.substring(0, h.length - 1) : h;
-        return _row(
-          c,
-          icon: h.endsWith('/') ? Icons.folder_outlined : fileIcon(h),
-          title: p.split('/').last,
-          subtitle: p.contains('/') ? p.substring(0, p.lastIndexOf('/')) : null,
-          folder: h.endsWith('/'),
-          onTap: () => _openHit(h),
+        return PaperCard(
+          first: i == 0,
+          last: i == hits.length - 1,
+          child: _row(
+            c,
+            icon: h.endsWith('/') ? Icons.folder_outlined : fileIcon(h),
+            title: p.split('/').last,
+            subtitle: p.contains('/')
+                ? p.substring(0, p.lastIndexOf('/'))
+                : null,
+            folder: h.endsWith('/'),
+            onTap: () => _openHit(h),
+          ),
         );
       },
     );

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Phone: comments on cards.** In the Comments pane each comment, pending or sent, lies on its own card in the agent bubble's colour instead of bare on the paper; a swipe to delete keeps the card's shape.
+- **Phone: comments and files on paper cards.** As the chat list, the Comments pane and the Files pane lie on the theme's card: each comment on a card of its own (a swipe to delete carries the card), and in Files the session's files, the folder's entries, search hits, changes, the log and a commit's files each on one card.
 - **Notes from a running game arrive as comments.** A game in development that stops on a picture of its screen and lets you mark and comment it can leave each stop in the project's `.nota-bene/inbox/`; the window turns it into pending comments on that picture, as if drawn in Nota Bene, ready to send. The format is in the guide.
 - **Phone: a table cell in a reply is a target of its own.** A tap on a cell comments on that cell, not the whole table, as a tap on a list item does.
 - **Phone: HTML pages open as pages and take comments.** An `.html` file opens as the page at the phone's width, scripts off, with the project's pictures and stylesheets; a tap on a block or a diagram's shape comments on it, a long press and a drag in a diagram on an area, with the computer's own places, so each side shows the other's comments. Agents no longer need to render a page to a picture for the phone.

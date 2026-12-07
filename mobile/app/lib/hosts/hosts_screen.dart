@@ -7,6 +7,7 @@ import '../chat/chat_header.dart' show providerLetter;
 import '../store/project_icons.dart';
 import '../store/unread.dart';
 import '../theme.dart';
+import '../ui/paper.dart';
 import '../ui/time.dart';
 import 'host_link.dart';
 import 'project_icon.dart';
@@ -152,27 +153,9 @@ class HostsList extends StatelessWidget {
       }
       // the web's paper card (.nb-card): the computer and its windows, the paper between computers
       rows.add(
-        Container(
+        PaperCard(
           key: ValueKey('host-card-${l.host.id}'),
-          margin: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: c.card,
-            border: Border.all(color: c.borderSoft),
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x40000000),
-                offset: Offset(0, 1),
-                blurRadius: 3,
-              ),
-            ],
-          ),
-          // the rows ink the card
-          child: Material(
-            type: MaterialType.transparency,
-            child: Column(children: group),
-          ),
+          child: Column(children: group),
         ),
       );
     }

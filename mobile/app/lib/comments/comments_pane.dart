@@ -72,14 +72,9 @@ class _CommentsPaneState extends State<CommentsPane>
       x.text,
       for (final v in x.voice ?? const <VoiceClip>[]) v.text,
     ].where((s) => s.isNotEmpty).join(' ');
-    // each comment on its own card, in the agent bubble's colour, so that it lifts off the paper
-    const shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.all(Radius.circular(12)),
-    );
-    final row = Material(
-      color: c.agentBubble,
-      shape: shape,
-      clipBehavior: Clip.antiAlias,
+    // each comment on its own paper card; the swipe carries the card, so the room around it lies outside
+    final row = PaperCard(
+      margin: EdgeInsets.zero,
       child: InkWell(
         onTap: () => _go(x),
         onLongPress: pending ? () => editComment(context, tab, x) : null,
@@ -123,7 +118,7 @@ class _CommentsPaneState extends State<CommentsPane>
         ),
       ),
     );
-    const margin = EdgeInsets.symmetric(horizontal: 8, vertical: 3);
+    const margin = EdgeInsets.fromLTRB(8, 8, 8, 0);
     // one that went out with a message waits for the server's answer: deleting it now could be undone into a second send
     if (!pending || tab.comments.isSending(x.id)) {
       return Padding(padding: margin, child: row);
@@ -134,7 +129,10 @@ class _CommentsPaneState extends State<CommentsPane>
       child: SwipeDelete(
         key: ValueKey('swipe:${x.id}'),
         background: Container(
-          decoration: ShapeDecoration(color: c.destructive, shape: shape),
+          decoration: BoxDecoration(
+            color: c.destructive,
+            borderRadius: BorderRadius.circular(12),
+          ),
           alignment: Alignment.centerRight,
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: const NbIcon(NbGlyph.trash, color: Colors.white),
