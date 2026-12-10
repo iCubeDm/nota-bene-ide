@@ -1301,8 +1301,14 @@
       "type": "object"
     },
     "MediaPage": {
-      "description": "The page a marked picture stands on and the `<img>`'s place there, as a PageAnchor names an element.",
+      "description": "The page a marked picture stands on and the `<img>`'s place there, as a PageAnchor names an element. A snapshot of the page (protocol 44, issue 764) is the page itself: `selector` `body`, and `near` what its marks cover.",
       "properties": {
+        "near": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "selector": {
           "type": "string"
         },
@@ -4138,6 +4144,7 @@
     "models": 6,
     "pageAnchors": 13,
     "pageMedia": 43,
+    "pageSnapshot": 44,
     "polygons": 24,
     "projectIcon": 15,
     "providerModes": 12,
@@ -4153,5 +4160,5 @@
     "voiceDetect": 18,
     "wholePicture": 25
   },
-  "x-protocol": 43
+  "x-protocol": 44
 }

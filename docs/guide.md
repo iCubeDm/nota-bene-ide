@@ -200,6 +200,7 @@ An `.html` file opens as the page; **Page** / **Source** switch views. Images an
 
 - Select text and comment, as in Markdown.
 - **Mark** (N): click an element to comment on it (in a diagram, the nearest shape with its own tooltip, else its group), or drag inside an SVG to comment on an area, even an empty one. A click on a picture of the project (png, jpg, gif, webp, bmp) opens it in its tab with **Mark up** on: what you draw is a comment on the picture, and the agent is told which page it is on and where. Esc leaves.
+- **Snapshot**: what the pane shows (at its width, where it is scrolled) becomes a picture in `.nota-bene/snapshots/`, opened with **Mark up** on. Draw and comment as on any image, the Mask included; the agent is told it is a snapshot of this page and which elements each comment's marks cover (what a mark mostly covers, else what lies under its middle; an arrow, what its tip points at). The browser draws it from the page, scripts off as in the pane; CSS `url()` images and web fonts are left out.
 - Comments are outlined on the page; click one (or a large one's edge) for its card. After the agent edits the page, a comment finds its element by its text, or says "fragment changed".
 
 Mermaid and SVG blocks in replies render as diagrams; **Open diagram** opens one full size in a tab.
@@ -774,7 +775,7 @@ Everything is in `~/.nota-bene/` (`NOTA_BENE_HOME` to move it; `npm run dev` use
 | `remote/` | `host.key` (delete to unpair every phone), `devices.json`, `config.json`, `access-key` (all mode 600), `control.sock` (Windows: a named pipe and `control-secret`) |
 | `whisper/`, `whisper-host/` | the model; the shared process's socket (Windows: pipe and `host-secret`), lock and log |
 
-On Windows `~` is `%USERPROFILE%` and the folder must stay inside it ([Windows](#windows)). The only thing written into a project: `<project>/.nota-bene/marks/<comment id>/frame.jpg`, `layer.png` and, for a drawing with a mask, `mask.png`, with a `.nota-bene/.gitignore` of `*`.
+On Windows `~` is `%USERPROFILE%` and the folder must stay inside it ([Windows](#windows)). The only things written into a project: `<project>/.nota-bene/marks/<comment id>/frame.jpg`, `layer.png` and, for a drawing with a mask, `mask.png`, and a page's snapshots in `.nota-bene/snapshots/`, with a `.nota-bene/.gitignore` of `*`.
 
 ## Windows
 

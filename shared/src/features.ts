@@ -135,6 +135,8 @@ export const FEATURES = {
    * page and marks up its pictures only on a host that has it
    */
   pageMedia: 43,
+  /** `POST /snapshot` keeps a picture of an HTML page to mark up, and its comments name what they cover (issue 764) */
+  pageSnapshot: 44,
 } as const;
 
 export type Feature = keyof typeof FEATURES;

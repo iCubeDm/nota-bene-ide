@@ -220,7 +220,18 @@ test('issue 754: a media anchor may say which page its picture stands on', () =>
   expect(toAnchor({ ...a, page: { ...onPage, junk: 1 } } as never)).toEqual(a);
 });
 
+test('issue 764: a snapshot of a page names what its marks cover (near); toAnchor copies it', () => {
+  const shot = { source: { kind: 'file', path: 'docs/map.html' }, selector: 'body', trail: ['body'], near: ['h2 «Map»', 'p «Town hall»'] };
+  const a = mediaAnchor({ page: shot });
+  expect(parseMedia(a)).toEqual({ type: 'comments', sessionId: null, items: [comment({ anchor: a })] });
+  const out = toAnchor(a as never) as MediaAnchor;
+  expect(out.page?.near).toEqual(shot.near);
+  expect(out.page?.near).not.toBe(shot.near);
+});
+
 test.each([
+  ['13 near entries', { ...onPage, near: new Array(13).fill('p') }],
+  ['near not a list', { ...onPage, near: 'p' }],
   ['an empty selector', { ...onPage, selector: '' }],
   ['no trail', { ...onPage, trail: [] }],
   ['13 trail entries', { ...onPage, trail: new Array(13).fill('g') }],

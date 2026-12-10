@@ -78,6 +78,14 @@ it('issue 754: a picture marked on a page says which page and where, first among
   expect(whole).toContain('1. [media/scene_v6.png · 1920×1080]\n> на странице docs/map.html: h2 «Map» › img «Town»\n→ All');
 });
 
+it('issue 764: a snapshot of a page says it is one, and what its marks cover', () => {
+  const page = { source: { kind: 'file' as const, path: 'docs/map.html' }, selector: 'body', trail: ['body'], near: ['h2 «Map»', 'p «Town hall»'] };
+  const out = composeBatch('', [media('m1', 'Redo', { page })], 'en', none, mwhere, () => undefined, [[1]]);
+  expect(out).toContain('1. [media/scene_v6.png · 1920×1080]\n> a snapshot of the page docs/map.html\n> covers or is next to: h2 «Map», p «Town hall»\n> rect x=0.42');
+  const bare = composeBatch('', [media('m1', 'Redo', { page: { ...page, near: undefined } })], 'en', none, mwhere, () => undefined, [[1]]);
+  expect(bare).toContain('> a snapshot of the page docs/map.html\n> rect x=0.42');
+});
+
 it('issue 494: a comment on the whole picture has no quote line, so no blank line before the arrow', () => {
   const out = composeBatch('', [media('m1', 'All of it', { shapes: [] })], 'en', none, mwhere, () => undefined, [[1]]);
   expect(out).toBe(

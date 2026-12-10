@@ -1301,3 +1301,98 @@ test('an html page: scripts off, text, element and area comments, links, the sou
   await expect(tabOf(page, 'docs/pic.png')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('toolbar', { name: /^(Markup|Разметка)$/ })).toBeVisible();
 });
+
+// A snapshot of a page (issue 764): what the pane shows is a picture in the image markup, made by the browser from the page
+// (an SVG foreignObject, which jsdom cannot draw); a drawing on it names the page and the elements it covers.
+test('an html page: a snapshot is marked up as a picture and names what its marks cover @files', async ({ page }) => {
+  const PAGE = 'docs/map.html';
+  const frames = sentFrames(page);
+  await start(page);
+  await clearPending(page);
+  await openFromTree(page, PAGE);
+  const frame = mediaPane(page, PAGE).frameLocator('iframe[data-page-frame]');
+  await expect(frame.locator('h1')).toHaveText('Town map');
+  const h1 = await frame.locator('h1').evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: el.ownerDocument.documentElement.clientWidth };
+  });
+  await page.getByRole('button', { name: /^(Snapshot|Снимок)$/ }).click();
+  const shot = page.locator('[data-pane^="file:.nota-bene/snapshots/"]');
+  await expect(shot).toBeVisible();
+  await expect(page.getByRole('toolbar', { name: /^(Markup|Разметка)$/ })).toBeVisible();
+  const img = shot.locator('img');
+  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
+  // the page as drawn: its own background, and the heading's dark ink where the heading is
+  const pixel = (fx: number, fy: number) => img.evaluate((el: HTMLImageElement, [fx, fy]) => {
+    const c = document.createElement('canvas');
+    c.width = el.naturalWidth;
+    c.height = el.naturalHeight;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(el, 0, 0);
+    return [...g.getImageData(Math.floor(fx * c.width), Math.floor(fy * c.height), 1, 1).data].slice(0, 3);
+  }, [fx, fy]);
+  const scale = await img.evaluate((el: HTMLImageElement, w) => el.naturalWidth / w, h1.width);
+  const H = await img.evaluate((el: HTMLImageElement) => el.naturalHeight) / scale;
+  expect(await pixel(2 / h1.width, 2 / H)).toEqual([0xf6, 0xf1, 0xe7]);
+  // along the heading's middle, over its first 200 px (its text "Town map" starts there; the block is as wide as the page)
+  let dark = 0;
+  for (let i = 0; i < 40; i++) {
+    const [r, g, b] = await pixel((h1.left + 5 * i) / h1.width, ((h1.top + h1.bottom) / 2) / H);
+    if (r! + g! + b! < 300) dark++;
+  }
+  expect(dark).toBeGreaterThan(3);
+
+  // a box around the heading: the comment names the page and the heading
+  const box = await contentBoxOf(img);
+  await drag(page, at(box, (h1.left - 6) / h1.width, (h1.top - 4) / H), at(box, (h1.right + 4) / h1.width, (h1.bottom + 4) / H));
+  const note = uniq('page snapshot');
+  await addMarkComment(page, note);
+  await sendAndSettle(page);
+  await expect.poll(() => batchText(frames, note)).toBeTruthy();
+  const batch = batchText(frames, note)!;
+  expect(batch).toMatch(/\[\.nota-bene\/snapshots\/[\w-]+\.png · \d+×\d+\]\n> a snapshot of the page docs\/map\.html\n> covers or is next to: h1 «Town map»\n> rect /);
+});
+
+// A page laid out in viewport units (a 30vh banner) is drawn as the pane shows it: the frame is as tall as the page, so the
+// snapshot lays the page out at the frame's height and cuts the view out of it, not at the view's height (issue 764).
+// (The banner's frame settles: 30vh of it plus 1800 px.)
+test('an html page: a snapshot of a page in viewport units shows the part the pane shows @files', async ({ page }) => {
+  const PAGE = 'docs/banner.html';
+  await start(page);
+  await openFromTree(page, PAGE);
+  const pane = mediaPane(page, PAGE);
+  const frame = pane.frameLocator('iframe[data-page-frame]');
+  await expect(frame.locator('#two')).toHaveText('Two');
+  // a page of viewport units grows with its frame until the pane stops it: wait until the frame keeps its height
+  const frameHeight = () => pane.locator('iframe').evaluate((f: HTMLIFrameElement) => f.clientHeight);
+  let last = -1;
+  await expect.poll(async () => {
+    const h = await frameHeight();
+    const still = h === last;
+    last = h;
+    return still;
+  }, { intervals: [1000] }).toBe(true);
+  // the middle of the second section at the middle of the pane, and the colour the pane shows there
+  const live = await pane.evaluate((p) => {
+    const f = p.querySelector('iframe')!;
+    const doc = f.contentDocument!;
+    const two = doc.getElementById('two')!.getBoundingClientRect();
+    p.scrollTop = two.top + two.height / 2 - p.clientHeight / 2;
+    const under = doc.elementFromPoint(f.clientWidth / 2, p.scrollTop + p.clientHeight / 2)!;
+    return { width: f.clientWidth, color: getComputedStyle(under).backgroundColor };
+  });
+  expect(live.color).toBe('rgb(0, 0, 200)');
+  await page.getByRole('button', { name: /^(Snapshot|Снимок)$/ }).click();
+  const img = page.locator('[data-pane^="file:.nota-bene/snapshots/"] img');
+  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
+  const middle = await img.evaluate((el: HTMLImageElement) => {
+    const c = document.createElement('canvas');
+    c.width = el.naturalWidth;
+    c.height = el.naturalHeight;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(el, 0, 0);
+    return [...g.getImageData(c.width >> 1, c.height >> 1, 1, 1).data].slice(0, 3);
+  });
+  expect(middle).toEqual([0, 0, 200]);
+  await page.keyboard.press('Escape');
+});
