@@ -4,8 +4,11 @@
 import type { PictureRegion } from '@/sdk';
 import { describe, pickTarget } from './anchor.ts';
 
-/** The part of the page a snapshot shows, in CSS pixels of the page's own window: from `top`, `width` × `height`. */
-export type View = { top: number; width: number; height: number };
+/**
+ * The part of the page a snapshot shows, in CSS pixels of the page's own window: from `top`, `width` × `height`; `frame`:
+ * the height of the page's window (the pane's frame, as tall as the page), what its viewport units are of.
+ */
+export type View = { top: number; width: number; height: number; frame: number };
 
 /** the most elements a snapshot keeps (a long table's cells beyond it are left out) */
 const REGIONS_MAX = 5000;
@@ -108,8 +111,9 @@ export async function snapshotPage(doc: Document, view: View, scale: number): Pr
   // the layout now, before the awaits
   const regions = pageRegions(doc, view);
   const ground = canvasColor(doc);
-  const { top, width: w, height: h } = view;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject x="0" y="${-top}" width="${w}" height="${top + h}">${await pageMarkup(doc)}</foreignObject></svg>`;
+  const { top, width: w, height: h, frame } = view;
+  // laid out in a window of the frame's size, as in the pane (so `100vh` is the same), then the view is cut out of it
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${frame}"><foreignObject x="0" y="0" width="${w}" height="${frame}">${await pageMarkup(doc)}</foreignObject></svg>`;
   const img = new Image();
   img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   await img.decode();
@@ -118,10 +122,9 @@ export async function snapshotPage(doc: Document, view: View, scale: number): Pr
   canvas.height = Math.round(h * scale);
   const g = canvas.getContext('2d');
   if (!g) throw new Error('no canvas');
-  g.scale(scale, scale);
   g.fillStyle = ground;
-  g.fillRect(0, 0, w, h);
-  g.drawImage(img, 0, 0, w, h);
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  g.drawImage(img, 0, top, w, h, 0, 0, canvas.width, canvas.height);
   const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
   if (!png) throw new Error('no picture');
   return { png, regions };

@@ -254,7 +254,7 @@ export function HtmlBody({ text: html, path, src, fileRef, tabId, active, bar }:
     const f = frame.current, p = pane.current, doc = f?.contentDocument;
     if (!f || !p || !doc?.documentElement || shooting) return;
     const top = p.scrollTop;
-    const view = { top, width: f.clientWidth, height: Math.min(p.clientHeight, doc.documentElement.scrollHeight - top) };
+    const view = { top, width: f.clientWidth, height: Math.min(p.clientHeight, f.clientHeight - top), frame: f.clientHeight };
     if (view.width <= 0 || view.height <= 0) return;
     setShooting(true);
     try {

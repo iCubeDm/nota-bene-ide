@@ -14,7 +14,7 @@ it('issue 764: the regions are the elements the view shows, in 0..1 of it, clipp
   at(d.querySelector('section p')!, 0, 150, 400, 250);
   at(d.querySelector('footer')!, 0, 450, 400, 100);
   at(d.querySelector('body > p')!, 0, 900, 400, 20);
-  expect(pageRegions(d, { top: 200, width: 400, height: 400 })).toEqual([
+  expect(pageRegions(d, { top: 200, width: 400, height: 400, frame: 1000 })).toEqual([
     { label: 'section#card «TitleBody»', x: 0, y: 0, w: 1, h: 0.5, up: -1 },
     { label: 'p «Body»', x: 0, y: 0, w: 1, h: 0.5, up: 0 },
     { label: 'footer «End»', x: 0, y: 0.625, w: 1, h: 0.25, up: -1 },
@@ -24,7 +24,7 @@ it('issue 764: the regions are the elements the view shows, in 0..1 of it, clipp
 it('issue 764: inside a diagram only what a click would pick is a region', () => {
   const d = page('<svg aria-label="Town"><g class="node"><circle><title>Mill</title></circle><text>Mill</text></g></svg>');
   for (const el of d.querySelectorAll('*')) at(el, 0, 0, 100, 100);
-  expect(pageRegions(d, { top: 0, width: 100, height: 100 }).map((r) => r.label)).toEqual(['svg «Town»', 'g.node «Mill»', 'circle «Mill»']);
+  expect(pageRegions(d, { top: 0, width: 100, height: 100, frame: 100 }).map((r) => r.label)).toEqual(['svg «Town»', 'g.node «Mill»', 'circle «Mill»']);
 });
 
 it('issue 764: the markup carries the project\'s pictures and stylesheets inline, and leaves the page itself alone', async () => {

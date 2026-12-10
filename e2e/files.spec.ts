@@ -1352,3 +1352,47 @@ test('an html page: a snapshot is marked up as a picture and names what its mark
   const batch = batchText(frames, note)!;
   expect(batch).toMatch(/\[\.nota-bene\/snapshots\/[\w-]+\.png · \d+×\d+\]\n> a snapshot of the page docs\/map\.html\n> covers or is next to: h1 «Town map»\n> rect /);
 });
+
+// A page laid out in viewport units (a 30vh banner) is drawn as the pane shows it: the frame is as tall as the page, so the
+// snapshot lays the page out at the frame's height and cuts the view out of it, not at the view's height (issue 764).
+// (The banner's frame settles: 30vh of it plus 1800 px.)
+test('an html page: a snapshot of a page in viewport units shows the part the pane shows @files', async ({ page }) => {
+  const PAGE = 'docs/banner.html';
+  await start(page);
+  await openFromTree(page, PAGE);
+  const pane = mediaPane(page, PAGE);
+  const frame = pane.frameLocator('iframe[data-page-frame]');
+  await expect(frame.locator('#two')).toHaveText('Two');
+  // a page of viewport units grows with its frame until the pane stops it: wait until the frame keeps its height
+  const frameHeight = () => pane.locator('iframe').evaluate((f: HTMLIFrameElement) => f.clientHeight);
+  let last = -1;
+  await expect.poll(async () => {
+    const h = await frameHeight();
+    const still = h === last;
+    last = h;
+    return still;
+  }, { intervals: [1000] }).toBe(true);
+  // the middle of the second section at the middle of the pane, and the colour the pane shows there
+  const live = await pane.evaluate((p) => {
+    const f = p.querySelector('iframe')!;
+    const doc = f.contentDocument!;
+    const two = doc.getElementById('two')!.getBoundingClientRect();
+    p.scrollTop = two.top + two.height / 2 - p.clientHeight / 2;
+    const under = doc.elementFromPoint(f.clientWidth / 2, p.scrollTop + p.clientHeight / 2)!;
+    return { width: f.clientWidth, color: getComputedStyle(under).backgroundColor };
+  });
+  expect(live.color).toBe('rgb(0, 0, 200)');
+  await page.getByRole('button', { name: /^(Snapshot|Снимок)$/ }).click();
+  const img = page.locator('[data-pane^="file:.nota-bene/snapshots/"] img');
+  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
+  const middle = await img.evaluate((el: HTMLImageElement) => {
+    const c = document.createElement('canvas');
+    c.width = el.naturalWidth;
+    c.height = el.naturalHeight;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(el, 0, 0);
+    return [...g.getImageData(c.width >> 1, c.height >> 1, 1, 1).data].slice(0, 3);
+  });
+  expect(middle).toEqual([0, 0, 200]);
+  await page.keyboard.press('Escape');
+});
