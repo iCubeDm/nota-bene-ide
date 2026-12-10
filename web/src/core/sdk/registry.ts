@@ -210,14 +210,23 @@ export type MediaComment = Comment & { anchor: MediaAnchor };
 
 /** An uploaded image of a message or a comment. */
 export type ImageEntry = { id: string; mediaType: ImageType };
+/**
+ * A labelled box of a picture (issue 764): an element of the page a snapshot shows, in 0..1 of the picture. `up`: the index
+ * of the nearest region around it, always an earlier one; -1 for none.
+ */
+export type PictureRegion = { label: string; x: number; y: number; w: number; h: number; up: number };
+
 /** The media as other plugins' views play it (issue 545), provided by the media plugin. */
 export interface MediaService {
   /** the player bar over a reply's video or audio element, inside its wrapper `box` */
   ChatPlayer: FC<{ media: HTMLMediaElement; box: HTMLElement }>;
   /** the full-window markup of the message's attached image `id`, over the composer */
   AttachmentMarkup: FC<{ id: string; onClose: () => void }>;
-  /** opens the picture `path` (of source `src`) of a page in its tab with the markup on, its drawings on `page` (issue 754) */
-  markPageImage(d: AppDispatch, path: string, src: string, page: MediaPage): void;
+  /**
+   * opens the picture `path` (of source `src`) of a page in its tab with the markup on, its drawings on `page` (issue 754);
+   * `regions`: the page's elements on a snapshot of it, what its drawings name (issue 764)
+   */
+  markPageImage(d: AppDispatch, path: string, src: string, page: MediaPage, regions?: PictureRegion[]): void;
 }
 
 /**

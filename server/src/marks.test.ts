@@ -305,4 +305,26 @@ describe('mark routes', () => {
     expect((await post(`/marks/${ID}/frame.jpg`, Buffer.concat([JPEG, Buffer.from([7])]), 'image/jpeg')).status).toBe(409);
     expect(fs.readFileSync(path.join(marksDir(), ID, 'frame.jpg'))).toEqual(JPEG);
   });
+
+  it('issue 764: POST /snapshot keeps a page\'s picture in .nota-bene/snapshots/ and answers its path', async () => {
+    const r = await post('/snapshot', PNG, 'image/png');
+    expect(r.status).toBe(200);
+    const { path: rel } = await r.json() as { path: string };
+    expect(rel).toMatch(/^\.nota-bene\/snapshots\/[\w-]+\.png$/);
+    expect(fs.readFileSync(path.join(root, rel))).toEqual(PNG);
+    expect(fs.readFileSync(path.join(root, '.nota-bene', '.gitignore'), 'utf8')).toBe('*\n');
+    const again = await (await post('/snapshot', PNG, 'image/png')).json() as { path: string };
+    expect(again.path).not.toBe(rel);
+  });
+
+  it('issue 764: /snapshot takes only PNG bytes, by POST from an allowed Origin, up to MARK_MAX_BYTES', async () => {
+    expect((await post('/snapshot', PNG, 'image/jpeg')).status).toBe(415);
+    expect((await post('/snapshot', JPEG, 'image/png')).status).toBe(400);
+    expect((await fetch(`${base}/snapshot`)).status).toBe(405);
+    expect((await post('/snapshot', PNG, 'image/png', null)).status).toBe(403);
+    const big = Buffer.alloc(MARK_MAX_BYTES + 1);
+    PNG.copy(big);
+    expect((await post('/snapshot', big, 'image/png')).status).toBe(413);
+    expect(fs.existsSync(path.join(root, '.nota-bene', 'snapshots'))).toBe(false);
+  });
 });

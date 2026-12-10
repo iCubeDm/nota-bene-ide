@@ -33,6 +33,8 @@ export const routes = {
   attachFile: (name: string) => q('/attach-file', { name }),
   voice: (id?: string) => (id === undefined ? '/voice' : `/voice/${seg(id)}`),
   voiceText: (id: string, lang: string, detect?: boolean) => q(`/voice/${seg(id)}/text`, { lang, detect: detect ? 1 : undefined }),
+  /** POST: a PNG of an HTML page, kept in the project to be marked up (issue 764) */
+  snapshot: () => '/snapshot',
   marks: (id: string, name?: string) => (name === undefined ? `/marks/${seg(id)}` : `/marks/${seg(id)}/${seg(name)}`),
 
   // git

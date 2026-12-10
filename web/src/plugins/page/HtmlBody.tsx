@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isPageAnchor, isTextAnchor, type FileSource } from '@nota-bene/shared';
-import { scrollRangeIntoView, scrollRectIntoView, rangeForAnchor, useT, useAppDispatch, useAppSelector, openFile, clearJump, selectJump, editable, useFeature, type FileBar, outOf, pageRendered, type PendingComment, useService } from '@/sdk';
+import { scrollRangeIntoView, scrollRectIntoView, rangeForAnchor, useT, useAppDispatch, useAppSelector, openFile, clearJump, selectJump, editable, useFeature, type FileBar, outOf, pageRendered, type PendingComment, useService, send, routes, toast } from '@/sdk';
 import { areaAnchor, areaRect, elementAnchor, nearOf, pagePicture, pickTarget, resolvePage, toUserBox } from './anchor.ts';
 import { preparePage } from './prep.ts';
+import { snapshotPage } from './snapshot.ts';
 
 /** how often (ms) a shown page is measured: the frame takes the page's height, so the pane scrolls it */
 const MEASURE_MS = 400;
@@ -47,6 +48,9 @@ export function HtmlBody({ text: html, path, src, fileRef, tabId, active, bar }:
   // an older server would refuse a comment on an element (`pageAnchors`): marking is offered from it on
   const canMark = useFeature('pageAnchors');
   const marking = canMark && pageMarking;
+  // an older server has no /snapshot (issue 764)
+  const canShoot = useFeature('pageSnapshot');
+  const [shooting, setShooting] = useState(false);
   const pageMarkingNow = useRef(pageMarking);
   pageMarkingNow.current = pageMarking;
   // N marks, Esc leaves (an open comment popup takes its own Esc first)
@@ -245,6 +249,27 @@ export function HtmlBody({ text: html, path, src, fileRef, tabId, active, bar }:
     }
   }, [jump, active, rendered, path, src, comments, dispatch]);
 
+  // a snapshot (issue 764): what the pane shows, kept in the project and opened in the image markup, its drawings on this page
+  const shoot = async () => {
+    const f = frame.current, p = pane.current, doc = f?.contentDocument;
+    if (!f || !p || !doc?.documentElement || shooting) return;
+    const top = p.scrollTop;
+    const view = { top, width: f.clientWidth, height: Math.min(p.clientHeight, doc.documentElement.scrollHeight - top) };
+    if (view.width <= 0 || view.height <= 0) return;
+    setShooting(true);
+    try {
+      const { png, regions } = await snapshotPage(doc, view, Math.min(2, window.devicePixelRatio || 1));
+      const r = await send(routes.snapshot(), png, { type: 'image/png' });
+      if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+      const { path: at } = await r.json() as { path: string };
+      markPageImage(dispatch, at, 'here', { source, selector: 'body', trail: ['body'] }, regions);
+    } catch (e) {
+      toast(t('pageShotFailed'), e instanceof Error ? e.message : String(e));
+    } finally {
+      setShooting(false);
+    }
+  };
+
   const onLoad = () => {
     const doc = frame.current?.contentDocument;
     if (!doc?.body) return;
@@ -281,6 +306,11 @@ export function HtmlBody({ text: html, path, src, fileRef, tabId, active, bar }:
       {canMark && bar.after && createPortal(
         <button type="button" aria-pressed={pageMarking} title={t('pageMarkTip')} onClick={() => setPageMarking((v) => !v)}
           className={`rounded px-1.5 hover:bg-muted hover:text-foreground ${pageMarking ? 'bg-muted text-foreground' : ''}`}>{t('pageMark')}</button>,
+        bar.after,
+      )}
+      {canShoot && bar.after && createPortal(
+        <button type="button" disabled={shooting} title={t('pageShotTip')} onClick={() => void shoot()}
+          className="rounded px-1.5 hover:bg-muted hover:text-foreground disabled:opacity-50">{t('pageShot')}</button>,
         bar.after,
       )}
     </div>

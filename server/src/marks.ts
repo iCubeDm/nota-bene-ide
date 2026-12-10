@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { RequestListener, ServerResponse } from 'node:http';
@@ -164,6 +165,20 @@ export class MarkFiles {
     writeAtomic(path.join(dir, name), bytes); // replaces the file itself, even a symlink there, never its target
   }
 
+  /**
+   * Keeps a picture of an HTML page (issue 764) as `.nota-bene/snapshots/<stamp>-<6 hex>.png`, to be marked up like any
+   * picture of the project; answers that path. Throws on bytes that are not a PNG or above MARK_MAX_BYTES.
+   */
+  snapshot(bytes: Buffer): string {
+    if (bytes.length > MARK_MAX_BYTES) throw new MarkError(413, 'snapshot too large');
+    const { magic } = NAMES['layer.png'];
+    if (bytes.length < magic.length || magic.some((b, i) => bytes[i] !== b)) throw new MarkError(400, 'snapshot: not a PNG');
+    const dir = projectDir(path.resolve(this.root()), 'snapshots', this.stateDir);
+    const name = `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomBytes(3).toString('hex')}.png`;
+    writeAtomic(path.join(dir, name), bytes);
+    return `.nota-bene/snapshots/${name}`;
+  }
+
   /** Removes the comment's folder; a missing folder is fine. */
   remove(id: string): void {
     checkId(id);
@@ -220,6 +235,23 @@ export function markRoutes(
   /** A sent comment keeps its files (as in CommentStore.merge): a late cancel or upload must not change them. */
   const sent = (id: string): boolean => o.isSent?.(id) ?? false;
   return {
+    // `POST /snapshot` (issue 764): a PNG of an HTML page; 200 `{ path }`, the project path it is kept at
+    '/snapshot': (req, res) => {
+      if (req.method !== 'POST') return plain(res, 405, 'method not allowed', { allow: 'POST' });
+      const type = (req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
+      if (type !== 'image/png') return plain(res, 415, 'a snapshot must be image/png');
+      void (async () => {
+        try {
+          const bytes = await readCapped(req, MARK_MAX_BYTES);
+          if (bytes === null) return refuseTooLarge(req, res, 'snapshot too large');
+          const at = marks.snapshot(bytes);
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ path: at }));
+        } catch (e) {
+          fail(res, e, 'cannot write snapshot');
+        }
+      })();
+    },
     // http.ts matches this key by prefix
     '/marks/': (req, res) => {
       const parts = (req.url ?? '').split('?')[0]!.slice('/marks/'.length).split('/');

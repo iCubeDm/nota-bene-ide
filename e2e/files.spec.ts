@@ -1301,3 +1301,54 @@ test('an html page: scripts off, text, element and area comments, links, the sou
   await expect(tabOf(page, 'docs/pic.png')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('toolbar', { name: /^(Markup|Разметка)$/ })).toBeVisible();
 });
+
+// A snapshot of a page (issue 764): what the pane shows is a picture in the image markup, made by the browser from the page
+// (an SVG foreignObject, which jsdom cannot draw); a drawing on it names the page and the elements it covers.
+test('an html page: a snapshot is marked up as a picture and names what its marks cover @files', async ({ page }) => {
+  const PAGE = 'docs/map.html';
+  const frames = sentFrames(page);
+  await start(page);
+  await clearPending(page);
+  await openFromTree(page, PAGE);
+  const frame = mediaPane(page, PAGE).frameLocator('iframe[data-page-frame]');
+  await expect(frame.locator('h1')).toHaveText('Town map');
+  const h1 = await frame.locator('h1').evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: el.ownerDocument.documentElement.clientWidth };
+  });
+  await page.getByRole('button', { name: /^(Snapshot|Снимок)$/ }).click();
+  const shot = page.locator('[data-pane^="file:.nota-bene/snapshots/"]');
+  await expect(shot).toBeVisible();
+  await expect(page.getByRole('toolbar', { name: /^(Markup|Разметка)$/ })).toBeVisible();
+  const img = shot.locator('img');
+  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
+  // the page as drawn: its own background, and the heading's dark ink where the heading is
+  const pixel = (fx: number, fy: number) => img.evaluate((el: HTMLImageElement, [fx, fy]) => {
+    const c = document.createElement('canvas');
+    c.width = el.naturalWidth;
+    c.height = el.naturalHeight;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(el, 0, 0);
+    return [...g.getImageData(Math.floor(fx * c.width), Math.floor(fy * c.height), 1, 1).data].slice(0, 3);
+  }, [fx, fy]);
+  const scale = await img.evaluate((el: HTMLImageElement, w) => el.naturalWidth / w, h1.width);
+  const H = await img.evaluate((el: HTMLImageElement) => el.naturalHeight) / scale;
+  expect(await pixel(2 / h1.width, 2 / H)).toEqual([0xf6, 0xf1, 0xe7]);
+  // along the heading's middle, over its first 200 px (its text "Town map" starts there; the block is as wide as the page)
+  let dark = 0;
+  for (let i = 0; i < 40; i++) {
+    const [r, g, b] = await pixel((h1.left + 5 * i) / h1.width, ((h1.top + h1.bottom) / 2) / H);
+    if (r! + g! + b! < 300) dark++;
+  }
+  expect(dark).toBeGreaterThan(3);
+
+  // a box around the heading: the comment names the page and the heading
+  const box = await contentBoxOf(img);
+  await drag(page, at(box, (h1.left - 6) / h1.width, (h1.top - 4) / H), at(box, (h1.right + 4) / h1.width, (h1.bottom + 4) / H));
+  const note = uniq('page snapshot');
+  await addMarkComment(page, note);
+  await sendAndSettle(page);
+  await expect.poll(() => batchText(frames, note)).toBeTruthy();
+  const batch = batchText(frames, note)!;
+  expect(batch).toMatch(/\[\.nota-bene\/snapshots\/[\w-]+\.png · \d+×\d+\]\n> a snapshot of the page docs\/map\.html\n> covers or is next to: h1 «Town map»\n> rect /);
+});

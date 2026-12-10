@@ -1,4 +1,4 @@
-import { type RootState, enterRoot } from '@/sdk';
+import { type PictureRegion, type RootState, enterRoot } from '@/sdk';
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { MARK_COLORS, type MarkColor, type MediaPage, type MediaShape } from '@nota-bene/shared';
 
@@ -17,6 +17,8 @@ export type Draft = {
   edits?: { index: number; prev: MediaShape; n: number; removed?: true }[];
   /** The page the picture was opened from to be marked up (issue 754): its drawings name it; leaving the mode forgets it. */
   page?: MediaPage;
+  /** A snapshot of the page (issue 764): the page's elements on it, what its drawings name. Kept and forgotten with `page`. */
+  regions?: PictureRegion[];
 };
 /** `drafts`: the current folder's, by tab id; `parked`: the other folders' (by root), put back on a switch back. */
 export type MarkupState = { drafts: Record<string, Draft>; root: string | null; parked: Record<string, Record<string, Draft>> };
@@ -32,18 +34,23 @@ export const markupSlice = createSlice({
       reducer: (s, a: PayloadAction<{ tabId: string; on: boolean }>) => {
         const d = draftOf(s, a.payload.tabId);
         d.on = a.payload.on;
-        if (!d.on) delete d.page;
+        if (!d.on) {
+          delete d.page;
+          delete d.regions;
+        }
       },
       prepare: (tabId: string, on: boolean) => ({ payload: { tabId, on } }),
     },
-    /** The mode on for a picture of `page` (issue 754): what is drawn now is on that page. */
+    /** The mode on for a picture of `page` (issue 754): what is drawn now is on that page; `regions`: a snapshot's (issue 764). */
     markOnPage: {
-      reducer: (s, a: PayloadAction<{ tabId: string; page: MediaPage }>) => {
+      reducer: (s, a: PayloadAction<{ tabId: string; page: MediaPage; regions?: PictureRegion[] }>) => {
         const d = draftOf(s, a.payload.tabId);
         d.on = true;
         d.page = a.payload.page;
+        if (a.payload.regions) d.regions = a.payload.regions;
+        else delete d.regions;
       },
-      prepare: (tabId: string, page: MediaPage) => ({ payload: { tabId, page } }),
+      prepare: (tabId: string, page: MediaPage, regions?: PictureRegion[]) => ({ payload: { tabId, page, ...(regions && { regions }) } }),
     },
     setTool: {
       reducer: (s, a: PayloadAction<{ tabId: string; tool: MarkTool }>) => {
