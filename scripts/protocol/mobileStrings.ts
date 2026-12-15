@@ -37,6 +37,8 @@ export const WEB_KEYS: readonly string[] = [
   'tasksLabel', 'tasksNone', 'taskRunning', 'taskDone', 'taskFailed', 'taskStopped', 'taskOpen', 'taskStop',
   'taskStopConfirm', 'taskStopping', 'taskStopAll', 'taskStopAllConfirm', 'taskBackground', 'shellLoading', 'shellEmpty',
   'shellGone', 'shellGoneShort', 'agentLoading', 'agentGone', 'agentRunning',
+  // signing Claude in again (issue 771)
+  'agentSignInClaude', 'agentSignInTip', 'agentSignInCode', 'agentSignInSend',
 ];
 /**
  * Web strings that count (`nComments(n)`): kept as the forms of 1, 2 and 5 with the number as `{0}`, which

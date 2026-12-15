@@ -802,7 +802,7 @@ Native, no WSL or Docker. Differences:
 
 **Running**
 
-- **"Failed to authenticate"** (Claude's login expired): **Sign in to Claude** appears by the message field, in every tab and on a paired computer. On this computer the browser it opens signs in by itself; anywhere else open **claude.ai ↗**, sign in and paste the code the page shows. The agent then starts over in the same session: send again.
+- **"Failed to authenticate"** (Claude's login expired): **Sign in to Claude** appears by the message field, in every tab, on a paired computer and on the phone. On this computer the browser it opens signs in by itself; anywhere else open **claude.ai ↗**, sign in and paste the code the page shows. The agent then starts over in the same session: send again.
 - **Interactive commands** (`sudo`, logins, vim, pagers) get empty input in `!` and in the agent's shell: use a real terminal.
 
 **Windows only**

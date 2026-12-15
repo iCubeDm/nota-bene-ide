@@ -123,6 +123,10 @@ enum WebKey {
   agentLoading,
   agentGone,
   agentRunning,
+  agentSignInClaude,
+  agentSignInTip,
+  agentSignInCode,
+  agentSignInSend,
 }
 
 /// The web's counted strings ([webCount]).
@@ -1433,6 +1437,38 @@ const _json = r'''
    "es": "en curso",
    "pt": "em execução",
    "de": "läuft"
+  },
+  "agentSignInClaude": {
+   "en": "Sign in to Claude",
+   "ru": "Войти в Claude",
+   "zh": "登录 Claude",
+   "es": "Iniciar sesión en Claude",
+   "pt": "Entrar no Claude",
+   "de": "Bei Claude anmelden"
+  },
+  "agentSignInTip": {
+   "en": "Claude’s login has expired",
+   "ru": "Вход в Claude истёк",
+   "zh": "Claude 的登录已过期",
+   "es": "La sesión de Claude ha caducado",
+   "pt": "O login do Claude expirou",
+   "de": "Die Anmeldung bei Claude ist abgelaufen"
+  },
+  "agentSignInCode": {
+   "en": "Code from claude.ai",
+   "ru": "Код с claude.ai",
+   "zh": "claude.ai 上的代码",
+   "es": "Código de claude.ai",
+   "pt": "Código do claude.ai",
+   "de": "Code von claude.ai"
+  },
+  "agentSignInSend": {
+   "en": "Sign in",
+   "ru": "Войти",
+   "zh": "登录",
+   "es": "Entrar",
+   "pt": "Entrar",
+   "de": "Anmelden"
   }
  },
  "counted": {

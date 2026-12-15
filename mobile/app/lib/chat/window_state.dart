@@ -59,6 +59,9 @@ class WindowState extends ChangeNotifier {
   /// A server restart waits for the agent's next pause (`restart-pending`, protocol 22): the held messages wait for it first.
   bool restartPending = false;
 
+  /// The agent's login is gone and a sign-in from here brings it back (`sign-in`, protocol 45, issue 771).
+  bool signIn = false;
+
   /// A compaction is pending or messages are held: a /clear would run ahead of them, so it waits like one while busy.
   bool get orderWaits => compactPending || held.isNotEmpty;
 
@@ -90,7 +93,7 @@ class WindowState extends ChangeNotifier {
   /// A new socket: what the last one said of a pending compaction, a restart and Whisper, the new one says again.
   void socket() {
     whisperOn = null;
-    compactPending = restartPending = false;
+    compactPending = restartPending = signIn = false;
     held = const [];
   }
 
@@ -137,6 +140,8 @@ class WindowState extends ChangeNotifier {
         this.held = held;
       case ServerEventRestartPending(:final pending):
         restartPending = pending;
+      case ServerEventSignIn(:final needed):
+        signIn = needed;
       case ServerEventVoiceText(:final error):
         // Whisper was switched off on the computer since the hello: the mic then offers to turn it on
         if (error == VoiceError.off) whisperOn = false;
