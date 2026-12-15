@@ -1356,6 +1356,25 @@ test('an html page: a snapshot is marked up as a picture and names what its mark
 // A page laid out in viewport units (a 30vh banner) is drawn as the pane shows it: the frame is as tall as the page, so the
 // snapshot lays the page out at the frame's height and cuts the view out of it, not at the view's height (issue 764).
 // (The banner's frame settles: 30vh of it plus 1800 px.)
+test('an html page: slides of 100vh are each as tall as the pane, and the frame stops growing (issue 766) @files', async ({ page }) => {
+  const PAGE = 'docs/slides.html';
+  await start(page);
+  await openFromTree(page, PAGE);
+  const pane = mediaPane(page, PAGE);
+  await expect(pane.frameLocator('iframe[data-page-frame]').locator('#s3')).toHaveText('Three');
+  const sizes = () => pane.evaluate((p) => {
+    const f = p.querySelector('iframe')!;
+    return { pane: p.clientHeight, frame: f.clientHeight, slide: f.contentDocument!.getElementById('s2')!.getBoundingClientRect().height };
+  });
+  await expect.poll(async () => { const s = await sizes(); return s.slide === s.pane && s.frame === 3 * s.pane; }).toBe(true);
+  const before = await sizes();
+  await page.waitForTimeout(1500); // several measures later
+  expect(await sizes()).toEqual(before);
+  // the pane grows: the slides follow it
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: page.viewportSize()!.height + 120 });
+  await expect.poll(async () => { const s = await sizes(); return s.pane > before.pane && s.slide === s.pane && s.frame === 3 * s.pane; }).toBe(true);
+});
+
 test('an html page: a snapshot of a page in viewport units shows the part the pane shows @files', async ({ page }) => {
   const PAGE = 'docs/banner.html';
   await start(page);
@@ -1363,7 +1382,7 @@ test('an html page: a snapshot of a page in viewport units shows the part the pa
   const pane = mediaPane(page, PAGE);
   const frame = pane.frameLocator('iframe[data-page-frame]');
   await expect(frame.locator('#two')).toHaveText('Two');
-  // a page of viewport units grows with its frame until the pane stops it: wait until the frame keeps its height
+  // wait until the page has laid out: the frame keeps its height
   const frameHeight = () => pane.locator('iframe').evaluate((f: HTMLIFrameElement) => f.clientHeight);
   let last = -1;
   await expect.poll(async () => {

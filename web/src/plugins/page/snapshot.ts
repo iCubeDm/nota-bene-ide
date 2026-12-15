@@ -65,8 +65,18 @@ async function dataUrl(url: string, get: Fetch): Promise<string> {
  */
 export async function pageMarkup(doc: Document, get: Fetch = (u) => fetch(u)): Promise<string> {
   const root = doc.documentElement.cloneNode(true) as Element;
+  const SHEETS = 'link[rel~="stylesheet"][href], style';
+  const live = [...doc.querySelectorAll<HTMLLinkElement | HTMLStyleElement>(SHEETS)];
   await Promise.all([
-    ...[...root.querySelectorAll('link[rel~="stylesheet"][href]')].map(async (l) => {
+    ...[...root.querySelectorAll(SHEETS)].map(async (l, i) => {
+      // the rules as the pane has them (issue 766: its viewport lengths), else the file as written
+      const rules = readRules(live[i]?.sheet);
+      if (rules !== null) {
+        const style = doc.createElement('style');
+        style.textContent = rules;
+        return l.replaceWith(style);
+      }
+      if (l.tagName !== 'LINK') return;
       try {
         const r = await get(l.getAttribute('href')!);
         if (!r.ok) throw new Error(`${r.status}`);
@@ -90,6 +100,15 @@ export async function pageMarkup(doc: Document, get: Fetch = (u) => fetch(u)): P
     }),
   ]);
   return new XMLSerializer().serializeToString(root);
+}
+
+/** A stylesheet's rules as text; null when there is none to read (not loaded, another origin's). */
+function readRules(sheet: CSSStyleSheet | null | undefined): string | null {
+  try {
+    return sheet ? [...sheet.cssRules].map((r) => r.cssText).join('\n') : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
