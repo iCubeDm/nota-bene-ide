@@ -1242,6 +1242,10 @@
       "pending": true
     },
     {
+      "kind": "sign-in",
+      "needed": true
+    },
+    {
       "kind": "open-agent",
       "agent": "codex-abcdef"
     },

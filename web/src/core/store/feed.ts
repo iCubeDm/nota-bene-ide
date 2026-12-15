@@ -342,6 +342,7 @@ export function reduce(s: FeedState, ev: ServerEvent): FeedState {
     case 'remote': // protocol 20: the remote slice
     case 'remote-pair':
     case 'restart-pending': // protocol 22: the controls slice
+    case 'sign-in': // protocol 45: the controls slice
     case 'compact-pending': // protocol 27: the controls slice
     case 'send-held': // the composer: the draft went (held, not lost)
     case 'draft': // protocol 40: the composer's draft sync (plugins/composer/draftSync.ts)

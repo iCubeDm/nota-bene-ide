@@ -17,7 +17,7 @@ type Block = { type?: string; text?: string; id?: string; name?: string; input?:
 type Frame = {
   type?: string; subtype?: string; uuid?: string; parent_tool_use_id?: string | null;
   event?: { type?: string; content_block?: { type?: string }; delta?: { type?: string; text?: string } };
-  message?: { id?: string; content?: unknown };
+  message?: { id?: string; content?: unknown }; error?: string;
   // result
   duration_ms?: number; is_error?: boolean; result?: unknown; errors?: unknown; terminal_reason?: string;
   queued_turn_count?: number; user_message_uuid?: unknown; user_message_uuids?: unknown;
@@ -170,7 +170,8 @@ export function mapSdk(msg: SDKMessage): AgentEvent[] {
       return [];
     }
     case 'assistant': {
-      const out: AgentEvent[] = [];
+      // the login expired or is gone: the reply is the error text, and the server offers to sign in again (issue 769)
+      const out: AgentEvent[] = m.error === 'authentication_failed' ? [{ t: 'signed-out' }] : [];
       blocks(m).forEach((b, idx) => {
         if (b.type === 'text' && !sub) out.push({ t: 'message', id: `${m.uuid}:${idx}`, text: b.text ?? '' });
         // an id-less tool or result could only ever pair with each other through '': both are dropped
@@ -277,8 +278,8 @@ export async function* mapFrames(frames: AsyncIterable<SDKMessage>, readModel?: 
   }
 }
 
-/** The events a client may get (R-M7-14): `init`, `rate-limit` and `commands` stay in the server. */
-export const isWire = (e: AgentEvent): e is WireAgentEvent => e.t !== 'init' && e.t !== 'rate-limit' && e.t !== 'commands';
+/** The events a client may get (R-M7-14): `init`, `rate-limit`, `commands` and `signed-out` stay in the server. */
+export const isWire = (e: AgentEvent): e is WireAgentEvent => e.t !== 'init' && e.t !== 'rate-limit' && e.t !== 'commands' && e.t !== 'signed-out';
 
 /** The safe part of a system message nobody shows: its kind and plain numbers or names, never content or output. */
 function systemFields(m: Frame): Fields {

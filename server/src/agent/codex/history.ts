@@ -73,7 +73,7 @@ export async function loadCodexHistory(rpc: HistoryRpc, threadId: string, attach
           const ts = timeOf(item, turn);
           for (const event of mapper.item(item, true)) {
             // This mapper produces wire events only; keep the check explicit as the shared union evolves.
-            if (!['init', 'rate-limit', 'commands'].includes(event.t)) out.push({ kind: 'agent', e: event as Exclude<AgentEvent, { t: 'init' | 'rate-limit' | 'commands' }>, ts });
+            if (!['init', 'rate-limit', 'commands', 'signed-out'].includes(event.t)) out.push({ kind: 'agent', e: event as Exclude<AgentEvent, { t: 'init' | 'rate-limit' | 'commands' | 'signed-out' }>, ts });
           }
         }
       }

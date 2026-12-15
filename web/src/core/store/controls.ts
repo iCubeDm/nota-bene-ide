@@ -47,6 +47,8 @@ export type ControlsState = { mode: Mode | null; modeBeforePlan: Mode | null; re
   dictationLang?: string;
   /** protocol 22: a server restart waits for the agent's pause (`restart-pending`; false on a dropped socket until the next one says) */
   restartPending: boolean;
+  /** protocol 45 (issue 769): the agent's login is gone and a sign-in from here brings it back (`sign-in`; false on a dropped socket until the next one says) */
+  signIn: boolean;
   /**
    * gh-422: this page's pause ask was accepted and the socket has not dropped since: a `restart-pending` now means the
    * server did not go after all (declined at the reply: still pending; or cancelled), so the restarting phase ends
@@ -60,7 +62,7 @@ export type ControlsState = { mode: Mode | null; modeBeforePlan: Mode | null; re
 };
 
 /** The mode as the UI shows it: null until the server has told us (or the user picked one). */
-const initial: ControlsState = { mode: null, modeBeforePlan: null, restoreAfterPlan: null, switching: null, modeInFlight: [], restarting: false, suggestion: '', seen: null, seenAt: 0, model: null, models: [], commands: [], idleCompact: null, protocol: 0, capabilities: null, restartPending: false, restartAsked: false, compactPending: false, held: [], tmpDirs: [] };
+const initial: ControlsState = { mode: null, modeBeforePlan: null, restoreAfterPlan: null, switching: null, modeInFlight: [], restarting: false, suggestion: '', seen: null, seenAt: 0, model: null, models: [], commands: [], idleCompact: null, protocol: 0, capabilities: null, restartPending: false, signIn: false, restartAsked: false, compactPending: false, held: [], tmpDirs: [] };
 
 /** Entering `plan` from X remembers X (prototype setModeUI). */
 function setMode(s: ControlsState, m: Mode): void {
@@ -101,7 +103,7 @@ export const controlsSlice = createSlice({
     b.addCase(dictationLangSet, (s, a) => void (s.dictationLang = a.payload));
     b.addCase(idleCompactSet, (s, a) => void (s.idleCompact && (s.idleCompact.on = a.payload)));
     // a dropped socket may come back to another server (a restart): until its hello, assume an old one
-    b.addCase(connState, (s, a) => void (a.payload === 'closed' && ((s.protocol = 0), (s.restartPending = false), (s.restartAsked = false), (s.compactPending = false), (s.held = []))));
+    b.addCase(connState, (s, a) => void (a.payload === 'closed' && ((s.protocol = 0), (s.restartPending = false), (s.signIn = false), (s.restartAsked = false), (s.compactPending = false), (s.held = []))));
     b.addCase(serverEvent, (s, a) => {
       const ev = a.payload;
       if (ev.kind === 'hello') {
@@ -129,6 +131,7 @@ export const controlsSlice = createSlice({
       if (ev.kind === 'commands') s.commands = ev.commands;
       if (ev.kind === 'idle-compact') s.idleCompact = ev.state;
       if (ev.kind === 'compact-pending') { s.compactPending = ev.pending; s.held = ev.held; }
+      if (ev.kind === 'sign-in') s.signIn = ev.needed;
       if (ev.kind === 'restart-pending') {
         s.restartPending = ev.pending;
         if (s.restartAsked && s.restarting) { s.switching = null; s.restarting = false; }

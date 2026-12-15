@@ -7,6 +7,7 @@ import type { AgentBackend, AgentSession, SendImage } from '../types.ts';
 import { SessionNotFoundError, TranscriptTooLargeError } from '../types.ts';
 import { CommandTap, offered, pickCommands, toSlash } from './commands.ts';
 import { gitBashWarning } from './gitBash.ts';
+import { claudeLogin } from './login.ts';
 import { mapFrames } from './map.ts';
 import { transcriptToEvents } from './transcript.ts';
 import { fileTimes, HISTORY_MAX_BYTES, transcriptFile, transcriptTimes } from './times.ts';
@@ -221,9 +222,12 @@ class SdkSession implements AgentSession {
 
 export function sdkBackend(): AgentBackend {
   const warning = gitBashWarning(); // checked once, at startup
+  const login = claudeLogin();
   return {
     capabilities: { ...CLAUDE_CAPABILITIES, deleteSession: true },
     warning: () => warning,
+    login: (done) => login.start(done),
+    loginCode: (code) => login.code(code),
     start: (o) => new SdkSession(o),
     listSessions: () => listSessions({ limit: 300 }),
     sessionInfo: async (id, dir) => (await getSessionInfo(id, { dir })) ?? null,

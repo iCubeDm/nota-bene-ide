@@ -73,7 +73,10 @@ export interface AgentBackend<M = Mode, E = EffortLevel> {
   /** A problem of this machine the agent works on with reduced powers (Claude Code on Windows without Git Bash); the
    *  session reports it once, as a server-error with this `where`, when the user first sends. null: nothing to say. */
   warning?(): { where: string; message: string } | null;
-  login?(): Promise<{ url: string }>;
+  /** Starts a sign-in: the link to open. `done` runs once the agent is signed in (issue 769: by the link's page or a code). */
+  login?(done: () => void): Promise<{ url: string }>;
+  /** Issue 769: the code the sign-in page showed; rejects with the agent's reason when it is not taken. */
+  loginCode?(code: string): Promise<void>;
 
   start(o: StartOptions<M, E>): AgentSession<M, E>;
   /** `attachments` receives the images found in the transcript; the events carry ImageRefs only. */

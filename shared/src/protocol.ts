@@ -167,8 +167,9 @@ export { FEATURES, has, type Feature } from './features.ts';
  * 41: the shared read state (`FEATURES.looking`). 42 (issue 750): the host stream's `recent` and the channel's `open`
  * stream; only the connector speaks them, so a managed connector of an older protocol is replaced.
  * 44 (issue 764): `POST /snapshot` and a page snapshot's `MediaPage.near` (`FEATURES.pageSnapshot`).
+ * 45 (issue 769): `sign-in`, and `POST /agent-account` with a code (`FEATURES.signIn`).
  */
-export const PROTOCOL = 44;
+export const PROTOCOL = 45;
 
 /** The form of an agent id (epic 383): `<provider>-<6 base32>`, as in `/a/<id>/`. */
 export const AGENT_ID = /^[a-z]+-[a-z2-7]{6}$/;
@@ -405,6 +406,8 @@ export type ServerEvent =
   | { kind: 'resumed'; id: string; cut?: true }
   /** protocol 22, never stored: a server restart is waiting for the next pause (on attach and when it changes) */
   | { kind: 'restart-pending'; pending: boolean }
+  /** protocol 45, never stored: the agent's login is gone and `POST /agent-account` signs it in again (on attach and when it changes) */
+  | { kind: 'sign-in'; needed: boolean }
   /** protocol 30, to one `go=1` socket only, never stored: the launcher opened the server's agent `agent`, and this tab moves to it */
   | { kind: 'open-agent'; agent: string }
   /**

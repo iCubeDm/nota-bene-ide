@@ -770,3 +770,48 @@ describe('server: tracked commands while busy', () => {
     c.ws.send(JSON.stringify({ type: 'interrupt' }));
   });
 });
+
+describe('issue 769: the agent signs in again from any client', () => {
+  const postJson = (url: string, body?: unknown) =>
+    fetch(`${url}/agent-account`, { method: 'POST', headers: { origin: new URL(url).origin, 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const signIn = (c: Client) => c.events.filter((e) => e.kind === 'sign-in');
+
+  it('a reply whose login is gone asks every client; the code its page showed signs in and every client hears it', async () => {
+    let done: (() => void) | undefined;
+    const codes: string[] = [];
+    const backend = {
+      ...fakeBackend([{ text: 'Failed to authenticate', frames: [{ type: 'assistant', uuid: 'A', error: 'authentication_failed', message: { content: [] } }] }, { text: 'ok' }]),
+      login: async (d: () => void) => { done = d; return { url: 'https://claude.ai/oauth/authorize?x' }; },
+      loginCode: async (code: string) => { codes.push(code); if (code !== 'good#s') throw new Error("Couldn't log in: That code wasn't accepted."); done!(); },
+    };
+    const s = await agentServer({ insecureNoAuth: true, cwd: '/proj', port: 0, backend, webDist: dist });
+    closers.push(s.close);
+    const c = await connect(s.url);
+    await until(() => c.events.some((e) => e.kind === 'hello'));
+    expect(signIn(c)).toEqual([]); // signed in: nothing said on attach
+    c.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'hi' }));
+    await until(() => signIn(c).length === 1);
+    expect(signIn(c)).toEqual([{ kind: 'sign-in', needed: true }]);
+    const late = await connect(s.url); // a client that comes later hears it on attach
+    await until(() => signIn(late).length === 1);
+
+    expect(await (await postJson(s.url)).json()).toEqual({ url: 'https://claude.ai/oauth/authorize?x' });
+    const bad = await postJson(s.url, { code: 'bad#s' });
+    expect(bad.status).toBe(503);
+    expect(await bad.json()).toEqual({ error: "Couldn't log in: That code wasn't accepted." });
+    expect(signIn(c)).toHaveLength(1);
+
+    const good = await postJson(s.url, { code: 'good#s' });
+    expect(await good.json()).toEqual({ signedIn: true });
+    await until(() => signIn(c).length === 2 && signIn(late).length === 2);
+    expect(signIn(late).at(-1)).toEqual({ kind: 'sign-in', needed: false });
+    expect(codes).toEqual(['bad#s', 'good#s']);
+  });
+
+  it('an agent with no sign-in of its own has no route for it', async () => {
+    const s = await agentServer({ insecureNoAuth: true, cwd: '/proj', port: 0, backend: fakeBackend([{ text: 'x' }]), webDist: dist });
+    closers.push(s.close);
+    expect((await postJson(s.url, { code: 'x' })).status).toBe(404);
+    expect((await postJson(s.url)).status).toBe(404);
+  });
+});
