@@ -18,6 +18,7 @@ import 'comment_target.dart';
 import 'feed.dart';
 import 'files.dart';
 import 'held.dart';
+import 'sign_in.dart';
 import '../ui/blur_band.dart';
 import 'message_menu.dart';
 import 'message_selection.dart';
@@ -238,7 +239,9 @@ class _ChatScreenState extends State<ChatScreen> {
       // issue 499: the messages the window holds behind a pending restart or compaction, and the pending compaction's chip
       final held = widget.tab.windowState.held;
       final chip = widget.tab.windowState.compactPending ? 1 : 0;
-      final below = chip + pending.length + held.length;
+      // issue 771: the agent's login is gone; its chip sits lowest, by the field
+      final signIn = widget.tab.windowState.signIn ? 1 : 0;
+      final below = signIn + chip + pending.length + held.length;
       final items = f.items;
       final rows = feedRows(items);
       // reversed: the newest item sits at the widget.bottom and stays in view while the user is there
@@ -265,6 +268,10 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
             itemCount: rows.length + below + (f.earlier > 0 ? 1 : 0),
             itemBuilder: (context, i) {
+              if (i < signIn) {
+                return SignInChip(widget.tab, key: const ValueKey('sign-in'));
+              }
+              i -= signIn;
               if (i < chip) {
                 return CompactPendingChip(
                   widget.tab,

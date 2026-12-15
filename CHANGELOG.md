@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Phone: Claude signs in again from the phone.** When Claude's login has expired, a line under the chat says so; **Sign in to Claude** opens claude.ai in the phone's browser and takes the code that page shows. The computer needs this release.
 - **Claude signs in again from the window.** When Claude's login has expired, a reply says *Failed to authenticate* and **Sign in to Claude** appears by the message field of every tab and of a paired computer: on this computer the browser signs in by itself, anywhere else paste the code claude.ai shows. The agent starts over in the same session. The server needs a restart.
 
 ## 2.4.0 — 2026-12-13
