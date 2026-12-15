@@ -5,6 +5,7 @@ import { scrollRangeIntoView, scrollRectIntoView, rangeForAnchor, useT, useAppDi
 import { areaAnchor, areaRect, elementAnchor, nearOf, pagePicture, pickTarget, resolvePage, toUserBox } from './anchor.ts';
 import { preparePage } from './prep.ts';
 import { snapshotPage } from './snapshot.ts';
+import { pinViewport } from './viewport.ts';
 
 /** how often (ms) a shown page is measured: the frame takes the page's height, so the pane scrolls it */
 const MEASURE_MS = 400;
@@ -101,6 +102,21 @@ export function HtmlBody({ text: html, path, src, fileRef, tabId, active, bar }:
     const id = setInterval(measure, MEASURE_MS);
     return () => clearInterval(id);
   }, [active, rendered]);
+
+  // issue 766: the page's viewport is the pane, as tall as it is now (a hidden tab's pane has no height until it is shown)
+  useEffect(() => {
+    const p = pane.current;
+    if (!p || !rendered) return;
+    let last = 0;
+    const o = new ResizeObserver(() => {
+      const doc = frame.current?.contentDocument;
+      if (!doc?.documentElement || !p.clientHeight || p.clientHeight === last) return;
+      last = p.clientHeight;
+      pinViewport(doc, last);
+    });
+    o.observe(p);
+    return () => o.disconnect();
+  }, [rendered]);
 
   // what the page's window does that this window must hear: clicks and keys (the selection bar, the comment cards,
   // the hotkeys), links (never followed inside the frame), and the marking gestures
@@ -274,6 +290,7 @@ export function HtmlBody({ text: html, path, src, fileRef, tabId, active, bar }:
     const doc = frame.current?.contentDocument;
     if (!doc?.body) return;
     doc.body.setAttribute('data-page-root', '');
+    if (pane.current?.clientHeight) pinViewport(doc, pane.current.clientHeight);
     setHeight(Math.min(HEIGHT_MAX, doc.documentElement.scrollHeight));
     setRendered((n) => n + 1);
     pageRendered();

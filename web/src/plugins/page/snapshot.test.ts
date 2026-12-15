@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { canvasColor, pageMarkup, pageRegions } from './snapshot.ts';
+import { pinViewport } from './viewport.ts';
 
 const page = (body: string, head = '') => new DOMParser().parseFromString(`<!doctype html><head>${head}</head><body>${body}</body>`, 'text/html');
 /** lays out `el` at a box of the page's own window */
@@ -57,4 +58,15 @@ it('issue 764: the picture\'s ground is the page\'s, as a browser paints it: the
   expect(canvasColor(framed('<style>html { background: rgb(1, 2, 3) } body { background: rgb(4, 5, 6) }</style>'))).toBe('rgb(1, 2, 3)');
   expect(canvasColor(framed('<style>body { background-color: rgb(246, 241, 231) }</style>'))).toBe('rgb(246, 241, 231)');
   expect(canvasColor(framed(''))).toBe('#ffffff');
+});
+
+it('issue 766: the markup carries the page\'s rules as the pane lays them out, its viewport lengths the pane\'s', async () => {
+  const f = document.createElement('iframe');
+  document.body.append(f);
+  f.contentDocument!.write('<!doctype html><head><style>section { height: 100vh }</style></head><body><section>x</section></body>');
+  f.contentDocument!.close();
+  pinViewport(f.contentDocument!, 300);
+  const out = await pageMarkup(f.contentDocument!, () => Promise.reject(new Error('nothing to fetch')));
+  expect(out).toContain('section { height: 300px; }');
+  expect(out).not.toContain('100vh');
 });
