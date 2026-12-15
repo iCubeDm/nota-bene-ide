@@ -3,6 +3,9 @@
 ## Unreleased
 
 - **HTML slides of `100vh` fit the pane.** A page sized in viewport units (`100vh` sections, as slide decks are) grew with its frame without end; its viewport is now the pane, as in a browser window of that size, and its snapshot shows the same.
+
+## 2.4.1 — 2026-12-15
+
 - **Phone: Claude signs in again from the phone.** When Claude's login has expired, a line under the chat says so; **Sign in to Claude** opens claude.ai in the phone's browser and takes the code that page shows. The computer needs this release.
 - **Claude signs in again from the window.** When Claude's login has expired, a reply says *Failed to authenticate* and **Sign in to Claude** appears by the message field of every tab and of a paired computer: on this computer the browser signs in by itself, anywhere else paste the code claude.ai shows. The agent starts over in the same session. The server needs a restart.
 
