@@ -137,6 +137,8 @@ export const FEATURES = {
   pageMedia: 43,
   /** `POST /snapshot` keeps a picture of an HTML page to mark up, and its comments name what they cover (issue 764) */
   pageSnapshot: 44,
+  /** a Claude agent whose login is gone says so (`sign-in`) and signs in again from any client, with the code claude.ai shows (issue 769) */
+  signIn: 45,
 } as const;
 
 export type Feature = keyof typeof FEATURES;

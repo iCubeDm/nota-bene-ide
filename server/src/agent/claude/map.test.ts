@@ -109,6 +109,13 @@ describe('mapSdk: stream and assistant', () => {
     expect(map(m)).toEqual([{ t: 'tool-call', id: 'tu2', name: 'Read', input: {}, sub: true }]);
   });
 
+  it('issue 769: a reply whose login is gone says so to the server, then shows its text', () => {
+    const m = { type: 'assistant', uuid: 'U', error: 'authentication_failed', message: { content: [{ type: 'text', text: 'Failed to authenticate: OAuth session expired' }] } };
+    expect(map(m)).toEqual([{ t: 'signed-out' }, { t: 'message', id: 'U:0', text: 'Failed to authenticate: OAuth session expired' }]);
+    expect(map({ ...m, error: 'rate_limit' })).toEqual([{ t: 'message', id: 'U:0', text: 'Failed to authenticate: OAuth session expired' }]);
+    expect(isWire({ t: 'signed-out' })).toBe(false);
+  });
+
   it('assistant with a string content or thinking blocks -> nothing', () => {
     expect(map({ type: 'assistant', uuid: 'U', message: { content: 'x' } })).toEqual([]);
     expect(map({ type: 'assistant', uuid: 'U', message: { content: [{ type: 'thinking', thinking: 'z' }] } })).toEqual([]);

@@ -157,6 +157,13 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
     const attachments = new AttachmentStore({ dir: path.join(agent.stateDir, 'attachments') });
     const archive = new HistoryArchive({ dir: path.join(agent.stateDir, 'history'), report: (e) => reportError(hub, 'archive', e) });
     // gh-422: the mark of a turn the server is in the middle of, so the start after a cut one can say so
+    // issue 769: the agent's login is gone (its `signed-out`) until a sign-in from any client ends; every socket hears it
+    let signIn = false;
+    const setSignIn = (needed: boolean) => {
+      if (needed === signIn) return;
+      signIn = needed;
+      hub.emit({ kind: 'sign-in', needed }, { store: false });
+    };
     const turnMarks = new TurnMarks({
       dir: path.join(agent.stateDir, 'turns-open'),
       // a turn to mark: the agent at work (`working` below), but not in a switch alone (its ↻ ends its own turn)
@@ -173,6 +180,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       backend: a.backend,
       ...(a.onStats ? { onStats: a.onStats } : {}),
       ...(a.onLimit ? { onLimit: a.onLimit } : {}),
+      onSignedOut: () => setSignIn(true),
       cwd: a.cwd,
       ...(a.resume ? { resume: a.resume } : {}),
       ...(a.resume && a.fork && a.backend.capabilities.fork ? { fork: true } : {}),
@@ -394,9 +402,13 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
         }),
         '/agent-account': (req, res) => {
           const run = async () => {
-            if (!a.backend.account) { res.writeHead(404); res.end(); return; }
             if (req.method !== 'GET' && req.method !== 'POST') { res.writeHead(405); res.end(); return; }
-            const value = req.method === 'POST' ? await a.backend.login?.() : await a.backend.account();
+            const code = req.method === 'POST' ? (await readJson(req) as { code?: unknown }).code : undefined;
+            const { account, login, loginCode } = a.backend;
+            if (req.method === 'GET' ? !account : typeof code === 'string' ? !loginCode : !login) { res.writeHead(404); res.end(); return; }
+            // signed in again (issue 769): every client hears it, and the agent starts over on the new login
+            const signedIn = () => { setSignIn(false); manager.restart().catch(switchFailed); };
+            const value = req.method === 'GET' ? await account!() : typeof code === 'string' ? (await loginCode!(code), { signedIn: true }) : await login!(signedIn);
             res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(value));
           };
           void run().catch((e) => { res.writeHead(503, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: e instanceof Error ? e.message : 'Codex unavailable' })); });
@@ -586,6 +598,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       }
       try {
         ws.send(JSON.stringify({ kind: 'restart-pending', pending: restart.pending() }));
+        if (signIn) ws.send(JSON.stringify({ kind: 'sign-in', needed: true }));
         ws.send(JSON.stringify({ kind: 'compact-pending', ...order.view() }));
       } catch (e) {
         reportError(hub, 'restart', e);

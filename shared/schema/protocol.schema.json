@@ -2324,6 +2324,22 @@
         },
         {
           "properties": {
+            "kind": {
+              "const": "sign-in",
+              "type": "string"
+            },
+            "needed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "needed"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
             "agent": {
               "type": "string"
             },
@@ -4153,6 +4169,7 @@
     "remoteProjects": 29,
     "restartPending": 22,
     "shellRun": 11,
+    "signIn": 45,
     "subagentAnchors": 7,
     "taskControl": 8,
     "voice": 14,
@@ -4160,5 +4177,5 @@
     "voiceDetect": 18,
     "wholePicture": 25
   },
-  "x-protocol": 44
+  "x-protocol": 45
 }

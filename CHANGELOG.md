@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Claude signs in again from the window.** When Claude's login has expired, a reply says *Failed to authenticate* and **Sign in to Claude** appears by the message field of every tab and of a paired computer: on this computer the browser signs in by itself, anywhere else paste the code claude.ai shows. The agent starts over in the same session. The server needs a restart.
+
 ## 2.4.0 — 2026-12-13
 
 - **Mark up an HTML page as a picture.** **Snapshot** in a page's tab turns what the pane shows into a picture and opens it in the image markup: boxes, arrows, pens and the Mask over the page as over a screenshot. The agent gets the drawing and the page, and which elements the marks cover. The server needs a restart.

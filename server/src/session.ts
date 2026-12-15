@@ -137,7 +137,7 @@ export async function createSessionManager(o: SessionOptions): Promise<SessionMa
     }
   }
 
-  /** One event of the current agent. Every kind but `init`, `rate-limit` and `commands` (server-internal) reaches the clients. */
+  /** One event of the current agent. Every kind but `init`, `rate-limit`, `commands` and `signed-out` (server-internal) reaches the clients. */
   function onAgent(e: AgentEvent): void {
     switch (e.t) {
       case 'init':
@@ -152,6 +152,9 @@ export async function createSessionManager(o: SessionOptions): Promise<SessionMa
         return;
       case 'commands':
         cmds.set(e.commands);
+        return;
+      case 'signed-out':
+        o.onSignedOut?.();
         return;
       case 'reset':
         onReset(e);

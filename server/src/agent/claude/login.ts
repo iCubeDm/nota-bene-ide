@@ -1,0 +1,76 @@
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+
+const SDK = '@anthropic-ai/claude-agent-sdk';
+const LINK_MS = 15_000;
+const LOGIN_MS = 10 * 60_000;
+const CODE_MAX = 4096;
+
+/** The SDK's own `claude`, found as the SDK finds it (its platform package beside it): the binary the agent runs. */
+export function claudeBinary(platform: string = process.platform, arch: string = process.arch): string | null {
+  const resolve = createRequire(import.meta.resolve(SDK)).resolve;
+  const exe = platform === 'win32' ? '.exe' : '';
+  const names = platform === 'linux' ? [`${SDK}-linux-${arch}`, `${SDK}-linux-${arch}-musl`] : [`${SDK}-${platform}-${arch}`];
+  for (const n of names) {
+    try {
+      const p = resolve(`${n}/claude${exe}`);
+      if (fs.existsSync(p)) return p;
+    } catch { /* not this one */ }
+  }
+  return null;
+}
+
+/**
+ * `claude auth login` without a terminal (issue 769): it opens this computer's browser, whose page calls back on
+ * localhost, and prints a link for anywhere else, whose page shows a code it reads from stdin. One sign-in at a time; a
+ * new one ends the old. `done` runs once it is signed in, either way.
+ */
+export function claudeLogin(bin: () => string | null = claudeBinary) {
+  let run: { code: (code: string) => Promise<void>; stop: () => void } | null = null;
+  return {
+    start(done: () => void): Promise<{ url: string }> {
+      run?.stop();
+      const file = bin();
+      if (!file) return Promise.reject(new Error('Claude Code is not installed with Nota Bene'));
+      const child = spawn(file, ['auth', 'login'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+      let out = '';
+      const end = new Promise<string | null>((ok) => {
+        child.on('error', (e) => ok(e.message));
+        // the CLI's last words are its reason: "Couldn't log in: That code wasn't accepted…"
+        child.on('exit', (c) => ok(c === 0 ? null : out.trim().split('\n').pop()?.replace(/^.*?>\s*/, '') || `claude auth login: exit ${c}`));
+      });
+      const timer = setTimeout(() => child.kill(), LOGIN_MS);
+      const self = {
+        stop: () => child.kill(),
+        async code(code: string) {
+          const c = code.trim();
+          if (!c || c.length > CODE_MAX || /[\r\n]/.test(c)) throw new Error('not a sign-in code');
+          child.stdin.write(`${c}\n`);
+          const why = await end;
+          if (why !== null) throw new Error(why);
+        },
+      };
+      run = self;
+      void end.then((why) => {
+        clearTimeout(timer);
+        if (run === self) run = null;
+        if (why === null) done();
+      });
+      return new Promise((ok, no) => {
+        const t = setTimeout(() => (child.kill(), no(new Error('Claude gave no sign-in link'))), LINK_MS);
+        const read = (d: Buffer) => {
+          out += d.toString('utf8');
+          const url = /visit:\s*(https:\/\/\S+)/.exec(out)?.[1];
+          if (url) (clearTimeout(t), ok({ url }));
+        };
+        child.stdout.on('data', read);
+        child.stderr.on('data', read);
+        void end.then((why) => (clearTimeout(t), no(new Error(why ?? 'signed in'))));
+      });
+    },
+    code(code: string): Promise<void> {
+      return run ? run.code(code) : Promise.reject(new Error('no sign-in under way'));
+    },
+  };
+}
