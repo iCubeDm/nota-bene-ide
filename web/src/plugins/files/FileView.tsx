@@ -1,12 +1,13 @@
 import { ICONS, Svg, FileIcon } from '@/sdk/ui';
-import { useEffect, useRef, useState } from 'react';
-import { isTextAnchor } from '@nota-bene/shared';
-import { revealRangeSideways, scrollRangeIntoView, rangeForAnchor, revealAnchor, useT, withKey, useAppDispatch, useAppSelector, useRegistry, clearJump, selectJump, fileTabId, type TabView, fileUrl, kindOf, tmpImageUrl, isTmpTabPath, fileKey, isFixed, sourcesKnown, useSources, useService, textModelOf } from '@/sdk';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { isTextAnchor, type TextAnchor } from '@nota-bene/shared';
+import { revealRangeSideways, scrollRangeIntoView, rangeForAnchor, revealAnchor, useT, withKey, useAppDispatch, useAppSelector, useRegistry, clearJump, selectJump, fileTabId, type TabView, fileUrl, kindOf, tmpImageUrl, isTmpTabPath, fileKey, isFixed, sourcesKnown, useSources, useService, textModelOf, useStored, anchorResolves, offsetsHold, collapse, resolveAnchor, textOf } from '@/sdk';
 import { selectFileLabels } from './fileLabels.ts';
 import { SourceChip } from './SourcePicker.tsx';
 import { copyText } from './copyText.ts';
 import { HIGHLIGHT_MAX } from './view/languages.ts';
 import { EditorBody } from './view/EditorBody.tsx';
+import { draftItem } from './view/drafts.ts';
 import { TextBody } from './view/TextBody.tsx';
 import { useFileLoad } from './view/useFileLoad.ts';
 import { useTmpImage } from './view/useTmpImage.ts';
@@ -75,6 +76,8 @@ export function FileView({ path, active, src = 'here', refName }: { path: string
   // ‹View | Source›: the view by default; ‹Source› shows its text like any other file's
   const [pageView, setPageView] = useState(true);
   const shown = textView && pageView && data?.s === 'text' ? textView : undefined;
+  const draftOf = useMemo(() => draftItem(path), [path]);
+  const draft = useStored(draftOf) !== null && editable;
   // where the text view's own controls go in the header (a portal target each: state, so the view renders once they exist)
   const [before, setBefore] = useState<HTMLElement | null>(null);
   const [after, setAfter] = useState<HTMLElement | null>(null);
@@ -84,15 +87,30 @@ export function FileView({ path, active, src = 'here', refName }: { path: string
   const jump = useAppSelector(selectJump);
   const comments = useAppSelector(selectComments);
   const pane = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const bounced = useRef<string | null>(null);
   useEffect(() => {
     if (media || jump?.path !== path || jump.src !== src || !active || !data) return;
     const target = comments.find((x) => x.id === jump.id);
-    if (shown) return void (target && !shown.jump?.(target) && setPageView(false));
-    if (textView && target && textView.jump?.(target) && !isTextAnchor(target.anchor)) return void (pageView || setPageView(true));
+    // markdown (issue 778): text comments are made on the rendering and on the source. A jump goes to the rendering unless
+    // the comment's offsets were made on the source; one the rendering cannot show goes to the source, once (`bounced`)
+    const both = !!textView?.textAnchors && !!target && isTextAnchor(target.anchor);
+    const source = data.s === 'text' ? collapse(data.text) : '';
+    const viewRoot = () => box.current?.querySelector<HTMLElement>('[data-pane]') ?? null;
+    if (shown && !both) return void (target && !shown.jump?.(target) && setPageView(false));
+    if (!shown && textView && target && data.s === 'text') {
+      const toView = both ? !offsetsHold(target.anchor as TextAnchor, source) && bounced.current !== jump.id : textView.jump?.(target) && !isTextAnchor(target.anchor);
+      if (toView) return void (pageView || setPageView(true));
+    }
     const fresh = loadedRev.current?.path === path && loadedRev.current.rev === rev;
     if (!fresh) return; // a stale view reloads on activation: wait for that load
+    if (shown && target) {
+      const root = viewRoot(), a = target.anchor as TextAnchor;
+      const here = !!root && (offsetsHold(a, textOf(root)) || (anchorResolves(root, a) && !offsetsHold(a, source)));
+      if (!here && resolveAnchor(a, source)) return void ((bounced.current = jump.id), setPageView(false));
+    }
     dispatch(clearJump());
-    const el = pane.current;
+    const el = shown ? viewRoot() : pane.current;
     if (!target || !el || data.s !== 'text') return;
     // an editor's text (issue 778) is in the DOM only once scrolled to: scroll the editor, flash on the next frame
     if (revealAnchor(el, target.anchor)) return void requestAnimationFrame(() => { const r = rangeForAnchor(el, target.anchor); if (r) flashRange(el, r); });
@@ -106,7 +124,7 @@ export function FileView({ path, active, src = 'here', refName }: { path: string
   const large = !shown && data?.s === 'text' && kind === 'text' && data.text.length > HIGHLIGHT_MAX;
 
   return (
-    <div data-file-view hidden={!active} className="min-h-0 flex-1 flex-col [&:not([hidden])]:flex">
+    <div ref={box} data-file-view hidden={!active} className="min-h-0 flex-1 flex-col [&:not([hidden])]:flex">
       <div data-anchor-skip className="flex h-8 flex-none items-center gap-2 border-b border-border-soft bg-chrome px-3 font-mono text-[0.71875rem] text-muted-foreground">
         <span className="min-w-0 flex-1 truncate">{path}</span>
         {ref && <SourceChip name={ref} />}
@@ -115,7 +133,8 @@ export function FileView({ path, active, src = 'here', refName }: { path: string
         {textView && (
           <span role="group" aria-label={t(textView.tip)} className="flex overflow-hidden rounded border border-border-soft">
             {([true, false] as const).map((v) => (
-              <button key={String(v)} type="button" aria-pressed={pageView === v}
+              // a view that writes the file itself would write over unsaved text: save it first
+              <button key={String(v)} type="button" aria-pressed={pageView === v} disabled={v && !!textView.writes && !!draft} title={v && textView.writes && draft ? t('saveFirst') : undefined}
                 // a view that saves as it edits: its text is read again
                 onClick={() => { if (textView.writes && !v && pageView) load.reloadClick(); setPageView(v); }}
                 className={`px-1.5 hover:text-foreground ${pageView === v ? 'bg-muted text-foreground' : ''}`}>{t(v ? textView.label : 'sourceView')}</button>
@@ -123,7 +142,7 @@ export function FileView({ path, active, src = 'here', refName }: { path: string
           </span>
         )}
         {textView && <span ref={setAfter} className="contents" />}
-        {kind === 'text' && !shown && (
+        {(kind === 'text' || kind === 'md') && !shown && data?.s === 'text' && (
           <button type="button" aria-label={t('wrapLines')} aria-pressed={wrap} title={withKey(commands, t('wrapLines'), 'hk_wrap')} onClick={wrapLines.toggle}
             className={`rounded px-1.5 hover:bg-muted hover:text-foreground ${wrap ? 'text-foreground' : ''}`}>↩</button>
         )}
@@ -147,7 +166,7 @@ export function FileView({ path, active, src = 'here', refName }: { path: string
         />
       ) : shown && data?.s === 'text' ? (
         <shown.render path={path} src={src} fileRef={ref} tabId={tabId} active={active} text={data.text} bar={{ before, after }} />
-      ) : data?.s === 'text' && kind !== 'md' ? (
+      ) : data?.s === 'text' ? (
         <EditorBody path={path} fileRef={ref} tabId={tabId} active={active} editable={editable} disk={data.text} paneRef={pane} onSaved={load.reloadClick} />
       ) : (
         <TextBody data={data} kind={kind} path={path} src={src} fileRef={ref} tabId={tabId} active={active} url={url} paneRef={pane} />

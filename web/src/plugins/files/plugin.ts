@@ -4,6 +4,7 @@ import { filesSlice, jumpToFileComment, selectFileLoad, selectFileVersion, type 
 import { diskChanged, inTree, pickSource, readSavedDirs, savedTreeOpen, selectRefreshSeq, setDirs, setTreeOpen, treeKey, treeSlice } from './treeSlice.ts';
 import { pushRecent, RECENT_DWELL_MS } from './recent.ts';
 import { fileTab } from './FileView.tsx';
+import { mdView } from './view/MdView.tsx';
 import { Tree } from './FileTree.tsx';
 import { FilesToggle } from './FilesToggle.tsx';
 import { RecentFiles } from './RecentFiles.tsx';
@@ -45,6 +46,7 @@ export const filesPlugin = definePlugin({
   id: 'files',
   slices: [treeSlice, filesSlice],
   tabs: [fileTab],
+  fileViews: [mdView],
   slots: [
     { slot: 'strip.left', order: 10, render: FilesToggle },
     { slot: 'panel.left', order: 30, render: Tree },

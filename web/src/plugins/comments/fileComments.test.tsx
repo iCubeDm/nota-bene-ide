@@ -283,3 +283,16 @@ it('the tab badge counts only that file’s pending comments', async () => {
   expect(screen.getByRole('tab', { name: /n\.md/ }).querySelector('[data-badge]')).toHaveTextContent('1');
   expect(screen.getByRole('tab', { name: /Chat/ }).querySelector('[data-badge]')).toBeNull();
 });
+
+it('markdown in Source: a comment made on the rendering is not judged orphan there (issue 778)', async () => {
+  // the rendering reads "hello ABCDE world": the source has no such text, even approximately
+  files['docs/n.md'] = 'hello &#x41;&#x42;&#x43;&#x44;&#x45; world\n';
+  setup([fileComment({}, 'ABCDE')], ['docs/n.md']);
+  await waitFor(() => expect(document.querySelector('[data-file-path="docs/n.md"]')?.textContent).toContain('ABCDE'));
+  fireEvent.click(screen.getByRole('button', { name: 'Source' }));
+  await waitFor(() => expect(document.querySelector('[data-file-path="docs/n.md"] .cm-editor')).not.toBeNull());
+  fireEvent.click(screen.getByRole('button', { name: 'Reload' })); // judged again, with the source shown
+  await frames();
+  await frames();
+  expect(card('f1')).not.toHaveTextContent('fragment changed');
+});

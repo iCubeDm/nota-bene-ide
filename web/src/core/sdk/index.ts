@@ -28,7 +28,7 @@ export { prepareImage, uploadImage, encodeImage, mediaTypeOf } from '../lib/imag
 export { useFocusWithin } from '../shell/focusWithin.ts';
 export { useOnHome } from '../shell/Slots.tsx';
 export { landingSession } from '../net/auth.ts';
-export { makeAnchor } from '../anchors/resolve.ts';
+export { makeAnchor, offsetsHold, resolveAnchor } from '../anchors/resolve.ts';
 export { textOf, collapse, collapsedLength, rawIndexOf, offsetsOf, rangeForAnchor, anchorResolves, selectionAnchorOffsets, revealAnchor, modelRange } from '../anchors/text.ts';
 export { registerTextModel, textModelOf, type TextModel } from '../anchors/model.ts';
 export { QUICK_LABELS, labelsFor, labelText, labelOf, instructionOf } from '../anchors/labels.ts';

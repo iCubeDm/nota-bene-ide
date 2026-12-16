@@ -7,6 +7,8 @@ const saved = (path: string) => storage.local<Draft | null>(`nb.edit.${path}`, j
 /** the paths that have a draft, so a send can find them without the tabs */
 const index = storage.local<string[]>('nb.edits', json((v): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string')), []);
 
+/** a file's draft as a stored item (`useStored`), for what follows it */
+export const draftItem = saved;
 export const readDraft = (path: string): Draft | null => saved(path).get();
 export const hasDraft = (path: string): boolean => readDraft(path) !== null;
 

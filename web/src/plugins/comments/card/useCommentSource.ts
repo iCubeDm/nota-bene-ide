@@ -1,7 +1,7 @@
 import { anchorSource, isAttachmentAnchor, isMediaAnchor, type AnchorSource, type Comment } from '@nota-bene/shared';
 import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { revealRangeSideways, scrollRangeIntoView, rangeForAnchor, anchorResolves, activate, t, useAppDispatch, useAppSelector, useRegistry, useService, anchorView, TOOL_SRC, type RootState, textRootOf, usePageGen, selectImages, itemsOf, openSubagentTab, selectSubagent, itemRoots } from '@/sdk';
+import { revealRangeSideways, scrollRangeIntoView, rangeForAnchor, anchorResolves, kindOf, textModelOf, activate, t, useAppDispatch, useAppSelector, useRegistry, useService, anchorView, TOOL_SRC, type RootState, textRootOf, usePageGen, selectImages, itemsOf, openSubagentTab, selectSubagent, itemRoots } from '@/sdk';
 import { selectReplyLabel, whereOfFile } from '../send.ts';
 
 /** How many times (100 ms apart) a jump into a subagent's tab waits for its conversation to be on screen. */
@@ -111,6 +111,9 @@ export function useCommentSource(c: Comment | undefined): CommentSource {
     if (!fileLoad || fileLoad.s === 'loading') return setOrphan(false);
     if (fileLoad.s === 'gone') return setOrphan(true);
     const pane = fileRoot(src.path, src.ref);
+    // markdown in ‹Source› (issue 778): a comment made on the rendering is judged there, not against the source
+    const view = registry.fileViews.find((v) => v.match(src.path, kindOf(src.path)));
+    if (pane && !judge && view && !view.media && view.textAnchors && textModelOf(textRootOf(pane))) return setOrphan(false);
     setOrphan(!!pane && (judge ? judge(c, pane) : !anchorResolves(textRootOf(pane), c.anchor))); // in view or not (an editor's text)
   }, [c, fileLoad, pageGen, registry]);
   useEffect(() => {
