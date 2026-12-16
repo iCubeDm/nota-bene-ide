@@ -5,6 +5,7 @@
 
 import { isTextAnchor, type Anchor } from '@nota-bene/shared';
 import { resolveAnchor } from './resolve.ts';
+import { textModelOf, type TextModel } from './model.ts';
 
 type Pt = [Text, number];
 type Entry = {
@@ -94,7 +95,8 @@ function build(root: Element): Model {
 }
 
 export function textOf(root: Element): string {
-  return build(root).text;
+  const m = textModelOf(root);
+  return m ? modelText(m) : build(root).text;
 }
 
 /**
@@ -121,6 +123,9 @@ function walk(raw: string, stop: number): number {
   }
   return stop === Infinity ? k : raw.length;
 }
+
+/** `raw` in the anchor text model: whitespace runs as one space, the ends trimmed (`build`'s rule for one text node). */
+export const collapse = (raw: string): string => raw.replace(/\s+/g, ' ').replace(/^ | $/g, '');
 
 /** The length of `raw` in the anchor text model: whitespace runs as one space, the ends trimmed. */
 export const collapsedLength = (raw: string): number => walk(raw, Infinity);
@@ -171,9 +176,72 @@ export function rangeFromOffsets(root: Element, start: number, end: number): Ran
   return rangeIn(root, build(root), start, end);
 }
 
+// A model's collapsed text, built once per document version.
+const texts = new WeakMap<TextModel, { v: number; text: string }>();
+function modelText(m: TextModel): string {
+  const v = m.version();
+  const hit = texts.get(m);
+  if (hit?.v === v) return hit.text;
+  const text = collapse(m.raw());
+  texts.set(m, { v, text });
+  return text;
+}
+
+/** The raw span of collapsed `start`..`end` (the end exclusive: no whitespace after the last char). */
+function rawSpan(raw: string, start: number, end: number): { from: number; to: number } {
+  return { from: rawIndexOf(raw, start), to: end > start ? rawIndexOf(raw, end - 1) + 1 : rawIndexOf(raw, start) };
+}
+
+/** The collapsed offset of raw position `p`: a char after it makes a whitespace run before it count. */
+const collapsedAt = (raw: string, p: number): number => collapsedLength(`${raw.slice(0, p)}x`) - 1;
+
+/** A model root's anchor, resolved on its whole document, as raw positions; null when it does not resolve. */
+function modelSpan(m: TextModel, anchor: Anchor): { from: number; to: number } | null {
+  if (!isTextAnchor(anchor)) return null;
+  const hit = resolveAnchor(anchor, modelText(m));
+  return hit ? rawSpan(m.raw(), hit.start, hit.end) : null;
+}
+
+/** Whether the anchor finds its text in the root, in view or not (a model root's text is not all in its DOM). */
+export function anchorResolves(root: Element, anchor: Anchor): boolean {
+  const m = textModelOf(root);
+  if (m) return !!modelSpan(m, anchor);
+  return isTextAnchor(anchor) && !!resolveAnchor(anchor, build(root).text);
+}
+
+/** A model root's selection in collapsed offsets; null without a model or a selection. */
+export function selectionAnchorOffsets(root: Element): { start: number; end: number } | null {
+  const sel = textModelOf(root)?.selection();
+  if (!sel || sel.from === sel.to) return null;
+  const raw = textModelOf(root)!.raw();
+  return { start: collapsedAt(raw, sel.from), end: collapsedAt(raw, sel.to) };
+}
+
+/** Brings a model root's anchored text into view; false when there is no model or the anchor does not resolve. */
+export function revealAnchor(root: Element, anchor: Anchor): boolean {
+  const m = textModelOf(root);
+  const span = m && modelSpan(m, anchor);
+  if (!span) return false;
+  m.reveal(span.from, span.to);
+  return true;
+}
+
+/** A model root's DOM range for collapsed `start`..`end`, when that text is in view. */
+export function modelRange(root: Element, start: number, end: number): Range | null {
+  const m = textModelOf(root);
+  if (!m) return null;
+  const { from, to } = rawSpan(m.raw(), start, end);
+  return m.rangeOf(from, to);
+}
+
 /** Resolves an anchor against the root's current text and maps it to a DOM range, building the text model once. */
 export function rangeForAnchor(root: Element, anchor: Anchor): Range | null {
   if (!isTextAnchor(anchor)) return null; // a mark on an image or video frame, or a page element, has no text range
+  const model = textModelOf(root);
+  if (model) {
+    const span = modelSpan(model, anchor);
+    return span && model.rangeOf(span.from, span.to);
+  }
   const m = build(root);
   const hit = resolveAnchor(anchor, m.text);
   return hit ? rangeIn(root, m, hit.start, hit.end) : null;
