@@ -55,6 +55,7 @@ export const en: Dict = {
   codeCopied: 'Copied',
   codeCopyFail: 'Could not copy',
   copyPath: 'Copy path',
+  copyAll: 'Copy all text',
   treeDownload: 'Download',
   treeRevealMac: 'Show in Finder',
   treeRevealWin: 'Show in Explorer',

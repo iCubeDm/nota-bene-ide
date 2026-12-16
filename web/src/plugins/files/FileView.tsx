@@ -4,6 +4,7 @@ import { isTextAnchor } from '@nota-bene/shared';
 import { revealRangeSideways, scrollRangeIntoView, rangeForAnchor, useT, withKey, useAppDispatch, useAppSelector, useRegistry, clearJump, selectJump, fileTabId, type TabView, fileUrl, kindOf, tmpImageUrl, isTmpTabPath, fileKey, isFixed, sourcesKnown, useSources, useService } from '@/sdk';
 import { selectFileLabels } from './fileLabels.ts';
 import { SourceChip } from './SourcePicker.tsx';
+import { copyText } from './copyText.ts';
 import { HIGHLIGHT_MAX } from './view/CodeText.tsx';
 import { FileEditor, hasDraft } from './view/FileEditor.tsx';
 import { TextBody } from './view/TextBody.tsx';
@@ -127,6 +128,9 @@ export function FileView({ path, active, src = 'here', refName }: { path: string
         )}
         {editable && !editing && data?.s === 'text' && (
           <button type="button" aria-label={t('editFile')} title={t('editFile')} onClick={() => setEditing(true)} className="rounded px-1.5 hover:bg-muted hover:text-foreground">✎</button>
+        )}
+        {data?.s === 'text' && !editing && (
+          <button type="button" aria-label={t('copyAll')} title={t('copyAll')} onClick={() => void copyText(basename(path), data.text)} className="rounded px-1.5 hover:bg-muted hover:text-foreground"><Svg size={13}>{ICONS.copy}</Svg></button>
         )}
         <button type="button" aria-label={t('reload')} title={t('reload')} onClick={load.reloadClick} className="rounded px-1.5 hover:bg-muted hover:text-foreground">↻</button>
         <a href={tmp ? (blob.s === 'ok' ? blob.url : undefined) : url} target="_blank" rel="noopener noreferrer" className="hover:text-foreground" aria-label={t('openRaw')} title={t('openRawTip')}><Svg size={14}>{ICONS.external}</Svg></a>

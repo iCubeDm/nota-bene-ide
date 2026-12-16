@@ -54,6 +54,7 @@ export const zhCN: Dict = {
   codeCopied: '已复制',
   codeCopyFail: '无法复制',
   copyPath: '复制路径',
+  copyAll: '复制全部文本',
   treeDownload: '下载',
   treeRevealMac: '在访达中显示',
   treeRevealWin: '在资源管理器中显示',

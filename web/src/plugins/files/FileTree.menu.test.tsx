@@ -42,6 +42,10 @@ beforeEach(() => {
       return new Response(JSON.stringify({ path: 'media/edit.nbcut.json' }), { status: 201 });
     }
     const rel = decodeURIComponent(new URL(url, 'http://x').searchParams.get('path') ?? '');
+    if (url.startsWith('/file?')) {
+      const body = new TextEncoder().encode(rel === 'media/b.png' ? '\0PNG' : `text of ${rel}\n`);
+      return new Response(init?.method === 'HEAD' ? null : body as BodyInit, { status: 200, headers: { 'content-length': String(body.length) } });
+    }
     const list = fs[rel];
     return new Response(JSON.stringify(list ?? []), { status: list ? 200 : 404 });
   }));
@@ -255,4 +259,22 @@ it('a page not on this computer (through a relay) has Download but no Show in Fi
   expect(screen.getByRole('menuitem', { name: 'Download' })).toBeInTheDocument();
   expect(screen.queryByRole('menuitem', { name: 'Show in Finder' })).toBeNull();
   expect(screen.queryByRole('menuitem', { name: 'Open in default app' })).toBeNull();
+});
+
+it('Copy all text in a text file\'s menu fetches it and puts it on the clipboard; not for media, nor for several picked (issue 777)', async () => {
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  resetToasts();
+  await setup();
+  menu('readme.txt');
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Copy all text' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith('text of media/readme.txt\n'));
+  expect(getToasts().some((x) => x.title === 'Copied' && x.msg === 'readme.txt')).toBe(true);
+  menu('a.mp4');
+  expect(screen.queryByRole('menuitem', { name: 'Copy all text' })).toBeNull();
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+  fireEvent.click(row('readme.txt'), { metaKey: true });
+  fireEvent.click(row('long.wav'), { metaKey: true });
+  menu('readme.txt');
+  expect(screen.queryByRole('menuitem', { name: 'Copy all text' })).toBeNull();
 });

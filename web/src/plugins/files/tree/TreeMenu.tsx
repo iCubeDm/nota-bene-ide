@@ -1,6 +1,7 @@
 import { basename } from '@nota-bene/shared/paths';
-import { useT, routes, isMac, toast, projectFileUrl, isLocalPage, useRegistry, send } from '@/sdk';
+import { useT, routes, isMac, toast, projectFileUrl, isLocalPage, useRegistry, send, kindOf } from '@/sdk';
 import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/sdk/ui';
+import { copyFile } from '../copyText.ts';
 
 /** Saves each file through `/file?…&download=1` (the login cookie opens it: no token or key in the link). */
 function download(files: readonly string[], src: string): void {
@@ -27,8 +28,8 @@ const revealLabel = (): 'treeRevealMac' | 'treeRevealWin' | 'treeRevealLinux' =>
 /**
  * A file row's menu in the Files tree. `picked`: the files it acts on (the selection when the row is in it, else the row),
  * in the order they were picked; `src` the tree's source. Other plugins' items first (`treeActions`: the edits' Add to
- * edit and New edit, issue 426; `creating` is the tree's spinner while one works); then Copy path and Download (every
- * picked file) for any file; Show in Finder and Open in default app (issue 461) for a file of this folder, on this
+ * edit and New edit, issue 426; `creating` is the tree's spinner while one works); then Copy path, Copy all text (one
+ * text file, issue 777) and Download (every picked file) for any file; Show in Finder and Open in default app (issue 461) for a file of this folder, on this
  * computer only.
  */
 export function TreeMenu({ row, picked, src, creating, setCreating }: {
@@ -54,6 +55,7 @@ export function TreeMenu({ row, picked, src, creating, setCreating }: {
     <ContextMenuContent>
       {parts.map(({ id, Menu }) => Menu && <Menu key={id} row={row} picked={picked} src={src} busy={creating} setBusy={setCreating} />)}
       <ContextMenuItem onSelect={() => void navigator.clipboard?.writeText(row)}>{t('copyPath')}</ContextMenuItem>
+      {picked.length <= 1 && /^(md|text)$/.test(kindOf(row)) && <ContextMenuItem onSelect={() => void copyFile(row, src)}>{t('copyAll')}</ContextMenuItem>}
       <ContextMenuItem onSelect={() => download(picked.length ? picked : [row], src)}>{t('treeDownload')}</ContextMenuItem>
       {desktop && (
         <>

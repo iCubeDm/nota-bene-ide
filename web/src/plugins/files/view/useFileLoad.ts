@@ -23,7 +23,7 @@ export type Loaded =
 
 /** HEAD for the size, a Range probe for NUL, only then the whole body. */
 /** `other`: another source; the server answers 400 for a source id it does not know (the branch was deleted). */
-async function load(url: string, signal: AbortSignal, other: boolean): Promise<Loaded> {
+export async function loadText(url: string, signal: AbortSignal, other: boolean): Promise<Loaded> {
   const head = await fetch(url, { method: 'HEAD', signal });
   if (head.status === 404) return { s: 'gone' };
   if (other && head.status === 400) return { s: 'sourceGone' };
@@ -127,7 +127,7 @@ export function useFileLoad({ path, src, ref, url, kind, media, hasVersion, acti
       loadedRev.current = { path, rev }; // an interrupted load stays unmarked and runs again
       setData(r);
     };
-    load(url, ac.signal, src !== 'here').then(done, (e: unknown) => done({ s: 'error', message: e instanceof Error ? e.message : String(e) }));
+    loadText(url, ac.signal, src !== 'here').then(done, (e: unknown) => done({ s: 'error', message: e instanceof Error ? e.message : String(e) }));
     return () => ac.abort();
   }, [media, active, path, rev, url, src]);
 
