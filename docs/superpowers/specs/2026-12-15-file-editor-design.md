@@ -123,7 +123,7 @@ Two pull requests, each tied to its issue, each usable on its own:
 
 1. **Copy all** (tab bar and tree menu), on today's views.
 2. **The editor** for text files: CodeMirror view, saving, drafts, conflicts, read-only cases, comments through the
-   seam with decorations, HTML Source, Markdown ‹View | Code›. ✎ and `FileEditor`'s textarea go; a leftover
+   seam, HTML Source, Markdown ‹View | Code›. ✎ and `FileEditor`'s textarea go; a leftover
    `nb.edit.<path>` draft opens in the editor as unsaved text.
 
 Checks: unit tests for the string anchor mapping (an anchor made in the old DOM view resolves to the same document
