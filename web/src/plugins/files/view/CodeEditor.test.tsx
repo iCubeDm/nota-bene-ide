@@ -65,3 +65,10 @@ it('a new doc replaces the text and keeps the cursor', () => {
   expect(s.view().state.selection.main.head).toBe(3);
   expect(s.props.onChange).not.toHaveBeenCalled();
 });
+
+it('Cmd/Ctrl+F opens search and replace', () => {
+  const { container } = setup();
+  fireEvent.keyDown(container.querySelector('.cm-content')!, { key: 'f', code: 'KeyF', ctrlKey: true });
+  expect(container.querySelector('.cm-search input[name="search"]')).not.toBeNull();
+  expect(container.querySelector('.cm-search input[name="replace"]')).not.toBeNull();
+});

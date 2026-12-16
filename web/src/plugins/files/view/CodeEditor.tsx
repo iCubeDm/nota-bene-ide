@@ -10,7 +10,19 @@ const look = EditorView.theme({
   '&': { height: '100%', background: 'transparent' },
   '&.cm-focused': { outline: 'none' },
   '.cm-scroller': { fontFamily: 'inherit', lineHeight: 'inherit' },
-  '.cm-gutters': { background: 'transparent', border: 'none', color: 'var(--muted-foreground)' },
+  '.cm-gutters': { background: 'transparent', border: 'none', color: 'var(--muted-fg)' },
+  '.cm-activeLineGutter': { background: 'transparent', color: 'var(--foreground)' },
+  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--foreground)' },
+  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': { background: 'color-mix(in oklch, var(--primary) 35%, transparent)' },
+  '.cm-selectionMatch': { background: 'color-mix(in oklch, var(--primary) 18%, transparent)' },
+  '.cm-matchingBracket, &.cm-focused .cm-matchingBracket': { background: 'var(--muted)', outline: 'none' },
+  '.cm-panels': { background: 'var(--chrome)', color: 'var(--foreground)' },
+  '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--border-soft)' },
+  '.cm-textfield': { background: 'var(--muted)', border: '1px solid var(--border-soft)', color: 'inherit' },
+  '.cm-button': { backgroundImage: 'none', background: 'var(--muted)', border: '1px solid var(--border-soft)', color: 'inherit' },
+  '.cm-searchMatch': { background: 'color-mix(in oklch, var(--primary) 25%, transparent)' },
+  '.cm-searchMatch-selected': { background: 'color-mix(in oklch, var(--primary) 50%, transparent)' },
+  '.cm-foldPlaceholder': { background: 'var(--muted)', border: 'none', color: 'var(--muted-fg)' },
 });
 
 /** The change that turns `from` into `to`, as small as their common ends allow: what is around it keeps its place. */

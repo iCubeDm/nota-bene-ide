@@ -403,9 +403,11 @@ A one-line draft starting with `!` is a shell command ("Shell · Enter runs", bu
 
 **Files** (Cmd/Ctrl+Shift+F) is the project tree: filter, refresh, collapse/expand all, reveal the open file (Alt+F1). It refreshes after each turn.
 
-- Markdown renders and code is highlighted; both take comments. Alt+Z wraps. Code blocks have line numbers and a copy button.
-- **Copy all text** (the two-sheet button in a text file's bar) puts the whole file on the clipboard, say to paste it into a web editor.
-- **✎** edits a text file; Alt+S or Cmd/Ctrl+S saves. Unsaved text survives closing and reloads; a change on disk meanwhile is never overwritten without asking. Other branches are read-only.
+- A text file opens in an editor: you read it, edit it and comment on it in one place. Line numbers, highlighting by file type (`.gs` as JavaScript; files over 200 000 characters plain), Cmd/Ctrl+F to find and replace, Cmd/Ctrl+Alt+G to go to a line, several cursors (Alt+drag for a column), folding, Tab indents (Esc, then Tab leaves the editor). Alt+Z wraps.
+- Alt+S or Cmd/Ctrl+S saves. While there are unsaved changes a bar shows ●, **Save** and **Discard**; unsaved text survives closing the tab and reloads. When the file changes on disk under unsaved text (the agent wrote it), the bar asks at once: overwrite it, or take the version on disk. Other branches and worktrees open read-only.
+- Comments in the editor: select text and **Comment**, or Alt+M (also on a selection made with the keyboard); typing over a selection edits it. The highlights follow the text as you type. A send with comments on a file that has unsaved changes asks first: **Save and send**.
+- Markdown opens rendered, with **View** and **Source**: Source is the same editor; comments made on either side are shown on that side. Code blocks in rendered Markdown have line numbers and a copy button.
+- **Copy all text** (the two-sheet button in a text file's bar) puts the whole file on the clipboard, unsaved changes included, say to paste it into a web editor.
 - Paths in `code` spans and links in the chat open files; missing ones are struck through.
 - A video edit (`*.nbcut.json`) opens as its timeline; **Source** shows its JSON ([video edits](#video-edits-nbcutjson)).
 - A PDF opens in the browser's own viewer, in its tab or (**Open raw**) a browser tab of its own; it takes no comments.
@@ -538,6 +540,7 @@ The full list is in the window's Hotkeys help. Tab keys use Alt because Chrome k
 | Alt+R | record a voice message; again to send |
 | Alt+Z | wrap lines |
 | Alt+S, Cmd/Ctrl+S | save an edited file |
+| Alt+M | comment on the selection |
 | Alt+= / Alt+− / Alt+0 | larger / smaller / 100 % |
 | N | mark up a frame, element or area; Esc leaves |
 | Alt+F1 | reveal the file in the tree |
