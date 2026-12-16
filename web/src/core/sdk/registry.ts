@@ -137,6 +137,11 @@ export interface TextFileView extends FileViewBase {
   writes?: boolean;
   /** this comment is the view's to show: the tab shows the view for it, and the text for any other */
   jump?(c: Comment): boolean;
+  /**
+   * Text comments are made on both sides (markdown, issue 778): a jump stays on the side shown while the comment is in
+   * it (‹Source›: its offsets hold on the file's text; the view: it resolves on the rendering), else takes the other.
+   */
+  textAnchors?: boolean;
   render: FC<{ path: string; src: string; fileRef: string | undefined; tabId: string; active: boolean; text: string; bar: FileBar }>;
 }
 

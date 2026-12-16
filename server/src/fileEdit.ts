@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { resolveInRoot } from './files.ts';
 import { renameRetry } from './platform.ts';
+import { headBlob } from './vcs.ts';
 
 /** What the viewer shows as text. */
 export const EDIT_MAX = 2 * 1024 * 1024;
@@ -39,7 +40,10 @@ export async function readEditable(root: string, rel: string): Promise<EditAnswe
   const bytes = await fs.promises.readFile(t.file);
   const text = decode(bytes);
   if (text === null) return refuse(415, 'not text');
-  return { status: 200, body: { text, base: hashOf(bytes) } };
+  // the changed lines are marked against it
+  const was = await headBlob(root, rel, EDIT_MAX);
+  const head = was && decode(was);
+  return { status: 200, body: { text, base: hashOf(bytes), ...(head !== null && { head }) } };
 }
 
 /** A browser's text box has only `\n`: the file keeps the line ends it mostly has. */

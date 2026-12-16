@@ -8,6 +8,7 @@ import { setLang } from '@/core/i18n/index.ts';
 import { makeStore } from '@/core/testing';
 import { Provider } from 'react-redux';
 import { SelectionButton, type PendingSelection } from './SelectionButton.tsx';
+import { registerTextModel } from '@/sdk';
 
 beforeEach(() => {
   setLang('en');
@@ -414,4 +415,37 @@ it('with a server that knows it, 🔥 sits right after 👍 in the selection bar
   expect(names).toEqual(['💬 Comment', 'Looks good', 'Love it!', 'Clarify this', 'Verify this', 'Out of scope']);
   fireEvent.click(screen.getByRole('button', { name: 'Love it!' }));
   expect(store.getState().comments.items[0]).toMatchObject({ label: 'fire' });
+});
+
+describe('an editor\'s file pane (issue 778)', () => {
+  const raw = 'function f() {\n  return brave;\n}\n' + '// more\n'.repeat(20);
+  function setupModel(sel: { from: number; to: number }) {
+    const r = setupFile('<div class="cm-content" contenteditable="true"><div class="cm-line">return brave;</div></div>');
+    registerTextModel(r.root, { raw: () => raw, version: () => 0, rangeOf: () => null, selection: () => sel, reveal: () => {}, subscribe: () => () => {} });
+    return r;
+  }
+
+  it('selection beyond the view: the anchor covers the editor\'s whole selection, not only what is in the DOM', async () => {
+    const { root, onComment } = setupModel({ from: 17, to: raw.length });
+    const t = root.querySelector('.cm-line')!.firstChild!;
+    select(t, 7, t, 12);
+    await up(root);
+    fireEvent.click(screen.getByRole('button', { name: '💬 Comment' }));
+    const anchor = onComment.mock.calls[0][0].anchor as TextAnchor;
+    expect(anchor.quote.startsWith('return brave; }')).toBe(true);
+    expect(anchor.quote.endsWith('// more')).toBe(true);
+    expect(anchor.source).toEqual({ kind: 'file', path: 'docs/n.md' });
+  });
+
+  it('Alt+M comments on the selection; typing in the editor edits', async () => {
+    const { root, onComment } = setupModel({ from: 24, to: 29 });
+    const t = root.querySelector('.cm-line')!.firstChild!;
+    select(t, 7, t, 12);
+    await up(root);
+    const content = root.querySelector('.cm-content')!;
+    fireEvent.keyDown(content, { key: 'x', code: 'KeyX' });
+    expect(onComment).not.toHaveBeenCalled();
+    fireEvent.keyDown(content, { key: 'µ', code: 'KeyM', altKey: true });
+    expect((onComment.mock.calls[0][0].anchor as TextAnchor).quote).toBe('brave');
+  });
 });

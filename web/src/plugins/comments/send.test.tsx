@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClientMessage, Comment } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { Composer } from '@/plugins/composer/Composer.tsx';
@@ -470,5 +470,52 @@ describe('a detached attachment comment (its image is not in the composer)', () 
     const titles = getToasts().map((x) => x.title);
     expect(titles).toContain("Not sent: a comment's image is not attached to this message");
     expect(titles).not.toContain('Not sent: a session switch is in progress');
+  });
+});
+
+describe('comments on a file with unsaved text (issue 778)', () => {
+  const onFile = cm('f1', { anchor: { source: { kind: 'file', path: 'docs/n.md' }, start: 0, end: 5, quote: 'hello', prefix: '', suffix: '' } });
+  let posts: { path: string; text: string; base: string | null }[];
+  let status: number;
+  beforeEach(() => {
+    resetToasts();
+    posts = [];
+    status = 200;
+    localStorage.setItem('nb.edit.docs/n.md', JSON.stringify({ text: 'hello there', base: 'v1' }));
+    localStorage.setItem('nb.edits', JSON.stringify(['docs/n.md']));
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      posts.push(JSON.parse(String(init?.body)));
+      return Response.json(status === 200 ? { base: 'v2' } : { error: 'changed' }, { status });
+    }));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const ask = () => getToasts().find((x) => x.title === 'Unsaved files')!;
+
+  it('the send asks first and sends nothing', async () => {
+    const { sent, box, store } = setup([onFile]);
+    await userEvent.type(box, 'go{Enter}');
+    expect(sent).toHaveLength(0);
+    expect(ask().msg).toBe('docs/n.md');
+    expect(ask().actions?.map((a) => a.label)).toEqual(['Save and send']);
+    expect(store.getState().comments.items[0].status).toBe('pending');
+    expect(posts).toHaveLength(0);
+  });
+
+  it('Save and send saves, then sends the batch', async () => {
+    const { sent, box } = setup([onFile]);
+    await userEvent.type(box, 'go{Enter}');
+    await act(async () => { ask().actions![0].run(); await new Promise((r) => setTimeout(r, 0)); });
+    expect(posts).toEqual([{ path: 'docs/n.md', text: 'hello there', base: 'v1' }]);
+    expect(sent).toHaveLength(1);
+    expect((sent[0] as Extract<ClientMessage, { type: 'send' }>).commentIds).toEqual(['f1']);
+  });
+
+  it('a failed save sends nothing and says why', async () => {
+    status = 409;
+    const { sent, box } = setup([onFile]);
+    await userEvent.type(box, 'go{Enter}');
+    await act(async () => { ask().actions![0].run(); await new Promise((r) => setTimeout(r, 0)); });
+    expect(sent).toHaveLength(0);
+    expect(getToasts().some((x) => x.title === 'Not sent: a file was not saved' && x.msg.includes('changed on disk'))).toBe(true);
   });
 });

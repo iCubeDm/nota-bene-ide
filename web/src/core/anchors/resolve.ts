@@ -34,7 +34,7 @@ const FAST_CONTEXT = 8;
  * (an old anchor on a user message's raw text, now rendered as markdown, can find the same word at its old offset
  * and mark the wrong one). A context shorter than CONTEXT means the text began or ended there, so it must still.
  */
-function offsetsHold(a: TextAnchor, text: string): boolean {
+export function offsetsHold(a: TextAnchor, text: string): boolean {
   if (a.end > text.length || text.slice(a.start, a.end) !== a.quote) return false;
   const p = a.prefix.slice(-FAST_CONTEXT);
   const s = a.suffix.slice(0, FAST_CONTEXT);

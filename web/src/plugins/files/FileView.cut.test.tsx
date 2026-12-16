@@ -35,7 +35,7 @@ it('an edit opens as its timeline; Source shows its JSON, Timeline goes back', a
   expect(screen.queryByRole('button', { name: 'Wrap lines' })).toBeNull();
   const group = screen.getByRole('group', { name: 'Show the timeline or the JSON source' });
   fireEvent.click(screen.getByRole('button', { name: 'Source' }));
-  expect(container.querySelector('[data-file-path="edits/trip.nbcut.json"] pre')?.textContent).toContain('"media/clip.mp4"');
+  expect(container.querySelector('[data-file-path="edits/trip.nbcut.json"] .cm-content')?.textContent).toContain('"media/clip.mp4"');
   expect(container.querySelector('[data-timeline]')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Timeline' }));
   expect(container.querySelector('[data-timeline]')).not.toBeNull();
@@ -47,7 +47,7 @@ it('a broken edit says what is wrong and its text is one click away', async () =
   const { container } = setup('trip.nbcut.json');
   expect(await screen.findByText(/The edit is not valid JSON/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Source' }));
-  expect(container.querySelector('[data-file-path] pre')?.textContent).toContain('"tracks"');
+  expect(container.querySelector('[data-file-path] .cm-content')?.textContent).toContain('"tracks"');
 });
 
 it('another .json file stays text', async () => {

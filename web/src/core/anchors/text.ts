@@ -5,6 +5,7 @@
 
 import { isTextAnchor, type Anchor } from '@nota-bene/shared';
 import { resolveAnchor } from './resolve.ts';
+import { textModelOf, type TextModel } from './model.ts';
 
 type Pt = [Text, number];
 type Entry = {
@@ -94,7 +95,8 @@ function build(root: Element): Model {
 }
 
 export function textOf(root: Element): string {
-  return build(root).text;
+  const m = textModelOf(root);
+  return m ? modelText(m) : build(root).text;
 }
 
 /**
@@ -121,6 +123,9 @@ function walk(raw: string, stop: number): number {
   }
   return stop === Infinity ? k : raw.length;
 }
+
+/** `raw` in the anchor text model: whitespace runs as one space, the ends trimmed (`build`'s rule for one text node). */
+export const collapse = (raw: string): string => raw.replace(/\s+/g, ' ').replace(/^ | $/g, '');
 
 /** The length of `raw` in the anchor text model: whitespace runs as one space, the ends trimmed. */
 export const collapsedLength = (raw: string): number => walk(raw, Infinity);
@@ -171,9 +176,95 @@ export function rangeFromOffsets(root: Element, start: number, end: number): Ran
   return rangeIn(root, build(root), start, end);
 }
 
+/** For each collapsed offset k of `raw` (and its length), the raw index `rawIndexOf(raw, k)` gives: built in one pass. */
+function rawIndex(raw: string): Int32Array {
+  const at: number[] = [];
+  let space = -1; // a whitespace run after emitted text: its first raw index, emitted as one space once a char follows
+  for (let i = 0; i < raw.length; i++) {
+    if (WS.test(raw[i]!)) {
+      if (at.length > 0 && space < 0) space = i;
+      continue;
+    }
+    if (space >= 0) { at.push(space); space = -1; }
+    at.push(i);
+  }
+  at.push(raw.length);
+  return Int32Array.from(at);
+}
+
+// A model's document, collapsed text and offset index, built once per document version (not per comment per paint).
+type Built = { v: number; raw: string; text: string; at?: Int32Array };
+const built = new WeakMap<TextModel, Built>();
+function modelBuilt(m: TextModel): Built {
+  const v = m.version();
+  const hit = built.get(m);
+  if (hit?.v === v) return hit;
+  const raw = m.raw();
+  const b: Built = { v, raw, text: collapse(raw) };
+  built.set(m, b);
+  return b;
+}
+const modelText = (m: TextModel): string => modelBuilt(m).text;
+
+/** The raw span of collapsed `start`..`end` (the end exclusive: no whitespace after the last char). */
+function rawSpan(m: TextModel, start: number, end: number): { from: number; to: number } {
+  const b = modelBuilt(m);
+  const at = (b.at ??= rawIndex(b.raw));
+  const of = (k: number) => at[Math.min(k, at.length - 1)]!;
+  return { from: of(start), to: end > start ? of(end - 1) + 1 : of(start) };
+}
+
+/** The collapsed offset of raw position `p`: a char after it makes a whitespace run before it count. */
+const collapsedAt = (raw: string, p: number): number => collapsedLength(`${raw.slice(0, p)}x`) - 1;
+
+/** A model root's anchor, resolved on its whole document, as raw positions; null when it does not resolve. */
+function modelSpan(m: TextModel, anchor: Anchor): { from: number; to: number } | null {
+  if (!isTextAnchor(anchor)) return null;
+  const hit = resolveAnchor(anchor, modelText(m));
+  return hit ? rawSpan(m, hit.start, hit.end) : null;
+}
+
+/** Whether the anchor finds its text in the root, in view or not (a model root's text is not all in its DOM). */
+export function anchorResolves(root: Element, anchor: Anchor): boolean {
+  const m = textModelOf(root);
+  if (m) return !!modelSpan(m, anchor);
+  return isTextAnchor(anchor) && !!resolveAnchor(anchor, build(root).text);
+}
+
+/** A model root's selection in collapsed offsets; null without a model or a selection. */
+export function selectionAnchorOffsets(root: Element): { start: number; end: number } | null {
+  const sel = textModelOf(root)?.selection();
+  if (!sel || sel.from === sel.to) return null;
+  const m = textModelOf(root)!;
+  const { raw, text: { length: n } } = modelBuilt(m); // a selection running into trailing whitespace ends with the text
+  return { start: Math.min(collapsedAt(raw, sel.from), n), end: Math.min(collapsedAt(raw, sel.to), n) };
+}
+
+/** Brings a model root's anchored text into view; false when there is no model or the anchor does not resolve. */
+export function revealAnchor(root: Element, anchor: Anchor): boolean {
+  const m = textModelOf(root);
+  const span = m && modelSpan(m, anchor);
+  if (!span) return false;
+  m.reveal(span.from, span.to);
+  return true;
+}
+
+/** A model root's DOM range for collapsed `start`..`end`, when that text is in view. */
+export function modelRange(root: Element, start: number, end: number): Range | null {
+  const m = textModelOf(root);
+  if (!m) return null;
+  const { from, to } = rawSpan(m, start, end);
+  return m.rangeOf(from, to);
+}
+
 /** Resolves an anchor against the root's current text and maps it to a DOM range, building the text model once. */
 export function rangeForAnchor(root: Element, anchor: Anchor): Range | null {
   if (!isTextAnchor(anchor)) return null; // a mark on an image or video frame, or a page element, has no text range
+  const model = textModelOf(root);
+  if (model) {
+    const span = modelSpan(model, anchor);
+    return span && model.rangeOf(span.from, span.to);
+  }
   const m = build(root);
   const hit = resolveAnchor(anchor, m.text);
   return hit ? rangeIn(root, m, hit.start, hit.end) : null;

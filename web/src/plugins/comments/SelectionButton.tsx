@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type Anchor, type AnchorSource } from '@nota-bene/shared';
-import { makeAnchor, offsetsOf, textOf, useT, useAppDispatch, useAppSelector, editable, clearPageSelections, pageRoot, pageSelection, rangeRect, itemRootOf, selectSwitching, labelsFor, labelText, useFeature } from '@/sdk';
+import { makeAnchor, offsetsOf, textOf, selectionAnchorOffsets, textModelOf, withKeys, isMac, useT, useAppDispatch, useAppSelector, editable, clearPageSelections, pageRoot, pageSelection, rangeRect, itemRootOf, selectSwitching, labelsFor, labelText, useFeature } from '@/sdk';
 import { Button, Tooltip, TooltipTrigger } from '@/sdk/ui';
 import type { QuickLabelId } from '@nota-bene/shared';
 import { LabelTip } from './LabelTip.tsx';
@@ -73,7 +73,8 @@ function readSelection(agentsOk: boolean): PendingSelection | null {
 
   const clipped = range.cloneRange();
   if (!root.contains(range.endContainer)) clipped.setEnd(root, root.childNodes.length);
-  const o = offsetsOf(root, clipped);
+  // an editor's file (issue 778) renders only the lines in view: the offsets are its own selection's
+  const o = !inPage && textModelOf(root) ? selectionAnchorOffsets(root) : offsetsOf(root, clipped);
   if (!o || o.start === o.end) return null;
   const text = textOf(root);
   if (!text.slice(o.start, o.end).trim()) return null;
@@ -135,6 +136,16 @@ export function SelectionButton({ onComment }: { onComment: (s: PendingSelection
     const hide = () => setSel(null);
     // capture phase + preventDefault: Esc that dismisses the button must not also reach the document hotkeys (they skip defaultPrevented)
     const onKey = (e: KeyboardEvent) => {
+      // Alt+M: a comment on the selection, also one made with the keyboard or in an editor, where typing edits
+      if (e.altKey && e.code === 'KeyM' && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+        const now = switchingNow.current ? null : readSelection(agentsOkNow.current);
+        if (!now) return;
+        e.preventDefault();
+        dismissed.current = true;
+        onCommentNow.current(now);
+        hide();
+        return;
+      }
       const s = selNow.current;
       if (!s || e.isComposing) return;
       if (e.key === 'Escape') {
@@ -205,6 +216,7 @@ export function SelectionButton({ onComment }: { onComment: (s: PendingSelection
       <Button
         size="sm"
         className="transition-none"
+        title={withKeys(t('commentBtn'), isMac() ? '⌥M' : 'Alt+M')}
         onClick={() => {
           dismissed.current = true;
           onComment(sel);

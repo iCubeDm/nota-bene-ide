@@ -1,11 +1,9 @@
 import type { Ref } from 'react';
 import { refClick, useT, useAppDispatch, type FileKind, useService } from '@/sdk';
-import { CodeText } from './CodeText.tsx';
-import { useWrapLines } from '../wrap.ts';
 import type { Loaded } from './useFileLoad.ts';
 import { Markdown } from '@/sdk/ui';
 
-/** The pane of a text or markdown file: the text, or a note (too big, binary, gone, an error). */
+/** The pane of a markdown file, or a note for any file (too big, binary, gone, an error); text is the editor's. */
 export function TextBody({ data, kind, path, src, fileRef, tabId, active, url, paneRef }: {
   data: Loaded | null; kind: FileKind; path: string; src: string; fileRef: string | undefined; tabId: string; active: boolean; url: string;
   paneRef: Ref<HTMLDivElement>;
@@ -13,7 +11,6 @@ export function TextBody({ data, kind, path, src, fileRef, tabId, active, url, p
   const { HighlightLayer } = useService('comments');
   const t = useT();
   const dispatch = useAppDispatch();
-  const wrap = useWrapLines();
   const note = (key: 'tooLarge' | 'binary' | 'fileGone') => (
     <p className="p-4 text-sm text-muted-foreground">
       {t(key)}
@@ -27,7 +24,7 @@ export function TextBody({ data, kind, path, src, fileRef, tabId, active, url, p
     data == null ? null
     : data.s === 'text' ? (
       kind === 'md' ? <div className="nb-card nb-prose px-10 pt-5 pb-7" onClick={(e) => refClick(e, dispatch, src)}><Markdown text={data.text} final src={src} baseDir={path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : undefined} /></div>
-      : <pre className={`nb-card nb-code p-4 font-mono text-xs leading-relaxed ${wrap ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : 'overflow-x-auto whitespace-pre'}`}><CodeText text={data.text} path={path} /></pre>
+      : null // any other text is the editor's (EditorBody)
     )
     : data.s === 'error' ? <p className="p-4 text-sm text-destructive">{data.message}</p>
     : data.s === 'sourceGone' ? goneSrc

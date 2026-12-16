@@ -126,12 +126,12 @@ it('a file view id two plugins declare fails the build', () => {
   expect(() => buildRegistry([fv('a'), fv('b')])).toThrow('the file view "x" is declared twice');
 });
 
-it('a file is shown by the first view that matches it: an edit, a page, a media file, a PDF; any other as text', () => {
+it('a file is shown by the first view that matches it: an edit, a page, a media file, a PDF, markdown; any other as text', () => {
   const r = buildRegistry(PLUGINS);
-  expect(r.fileViews.map((v) => `${v.order} ${v.id}`)).toEqual(['10 cut', '20 page', '30 media', '30 pdf']);
+  expect(r.fileViews.map((v) => `${v.order} ${v.id}`)).toEqual(['10 cut', '20 page', '30 md', '30 media', '30 pdf']);
   const of = (p: string) => r.fileViews.find((v) => v.match(p, kindOf(p)))?.id;
   expect(['e.nbcut.json', 'a.html', 'b.HTM', 'p.png', 'v.mp4', 's.mp3', 'd.pdf', 'D.PDF', 'n.md', 'x.ts'].map(of))
-    .toEqual(['cut', 'page', 'page', 'media', 'media', 'media', 'pdf', 'pdf', undefined, undefined]);
+    .toEqual(['cut', 'page', 'page', 'media', 'media', 'media', 'pdf', 'pdf', 'md', undefined]);
 });
 
 it('an anchor kind two plugins show fails the build', () => {
@@ -202,8 +202,8 @@ it('the voice and the attachments are each one plugin\'s service; a second fails
 it('the files, git, projects, feed, tasks, edits, media and composer services are each one plugin\'s, with only what the others read', () => {
   const r = buildRegistry(PLUGINS);
   const keys = (k: 'files' | 'vcs' | 'projects' | 'feedUi' | 'tasks' | 'cut' | 'media' | 'composer') => Object.keys(r[k]!).sort();
-  expect(keys('files')).toEqual(['diskChanged', 'inTree', 'jumpToFileComment', 'pickSource', 'selectDiskSeq', 'selectFileLoad', 'selectFileVersion',
-    'selectRefreshSeq', 'selectSource', 'selectTreeOpen', 'setTreeOpen']);
+  expect(keys('files')).toEqual(['diskChanged', 'inTree', 'jumpToFileComment', 'pickSource', 'saveAll', 'selectDiskSeq', 'selectFileLoad', 'selectFileVersion',
+    'selectRefreshSeq', 'selectSource', 'selectTreeOpen', 'setTreeOpen', 'unsavedOf']);
   expect(keys('vcs')).toEqual(['showCommit']);
   expect(keys('projects')).toEqual(['openFolder', 'othersWorking']);
   expect(keys('feedUi')).toEqual(['Feed', 'revealTool', 'selectFolds']);

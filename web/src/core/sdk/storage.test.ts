@@ -7,7 +7,7 @@ import { readRecent, recentKey } from '@/plugins/files/recent.ts';
 import { expectedCompactMs } from '@/plugins/feed/compactTiming.ts';
 import { wrapLines } from '@/plugins/files/wrap.ts';
 import { seekStep } from '@/core/store/seekStep.ts';
-import { hasDraft } from '@/plugins/files/view/FileEditor.tsx';
+import { hasDraft } from '@/plugins/files/view/drafts.ts';
 import { theme } from '@/core/shell/theme.ts';
 import { uiScale } from '@/core/shell/uiScale.ts';
 import { railPref } from '@/plugins/projects/railPref.ts';

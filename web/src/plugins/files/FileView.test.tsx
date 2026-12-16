@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Comment, ServerEvent } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { setLang } from '@/core/i18n/index.ts';
@@ -8,7 +8,9 @@ import { serverEvent } from '@/core/store/store.ts';
 import { makeStore, setValue, valueOf } from '@/core/testing';
 import { addShape, selectDraft, setTool } from '@/plugins/media/markup/slice.ts';
 import { dismissToast, getToasts } from '@/core/shell/toast.ts';
+import { EditorView } from '@codemirror/view';
 import { FileView } from './FileView.tsx';
+import { collapse, makeAnchor } from '@/sdk';
 import { jumpToFileComment, selectFileVersion } from './slice.ts';
 import { setStartAt } from '@/core/refs/startAt.ts';
 import { wrapLines } from './wrap.ts';
@@ -53,7 +55,7 @@ function setup(path: string, active = true) {
   const r = render(ui(active));
   return { store, r, setActive: (a: boolean) => r.rerender(ui(a)) };
 }
-const bodyGets = () => calls.filter((c) => c.method === 'GET' && !c.range).length;
+const bodyGets = () => calls.filter((c) => c.method === 'GET' && !c.range && !c.url.startsWith('/edit')).length;
 
 it('renders a text file in a data-file-path root, toolbar outside it', async () => {
   spec.body = 'const a = 1;\n';
@@ -64,24 +66,24 @@ it('renders a text file in a data-file-path root, toolbar outside it', async () 
   const bar = r.container.querySelector('[data-anchor-skip]')!;
   expect(root.contains(bar)).toBe(false);
   expect(bar.querySelector('a[target="_blank"]')?.getAttribute('href')).toBe('/file?path=src%2Fa.ts');
-  expect(calls.map((c) => c.method + (c.range ? ':range' : ''))).toEqual(['HEAD', 'GET:range', 'GET']);
+  // the editor asks the edit route for the version a save is checked against
+  expect(calls.map((c) => c.method + (c.range ? ':range' : '') + (c.url.startsWith('/edit') ? ':edit' : ''))).toEqual(['HEAD', 'GET:range', 'GET', 'GET:edit']);
 });
 
 it('long lines wrap by default; the header switch (and Alt+Z) turns it off for every view, remembered', async () => {
   localStorage.removeItem('nb.wrap');
   spec.body = 'x'.repeat(500) + '\n';
   const { r } = setup('notes.txt');
-  const pre = await waitFor(() => { const p = r.container.querySelector('[data-file-path] pre'); expect(p?.textContent).toContain('xxx'); return p!; });
-  expect(pre.className).toContain('whitespace-pre-wrap');
+  const content = await waitFor(() => { const p = r.container.querySelector<HTMLElement>('[data-file-path] .cm-content'); expect(p?.textContent).toContain('xxx'); return p!; });
+  expect(content.classList.contains('cm-lineWrapping')).toBe(true);
   const sw = screen.getByRole('button', { name: 'Wrap lines' });
   expect(sw.getAttribute('aria-pressed')).toBe('true');
   fireEvent.click(sw);
-  expect(pre.className).not.toContain('whitespace-pre-wrap');
-  expect(pre.className).toContain('overflow-x-auto');
+  expect(content.classList.contains('cm-lineWrapping')).toBe(false);
   expect(localStorage.getItem('nb.wrap')).toBe('0');
   expect(wrapLines.get()).toBe(false);
   act(() => wrapLines.toggle());
-  expect(pre.className).toContain('whitespace-pre-wrap');
+  expect(content.classList.contains('cm-lineWrapping')).toBe(true);
 });
 
 it('a markdown view has no wrap switch: prose always wraps', async () => {
@@ -117,13 +119,14 @@ it('other errors show the message', async () => {
   expect(await screen.findByText(/500/)).toBeInTheDocument();
 });
 
+const shownText = () => document.querySelector('[data-file-path] .cm-content')?.textContent ?? '';
 it('a turnSeq bump refetches the active view; an inactive one waits for activation', async () => {
   const { store, setActive } = setup('a.txt');
   await waitFor(() => expect(bodyGets()).toBe(1));
   spec.body = 'v2';
   act(() => { store.dispatch(serverEvent(result())); });
   await waitFor(() => expect(bodyGets()).toBe(2));
-  await screen.findByText('v2');
+  await waitFor(() => expect(shownText()).toContain('v2'));
   setActive(false);
   act(() => { store.dispatch(serverEvent(result())); });
   await new Promise((r) => setTimeout(r, 20));
@@ -156,7 +159,7 @@ it('image toggles natural size on click', () => {
   expect(calls).toHaveLength(0);
 });
 
-it('every pane has the grid; media is fitted; md and code are cards with the R-M6-2 widths', async () => {
+it('every pane has the grid; media is fitted; md is a card with the R-M6-2 widths; code is the editor', async () => {
   const img = setup('p.png');
   expect(img.r.container.querySelector('[data-pane="file:p.png"]')?.className).toMatch(/grid-pane.*nb-media-pane/);
   expect(img.r.container.querySelector('img')?.className).toContain('nb-fit');
@@ -178,7 +181,7 @@ it('every pane has the grid; media is fitted; md and code are cards with the R-M
   cleanup();
   spec.body = 'x';
   const code = setup('a.ts');
-  await waitFor(() => expect(code.r.container.querySelector('[data-file-path] > pre.nb-card.nb-code')).not.toBeNull());
+  await waitFor(() => expect(code.r.container.querySelector('[data-file-path].grid-pane .cm-editor')).not.toBeNull());
 });
 
 it('video and audio carry data-media-tab', () => {
@@ -199,7 +202,7 @@ it('a PDF shows in the browser\'s viewer in a frame, its text never fetched (iss
 it('a large text file is not highlighted and says so in the toolbar', async () => {
   spec.body = 'const a = 1;\n'.repeat(20_000); // 260k chars
   const { r } = setup('big.ts');
-  await waitFor(() => expect(r.container.querySelector('[data-file-path] code')?.textContent?.length).toBeGreaterThan(200_000));
+  await waitFor(() => expect(EditorView.findFromDOM(r.container.querySelector<HTMLElement>('[data-file-path] .cm-editor')!)?.state.doc.length).toBeGreaterThan(200_000));
   expect(r.container.querySelector('.hljs-keyword')).toBeNull();
   expect(screen.getByText('not highlighted: large file')).toBeInTheDocument();
 });
@@ -576,4 +579,58 @@ it('Copy all puts the file\'s whole text on the clipboard and says so; a file th
   const bin = setup('a.bin');
   await waitFor(() => expect(bin.r.container.textContent).toMatch(/binary/i));
   expect(screen.queryByRole('button', { name: 'Copy all text' })).toBeNull();
+});
+
+describe('markdown: View and Source (issue 778)', () => {
+  it('opens rendered with a View | Source switch; Source is the editor, editable', async () => {
+    spec.body = '# Title\n\nsome **bold** text\n';
+    const { r } = setup('notes.md');
+    await waitFor(() => expect(r.container.querySelector('.nb-prose')?.textContent).toContain('bold'));
+    expect(screen.getByRole('group', { name: 'Show the rendered Markdown or its source' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Source' }));
+    const content = await waitFor(() => { const c = r.container.querySelector('.cm-content'); expect(c).not.toBeNull(); return c!; });
+    expect(content.getAttribute('contenteditable')).toBe('true');
+    expect(content.textContent).toContain('some **bold** text');
+    expect(screen.getByRole('button', { name: 'Wrap lines' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'View' }));
+    await waitFor(() => expect(r.container.querySelector('.nb-prose')).not.toBeNull());
+  });
+
+  it('a comment jumps to the view its offsets were made on: Source for the source, View otherwise', async () => {
+    spec.body = '# Title\n\nsome **bold** text\n';
+    Element.prototype.scrollTo = vi.fn() as never; // jsdom scrolls nothing
+    const { store, r } = setup('notes.md');
+    await waitFor(() => expect(r.container.querySelector('.nb-prose')).not.toBeNull());
+    const src = { kind: 'file', path: 'notes.md' } as const;
+    const text = collapse(spec.body), at = text.indexOf('**bold**');
+    const onSource = makeAnchor(src, text, at, at + 8); // "**bold**" in the source
+    const rendered = makeAnchor(src, 'Title some bold text', 11, 15); // "bold" as rendered
+    const comments: Comment[] = [
+      { id: 's1', anchor: onSource, text: 'x', status: 'pending', createdAt: 1 },
+      { id: 'v1', anchor: rendered, text: 'x', status: 'pending', createdAt: 1 },
+    ];
+    act(() => void store.dispatch(serverEvent({ kind: 'comments', items: comments })));
+    act(() => void store.dispatch(jumpToFileComment('notes.md', 's1')));
+    await waitFor(() => expect(r.container.querySelector('.cm-editor')).not.toBeNull());
+    act(() => void store.dispatch(jumpToFileComment('notes.md', 'v1')));
+    await waitFor(() => expect(r.container.querySelector('.nb-prose')).not.toBeNull());
+  });
+
+  it('switching to a view that writes its file is off while the source has unsaved text', async () => {
+    localStorage.setItem('nb.edit.e.nbcut.json', JSON.stringify({ text: '{}', base: 'v1' }));
+    spec.body = '{"version":1,"tracks":[]}';
+    setup('e.nbcut.json');
+    fireEvent.click(await screen.findByRole('button', { name: 'Source' }));
+    const back = screen.getByRole('button', { name: 'Timeline' }) as HTMLButtonElement;
+    await waitFor(() => expect(back.disabled).toBe(true));
+    expect(back.title).toBe('Save first');
+    localStorage.removeItem('nb.edit.e.nbcut.json');
+  });
+});
+
+it('an HTML page\'s Source is the editor (issue 778)', async () => {
+  spec.body = '<!doctype html><p>hi</p>';
+  const { r } = setup('p.html');
+  fireEvent.click(await screen.findByRole('button', { name: 'Source' }));
+  await waitFor(() => expect(r.container.querySelector('[data-file-path="p.html"] .cm-content')?.textContent).toContain('<p>hi</p>'));
 });

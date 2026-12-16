@@ -161,24 +161,14 @@ test('tree: the Cyrillic md renders, its relative image loads, the path is a ref
 
 // Prose keeps the prototype's 860 px, code gets up to 256 characters a line, both within what the docked panels leave;
 // large media is fitted to the pane; every pane has the chat's grid.
-test('prose is 860 px and code 256 characters wide, within the room the panels leave; a large image fits the pane and a click toggles its natural size @files', async ({ page }) => {
+test('prose is 860 px wide within the room the panels leave, code is an editor as wide as its pane; a large image fits the pane and a click toggles its natural size @files', async ({ page }) => {
   // the element's width, and what it should be: its cap, or the parent's content box when that is narrower
-  const measure = (sel: string, kind: 'prose' | 'code') => page.locator(sel).evaluate((el, k) => {
+  const measure = (sel: string) => page.locator(sel).evaluate((el) => {
     const p = el.parentElement!;
     const ps = getComputedStyle(p);
     const room = p.clientWidth - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight) - 48; // the card's margin
-    let cap = 860;
-    if (k === 'code') {
-      // measured inside the pre, so it has exactly the code's font (CSS `ch` is the width of its 0)
-      const probe = document.createElement('span');
-      probe.textContent = '0'.repeat(256);
-      probe.style.whiteSpace = 'pre'; // the pre may wrap its lines (↩); the probe must not
-      el.append(probe);
-      cap = probe.getBoundingClientRect().width + 32 + 2;
-      probe.remove();
-    }
-    return { width: el.getBoundingClientRect().width, want: Math.min(cap, room) };
-  }, kind);
+    return { width: el.getBoundingClientRect().width, want: Math.min(860, room) };
+  });
   await start(page);
   await openFromTree(page, MD);
   await openFromTree(page, 'src/a.ts');
@@ -186,14 +176,14 @@ test('prose is 860 px and code 256 characters wide, within the room the panels l
   for (const vw of [1440, 2560]) {
     await page.setViewportSize({ width: vw, height: 900 });
     await tabOf(page, MD).click();
-    let m = await measure(`[data-file-path="${MD}"] > .nb-prose`, 'prose');
+    let m = await measure(`[data-file-path="${MD}"] > .nb-prose`);
     expect(m.width).toBeCloseTo(m.want, 0);
     await tabOf(page, 'src/a.ts').click();
-    m = await measure('[data-file-path="src/a.ts"] > pre.nb-code', 'code');
-    expect(m.width).toBeCloseTo(m.want, 0);
-    if (vw === 2560) expect(m.width).toBeGreaterThan(1500); // the code card does use the room a wide screen has
+    // issue 778: a code file is the editor, as wide as its pane
+    const [ed, box] = await Promise.all([page.locator('[data-file-path="src/a.ts"] .cm-editor').boundingBox(), page.locator('[data-file-path="src/a.ts"]').boundingBox()]);
+    expect(ed!.width).toBeCloseTo(box!.width, 0);
     await chatTab(page).click();
-    m = await measure('#items', 'prose');
+    m = await measure('#items');
     expect(m.width).toBeCloseTo(m.want, 0);
   }
   // the grid background is on every pane
@@ -290,18 +280,69 @@ test('edit a file by hand: a draft survives a reload, Alt+S saves, the view and 
   await start(page);
   await openFromTree(page, 'edit-me.txt');
   const pane = page.locator('[data-pane="file:edit-me.txt"]');
-  await expect(pane).toContainText('first line');
-  await page.getByRole('button', { name: /^(Edit|Править)$/ }).click();
-  const box = page.getByRole('textbox', { name: 'edit-me.txt' });
-  await expect(box).toHaveValue('first line\nsecond line\n');
-  await box.fill('first line\nchanged by hand\n');
+  const content = pane.locator('.cm-content');
+  await expect(content).toContainText('first line');
+  await content.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('first line\nchanged by hand\n');
+  const save = page.getByRole('button', { name: /^(Save|Сохранить)$/ });
+  await expect(save).toBeVisible();
 
   await page.reload();
-  await expect(box).toHaveValue('first line\nchanged by hand\n');
-  await box.press('Alt+s');
-  await expect(box).toBeHidden();
-  await expect(pane).toContainText('changed by hand');
+  await expect(content).toContainText('changed by hand'); // the draft
+  await expect(save).toBeVisible();
+  await content.press('Alt+s');
+  await expect(save).toBeHidden();
+  await expect(content).toContainText('changed by hand');
   expect(await (await page.request.get('file?path=edit-me.txt')).text()).toBe('first line\r\nchanged by hand\r\n');
+});
+
+test('a code file is one editor to read, edit and comment: highlighting, a comment that follows its text, Alt+M (issue 778) @files', async ({ page }) => {
+  await start(page);
+  await openFromTree(page, 'src/Code.gs');
+  const pane = page.locator('[data-pane="file:src/Code.gs"]');
+  await expect(pane.locator('.cm-lineNumbers')).toContainText('4');
+  await expect(pane.locator('.hljs-keyword').first()).toHaveText('function');
+  // the box of a word on screen, wherever its line is now
+  const wordBox = (word: string) => pane.locator('.cm-content').evaluate((el, w) => {
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const i = n.textContent!.indexOf(w);
+      if (i < 0) continue;
+      const r = document.createRange();
+      r.setStart(n, i);
+      r.setEnd(n, i + w.length);
+      const b = r.getBoundingClientRect();
+      return { x: b.x, y: b.y, width: b.width, height: b.height };
+    }
+    return null;
+  }, word);
+  const first = (await wordBox('readTeams'))!;
+  await page.mouse.dblclick(first.x + first.width / 2, first.y + first.height / 2);
+  await page.getByRole('button', { name: /^💬/ }).click();
+  await page.getByRole('textbox', { name: 'Comment…' }).fill('rename it');
+  await page.getByRole('button', { name: /^(Add|Добавить)$/ }).click();
+  const mark = pane.locator('[data-hl="pending"]');
+  await expect(mark).toHaveCount(1);
+  const over = async () => { const [m, w] = [await mark.boundingBox(), await wordBox('readTeams')]; return !!m && !!w && Math.abs(m.y - w.y) < 6 && m.x <= w.x + 4; };
+  await expect.poll(over).toBe(true);
+
+  // a line typed above moves the text: the mark goes with it
+  await pane.locator('.cm-content').click();
+  await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.type('// a note\n');
+  await expect.poll(async () => (await wordBox('readTeams'))!.y).toBeGreaterThan(first.y + 5);
+  await expect.poll(over).toBe(true);
+  await page.keyboard.press('Alt+s');
+  await expect(page.getByRole('button', { name: /^(Save|Сохранить)$/ })).toBeHidden();
+  expect(await (await page.request.get('file?path=src/Code.gs')).text()).toContain('// a note\nfunction buildRoadmap');
+
+  // a selection made with the keyboard: Alt+M comments on it
+  await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.press('Shift+End');
+  await page.keyboard.press('Alt+m');
+  await expect(page.getByRole('textbox', { name: 'Comment…' })).toBeVisible();
+  await page.keyboard.press('Escape');
 });
 
 test('@ in the composer inserts a quoted path; the mention in the bubble opens the file @files', async ({ page }) => {
