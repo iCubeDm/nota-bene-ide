@@ -176,20 +176,42 @@ export function rangeFromOffsets(root: Element, start: number, end: number): Ran
   return rangeIn(root, build(root), start, end);
 }
 
-// A model's collapsed text, built once per document version.
-const texts = new WeakMap<TextModel, { v: number; text: string }>();
-function modelText(m: TextModel): string {
-  const v = m.version();
-  const hit = texts.get(m);
-  if (hit?.v === v) return hit.text;
-  const text = collapse(m.raw());
-  texts.set(m, { v, text });
-  return text;
+/** For each collapsed offset k of `raw` (and its length), the raw index `rawIndexOf(raw, k)` gives: built in one pass. */
+function rawIndex(raw: string): Int32Array {
+  const at: number[] = [];
+  let space = -1; // a whitespace run after emitted text: its first raw index, emitted as one space once a char follows
+  for (let i = 0; i < raw.length; i++) {
+    if (WS.test(raw[i]!)) {
+      if (at.length > 0 && space < 0) space = i;
+      continue;
+    }
+    if (space >= 0) { at.push(space); space = -1; }
+    at.push(i);
+  }
+  at.push(raw.length);
+  return Int32Array.from(at);
 }
 
+// A model's document, collapsed text and offset index, built once per document version (not per comment per paint).
+type Built = { v: number; raw: string; text: string; at?: Int32Array };
+const built = new WeakMap<TextModel, Built>();
+function modelBuilt(m: TextModel): Built {
+  const v = m.version();
+  const hit = built.get(m);
+  if (hit?.v === v) return hit;
+  const raw = m.raw();
+  const b: Built = { v, raw, text: collapse(raw) };
+  built.set(m, b);
+  return b;
+}
+const modelText = (m: TextModel): string => modelBuilt(m).text;
+
 /** The raw span of collapsed `start`..`end` (the end exclusive: no whitespace after the last char). */
-function rawSpan(raw: string, start: number, end: number): { from: number; to: number } {
-  return { from: rawIndexOf(raw, start), to: end > start ? rawIndexOf(raw, end - 1) + 1 : rawIndexOf(raw, start) };
+function rawSpan(m: TextModel, start: number, end: number): { from: number; to: number } {
+  const b = modelBuilt(m);
+  const at = (b.at ??= rawIndex(b.raw));
+  const of = (k: number) => at[Math.min(k, at.length - 1)]!;
+  return { from: of(start), to: end > start ? of(end - 1) + 1 : of(start) };
 }
 
 /** The collapsed offset of raw position `p`: a char after it makes a whitespace run before it count. */
@@ -199,7 +221,7 @@ const collapsedAt = (raw: string, p: number): number => collapsedLength(`${raw.s
 function modelSpan(m: TextModel, anchor: Anchor): { from: number; to: number } | null {
   if (!isTextAnchor(anchor)) return null;
   const hit = resolveAnchor(anchor, modelText(m));
-  return hit ? rawSpan(m.raw(), hit.start, hit.end) : null;
+  return hit ? rawSpan(m, hit.start, hit.end) : null;
 }
 
 /** Whether the anchor finds its text in the root, in view or not (a model root's text is not all in its DOM). */
@@ -214,7 +236,7 @@ export function selectionAnchorOffsets(root: Element): { start: number; end: num
   const sel = textModelOf(root)?.selection();
   if (!sel || sel.from === sel.to) return null;
   const m = textModelOf(root)!;
-  const raw = m.raw(), n = modelText(m).length; // a selection running into trailing whitespace ends with the text
+  const { raw, text: { length: n } } = modelBuilt(m); // a selection running into trailing whitespace ends with the text
   return { start: Math.min(collapsedAt(raw, sel.from), n), end: Math.min(collapsedAt(raw, sel.to), n) };
 }
 
@@ -231,7 +253,7 @@ export function revealAnchor(root: Element, anchor: Anchor): boolean {
 export function modelRange(root: Element, start: number, end: number): Range | null {
   const m = textModelOf(root);
   if (!m) return null;
-  const { from, to } = rawSpan(m.raw(), start, end);
+  const { from, to } = rawSpan(m, start, end);
   return m.rangeOf(from, to);
 }
 

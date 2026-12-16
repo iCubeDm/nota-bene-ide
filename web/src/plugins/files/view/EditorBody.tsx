@@ -9,15 +9,17 @@ const CHOICE = 'rounded px-2 py-0.5 text-foreground hover:bg-muted disabled:opac
 const PRIMARY = 'rounded bg-primary px-2 py-0.5 text-primary-foreground disabled:opacity-50';
 
 /** The comments' view of the editor: its whole document, and DOM ranges only for what is in view (issue 778). */
-function modelOf(v: EditorView, listeners: Set<() => void>): TextModel {
-  let version = 0, cached: string | null = null, at = -1;
-  listeners.add(() => { version++; });
+export function modelOf(v: EditorView, listeners: Set<() => void>): TextModel {
+  // a document is immutable: a new one is a new version (scrolling makes none)
+  let version = 0, doc = v.state.doc;
   return {
-    raw: () => (at === version && cached !== null ? cached : ((at = version), (cached = v.state.doc.toString()))),
-    version: () => version,
+    raw: () => v.state.doc.toString(),
+    version: () => (v.state.doc === doc ? version : ((doc = v.state.doc), ++version)),
+    // the part of from..to that is rendered (the view and a margin around it)
     rangeOf: (from, to) => {
-      if (from < v.viewport.from || to > v.viewport.to) return null;
-      const a = v.domAtPos(from), b = v.domAtPos(to);
+      const s = Math.max(from, v.viewport.from), e = Math.min(to, v.viewport.to);
+      if (s > e || (s === e && from !== to)) return null;
+      const a = v.domAtPos(s), b = v.domAtPos(e);
       const r = document.createRange();
       r.setStart(a.node, a.offset);
       r.setEnd(b.node, b.offset);
@@ -97,12 +99,14 @@ export function EditorBody({ path, fileRef, tabId, active, editable, disk, paneR
     if (!editable || busy || !hasDraft(path)) return;
     setBusy(true);
     setProblem(null);
+    const sent = readDraft(path)?.text ?? doc;
     const r = await saveDraft(path, overwrite);
     setBusy(false);
     if (r === 'conflict') return setConflict(true);
-    if (r !== 'ok') return setProblem(r);
+    if (typeof r === 'string') return setProblem(r);
     setConflict(false);
-    orig.current = doc;
+    base.current = r.base;
+    orig.current = sent;
     onSaved();
   };
   const takeDisk = () => {

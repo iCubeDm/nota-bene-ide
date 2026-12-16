@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { bracketMatching, foldGutter, foldKeymap, syntaxHighlighting } from '@codemirror/language';
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
-import { Compartment, EditorState } from '@codemirror/state';
+import { Compartment, EditorState, Transaction } from '@codemirror/state';
 import { drawSelection, EditorView, highlightActiveLineGutter, keymap, lineNumbers, rectangularSelection } from '@codemirror/view';
 import { HIGHLIGHT_MAX, hljsClasses, languageFor } from './languages.ts';
 
@@ -82,7 +82,8 @@ export function CodeEditor({ path, doc, readOnly, wrap, onChange, onSave, onView
     const v = view.current;
     if (!v || v.state.doc.toString() === doc) return;
     fromHost.current = true;
-    try { v.dispatch({ changes: diff(v.state.doc.toString(), doc) }); } finally { fromHost.current = false; }
+    // not in the undo history: Cmd/Ctrl+Z must not take back an agent's write (or a load) as if it were typed
+    try { v.dispatch({ changes: diff(v.state.doc.toString(), doc), annotations: Transaction.addToHistory.of(false) }); } finally { fromHost.current = false; }
   }, [doc]);
 
   useEffect(() => {

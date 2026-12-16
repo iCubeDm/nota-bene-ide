@@ -99,3 +99,12 @@ it('unregister restores the DOM path', () => {
 it('a selection into trailing whitespace ends with the text', () => {
   expect(selectionAnchorOffsets(rootWith(fake('ab\n\n', Infinity, { from: 0, to: 4 })))).toEqual({ start: 0, end: 2 });
 });
+
+it('many anchors on one version read the document once', () => {
+  const m = fake(`${'filler line\n'.repeat(1000)}one two three`);
+  const root = rootWith(m);
+  const text = textOf(root);
+  const a = makeAnchor(src, text, text.indexOf('two'), text.indexOf('two') + 3);
+  for (let i = 0; i < 100; i++) rangeForAnchor(root, a);
+  expect(m.raw).toHaveBeenCalledTimes(1);
+});

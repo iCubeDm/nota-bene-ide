@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import type { EditorView } from '@codemirror/view';
 import { afterEach, expect, it, vi } from 'vitest';
+import { undo } from '@codemirror/commands';
 import { CodeEditor } from './CodeEditor.tsx';
 import { HIGHLIGHT_MAX } from './languages.ts';
 
@@ -71,4 +72,12 @@ it('Cmd/Ctrl+F opens search and replace', () => {
   fireEvent.keyDown(container.querySelector('.cm-content')!, { key: 'f', code: 'KeyF', ctrlKey: true });
   expect(container.querySelector('.cm-search input[name="search"]')).not.toBeNull();
   expect(container.querySelector('.cm-search input[name="replace"]')).not.toBeNull();
+});
+
+it('a new doc from the host is not undone by Cmd/Ctrl+Z: undo reverts only what was typed', () => {
+  const s = setup();
+  s.view().dispatch({ changes: { from: 0, insert: 'typed ' }, userEvent: 'input.type' });
+  s.rerender({ doc: 'typed a\nb\nc\nthe agent wrote this' });
+  undo(s.view());
+  expect(s.view().state.doc.toString()).toBe('a\nb\nc\nthe agent wrote this');
 });

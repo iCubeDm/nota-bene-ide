@@ -15,6 +15,8 @@ let disk: string;
 let version: number;
 let posts: { path: string; text: string; base: string | null }[];
 let refuse: { status: number; body?: object } | null;
+/** a save waits for this before it answers (typing during a save) */
+let hold: Promise<void>;
 beforeEach(() => {
   localStorage.clear();
   setLang('en');
@@ -22,12 +24,14 @@ beforeEach(() => {
   version = 1;
   posts = [];
   refuse = null;
+  hold = Promise.resolve();
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
     if (url.startsWith('/edit')) {
       if (method === 'GET') return Response.json({ text: disk, base: `v${version}` });
       const body = JSON.parse(String(init!.body)) as (typeof posts)[number];
       posts.push(body);
+      await hold;
       if (refuse) return Response.json(refuse.body ?? {}, { status: refuse.status });
       if (body.base !== null && body.base !== `v${version}`) return Response.json({ error: 'changed' }, { status: 409 });
       disk = body.text;
@@ -209,4 +213,29 @@ it('a comment on text out of view is not an orphan, and its jump scrolls the edi
   act(() => void store.dispatch(jumpToFileComment('a.txt', 'n1')));
   await waitFor(() => expect(scroll).toHaveBeenCalled());
   expect(scroll.mock.calls[0][0]).toBe(disk.indexOf('the needle'));
+});
+
+it('typing during a save keeps what was typed, with the version the save made; no false conflict', async () => {
+  let go = () => {};
+  hold = new Promise((r) => { go = r; });
+  setup();
+  const { view, text } = await editor('hello\nworld');
+  await type(view, 'one');
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await type(view, 'one two');
+  await act(async () => { go(); await new Promise((r) => setTimeout(r, 20)); });
+  await waitFor(() => expect(posts).toHaveLength(1));
+  await new Promise((r) => setTimeout(r, 50));
+  expect(text()).toBe('one two');
+  expect(JSON.parse(localStorage.getItem('nb.edit.a.txt')!)).toEqual({ text: 'one two', base: 'v2' });
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('a draft without a known version never saves blind: it asks', async () => {
+  localStorage.setItem('nb.edit.a.txt', JSON.stringify({ text: 'mine', base: null }));
+  setup();
+  await editor('mine');
+  fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('The file changed on disk');
+  expect(posts).toHaveLength(0);
 });
