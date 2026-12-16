@@ -11,7 +11,7 @@ afterEach(cleanup);
 
 function setup(over: Partial<Parameters<typeof CodeEditor>[0]> = {}) {
   let view: EditorView | null = null;
-  const props = { path: 'a.txt', doc: 'a\nb\nc', readOnly: false, wrap: false, onChange: vi.fn(), onSave: vi.fn(), onView: (v: EditorView | null) => { view = v; }, ...over };
+  const props = { path: 'a.txt', doc: 'a\nb\nc', head: undefined as string | undefined, readOnly: false, wrap: false, onChange: vi.fn(), onSave: vi.fn(), onView: (v: EditorView | null) => { view = v; }, ...over };
   const r = render(<CodeEditor {...props} />);
   return { ...r, props, view: () => view!, rerender: (p: Partial<typeof props>) => r.rerender(<CodeEditor {...props} {...p} />) };
 }
@@ -104,4 +104,16 @@ it('a bracket or quote typed is closed', () => {
   const handled = v.state.facet(View.inputHandler).some((h) => h(v, 0, 0, '(', () => v.state.update({ changes: { from: 0, insert: '(' } })));
   expect(handled).toBe(true);
   expect(v.state.doc.toString()).toBe('()');
+});
+
+it('marks the lines changed against the last commit: added, changed, removed; they follow typing', () => {
+  const s = setup({ doc: 'a\nB\nc\nd\ne\nf', head: 'a\nb\nc\nd\ne' });
+  const marked = () => [...s.container.querySelectorAll('.cm-changeGutter .cm-gutterElement')]
+    .filter((e) => /cm-changed-/.test(e.className)).map((e) => e.className.match(/cm-changed-(\w+)/)![1]);
+  expect(marked()).toEqual(['mod', 'add']);
+  const v = s.view();
+  v.dispatch({ changes: { from: 6, to: 8 }, userEvent: 'delete' }); // the line d goes
+  expect(marked()).toEqual(['mod', 'del', 'add']);
+  s.rerender({ head: undefined });
+  expect(s.container.querySelector('.cm-changeGutter')).toBeNull();
 });

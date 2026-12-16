@@ -12,6 +12,8 @@ import { jumpToFileComment } from './slice.ts';
 import { anchorResolves, collapse, makeAnchor } from '@/sdk';
 
 let disk: string;
+/** the file as of the last commit; undefined: untracked */
+let head: string | undefined;
 let version: number;
 let posts: { path: string; text: string; base: string | null }[];
 let refuse: { status: number; body?: object } | null;
@@ -21,6 +23,7 @@ beforeEach(() => {
   localStorage.clear();
   setLang('en');
   disk = 'hello\r\nworld';
+  head = undefined;
   version = 1;
   posts = [];
   refuse = null;
@@ -28,7 +31,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
     if (url.startsWith('/edit')) {
-      if (method === 'GET') return Response.json({ text: disk, base: `v${version}` });
+      if (method === 'GET') return Response.json({ text: disk, base: `v${version}`, ...(head !== undefined && { head }) });
       const body = JSON.parse(String(init!.body)) as (typeof posts)[number];
       posts.push(body);
       await hold;
@@ -238,4 +241,15 @@ it('a draft without a known version never saves blind: it asks', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
   expect((await screen.findByRole('alert')).textContent).toContain('The file changed on disk');
   expect(posts).toHaveLength(0);
+});
+
+it('the lines changed since the last commit are marked; a commit in a turn clears them', async () => {
+  head = 'hello\r\nold';
+  const { store } = setup();
+  await editor('hello\nworld');
+  const marked = () => [...document.querySelectorAll('.cm-changeGutter [class*="cm-changed-"]')].length;
+  await waitFor(() => expect(marked()).toBe(1));
+  head = disk; // the agent committed: the file itself did not change
+  turn(store);
+  await waitFor(() => expect(marked()).toBe(0));
 });

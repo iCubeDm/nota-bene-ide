@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type Ref } from 'react';
 import { EditorView } from '@codemirror/view';
-import { connection, registerTextModel, routes, useService, useT, withKeys, modKey, type TextModel } from '@/sdk';
+import { connection, registerTextModel, routes, useAppSelector, useService, useT, withKeys, modKey, type TextModel } from '@/sdk';
+import { selectRefreshSeq } from '../treeSlice.ts';
 import { useWrapLines } from '../wrap.ts';
 import { CodeEditor } from './CodeEditor.tsx';
 import { hasDraft, readDraft, saveDraft, subscribeDraft, writeDraft } from './drafts.ts';
@@ -52,6 +53,9 @@ export function EditorBody({ path, fileRef, tabId, active, editable, disk, paneR
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** the file as of the last commit (its changed lines are marked); undefined: none, or not yet known */
+  const [head, setHead] = useState<string>();
+  const turn = useAppSelector(selectRefreshSeq);
   const pane = useRef<HTMLDivElement | null>(null);
   const listeners = useRef(new Set<() => void>());
   const unregister = useRef<() => void>(() => {});
@@ -61,8 +65,9 @@ export function EditorBody({ path, fileRef, tabId, active, editable, disk, paneR
     try {
       const r = await connection.fetch(routes.edit(path));
       if (!r.ok) return;
-      const j = await r.json() as { text: string; base: string };
+      const j = await r.json() as { text: string; base: string; head?: string };
       const shown = j.text.replace(/\r\n/g, '\n');
+      setHead(j.head?.replace(/\r\n/g, '\n'));
       orig.current = shown;
       const d = readDraft(path);
       if (take || !d) {
@@ -82,7 +87,7 @@ export function EditorBody({ path, fileRef, tabId, active, editable, disk, paneR
       setDoc(shown);
     }
     if (editable) void fetchDisk(false);
-  }, [disk, editable]); // eslint-disable-line react-hooks/exhaustive-deps -- read again when the tab reloaded the file
+  }, [disk, editable, turn]); // eslint-disable-line react-hooks/exhaustive-deps -- read again when the tab reloaded the file, and after a turn (a commit leaves the file as it was)
   useEffect(() => subscribeDraft(path, () => {
     if (!editable) return;
     const has = hasDraft(path);
@@ -150,7 +155,7 @@ export function EditorBody({ path, fileRef, tabId, active, editable, disk, paneR
         </div>
       )}
       <div ref={setPane} data-pane={tabId} data-file-path={path} data-file-ref={fileRef} hidden={!active} className="grid-pane relative flex min-h-0 flex-1 flex-col">
-        <CodeEditor path={path} doc={doc} readOnly={!editable} wrap={wrap} onChange={onChange} onSave={() => void save(false)} onView={onView}
+        <CodeEditor path={path} doc={doc} head={editable ? head : undefined} readOnly={!editable} wrap={wrap} onChange={onChange} onSave={() => void save(false)} onView={onView}
           onUpdate={() => { for (const f of listeners.current) f(); }} />
         <HighlightLayer pane={tabId} />
       </div>

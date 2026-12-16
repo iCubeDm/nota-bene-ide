@@ -202,6 +202,13 @@ export async function fileOf(root: string, src: Source | 'here', override: strin
   return capped(out.trim() ? untrackedPatch(s.cwd, rel) : '');
 }
 
+/** `rel` (from `root`) as of the last commit; null when it has none (untracked, no repository, larger than `max`). */
+export async function headBlob(root: string, rel: string, max: number): Promise<Buffer | null> {
+  if (!safeRel(rel)) return null;
+  // `./`: the path from `root`, which may be a folder inside the repository
+  return git(root, [...QUIET, 'show', `HEAD:./${rel}`], max, TIMEOUT).catch(() => null);
+}
+
 // Windows: the native realpath, which also expands 8.3 short names (`C:\Users\RUNNER~1\...`, a TEMP of a user with a long
 // name): the JS one keeps them, so a window root and a worktree git lists in the long form would never match.
 const real = (p: string) => { try { return process.platform === 'win32' ? fs.realpathSync.native(p) : fs.realpathSync(p); } catch { return path.resolve(p); } };

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -33,6 +34,22 @@ describe('readEditable', () => {
     expect((await readEditable(root, 'dir')).status).toBe(404);
     expect((await readEditable(root, '../x')).status).toBe(403);
     expect((await readEditable(root, '')).status).toBe(403);
+  });
+  it('the text as of the last commit, for the changed lines; none for an untracked file or outside a repository', async () => {
+    put('a.gs', 'one');
+    expect((await readEditable(root, 'a.gs')).body).not.toHaveProperty('head');
+    fs.mkdirSync(path.join(root, 'sub'));
+    put('sub/b.gs', 'two');
+    const g = (...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { cwd: root });
+    g('init', '-q');
+    g('add', '.');
+    g('commit', '-qm', 'x');
+    put('a.gs', 'one\nmore');
+    put('new.gs', 'new');
+    expect((await readEditable(root, 'a.gs')).body).toMatchObject({ text: 'one\nmore', head: 'one' });
+    expect((await readEditable(root, 'new.gs')).body).not.toHaveProperty('head');
+    // a project in a folder of the repository
+    expect((await readEditable(path.join(root, 'sub'), 'b.gs')).body).toMatchObject({ head: 'two' });
   });
 });
 
