@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import type { EditorView } from '@codemirror/view';
 import { afterEach, expect, it, vi } from 'vitest';
 import { undo } from '@codemirror/commands';
+import { currentCompletions, startCompletion } from '@codemirror/autocomplete';
+import { EditorView as View } from '@codemirror/view';
 import { CodeEditor } from './CodeEditor.tsx';
 import { HIGHLIGHT_MAX } from './languages.ts';
 
@@ -80,4 +82,26 @@ it('a new doc from the host is not undone by Cmd/Ctrl+Z: undo reverts only what 
   s.rerender({ doc: 'typed a\nb\nc\nthe agent wrote this' });
   undo(s.view());
   expect(s.view().state.doc.toString()).toBe('a\nb\nc\nthe agent wrote this');
+});
+
+it('completes names from the file and the language\'s keywords', async () => {
+  const s = setup({ path: 'src/Code.gs', doc: 'function sheetTotals() {}\nsh' });
+  await waitFor(() => expect(s.container.querySelector('.hljs-keyword')).not.toBeNull()); // the language is in
+  const v = s.view();
+  v.dispatch({ selection: { anchor: v.state.doc.length } });
+  startCompletion(v);
+  await waitFor(() => expect(currentCompletions(v.state).map((c) => c.label)).toContain('sheetTotals'));
+  v.dispatch({ changes: { from: v.state.doc.length - 2, to: v.state.doc.length, insert: 'fu' }, selection: { anchor: v.state.doc.length } });
+  startCompletion(v);
+  await waitFor(() => expect(currentCompletions(v.state).map((c) => c.label)).toContain('function'));
+});
+
+it('a bracket or quote typed is closed', () => {
+  const s = setup({ doc: '' });
+  const v = s.view();
+  v.focus();
+  // what closeBrackets reacts to: text input through the view's input handlers
+  const handled = v.state.facet(View.inputHandler).some((h) => h(v, 0, 0, '(', () => v.state.update({ changes: { from: 0, insert: '(' } })));
+  expect(handled).toBe(true);
+  expect(v.state.doc.toString()).toBe('()');
 });

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { bracketMatching, foldGutter, foldKeymap, syntaxHighlighting } from '@codemirror/language';
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
@@ -23,6 +24,9 @@ const look = EditorView.theme({
   '.cm-searchMatch': { background: 'color-mix(in oklch, var(--primary) 25%, transparent)' },
   '.cm-searchMatch-selected': { background: 'color-mix(in oklch, var(--primary) 50%, transparent)' },
   '.cm-foldPlaceholder': { background: 'var(--muted)', border: 'none', color: 'var(--muted-fg)' },
+  '.cm-tooltip': { background: 'var(--chrome)', border: '1px solid var(--border-soft)', color: 'var(--foreground)' },
+  '.cm-tooltip-autocomplete > ul > li[aria-selected]': { background: 'color-mix(in oklch, var(--primary) 35%, transparent)', color: 'inherit' },
+  '.cm-completionDetail, .cm-completionInfo': { color: 'var(--muted-fg)' },
 });
 
 /** The change that turns `from` into `to`, as small as their common ends allow: what is around it keeps its place. */
@@ -62,8 +66,10 @@ export function CodeEditor({ path, doc, readOnly, wrap, onChange, onSave, onView
         extensions: [
           look, lineNumbers(), highlightActiveLineGutter(), foldGutter(), drawSelection(), bracketMatching(),
           EditorState.allowMultipleSelections.of(true), rectangularSelection(), highlightSelectionMatches(), history(), search({ top: true }),
+          // the language's own completions (keywords, snippets, the names in scope); nothing for plain text or prose
+          autocompletion(), closeBrackets(),
           syntaxHighlighting(hljsClasses),
-          keymap.of([{ key: 'Alt-s', run: save, preventDefault: true }, { key: 'Mod-s', run: save, preventDefault: true }, ...searchKeymap, ...foldKeymap, ...historyKeymap, indentWithTab, ...defaultKeymap]),
+          keymap.of([{ key: 'Alt-s', run: save, preventDefault: true }, { key: 'Mod-s', run: save, preventDefault: true }, ...closeBracketsKeymap, ...completionKeymap, ...searchKeymap, ...foldKeymap, ...historyKeymap, indentWithTab, ...defaultKeymap]),
           c.lang.of([]), c.wrap.of(wrap ? EditorView.lineWrapping : []),
           c.ro.of([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),
           EditorView.updateListener.of((u) => {
