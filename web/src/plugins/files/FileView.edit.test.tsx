@@ -253,3 +253,14 @@ it('the lines changed since the last commit are marked; a commit in a turn clear
   turn(store);
   await waitFor(() => expect(marked()).toBe(0));
 });
+
+it('a file git does not keep (no repository, untracked, ignored) marks what is unsaved, against the disk; a save clears it', async () => {
+  setup();
+  const { view } = await editor('hello\nworld');
+  const marked = () => [...document.querySelectorAll('.cm-changeGutter [class*="cm-changed-"]')].length;
+  expect(marked()).toBe(0);
+  type(view, 'hello\nthere\nworld');
+  await waitFor(() => expect(marked()).toBe(1));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(marked()).toBe(0));
+});

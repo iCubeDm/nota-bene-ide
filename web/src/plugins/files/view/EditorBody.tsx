@@ -47,13 +47,16 @@ export function EditorBody({ path, fileRef, tabId, active, editable, disk, paneR
   const [doc, setDoc] = useState(() => (editable ? readDraft(path)?.text : undefined) ?? disk.replace(/\r\n/g, '\n'));
   /** the file on disk as the editor holds it; null until the edit route answered */
   const orig = useRef<string | null>(null);
+  /** the same, for what is drawn from it: the changed lines of a file git does not keep */
+  const [onDisk, setOnDisk] = useState<string>();
+  const setOrig = (t: string) => { orig.current = t; setOnDisk(t); };
   const base = useRef<string | null>(editable ? readDraft(path)?.base ?? null : null);
   const [draft, setDraft] = useState(() => editable && hasDraft(path));
   const [conflict, setConflict] = useState(false);
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  /** the file as of the last commit (its changed lines are marked); undefined: none, or not yet known */
+  /** the file as of the last commit (its changed lines are marked); undefined: none (they are marked against the disk), or not yet known */
   const [head, setHead] = useState<string>();
   const turn = useAppSelector(selectRefreshSeq);
   const pane = useRef<HTMLDivElement | null>(null);
@@ -68,7 +71,7 @@ export function EditorBody({ path, fileRef, tabId, active, editable, disk, paneR
       const j = await r.json() as { text: string; base: string; head?: string };
       const shown = j.text.replace(/\r\n/g, '\n');
       setHead(j.head?.replace(/\r\n/g, '\n'));
-      orig.current = shown;
+      setOrig(shown);
       const d = readDraft(path);
       if (take || !d) {
         base.current = j.base;
@@ -83,7 +86,7 @@ export function EditorBody({ path, fileRef, tabId, active, editable, disk, paneR
   useEffect(() => {
     const shown = disk.replace(/\r\n/g, '\n');
     if (!editable || !readDraft(path)) {
-      orig.current = shown;
+      setOrig(shown);
       setDoc(shown);
     }
     if (editable) void fetchDisk(false);
@@ -111,7 +114,7 @@ export function EditorBody({ path, fileRef, tabId, active, editable, disk, paneR
     if (typeof r === 'string') return setProblem(r);
     setConflict(false);
     base.current = r.base;
-    orig.current = sent;
+    setOrig(sent);
     onSaved();
   };
   const takeDisk = () => {
@@ -155,7 +158,7 @@ export function EditorBody({ path, fileRef, tabId, active, editable, disk, paneR
         </div>
       )}
       <div ref={setPane} data-pane={tabId} data-file-path={path} data-file-ref={fileRef} hidden={!active} className="grid-pane relative flex min-h-0 flex-1 flex-col">
-        <CodeEditor path={path} doc={doc} head={editable ? head : undefined} readOnly={!editable} wrap={wrap} onChange={onChange} onSave={() => void save(false)} onView={onView}
+        <CodeEditor path={path} doc={doc} head={editable ? head ?? onDisk : undefined} readOnly={!editable} wrap={wrap} onChange={onChange} onSave={() => void save(false)} onView={onView}
           onUpdate={() => { for (const f of listeners.current) f(); }} />
         <HighlightLayer pane={tabId} />
       </div>
