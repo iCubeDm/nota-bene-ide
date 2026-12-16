@@ -5,6 +5,7 @@ import { diskChanged, inTree, pickSource, readSavedDirs, savedTreeOpen, selectRe
 import { pushRecent, RECENT_DWELL_MS } from './recent.ts';
 import { fileTab } from './FileView.tsx';
 import { mdView } from './view/MdView.tsx';
+import { draftPaths, saveAll } from './view/drafts.ts';
 import { Tree } from './FileTree.tsx';
 import { FilesToggle } from './FilesToggle.tsx';
 import { RecentFiles } from './RecentFiles.tsx';
@@ -40,6 +41,10 @@ export interface FilesService {
   selectFileVersion(s: RootState, path: string, ref?: string): string | undefined;
   /** opens the comment's file (a comment made on a commit: that commit in the log) and scrolls to its fragment once loaded */
   jumpToFileComment(path: string, id: string, ref?: string): AppThunk;
+  /** those of `paths` (files of this checkout) with unsaved text in the editor (issue 778) */
+  unsavedOf(paths: readonly string[]): string[];
+  /** saves their unsaved text: null when every one is saved, else why the first one was not */
+  saveAll(paths: readonly string[]): Promise<string | null>;
 }
 
 export const filesPlugin = definePlugin({
@@ -56,6 +61,8 @@ export const filesPlugin = definePlugin({
   files: {
     selectSource: (s) => s.tree.src, selectDiskSeq: (s) => s.tree.diskSeq, selectRefreshSeq, pickSource, diskChanged, setTreeOpen,
     selectTreeOpen: (s) => s.tree.open, inTree, selectFileLoad, selectFileVersion, jumpToFileComment,
+    unsavedOf: (paths) => draftPaths().filter((p) => paths.includes(p)),
+    saveAll,
   },
   listeners: (start) => {
     // a root's saved folders: merged on the first root (folders expanded before it was known stay), replacing after

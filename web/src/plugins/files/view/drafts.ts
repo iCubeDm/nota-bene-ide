@@ -41,5 +41,14 @@ export async function saveDraft(path: string, overwrite: boolean): Promise<'ok' 
   }
 }
 
+/** Saves each file's draft in turn: null when all are saved, else why the first was not (the rest wait). */
+export async function saveAll(paths: readonly string[]): Promise<string | null> {
+  for (const p of paths) {
+    const r = await saveDraft(p, false);
+    if (r !== 'ok') return `${p}: ${r === 'conflict' ? t('editChanged') : r}`;
+  }
+  return null;
+}
+
 /** The file's draft was written or dropped (here, by a send that saved it, or in another tab). */
 export const subscribeDraft = (path: string, fn: () => void): (() => void) => saved(path).subscribe(fn);

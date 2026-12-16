@@ -202,8 +202,8 @@ it('the voice and the attachments are each one plugin\'s service; a second fails
 it('the files, git, projects, feed, tasks, edits, media and composer services are each one plugin\'s, with only what the others read', () => {
   const r = buildRegistry(PLUGINS);
   const keys = (k: 'files' | 'vcs' | 'projects' | 'feedUi' | 'tasks' | 'cut' | 'media' | 'composer') => Object.keys(r[k]!).sort();
-  expect(keys('files')).toEqual(['diskChanged', 'inTree', 'jumpToFileComment', 'pickSource', 'selectDiskSeq', 'selectFileLoad', 'selectFileVersion',
-    'selectRefreshSeq', 'selectSource', 'selectTreeOpen', 'setTreeOpen']);
+  expect(keys('files')).toEqual(['diskChanged', 'inTree', 'jumpToFileComment', 'pickSource', 'saveAll', 'selectDiskSeq', 'selectFileLoad', 'selectFileVersion',
+    'selectRefreshSeq', 'selectSource', 'selectTreeOpen', 'setTreeOpen', 'unsavedOf']);
   expect(keys('vcs')).toEqual(['showCommit']);
   expect(keys('projects')).toEqual(['openFolder', 'othersWorking']);
   expect(keys('feedUi')).toEqual(['Feed', 'revealTool', 'selectFolds']);

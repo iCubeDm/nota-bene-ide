@@ -1,5 +1,5 @@
 import { anchorSource, generatedImages, isAttachmentAnchor, isCutAnchor, isMediaAnchor, type AnchorSource, type Comment, type ImageRef } from '@nota-bene/shared';
-import { mediaTypeOf, getLang, t, tIn, type Lang, type RootState, chat, cutWhere, mediaTime, TOOL_SRC, type SendPart, instructionOf, labelOf, selectImages, agentName, itemsOf } from '@/sdk';
+import { mediaTypeOf, getLang, t, tIn, toast, type Lang, type RootState, chat, cutWhere, mediaTime, TOOL_SRC, type SendPart, instructionOf, labelOf, selectImages, agentName, itemsOf } from '@/sdk';
 import { composeBatch } from './compose.ts';
 import { createSelector } from '@reduxjs/toolkit';
 import { markSending, selectComments, selectPending, unmarkSending } from './slice.ts';
@@ -112,6 +112,16 @@ export const commentsPart: SendPart = {
   take: (st, d, { voice, registry }) => {
     const pending = voice ? selectSendable(st).filter((c) => !isAttachmentAnchor(c.anchor)) : selectSendable(st);
     if (!pending.length) return null;
+    // the agent reads the files from disk: comments on unsaved text wait until it is saved (issue 778)
+    const files = registry.files;
+    const unsaved = files?.unsavedOf([...new Set(pending.flatMap((c) => { const s = anchorSource(c.anchor); return s?.kind === 'file' && !s.ref ? [s.path] : []; }))]) ?? [];
+    if (files && unsaved.length) {
+      toast(t('unsavedSendTitle'), unsaved.join(', '), { actions: [{ label: t('unsavedSendSave'), run: () => void files.saveAll(unsaved).then((why) => {
+        if (why) toast(t('unsavedSendFail'), why);
+        else d(sendBatch(false));
+      }) }] });
+      return 'blocked';
+    }
     const ids = pending.map((c) => c.id), prints = pending.map(printOf);
     d(markSending(ids));
     const groups = frameGroups(pending);
