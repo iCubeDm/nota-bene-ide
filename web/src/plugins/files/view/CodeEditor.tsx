@@ -27,15 +27,17 @@ function diff(from: string, to: string): { from: number; to: number; insert: str
  * differs from the editor's (a load, an agent's write), without an `onChange` back; typing goes out through `onChange`.
  * `onView` hands the live view to the host (the comments' text model).
  */
-export function CodeEditor({ path, doc, readOnly, wrap, onChange, onSave, onView }: {
+export function CodeEditor({ path, doc, readOnly, wrap, onChange, onSave, onView, onUpdate }: {
   path: string; doc: string; readOnly: boolean; wrap: boolean;
   onChange(text: string): void; onSave(): void; onView?(view: EditorView | null): void;
+  /** the text or what is in view moved (what is drawn over it follows) */
+  onUpdate?(): void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const comp = useRef({ lang: new Compartment(), wrap: new Compartment(), ro: new Compartment() });
-  const cb = useRef({ onChange, onSave });
-  cb.current = { onChange, onSave };
+  const cb = useRef({ onChange, onSave, onUpdate });
+  cb.current = { onChange, onSave, onUpdate };
   const fromHost = useRef(false);
 
   useEffect(() => {
@@ -52,7 +54,10 @@ export function CodeEditor({ path, doc, readOnly, wrap, onChange, onSave, onView
           keymap.of([{ key: 'Alt-s', run: save, preventDefault: true }, { key: 'Mod-s', run: save, preventDefault: true }, ...searchKeymap, ...foldKeymap, ...historyKeymap, indentWithTab, ...defaultKeymap]),
           c.lang.of([]), c.wrap.of(wrap ? EditorView.lineWrapping : []),
           c.ro.of([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),
-          EditorView.updateListener.of((u) => { if (u.docChanged && !fromHost.current) cb.current.onChange(u.state.doc.toString()); }),
+          EditorView.updateListener.of((u) => {
+            if (u.docChanged && !fromHost.current) cb.current.onChange(u.state.doc.toString());
+            if (u.docChanged || u.viewportChanged || u.geometryChanged) cb.current.onUpdate?.();
+          }),
         ],
       }),
     });

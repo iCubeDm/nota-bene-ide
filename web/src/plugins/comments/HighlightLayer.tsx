@@ -92,7 +92,7 @@ const keyOf = (src: Source) => (src.kind === 'message' ? `m:${src.id}` : `f:${fi
  * The Range of a comment's text, or null for an orphan / a source that is not (yet) in the DOM or not commentable.
  * A cached range is reused while the comment object and its root element are unchanged and the range is still live;
  * otherwise the anchor is resolved again (one text-model build). A file reload with new text replaces the text nodes
- * (Markdown sets innerHTML, CodeText sets textContent), so `isConnected` drops the stale range; an unchanged text keeps them.
+ * (Markdown sets innerHTML), so `isConnected` drops the stale range; an unchanged text keeps them.
  */
 function rangeOf(roots: Map<string, HTMLElement>, cache: Map<string, Cached>, c: Comment): Range | null {
   if (!isTextAnchor(c.anchor)) return null; // media marks are drawn over the media, page places as outlines (their view's `place`), an attachment's over its image; a kind this client does not know has no text

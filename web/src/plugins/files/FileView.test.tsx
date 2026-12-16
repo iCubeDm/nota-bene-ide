@@ -8,6 +8,7 @@ import { serverEvent } from '@/core/store/store.ts';
 import { makeStore, setValue, valueOf } from '@/core/testing';
 import { addShape, selectDraft, setTool } from '@/plugins/media/markup/slice.ts';
 import { dismissToast, getToasts } from '@/core/shell/toast.ts';
+import { EditorView } from '@codemirror/view';
 import { FileView } from './FileView.tsx';
 import { jumpToFileComment, selectFileVersion } from './slice.ts';
 import { setStartAt } from '@/core/refs/startAt.ts';
@@ -53,7 +54,7 @@ function setup(path: string, active = true) {
   const r = render(ui(active));
   return { store, r, setActive: (a: boolean) => r.rerender(ui(a)) };
 }
-const bodyGets = () => calls.filter((c) => c.method === 'GET' && !c.range).length;
+const bodyGets = () => calls.filter((c) => c.method === 'GET' && !c.range && !c.url.startsWith('/edit')).length;
 
 it('renders a text file in a data-file-path root, toolbar outside it', async () => {
   spec.body = 'const a = 1;\n';
@@ -64,24 +65,24 @@ it('renders a text file in a data-file-path root, toolbar outside it', async () 
   const bar = r.container.querySelector('[data-anchor-skip]')!;
   expect(root.contains(bar)).toBe(false);
   expect(bar.querySelector('a[target="_blank"]')?.getAttribute('href')).toBe('/file?path=src%2Fa.ts');
-  expect(calls.map((c) => c.method + (c.range ? ':range' : ''))).toEqual(['HEAD', 'GET:range', 'GET']);
+  // the editor asks the edit route for the version a save is checked against
+  expect(calls.map((c) => c.method + (c.range ? ':range' : '') + (c.url.startsWith('/edit') ? ':edit' : ''))).toEqual(['HEAD', 'GET:range', 'GET', 'GET:edit']);
 });
 
 it('long lines wrap by default; the header switch (and Alt+Z) turns it off for every view, remembered', async () => {
   localStorage.removeItem('nb.wrap');
   spec.body = 'x'.repeat(500) + '\n';
   const { r } = setup('notes.txt');
-  const pre = await waitFor(() => { const p = r.container.querySelector('[data-file-path] pre'); expect(p?.textContent).toContain('xxx'); return p!; });
-  expect(pre.className).toContain('whitespace-pre-wrap');
+  const content = await waitFor(() => { const p = r.container.querySelector<HTMLElement>('[data-file-path] .cm-content'); expect(p?.textContent).toContain('xxx'); return p!; });
+  expect(content.classList.contains('cm-lineWrapping')).toBe(true);
   const sw = screen.getByRole('button', { name: 'Wrap lines' });
   expect(sw.getAttribute('aria-pressed')).toBe('true');
   fireEvent.click(sw);
-  expect(pre.className).not.toContain('whitespace-pre-wrap');
-  expect(pre.className).toContain('overflow-x-auto');
+  expect(content.classList.contains('cm-lineWrapping')).toBe(false);
   expect(localStorage.getItem('nb.wrap')).toBe('0');
   expect(wrapLines.get()).toBe(false);
   act(() => wrapLines.toggle());
-  expect(pre.className).toContain('whitespace-pre-wrap');
+  expect(content.classList.contains('cm-lineWrapping')).toBe(true);
 });
 
 it('a markdown view has no wrap switch: prose always wraps', async () => {
@@ -117,13 +118,14 @@ it('other errors show the message', async () => {
   expect(await screen.findByText(/500/)).toBeInTheDocument();
 });
 
+const shownText = () => document.querySelector('[data-file-path] .cm-content')?.textContent ?? '';
 it('a turnSeq bump refetches the active view; an inactive one waits for activation', async () => {
   const { store, setActive } = setup('a.txt');
   await waitFor(() => expect(bodyGets()).toBe(1));
   spec.body = 'v2';
   act(() => { store.dispatch(serverEvent(result())); });
   await waitFor(() => expect(bodyGets()).toBe(2));
-  await screen.findByText('v2');
+  await waitFor(() => expect(shownText()).toContain('v2'));
   setActive(false);
   act(() => { store.dispatch(serverEvent(result())); });
   await new Promise((r) => setTimeout(r, 20));
@@ -156,7 +158,7 @@ it('image toggles natural size on click', () => {
   expect(calls).toHaveLength(0);
 });
 
-it('every pane has the grid; media is fitted; md and code are cards with the R-M6-2 widths', async () => {
+it('every pane has the grid; media is fitted; md is a card with the R-M6-2 widths; code is the editor', async () => {
   const img = setup('p.png');
   expect(img.r.container.querySelector('[data-pane="file:p.png"]')?.className).toMatch(/grid-pane.*nb-media-pane/);
   expect(img.r.container.querySelector('img')?.className).toContain('nb-fit');
@@ -178,7 +180,7 @@ it('every pane has the grid; media is fitted; md and code are cards with the R-M
   cleanup();
   spec.body = 'x';
   const code = setup('a.ts');
-  await waitFor(() => expect(code.r.container.querySelector('[data-file-path] > pre.nb-card.nb-code')).not.toBeNull());
+  await waitFor(() => expect(code.r.container.querySelector('[data-file-path].grid-pane .cm-editor')).not.toBeNull());
 });
 
 it('video and audio carry data-media-tab', () => {
@@ -199,7 +201,7 @@ it('a PDF shows in the browser\'s viewer in a frame, its text never fetched (iss
 it('a large text file is not highlighted and says so in the toolbar', async () => {
   spec.body = 'const a = 1;\n'.repeat(20_000); // 260k chars
   const { r } = setup('big.ts');
-  await waitFor(() => expect(r.container.querySelector('[data-file-path] code')?.textContent?.length).toBeGreaterThan(200_000));
+  await waitFor(() => expect(EditorView.findFromDOM(r.container.querySelector<HTMLElement>('[data-file-path] .cm-editor')!)?.state.doc.length).toBeGreaterThan(200_000));
   expect(r.container.querySelector('.hljs-keyword')).toBeNull();
   expect(screen.getByText('not highlighted: large file')).toBeInTheDocument();
 });

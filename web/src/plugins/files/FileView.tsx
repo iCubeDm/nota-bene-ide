@@ -1,12 +1,12 @@
 import { ICONS, Svg, FileIcon } from '@/sdk/ui';
 import { useEffect, useRef, useState } from 'react';
 import { isTextAnchor } from '@nota-bene/shared';
-import { revealRangeSideways, scrollRangeIntoView, rangeForAnchor, revealAnchor, useT, withKey, useAppDispatch, useAppSelector, useRegistry, clearJump, selectJump, fileTabId, type TabView, fileUrl, kindOf, tmpImageUrl, isTmpTabPath, fileKey, isFixed, sourcesKnown, useSources, useService } from '@/sdk';
+import { revealRangeSideways, scrollRangeIntoView, rangeForAnchor, revealAnchor, useT, withKey, useAppDispatch, useAppSelector, useRegistry, clearJump, selectJump, fileTabId, type TabView, fileUrl, kindOf, tmpImageUrl, isTmpTabPath, fileKey, isFixed, sourcesKnown, useSources, useService, textModelOf } from '@/sdk';
 import { selectFileLabels } from './fileLabels.ts';
 import { SourceChip } from './SourcePicker.tsx';
 import { copyText } from './copyText.ts';
-import { HIGHLIGHT_MAX } from './view/CodeText.tsx';
-import { FileEditor, hasDraft } from './view/FileEditor.tsx';
+import { HIGHLIGHT_MAX } from './view/languages.ts';
+import { EditorBody } from './view/EditorBody.tsx';
 import { TextBody } from './view/TextBody.tsx';
 import { useFileLoad } from './view/useFileLoad.ts';
 import { useTmpImage } from './view/useTmpImage.ts';
@@ -70,12 +70,11 @@ export function FileView({ path, active, src = 'here', refName }: { path: string
   const { data, rev, loadedRev } = load;
   const blob = useTmpImage(tmp ? load.mediaUrl : null);
   const wrap = useWrapLines();
-  // by hand: text of this checkout; a draft left by a closed tab or a reload opens again
+  // by hand: text of this checkout (another source is read-only in the same editor)
   const editable = src === 'here' && !fixed && !tmp && (kind === 'md' || kind === 'text');
-  const [editing, setEditing] = useState(() => editable && hasDraft(path));
   // ‹View | Source›: the view by default; ‹Source› shows its text like any other file's
   const [pageView, setPageView] = useState(true);
-  const shown = textView && pageView && !editing && data?.s === 'text' ? textView : undefined;
+  const shown = textView && pageView && data?.s === 'text' ? textView : undefined;
   // where the text view's own controls go in the header (a portal target each: state, so the view renders once they exist)
   const [before, setBefore] = useState<HTMLElement | null>(null);
   const [after, setAfter] = useState<HTMLElement | null>(null);
@@ -113,7 +112,7 @@ export function FileView({ path, active, src = 'here', refName }: { path: string
         {ref && <SourceChip name={ref} />}
         {large && <span>{t('noHighlight')}</span>}
         {textView && <span ref={setBefore} className="contents" />}
-        {textView && !editing && (
+        {textView && (
           <span role="group" aria-label={t(textView.tip)} className="flex overflow-hidden rounded border border-border-soft">
             {([true, false] as const).map((v) => (
               <button key={String(v)} type="button" aria-pressed={pageView === v}
@@ -128,11 +127,9 @@ export function FileView({ path, active, src = 'here', refName }: { path: string
           <button type="button" aria-label={t('wrapLines')} aria-pressed={wrap} title={withKey(commands, t('wrapLines'), 'hk_wrap')} onClick={wrapLines.toggle}
             className={`rounded px-1.5 hover:bg-muted hover:text-foreground ${wrap ? 'text-foreground' : ''}`}>↩</button>
         )}
-        {editable && !editing && data?.s === 'text' && (
-          <button type="button" aria-label={t('editFile')} title={t('editFile')} onClick={() => setEditing(true)} className="rounded px-1.5 hover:bg-muted hover:text-foreground">✎</button>
-        )}
-        {data?.s === 'text' && !editing && (
-          <button type="button" aria-label={t('copyAll')} title={t('copyAll')} onClick={() => void copyText(basename(path), data.text)} className="rounded px-1.5 hover:bg-muted hover:text-foreground"><Svg size={13}>{ICONS.copy}</Svg></button>
+        {data?.s === 'text' && (
+          // what the editor holds, unsaved text included
+          <button type="button" aria-label={t('copyAll')} title={t('copyAll')} onClick={() => void copyText(basename(path), (pane.current && textModelOf(pane.current)?.raw()) ?? data.text)} className="rounded px-1.5 hover:bg-muted hover:text-foreground"><Svg size={13}>{ICONS.copy}</Svg></button>
         )}
         <button type="button" aria-label={t('reload')} title={t('reload')} onClick={load.reloadClick} className="rounded px-1.5 hover:bg-muted hover:text-foreground">↻</button>
         <a href={tmp ? (blob.s === 'ok' ? blob.url : undefined) : url} target="_blank" rel="noopener noreferrer" className="hover:text-foreground" aria-label={t('openRaw')} title={t('openRawTip')}><Svg size={14}>{ICONS.external}</Svg></a>
@@ -150,8 +147,8 @@ export function FileView({ path, active, src = 'here', refName }: { path: string
         />
       ) : shown && data?.s === 'text' ? (
         <shown.render path={path} src={src} fileRef={ref} tabId={tabId} active={active} text={data.text} bar={{ before, after }} />
-      ) : editing ? (
-        <FileEditor path={path} onClose={(saved) => { setEditing(false); if (saved) load.reloadClick(); }} />
+      ) : data?.s === 'text' && kind !== 'md' ? (
+        <EditorBody path={path} fileRef={ref} tabId={tabId} active={active} editable={editable} disk={data.text} paneRef={pane} onSaved={load.reloadClick} />
       ) : (
         <TextBody data={data} kind={kind} path={path} src={src} fileRef={ref} tabId={tabId} active={active} url={url} paneRef={pane} />
       )}

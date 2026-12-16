@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Comment } from '@nota-bene/shared';
+import { EditorView } from '@codemirror/view';
 import { App } from '@/App.tsx';
 import { setLang } from '@/core/i18n/index.ts';
 import { serverEvent } from '@/core/store/store.ts';
@@ -177,21 +178,15 @@ it('jump to source opens the closed file tab, then centres the fragment and flas
   expect(scrolls).toHaveLength(1);
 });
 
-it('jump in a plain .txt file scrolls by the fragment’s rect, not to the middle of the <code> block', async () => {
+it('jump in a plain .txt file scrolls the editor to the fragment (issue 778)', async () => {
   const lines = Array.from({ length: 40 }, (_, i) => (i === 30 ? 'the TARGET line' : `line ${i}`));
   files['notes.txt'] = lines.join('\n') + '\n';
+  const scroll = vi.spyOn(EditorView, 'scrollIntoView');
   setup([{ ...fileComment({}, 'TARGET', 'notes.txt'), anchor: { source: { kind: 'file', path: 'notes.txt' }, start: 0, end: 6, quote: 'TARGET', prefix: 'line 29 the ', suffix: ' line' } }]);
   fireEvent.click(quoteOf('f1'));
-  await waitFor(() => expect(scrolls).toHaveLength(1));
-  const node = [...document.querySelectorAll('[data-file-path="notes.txt"] code')].flatMap((c) => {
-    const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
-    const out: Text[] = [];
-    for (let n = w.nextNode(); n; n = w.nextNode()) out.push(n as Text);
-    return out;
-  }).find((t) => t.data.includes('TARGET'))!;
-  expect(scrolls[0]).toEqual({ el: pane(fileTabId('notes.txt')), top: target(node.data.indexOf('TARGET')) });
-  // no element scrollIntoView inside the pane (that would centre the whole <code>); the tab strip keeps its active tab in view (M6-12)
-  expect(scrolled.filter((el) => !el.closest('[role="tablist"]'))).toHaveLength(0);
+  await waitFor(() => expect(scroll).toHaveBeenCalled());
+  expect(scroll.mock.calls[0][0]).toBe(files['notes.txt'].indexOf('TARGET'));
+  scroll.mockRestore();
 });
 
 it('jump to a chat comment from a file tab switches back to the chat and centres the fragment there', async () => {
