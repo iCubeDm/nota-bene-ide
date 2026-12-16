@@ -404,6 +404,7 @@ A one-line draft starting with `!` is a shell command ("Shell · Enter runs", bu
 **Files** (Cmd/Ctrl+Shift+F) is the project tree: filter, refresh, collapse/expand all, reveal the open file (Alt+F1). It refreshes after each turn.
 
 - Markdown renders and code is highlighted; both take comments. Alt+Z wraps. Code blocks have line numbers and a copy button.
+- **Copy all text** (the two-sheet button in a text file's bar) puts the whole file on the clipboard, say to paste it into a web editor.
 - **✎** edits a text file; Alt+S or Cmd/Ctrl+S saves. Unsaved text survives closing and reloads; a change on disk meanwhile is never overwritten without asking. Other branches are read-only.
 - Paths in `code` spans and links in the chat open files; missing ones are struck through.
 - A video edit (`*.nbcut.json`) opens as its timeline; **Source** shows its JSON ([video edits](#video-edits-nbcutjson)).
@@ -411,7 +412,7 @@ A one-line draft starting with `!` is a shell command ("Shell · Enter runs", bu
 - Files over 2 MB and binaries are not shown; **Open raw** serves the file as is.
 - A file tab shows the file's name; open files that share a name show as much of their folder as tells them apart (`src/app.ts`, `lib/app.ts`).
 - Tab menu: Close, Close others, Close to the right, Close all, Copy path. Middle click closes; Alt+W closes, Alt+Shift+T reopens.
-- In the tree, a click opens a file; ⌘-click (Ctrl-click on Windows/Linux) picks files one by one and Shift-click picks the run from the last one clicked, without opening them (Esc lets them go). A file's right-click menu has Copy path, **Download** (every picked file), and for videos, sounds and photos **Add to** the open edit and **New edit** ([video edits](#video-edits-nbcutjson)).
+- In the tree, a click opens a file; ⌘-click (Ctrl-click on Windows/Linux) picks files one by one and Shift-click picks the run from the last one clicked, without opening them (Esc lets them go). A file's right-click menu has Copy path, **Copy all text** (a text file, one at a time), **Download** (every picked file), and for videos, sounds and photos **Add to** the open edit and **New edit** ([video edits](#video-edits-nbcutjson)).
 
 ### Files and the computer
 

@@ -55,6 +55,7 @@ export const ru = {
   codeCopied: 'Скопировано',
   codeCopyFail: 'Не удалось скопировать',
   copyPath: 'Копировать путь',
+  copyAll: 'Копировать весь текст',
   treeDownload: 'Скачать',
   treeRevealMac: 'Показать в Finder',
   treeRevealWin: 'Показать в Проводнике',

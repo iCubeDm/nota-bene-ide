@@ -54,6 +54,7 @@ export const ptBR: Dict = {
   codeCopied: 'Copiado',
   codeCopyFail: 'Não foi possível copiar',
   copyPath: 'Copiar caminho',
+  copyAll: 'Copiar todo o texto',
   treeDownload: 'Baixar',
   treeRevealMac: 'Mostrar no Finder',
   treeRevealWin: 'Mostrar no Explorador',

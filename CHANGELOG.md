@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Copy a file's whole text.** The two-sheet button in a text file's bar, and **Copy all text** in its right-click menu in Files, put the whole file on the clipboard, without selecting it by hand.
 - **HTML slides of `100vh` fit the pane.** A page sized in viewport units (`100vh` sections, as slide decks are) grew with its frame without end; its viewport is now the pane, as in a browser window of that size, and its snapshot shows the same.
 
 ## 2.4.1 — 2026-12-15

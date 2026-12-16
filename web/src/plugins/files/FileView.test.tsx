@@ -560,3 +560,20 @@ it('a start that was playing in the chat plays on; a paused one does not', () =>
   expect(w.currentTime).toBe(2);
   expect(playW).not.toHaveBeenCalled();
 });
+
+it('Copy all puts the file\'s whole text on the clipboard and says so; a file that is not text has none (issue 777)', async () => {
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  spec.body = 'function a() {\n  return 1;\n}\n';
+  const { r } = setup('src/Code.gs');
+  await waitFor(() => expect(r.container.querySelector('[data-file-path]')?.textContent).toContain('return 1;'));
+  fireEvent.click(screen.getByRole('button', { name: 'Copy all text' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith('function a() {\n  return 1;\n}\n'));
+  expect(getToasts().some((x) => x.title === 'Copied' && x.msg === 'Code.gs')).toBe(true);
+  for (const x of getToasts()) dismissToast(x.id);
+  cleanup();
+  spec.head = new Uint8Array([0, 1, 2]);
+  const bin = setup('a.bin');
+  await waitFor(() => expect(bin.r.container.textContent).toMatch(/binary/i));
+  expect(screen.queryByRole('button', { name: 'Copy all text' })).toBeNull();
+});
