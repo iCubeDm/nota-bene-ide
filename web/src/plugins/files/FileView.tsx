@@ -1,7 +1,7 @@
 import { ICONS, Svg, FileIcon } from '@/sdk/ui';
 import { useEffect, useRef, useState } from 'react';
 import { isTextAnchor } from '@nota-bene/shared';
-import { revealRangeSideways, scrollRangeIntoView, rangeForAnchor, useT, withKey, useAppDispatch, useAppSelector, useRegistry, clearJump, selectJump, fileTabId, type TabView, fileUrl, kindOf, tmpImageUrl, isTmpTabPath, fileKey, isFixed, sourcesKnown, useSources, useService } from '@/sdk';
+import { revealRangeSideways, scrollRangeIntoView, rangeForAnchor, revealAnchor, useT, withKey, useAppDispatch, useAppSelector, useRegistry, clearJump, selectJump, fileTabId, type TabView, fileUrl, kindOf, tmpImageUrl, isTmpTabPath, fileKey, isFixed, sourcesKnown, useSources, useService } from '@/sdk';
 import { selectFileLabels } from './fileLabels.ts';
 import { SourceChip } from './SourcePicker.tsx';
 import { copyText } from './copyText.ts';
@@ -95,6 +95,8 @@ export function FileView({ path, active, src = 'here', refName }: { path: string
     dispatch(clearJump());
     const el = pane.current;
     if (!target || !el || data.s !== 'text') return;
+    // an editor's text (issue 778) is in the DOM only once scrolled to: scroll the editor, flash on the next frame
+    if (revealAnchor(el, target.anchor)) return void requestAnimationFrame(() => { const r = rangeForAnchor(el, target.anchor); if (r) flashRange(el, r); });
     const range = rangeForAnchor(el, target.anchor);
     if (!range) return; // orphaned: the tab is open, nothing to point at
     revealRangeSideways(range, el);

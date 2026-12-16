@@ -213,8 +213,9 @@ export function anchorResolves(root: Element, anchor: Anchor): boolean {
 export function selectionAnchorOffsets(root: Element): { start: number; end: number } | null {
   const sel = textModelOf(root)?.selection();
   if (!sel || sel.from === sel.to) return null;
-  const raw = textModelOf(root)!.raw();
-  return { start: collapsedAt(raw, sel.from), end: collapsedAt(raw, sel.to) };
+  const m = textModelOf(root)!;
+  const raw = m.raw(), n = modelText(m).length; // a selection running into trailing whitespace ends with the text
+  return { start: Math.min(collapsedAt(raw, sel.from), n), end: Math.min(collapsedAt(raw, sel.to), n) };
 }
 
 /** Brings a model root's anchored text into view; false when there is no model or the anchor does not resolve. */

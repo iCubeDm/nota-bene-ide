@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { anchorSource, isTextAnchor, type AnchorSource, type Comment } from '@nota-bene/shared';
-import { rangeForAnchor, useAppDispatch, useAppSelector, useRegistry, useService, anchorView, fileKey, itemRoots, itemsBox, pageRoot, pageSelection, rangeRects, textRootOf } from '@/sdk';
+import { rangeForAnchor, textModelOf, type TextModel, useAppDispatch, useAppSelector, useRegistry, useService, anchorView, fileKey, itemRoots, itemsBox, pageRoot, pageSelection, rangeRects, textRootOf } from '@/sdk';
 import { openCommentCard, selectComments } from './slice.ts';
 
 const PAD_X = 2;
@@ -98,6 +98,8 @@ function rangeOf(roots: Map<string, HTMLElement>, cache: Map<string, Cached>, c:
   if (!isTextAnchor(c.anchor)) return null; // media marks are drawn over the media, page places as outlines (their view's `place`), an attachment's over its image; a kind this client does not know has no text
   const root = roots.get(keyOf(c.anchor.source));
   if (!root || (root.dataset.kind === 'assistant' && root.dataset.final !== 'true')) return null;
+  // an editor's text (issue 778) moves under its DOM as it is typed and scrolled: resolved on every paint
+  if (textModelOf(root)) return rangeForAnchor(root, c.anchor);
   const hit = cache.get(c.id);
   if (hit && hit.c === c && hit.root === root && hit.range.startContainer.isConnected && !hit.range.collapsed) return hit.range;
   const range = rangeForAnchor(root, c.anchor);
@@ -194,6 +196,16 @@ export function HighlightLayer({ pane: paneId = 'chat', diff, content: diffConte
     const host = marks.current;
     if (!el || !pane || !host) return;
     let raf = 0;
+    // the editor's text model on this pane's root, if any: its changes repaint (typing moves no layout)
+    let model: TextModel | undefined;
+    let unsubscribe = () => {};
+    const follow = () => {
+      const m = textModelOf(textRootOf(pane));
+      if (m === model) return;
+      unsubscribe();
+      model = m;
+      unsubscribe = m ? m.subscribe(() => paint.current()) : () => {};
+    };
     // layout changes that do not resize the pane: the chat's items, and a file root's content (it is the scroll element itself)
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => paint.current());
     const observed = new WeakSet<Element>();
@@ -207,6 +219,7 @@ export function HighlightLayer({ pane: paneId = 'chat', diff, content: diffConte
         host.replaceChildren();
         return; // the cache is kept: its ranges stay valid while hidden, and are re-checked on the next paint
       }
+      follow();
       const list: (Drawn & { kind: 'sent' | 'pending' })[] = [];
       const roots = rootsIn(pane, state.current.file, state.current.isDiff);
       for (const [k, r] of roots) if (k.startsWith('f:')) for (const e of r.children) if (!e.hasAttribute('data-hl-layer')) observe(e);
@@ -272,6 +285,7 @@ export function HighlightLayer({ pane: paneId = 'chat', diff, content: diffConte
     paint.current();
     return () => {
       if (raf) cancelAnimationFrame(raf);
+      unsubscribe();
       ro?.disconnect();
       pane.removeEventListener('load', onLoad, true);
       pane.removeEventListener('scroll', onScroll, true);

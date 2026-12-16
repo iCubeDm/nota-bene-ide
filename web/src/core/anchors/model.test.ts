@@ -95,3 +95,7 @@ it('unregister restores the DOM path', () => {
   expect(textModelOf(root)).toBeUndefined();
   expect(textOf(root)).toBe('from the dom');
 });
+
+it('a selection into trailing whitespace ends with the text', () => {
+  expect(selectionAnchorOffsets(rootWith(fake('ab\n\n', Infinity, { from: 0, to: 4 })))).toEqual({ start: 0, end: 2 });
+});
