@@ -18,10 +18,12 @@ the only separation is a second server with other `CLAUDE_CONFIG_DIR`, `CODEX_HO
 
 ## Goals
 
-- **Profile**: a named set of agent settings (MCP, skills, `CLAUDE.md`, history) with its own logins; an icon
-  (uploaded PNG/SVG, else its first letter) and a colour. Every project belongs to one profile.
+- **Profile**: a named set of agent settings (MCP, skills, `CLAUDE.md`, history) with its own logins of every agent
+  (Claude, Codex, omp); an icon (uploaded PNG/SVG, else its first letter) and a colour. Every project belongs to one
+  profile.
 - **Login**: one subscription inside a profile. A window switches the login its agent uses; the conversation goes on.
 - One server, one rail, one project list, one phone pairing for all profiles.
+- The same groups, marks and chip wherever projects are shown: this computer, a remote one, the phone.
 - Nothing changes for someone with one profile: no groups, no marks, no extra field.
 
 ## Non-goals
@@ -29,7 +31,8 @@ the only separation is a second server with other `CLAUDE_CONFIG_DIR`, `CODEX_HO
 - Switching on a limit by itself: the person decides (a button, not a setting).
 - Per-window profiles: the profile is the project's.
 - Sharing one login between profiles.
-- The phone app in the first phase (it shows profiles later, see Phases).
+- Managing profiles from the phone or from another computer: they are managed in the Settings of the computer they
+  are on.
 
 ## Anti-goals
 
@@ -47,6 +50,8 @@ the only separation is a second server with other `CLAUDE_CONFIG_DIR`, `CODEX_HO
   profile gives each profile its own login.
 - The server reads `CLAUDE_CONFIG_DIR` / `CODEX_HOME` globally today (`sessions.ts`, `idle.ts`, `agent/choice.ts`,
   `usage/importer.ts`, `system.ts`): these become per-profile.
+- omp keeps its settings and logins in its agent folder (`~/.omp/agent`); Pi, which omp forks, moves it with
+  `PI_CODING_AGENT_DIR`.
 - Every string in all `LANGS`; boundaries (`scripts/boundaries.test.ts`); deleting goes to the Trash, never erasing.
 
 ## Approaches
@@ -81,6 +86,8 @@ The window header shows only the profile's chip (icon + name). It sets nothing.
 - Every tile has a strip of its profile's colour at the bottom. A remote project keeps its laptop corner and stands
   in the group of its profile.
 - The window header carries the profile chip.
+- The same on a remote computer's projects and on the phone: each project carries its profile's name, colour and icon
+  from the computer it runs on, so every place draws the same groups.
 
 ### Logins
 
@@ -112,18 +119,104 @@ you"): today's permission, plan and question, and now the limit card and a sign-
 - **A profile is per folder**, whatever the agent: all of a folder's agents run under its profile. A folder with no
   profile is in the main one. **Open folder** proposes the profile of the projects in the same parent folder when they
   agree, else the main one.
-- **Every way of opening a folder uses its profile**: the list, `nota-bene <folder>`, `/nb`, the phone's Recent. `/nb`
-  handing over a session from another profile's history brings the session file along, as a move does. A server
-  started with a profile's `CLAUDE_CONFIG_DIR` puts a new folder in that profile.
+- **Every way of opening a folder uses its profile**: the list, `nota-bene <folder>`, `/nb`, the phone's Recent. A
+  server started with a profile's `CLAUDE_CONFIG_DIR` puts a new folder in that profile.
+- **`/nb` with a session from another profile asks first** (user): the window opens on a card «Conversation from “Personal” ·
+  [Move to “Work”] [New conversation]». It waits for the person, so it sounds `ask`. Moving brings the session file
+  along, as a project move does; **New conversation** leaves it where it was and starts a fresh one.
 - **Moving a project moves all its sessions** (not a copy): history stays in one profile only, nothing counts twice in
   usage, and the project's session list keeps its history.
 - **Deleting with "Remove from the list"** trashes Nota Bene's own records of those projects too (compaction
   archives, comments, recordings, seen and recent entries). With "Move to main" they stay.
-- **omp** stays outside profiles in phase 1: in a project of a non-main profile omp is not offered, so it never runs
-  there under the main account.
-- **A remote project** shows in the group of its computer's profile with that name (the other computer reports its
-  profile's name, colour and icon: a protocol change, phase 4 with the phone). Until then remote projects sit after
-  the groups, as today.
+- **omp is in profiles from phase 1** (user: a profile and a folder can have logins of several providers): each
+  profile has its own omp folder, passed to omp the way Claude and Codex get theirs. Sign-in to omp stays `omp login`
+  in a terminal with that folder until Nota Bene signs omp in from the window.
+- **Remote projects and the phone in phase 1** (user: the same UX everywhere): the profile travels with each window in
+  the protocol. Groups of the same name from several computers are one group; a remote project keeps its laptop
+  corner in it.
+
+## Architecture: what changes
+
+Today every agent inherits the server's environment, so all of them share one Claude, one Codex and one omp folder,
+and the readers of those folders take them from `process.env`. After: the server knows which profile a folder is in
+and starts each agent with that profile's folders; everything that reads an agent folder is given the profile's one.
+The profile also travels with every window to the browser, remote computers and the phone.
+
+```mermaid
+flowchart LR
+  subgraph Web["web/: browser"]
+    SET["settings: Profiles"]
+    PRJ["projects: rail, list, tiles, Open folder"]
+    CHIP["window header: profile chip"]
+    USE["usage: meter menu, limit card (phase 2)"]
+    SND["shell/sounds.ts: ask"]
+  end
+  subgraph Server["server/: one process"]
+    PS["profiles.ts: profiles, folder to profile, icons"]
+    PR["profileRoutes.ts: create, edit, move, delete"]
+    MV["profileMove.ts: move sessions, trash on delete"]
+    ENV["agentEnv(profile, provider)"]
+    MAIN["main.ts: backendFor(provider, profile)"]
+    RD["folder readers: sessions, idle, choice, usage importer, system, claude login"]
+    PJ["projects.ts: rows carry the profile"]
+    RC["remote/connector.ts"]
+  end
+  subgraph Proto["shared/ and mobile/protocol"]
+    HW["HostWindow.profile: id, name, colour, icon"]
+  end
+  subgraph Kids["agent processes"]
+    C["Claude CLI: SDK query env"]
+    X["codex app-server: CodexRpc env"]
+    O["omp acp: AcpRpc env"]
+  end
+  subgraph Disk["agent folders"]
+    MF["main: ~/.claude, ~/.codex, ~/.omp/agent"]
+    PF["state/profiles/id: claude, codex, omp"]
+  end
+  PHONE["mobile app: groups, chip"]
+
+  SET --> PR
+  PRJ --> PR
+  PR --> PS
+  PR --> MV
+  MV --> Disk
+  PS --> ENV
+  ENV --> MAIN
+  ENV --> RD
+  MAIN --> C
+  MAIN --> X
+  MAIN --> O
+  C --> Disk
+  X --> Disk
+  O --> Disk
+  RD --> Disk
+  PS --> PJ
+  PJ --> HW
+  RC --> HW
+  HW --> PRJ
+  HW --> CHIP
+  HW --> PHONE
+  USE --> MAIN
+
+  classDef new fill:#d6f5d6,stroke:#2e7d32
+  classDef changed fill:#fff1c2,stroke:#b8860b
+  class SET,PS,PR,MV,ENV,PF,USE new
+  class PRJ,CHIP,SND,MAIN,RD,PJ,RC,HW,C,X,O,PHONE changed
+```
+
+Green: new. Yellow: changed. Unchanged parts (EventHub, SessionManager, the adapters' event mapping, files, comments)
+are left out.
+
+| Where | Change |
+|---|---|
+| `server/src/profiles.ts` (new) | `<state>/profiles.json`: profiles (id, name, colour, icon file, main) and folder to profile; `profileOf(root)`; `agentEnv(profile, provider)` gives `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or omp's folder variable, nothing for the main profile |
+| `server/src/profileRoutes.ts`, `profileMove.ts` (new) | create, edit, delete; move a folder: stop its agents, move its sessions' files, restart; delete: sign out, trash folders, remove or move projects |
+| `server/src/main.ts` `backendFor` | takes the agent's profile; `sdkBackend` passes `env` to `query()`, `codexBackend` and `ompBackend` pass it to their RPC spawn (both already take `env`) |
+| `sessions.ts`, `idle.ts`, `agent/choice.ts`, `usage/importer.ts`, `system.ts`, `agent/claude/login.ts` | take the folder from the agent's profile instead of `process.env` |
+| `projects.ts`, `recent.ts`, `shared/src/host.ts` | running and recent rows carry the profile; `HostWindow.profile` goes to remote computers and the phone (`npm run gen:protocol`) |
+| `web/src/plugins/settings`, `projects`; the window header | Settings → Profiles; grouped rail and list, colour strip, **Profile ▸**, drag between groups, **Profile** field in Open folder; the chip |
+| `mobile/` | the same groups and chip from `HostWindow.profile` |
+| `web/src/core/shell/sounds.ts` | `ask` also for the `/nb` card (phase 1), the limit card and sign-in (phases 2–3) |
 
 ## Left to the builder
 
@@ -134,11 +227,13 @@ you"): today's permission, plan and question, and now the limit card and a sign-
   the same for Codex (`auth.json` in `CODEX_HOME`).
 - Where a login's name, plan and usage come from, and how a limit is detected from each backend.
 - How the session file is found and copied on a move (Claude keys it by the project path).
+- omp's folder variable: `PI_CODING_AGENT_DIR` per Pi's docs; check it on omp itself (it may be `PI_CONFIG_DIR` or
+  its own name).
 
 ## Phases
 
-1. **Profiles** (what the user needs now): profiles in Settings, project membership, grouping and marks, per-profile
-   agent folders, moving and deleting. One login per profile.
+1. **Profiles** (what the user needs now): profiles in Settings, project membership, grouping and marks on this
+   computer, remote ones and the phone, per-profile folders of all three agents, moving and deleting, the `/nb` card
+   and its sound. One login per agent per profile.
 2. **Several logins per profile**: the meter menu, the limit card, + Add login.
 3. **Sounds** for the limit card and sign-in (with phase 2; sign-in can come with phase 1).
-4. The phone: groups and the chip.
