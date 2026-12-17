@@ -53,4 +53,5 @@ export const OMP: AcpProfile = {
   },
 };
 
-export const ompBackend = () => acpBackend(OMP);
+/** `env`: a profile's omp folder (issue 776). */
+export const ompBackend = (env?: Record<string, string>) => acpBackend(OMP, env ? { env } : {});

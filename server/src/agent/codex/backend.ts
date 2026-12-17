@@ -11,9 +11,13 @@ import { envAgentContext } from '../../state.ts';
 import { loadCodexHistory, restoreCodexReplay } from './history.ts';
 import { array, itemId, record, string } from './map.ts';
 const real = (p: string) => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } };
-export function codexBackend(options: { connect?: (cwd?: string) => CodexConnection; /** the agent's state folder, for the replay history; default: the env-chosen one (tests) */ stateDir?: string } = {}): AgentBackend {
+export function codexBackend(options: {
+  connect?: (cwd?: string) => CodexConnection; /** the agent's state folder, for the replay history; default: the env-chosen one (tests) */ stateDir?: string;
+  /** a profile's CODEX_HOME, on top of the server's environment (issue 776); none: the server's own */ env?: Record<string, string>;
+} = {}): AgentBackend {
   const agentDir = () => options.stateDir ?? envAgentContext().stateDir;
-  const connect = options.connect ?? ((cwd?: string) => new CodexRpc({ cwd }));
+  const { env } = options;
+  const connect = options.connect ?? ((cwd?: string) => new CodexRpc({ cwd, ...(env ? { env: { ...process.env, ...env } } : {}) }));
   let metadata: CodexConnection | undefined;
   const sessions = new Set<CodexSession>();
   const links = new Map<string, Map<string, string>>();

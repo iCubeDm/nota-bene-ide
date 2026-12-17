@@ -68,6 +68,8 @@ export interface AgentBackend<M = Mode, E = EffortLevel> {
   readonly capabilities: Capabilities;
   /** Native metadata must not fall back to Claude transcript files. */
   nativeSessions?: boolean;
+  /** Claude's: the transcripts' folder, `<config folder>/projects`, of the agent's profile (issue 776); default the server's own. */
+  projectsDir?: string;
   close?(): Promise<void>;
   account?(): Promise<{ signedIn: boolean; required: boolean }>;
   /** A problem of this machine the agent works on with reduced powers (Claude Code on Windows without Git Bash); the

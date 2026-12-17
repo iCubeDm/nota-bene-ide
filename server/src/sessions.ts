@@ -104,16 +104,15 @@ function realOr(p: string): string {
 
 /** GET /sessions: every project's sessions; the ones without a cwd are dropped (they cannot be resumed in the right folder). */
 export async function listSessionsView(o: {
-  backend: Pick<AgentBackend, 'listSessions' | 'nativeSessions'>;
+  backend: Pick<AgentBackend, 'listSessions' | 'nativeSessions' | 'projectsDir'>;
   current: string | null;
   root: string;
-  projectsDir?: string;
   archived?: ReadonlySet<string>;
 }): Promise<SessionsView> {
   const list = await o.backend.listSessions();
   const sessions: SessionsView['sessions'] = [];
   for (const x of list) {
-    const cwd = x.cwd || (o.backend.nativeSessions ? null : cwdOf(x.sessionId, o.projectsDir));
+    const cwd = x.cwd || (o.backend.nativeSessions ? null : cwdOf(x.sessionId, o.backend.projectsDir));
     if (!cwd) continue;
     sessions.push({
       id: x.sessionId, title: titleOf(x) ?? '', at: x.lastModified, size: x.fileSize ?? 0, cwd: wirePath(realOr(cwd)),
@@ -206,7 +205,10 @@ export function deleteRoute(o: {
   });
 }
 
-/** The session a launch opens in `args.dir`: the one named, a new one, or the folder's last one (`native`: Codex, omp). */
+/**
+ * The session a launch opens in `args.dir`: the one named, a new one, or the folder's last one (`native`: Codex, omp).
+ * `projectsDir`: Claude's transcripts, of the folder's profile (issue 776).
+ */
 export function launchTarget(
   args: { dir: string; resume?: string; fork?: boolean; new?: boolean; native?: boolean },
   stateDir: string,

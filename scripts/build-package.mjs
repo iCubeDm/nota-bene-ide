@@ -47,7 +47,7 @@ export function packageJson() {
     repository: { type: 'git', url: 'git+https://github.com/iCubeDm/nota-bene-ide.git' },
     type: 'module',
     bin: { [BIN]: 'bin/nota-bene.mjs' },
-    files: ['bin/nota-bene.mjs', 'server/src/main.js', 'server/src/host.js', 'server/src/remote/cli.js', 'server/src/dictation', 'web/dist', 'README.md', 'CHANGELOG.md', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'codex/skills/nb', 'omp/skills/nb'],
+    files: ['bin/nota-bene.mjs', 'server/src/main.js', 'server/src/host.js', 'server/src/profileSdkWorker.js', 'server/src/remote/cli.js', 'server/src/dictation', 'web/dist', 'README.md', 'CHANGELOG.md', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'codex/skills/nb', 'omp/skills/nb'],
     engines: { node: NODE_RANGE },
     dependencies: runtimeDependencies(),
     keywords: ['claude', 'claude-code', 'codex', 'omp', 'ide', 'agent'],
@@ -95,6 +95,8 @@ export async function buildPackage({ out = path.join(ROOT, 'pkg'), skipWeb = fal
   // hostEntryFile looks for host.js beside the server bundle). At server/src/, like main.js, so that its dictationAssetDir()
   // finds pipelineWorker.mjs in server/src/dictation/ the same way.
   await build({ ...common, entryPoints: [path.join(ROOT, 'server/src/dictation/hostEntry.ts')], outfile: path.join(out, 'server/src/host.js') });
+  // a profile's Claude session helpers run in this worker (server/src/agent/claude/profileSdk.ts: workerFile finds it beside main.js)
+  await build({ ...common, entryPoints: [path.join(ROOT, 'server/src/agent/claude/profileSdkWorker.ts')], outfile: path.join(out, 'server/src/profileSdkWorker.js') });
   await build({ ...common, entryPoints: [path.join(ROOT, 'bin/nota-bene.mjs')], outfile: path.join(out, 'bin/nota-bene.mjs') });
   fs.chmodSync(path.join(out, 'bin/nota-bene.mjs'), 0o755);
 

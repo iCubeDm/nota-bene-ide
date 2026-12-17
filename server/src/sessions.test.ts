@@ -27,8 +27,9 @@ describe('listSessionsView cwd', () => {
         { sessionId: 'a', cwd: link, lastModified: 1, fileSize: 1 },
         { sessionId: 'b', cwd: '/nb-no-such-dir/x', lastModified: 2, fileSize: 1 },
       ],
+      projectsDir: dir,
     } as never;
-    const view = await listSessionsView({ backend, current: null, root: real, projectsDir: dir });
+    const view = await listSessionsView({ backend, current: null, root: real });
     // in the wire form: `C:/...` on Windows, the path itself on POSIX
     expect(view.sessions.map((s) => s.cwd)).toEqual([wirePath(real), '/nb-no-such-dir/x']);
     expect(view.root).toBe(wirePath(real));
@@ -100,8 +101,9 @@ describe('listSessionsView', () => {
         { sessionId: 'no-cwd', summary: 'C', lastModified: 30, fileSize: 300 },
         { sessionId: 'slash', summary: '/clear', lastModified: 40, fileSize: 400, cwd: '/nb-d' },
       ],
+      projectsDir: dir, // the agent's profile's transcripts (issue 776)
     };
-    const view = await listSessionsView({ backend, current: 'with-cwd', root: '/nb-a', projectsDir: dir });
+    const view = await listSessionsView({ backend, current: 'with-cwd', root: '/nb-a' });
     expect(view).toEqual({
       current: 'with-cwd',
       root: '/nb-a',

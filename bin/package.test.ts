@@ -128,10 +128,33 @@ it('the generated package.json: unscoped name, one bin, exact runtime deps only,
 
 it('ships compiled JS with the shared protocol inlined, and no TypeScript', () => {
   const files = tree(pkg).map((f) => toSlash(path.relative(pkg, f)));
-  expect(files).toEqual(expect.arrayContaining(['bin/nota-bene.mjs', 'server/src/main.js', 'server/src/host.js', 'server/src/dictation/pipelineWorker.mjs', 'server/src/dictation/npm-shrinkwrap.json', 'web/dist/index.html', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'README.md', 'package.json']));
+  expect(files).toEqual(expect.arrayContaining(['bin/nota-bene.mjs', 'server/src/main.js', 'server/src/host.js', 'server/src/profileSdkWorker.js', 'server/src/dictation/pipelineWorker.mjs', 'server/src/dictation/npm-shrinkwrap.json', 'web/dist/index.html', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'README.md', 'package.json']));
   expect(files.filter((f) => /\.tsx?$/.test(f))).toEqual([]);
   for (const f of ['bin/nota-bene.mjs', 'server/src/main.js', 'server/src/host.js']) expect(fs.readFileSync(path.join(pkg, f), 'utf8')).not.toContain('@nota-bene/shared');
   expect(fs.readFileSync(path.join(pkg, 'bin/nota-bene.mjs'), 'utf8').startsWith('#!/usr/bin/env node')).toBe(true);
+});
+
+it("issue 776: a profile's Claude sessions are read by the worker bundled beside main.js, under the profile's folder", () => {
+  fs.mkdirSync(path.join(tmp, 'node_modules'), { recursive: true });
+  const link = path.join(tmp, 'node_modules', '@anthropic-ai');
+  if (!fs.existsSync(link)) fs.symlinkSync(fileURLToPath(new URL('../node_modules/@anthropic-ai', import.meta.url)), link);
+  expect(fs.readFileSync(path.join(pkg, 'server/src/main.js'), 'utf8')).toContain('profileSdkWorker.js'); // workerFile() in the bundle
+  const config = path.join(tmp, 'profile-claude'), id = '0123abcd-0000-4000-8000-000000000776';
+  const dir = path.join(config, 'projects', project.replace(/[^a-zA-Z0-9]/g, '-'));
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${id}.jsonl`), `${JSON.stringify({ type: 'user', sessionId: id, cwd: project, uuid: '0123abcd-0000-4000-8000-000000000001', parentUuid: null, timestamp: '2026-12-17T10:00:00.000Z', message: { role: 'user', content: 'hello' } })}\n`);
+  // what profileSdk.ts asks of it, from a process of its own
+  const ask = path.join(tmp, 'ask-profile-worker.mjs');
+  fs.writeFileSync(ask, `import { Worker } from 'node:worker_threads';
+    const [worker, config, dir] = process.argv.slice(2);
+    const w = new Worker(worker, { env: { ...process.env, CLAUDE_CONFIG_DIR: config } });
+    w.on('message', (m) => { console.log(JSON.stringify(m)); process.exit(0); });
+    w.postMessage({ id: 1, fn: 'listSessions', args: [{ dir }] });`);
+  const r = spawnSync(process.execPath, [ask, path.join(pkg, 'server/src/profileSdkWorker.js'), config, project], { encoding: 'utf8', timeout: 15_000 });
+  expect(r.stderr).toBe('');
+  const reply = JSON.parse(r.stdout) as { ok: boolean; value: { sessionId: string }[] };
+  expect(reply.ok).toBe(true);
+  expect(reply.value.map((x) => x.sessionId)).toEqual([id]);
 });
 
 it('nota-bene remote runs from the package, its runtime deps installed beside it', () => {

@@ -48,6 +48,14 @@ function keyOf(root: string): string {
   return path.join(realpathNative(head), ...rest);
 }
 
+/** A folder whose profile cannot be resolved: its agent does not start, and this says why (issue 776). */
+export class ProfileMissingError extends Error {
+  constructor() {
+    super("This folder's profile is gone. Move the project to a profile in Settings → Profiles.");
+    this.name = 'ProfileMissingError';
+  }
+}
+
 /**
  * The profile store. A missing file is a fresh state: every folder is `main`. A file that cannot be read or parsed is
  * not: `profileOf` answers `'missing'` for every folder (a work folder must never fall back to the personal account),
@@ -127,6 +135,14 @@ export class ProfileStore {
     if (!d) return 'missing';
     const id = d.folders[keyOf(root)] ?? MAIN;
     return id === MAIN || d.profiles.some((p) => p.id === id) ? id : 'missing';
+  }
+
+  /** The profile `root`'s agents run under; throws ProfileMissingError when it cannot be resolved, never answering main. */
+  resolve(root: string): ProfileId {
+    let id: ProfileId | 'missing';
+    try { id = this.profileOf(root); } catch { id = 'missing'; } // a store it cannot read (EACCES) knows no profile either
+    if (id === 'missing') throw new ProfileMissingError();
+    return id;
   }
 
   /** `main` takes the folder out of the file. */

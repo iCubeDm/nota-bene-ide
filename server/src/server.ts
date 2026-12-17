@@ -65,9 +65,9 @@ export type ServerOptions = {
   /** idle compaction timing and the settings.json check (tests shorten / stub them) */
   idle?: IdleConfig;
   idleOffInSettings?: () => boolean;
-  /** what records an agent's stats updates and limit hits, by its provider (issue 675: every agent, not the first alone);
-   *  main.ts gives Claude's, tests leave the real store alone */
-  usage?: (provider: AgentProvider) => { onStats?: (s: Stats) => void; onLimit?: (info: unknown) => void };
+  /** what records an agent's stats updates and limit hits, by its provider (issue 675: every agent, not the first alone) and
+   *  its folder's profile (issue 776: its account's); main.ts gives Claude's, tests leave the real store alone */
+  usage?: (provider: AgentProvider, cwd: string) => { onStats?: (s: Stats) => void; onLimit?: (info: unknown) => void };
   /** the `! cmd` runner's timing and environment (tests shorten the timeout and the kill delay) */
   shell?: { timeoutMs?: number; killMs?: number; env?: () => NodeJS.ProcessEnv };
   /**
@@ -89,8 +89,9 @@ export type ServerOptions = {
   remote?: RemoteKeeper;
   /** which agent this is and where its data lives (main.ts); default: the one NOTA_BENE_AGENT chose */
   agent?: AgentContext;
-  /** a backend for an agent of `provider` (main.ts; tests pass fakes) */
-  backends: (provider: AgentProvider) => AgentBackend;
+  /** a backend for an agent of `provider` in `cwd`, under that folder's profile (main.ts; tests pass fakes); throws
+   *  ProfileMissingError for a folder whose profile is gone (issue 776): no agent opens */
+  backends: (provider: AgentProvider, cwd: string) => AgentBackend;
   /**
    * The launcher's server (main.ts): its agents are kept beside its registry entry (`<port>.agents.json`), and a
    * relaunch of the same launch (this launcher pid: a crash; this nonce: a restart or an update) reopens them under their ids
@@ -259,7 +260,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       if (x.id !== undefined && agents.has(x.id)) throw new Error(`agent ${x.id} is open already`);
       let id = x.id ?? '';
       while (!id || agents.has(id)) id = newAgentId(x.provider);
-      const added = await startAgent(s, { agent: agentContext(x.provider), id, cwd: x.cwd, backend: x.backend, ...(x.resume ? { resume: x.resume } : {}), ...(x.fork ? { fork: true } : {}), ...o.usage?.(x.provider) });
+      const added = await startAgent(s, { agent: agentContext(x.provider), id, cwd: x.cwd, backend: x.backend, ...(x.resume ? { resume: x.resume } : {}), ...(x.fork ? { fork: true } : {}), ...o.usage?.(x.provider, x.cwd) });
       if (closing || exiting) {
         await added.close(); // the close has already gone through the map: this one would outlive it
         throw new Error('the server is stopping');
@@ -269,7 +270,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       return id;
     };
     const launchAgent = () => openAgent({
-      provider: agent.provider, cwd: o.cwd, backend: o.backends(agent.provider),
+      provider: agent.provider, cwd: o.cwd, backend: o.backends(agent.provider, o.cwd),
       ...(o.resume ? { resume: o.resume } : {}), ...(o.fork ? { fork: true } : {}), ...(o.id ? { id: o.id } : {}),
     });
     if (!same && !o.home) await launchAgent();
@@ -423,8 +424,9 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
           && (b.session === undefined || a.session()?.toLowerCase() === String(b.session).toLowerCase()));
         if (have) return { status: 200, body: { agent: have.id, opened: false, ...shown(have) } };
       }
-      const target = launchTarget({ dir: root, resume: b.session as string | undefined, fork: b.fork === true, new: b.mode === 'new', native: provider !== 'claude' }, agentContext(provider).stateDir);
-      const id = await openAgent({ provider, cwd: root, backend: o.backends(provider), ...target });
+      const backend = o.backends(provider, root);
+      const target = launchTarget({ dir: root, resume: b.session as string | undefined, fork: b.fork === true, new: b.mode === 'new', native: provider !== 'claude' }, agentContext(provider).stateDir, backend.projectsDir);
+      const id = await openAgent({ provider, cwd: root, backend, ...target });
       return { status: 200, body: { agent: id, opened: true, ...shown(agents.get(id)!) } };
     };
     // one at a time: two asks for one folder (a double click, a page and a launcher) open one agent
@@ -460,8 +462,9 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
         const provider = parseProvider(k.provider);
         if (!AGENT_ID.test(k.id) || !k.id.startsWith(`${provider}-`)) throw new Error(`not an agent id: ${k.id}`);
         if (!fs.statSync(k.root, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`the folder of agent ${k.id} is gone: ${k.root}`);
-        const target = launchTarget({ dir: k.root, ...(k.session ? { resume: k.session } : {}), native: provider !== 'claude' }, agentContext(provider).stateDir);
-        await openAgent({ provider, cwd: k.root, backend: o.backends(provider), id: k.id, ...target });
+        const backend = o.backends(provider, k.root);
+        const target = launchTarget({ dir: k.root, ...(k.session ? { resume: k.session } : {}), native: provider !== 'claude' }, agentContext(provider).stateDir, backend.projectsDir);
+        await openAgent({ provider, cwd: k.root, backend, id: k.id, ...target });
       } catch (e) {
         report('agents', e); // that one is dropped: its folder is gone, or its backend would not start
       } finally {

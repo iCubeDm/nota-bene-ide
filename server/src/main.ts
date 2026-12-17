@@ -7,6 +7,7 @@ import { fakeFromScript } from './agent/fake.ts';
 import { codexBackend } from './agent/codex/backend.ts';
 import { ompBackend } from './agent/acp/omp.ts';
 import { sdkBackend } from './agent/claude/sdk.ts';
+import type { ProviderBackend as AgentBackend } from './agent/types.ts';
 import { RemoteKeeper } from './remote/keeper.ts';
 import { startServer } from './server.ts';
 import { HANDOVER } from './updater.ts';
@@ -14,7 +15,8 @@ import { hitRecorder, limitRecorder } from './usage/routes.ts';
 import { UsageStore } from './usage/store.ts';
 import { launchTarget } from './sessions.ts';
 import { migratePrefs } from './prefsMigration.ts';
-import { AGENT_ID, agentContext, serverStateDir } from './state.ts';
+import { AGENT_ID, agentContext, serverStateDir, stateBaseDir } from './state.ts';
+import { ProfileMissingError, ProfileStore, agentEnv, profileDirs, type ProfileId } from './profiles.ts';
 import { parseProvider, type AgentProvider } from './agent/provider.ts';
 import { pidAlive, realpathNative, samePath } from './platform.ts';
 import { packageVersion } from './version.ts';
@@ -130,6 +132,37 @@ export function takeFold(env: NodeJS.ProcessEnv): boolean {
 
 const FOLD_LOOK_MS = 30_000; // two quiet looks in a row: a window with no tab for about a minute folds in
 
+/**
+ * A backend per agent, as a window had its own (the ACP one keeps a session slot per instance), running in the folders of
+ * the profile `cwd` belongs to (issue 776). A folder whose profile cannot be resolved gets none: ProfileMissingError,
+ * never the main profile's folders. `base`: the state folder the profiles' folders are in.
+ */
+export function backendFactory(store: ProfileStore, base: string = stateBaseDir()): (p: AgentProvider, cwd: string) => AgentBackend {
+  return (p, cwd) => {
+    const env = agentEnv(store.resolve(cwd), p, base);
+    return p === 'codex' ? codexBackend({ stateDir: agentContext(p).stateDir, env }) : p === 'omp' ? ompBackend(env) : sdkBackend({ env });
+  };
+}
+
+/**
+ * What records a Claude agent's limit readings and hits: one pair per profile, on its own usage store (its account's), shared
+ * by its agents: each remembers the last reading, so a pair per agent would record the account's twice.
+ */
+function claudeUsage(store: ProfileStore) {
+  const pairs = new Map<ProfileId, { onStats: ReturnType<typeof limitRecorder>; onLimit: ReturnType<typeof hitRecorder> }>();
+  return (cwd: string) => {
+    let id: ProfileId;
+    try { id = store.resolve(cwd); } catch { return {}; } // its agent has not started either
+    let pair = pairs.get(id);
+    if (!pair) {
+      const dir = profileDirs(id)?.usage;
+      const usage = () => (dir ? new UsageStore('claude', dir) : new UsageStore('claude'));
+      pairs.set(id, pair = { onStats: limitRecorder(usage()), onLimit: hitRecorder(usage()) });
+    }
+    return pair;
+  };
+}
+
 async function main(): Promise<void> {
   dropInheritedLauncherEnv(process.env, process.ppid);
   let args: ReturnType<typeof parseArgs>;
@@ -146,20 +179,20 @@ async function main(): Promise<void> {
     console.error('[prefs] could not bring in the older settings:', e);
   }
   const agent = agentContext(parseProvider(args.agent));
-  // a backend per agent, as a window had its own (the ACP one keeps a session slot per instance)
-  const backendFor = (p: AgentProvider) => (p === 'codex' ? codexBackend({ stateDir: agentContext(p).stateDir }) : p === 'omp' ? ompBackend() : sdkBackend());
+  const profiles = new ProfileStore();
   // --fake (the launcher's tests): every agent plays the same script
   const script = args.fake ? JSON.parse(fs.readFileSync(args.fake, 'utf8')) : undefined;
-  const backends = script ? () => fakeFromScript(script, args.dir) : backendFor;
+  const backends = script ? () => fakeFromScript(script, args.dir) : backendFactory(profiles);
   const native = args.agent === 'codex' || args.agent === 'omp';
+  // the folder's last session, while its profile still has its transcript (a folder whose profile is gone stops here)
+  const target = args.home ? {} : launchTarget({ ...args, native }, agent.stateDir, native ? undefined : backends(agent.provider, args.dir).projectsDir);
   // the launcher's launch nonce (public, but it stays out of the agent's and the `!` commands' environment all the same)
   const nonce = isNonce(process.env.NOTA_BENE_NONCE) ? process.env.NOTA_BENE_NONCE : undefined;
   delete process.env.NOTA_BENE_NONCE;
   const pluginVersion = takePluginVersion(process.env);
   const fold = takeFold(process.env);
   const webDist = fileURLToPath(new URL('../../web/dist', import.meta.url));
-  // one pair for every Claude agent: each remembers the last reading, so a pair per agent would record the account's twice
-  const claudeUsage = { onStats: limitRecorder(new UsageStore('claude')), onLimit: hitRecorder(new UsageStore('claude')) };
+  const usageOf = claudeUsage(profiles);
   let started: Awaited<ReturnType<typeof startServer>>;
   try {
     started = await startServer({
@@ -167,12 +200,12 @@ async function main(): Promise<void> {
       port: args.port,
       ...(args.id ? { id: args.id } : {}),
       ...(args.home ? { home: true } : {}),
-      ...launchTarget({ ...args, native }, agent.stateDir),
+      ...target,
       agent,
       backends,
       webDist,
       allowedOrigins: args.allowOrigins,
-      ...(args.fake ? {} : { usage: (provider) => (provider === 'claude' ? claudeUsage : {}) }),
+      ...(args.fake ? {} : { usage: (provider, cwd) => (provider === 'claude' ? usageOf(cwd) : {}) }),
       ...(nonce ? { nonce } : {}),
       ...(pluginVersion ? { pluginVersion } : {}),
       audit: {},
@@ -248,6 +281,10 @@ if (process.argv[1] && samePath(realpathNative(process.argv[1]), realpathNative(
     if (e instanceof SecretError) {
       console.error(`Nota Bene: ${e.message}`); // one clear line, not a stack: the user has to fix a file
       process.exit(1);
+    }
+    if (e instanceof ProfileMissingError) { // issue 776: the launch's folder names a profile that is gone; a relaunch cannot help
+      console.error(`Nota Bene: ${e.message}`);
+      process.exit(NO_AGENT_BINARY);
     }
     if (e instanceof Error && /^Native CLI binary .* not found/.test(e.message)) { // the SDK's word for a missing optional binary
       console.error('Nota Bene: this install has no Claude Code binary (it was installed with --omit=optional). Reinstall without that flag, or start a Codex window with --agent codex.');
