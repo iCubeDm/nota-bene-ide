@@ -34,8 +34,19 @@ function parse(data: unknown): Data | null {
   return ok && Object.values(folders).every(isStr) ? { profiles, folders: folders as Record<string, ProfileId> } : null;
 }
 
-/** The key of a folder: its real path (a symlink and its target are one folder); a path not there yet, as resolved. */
-const keyOf = (root: string): string => realpathNative(root);
+/**
+ * The key of a folder: its real path (a symlink and its target are one folder). A path not there yet is its nearest
+ * existing ancestor's real path plus the rest, so the key stays the same once the folder is created.
+ */
+function keyOf(root: string): string {
+  let head = path.resolve(root);
+  const rest: string[] = [];
+  while (!fs.existsSync(head) && path.dirname(head) !== head) {
+    rest.unshift(path.basename(head));
+    head = path.dirname(head);
+  }
+  return path.join(realpathNative(head), ...rest);
+}
 
 /**
  * The profile store. A missing file is a fresh state: every folder is `main`. A file that cannot be read or parsed is

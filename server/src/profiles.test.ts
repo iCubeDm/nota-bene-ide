@@ -29,7 +29,7 @@ it('create then profileOf after assign', () => {
   s.assign('/tmp/x/work-api', w.id);
   expect(s.profileOf('/tmp/x/work-api')).toBe(w.id);
   expect(s.profileOf('/tmp/x/other')).toBe('main');
-  expect(s.foldersOf(w.id)).toEqual([path.resolve('/tmp/x/work-api')]);
+  expect(s.foldersOf(w.id)).toEqual([path.join(fs.realpathSync.native('/tmp'), 'x', 'work-api')]);
   s.assign('/tmp/x/work-api', 'main');
   expect(s.profileOf('/tmp/x/work-api')).toBe('main');
   expect(s.foldersOf(w.id)).toEqual([]);
@@ -45,6 +45,20 @@ it('profileOf follows the real path', () => {
   s.assign(link, w.id);
   expect(s.profileOf(target)).toBe(w.id);
   expect(s.profileOf(link)).toBe(w.id);
+});
+
+it('a folder assigned before it exists keeps its profile once it is created, under a symlinked ancestor', () => {
+  const s = new ProfileStore();
+  const w = s.create({ name: 'Work', colour: PALETTE[1] });
+  const real = path.join(home, 'real');
+  const link = path.join(home, 'link');
+  fs.mkdirSync(real);
+  fs.symlinkSync(real, link);
+  const via = path.join(link, 'sub', 'new');
+  s.assign(via, w.id);
+  fs.mkdirSync(via, { recursive: true });
+  expect(s.profileOf(via)).toBe(w.id);
+  expect(s.profileOf(path.join(real, 'sub', 'new'))).toBe(w.id);
 });
 
 it('profileOf is missing for a removed profile or a torn file', () => {
