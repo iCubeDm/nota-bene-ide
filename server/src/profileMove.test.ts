@@ -83,15 +83,16 @@ it('moveSessions moves a Claude transcript and its subagent folder, leaves none 
   expect(fs.readFileSync(path.join(to, `${S1}.jsonl`), 'utf8')).toBe('transcript');
 });
 
-it('moves only the Codex rollouts of that folder', () => {
+it('leaves the Codex rollouts in place and counts only that folder\'s', () => {
   const work = new ProfileStore(base).create({ name: 'Work', colour: PALETTE[1] });
   const day = path.join('sessions', '2026', '12', '17');
   put(path.join(main.codex, day, 'rollout-a.jsonl'), rollout(root, 'a'));
   put(path.join(main.codex, day, 'rollout-b.jsonl'), rollout('/tmp/other', 'b'));
   const moved = moveSessions(root, MAIN, work.id, { base, main });
-  expect(moved).toMatchObject({ claude: 0, codex: 1 });
-  expect(fs.readFileSync(path.join(profileDirs(work.id, base)!.codex, day, 'rollout-a.jsonl'), 'utf8')).toBe(rollout(root, 'a'));
-  expect(fs.existsSync(path.join(main.codex, day, 'rollout-a.jsonl'))).toBe(false);
+  // Codex indexes its threads in its own database: a moved file would not be listed (issue 781)
+  expect(moved).toEqual({ claude: 0, codex: 0, codexKept: 1, kept: [] });
+  expect(fs.existsSync(path.join(profileDirs(work.id, base)!.codex, day, 'rollout-a.jsonl'))).toBe(false);
+  expect(fs.existsSync(path.join(main.codex, day, 'rollout-a.jsonl'))).toBe(true);
   expect(fs.existsSync(path.join(main.codex, day, 'rollout-b.jsonl'))).toBe(true);
 });
 
@@ -101,6 +102,7 @@ it('move refuses a working folder with 409 and moves nothing', async () => {
   const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
   const transcript = path.join(main.claude, 'projects', projectFolder(root), `${S1}.jsonl`);
   put(transcript);
+  put(path.join(main.codex, 'sessions', 'rollout-a.jsonl'), rollout(root, 'a'));
   const r = await s.post('/system/profiles/move', { root, id: work.id });
   expect(r.status).toBe(409);
   expect(await r.text()).toBe('busy');
@@ -111,12 +113,12 @@ it('move refuses a working folder with 409 and moves nothing', async () => {
   working = false;
   const ok = await s.post('/system/profiles/move', { root, id: work.id });
   expect(ok.status).toBe(200);
-  expect(await ok.json()).toEqual({ moved: { claude: 1, codex: 0 } });
+  expect(await ok.json()).toEqual({ moved: { claude: 1, codex: 0 }, codexKept: 1 });
   expect(fs.existsSync(transcript)).toBe(false);
   expect(s.profiles.profileOf(root)).toBe(work.id);
   expect(s.calls).toEqual([`stop ${root}`, `reopen ${root}`]);
   // to its own profile: nothing to do; to an unknown one: 404
-  expect(await (await s.post('/system/profiles/move', { root, id: work.id })).json()).toEqual({ moved: { claude: 0, codex: 0 } });
+  expect(await (await s.post('/system/profiles/move', { root, id: work.id })).json()).toEqual({ moved: { claude: 0, codex: 0 }, codexKept: 0 });
   expect(s.calls.length).toBe(2);
   expect((await s.post('/system/profiles/move', { root, id: 'zzzzzz' })).status).toBe(404);
   expect((await s.post('/system/profiles/move', { root: 'rel', id: work.id })).status).toBe(400);
@@ -128,20 +130,50 @@ it('delete with main moves the sessions and reassigns', async () => {
   s.profiles.assign(root, work.id);
   const dirs = profileDirs(work.id, base)!;
   put(path.join(dirs.claude, 'projects', projectFolder(root), `${S1}.jsonl`), 'transcript');
-  put(path.join(dirs.codex, 'sessions', '2026', '12', '17', 'rollout-a.jsonl'), rollout(root, 'a'));
+  const codex = path.join(dirs.codex, 'sessions', '2026', '12', '17', 'rollout-a.jsonl');
+  put(codex, rollout(root, 'a'));
   expect((await s.post('/system/profiles/delete', { id: MAIN, projects: 'main' })).status).toBe(400);
   expect((await s.post('/system/profiles/delete', { id: 'zzzzzz', projects: 'main' })).status).toBe(404);
   expect((await s.post('/system/profiles/delete', { id: work.id, projects: 'elsewhere' })).status).toBe(400);
+  // a Codex conversation of the folder cannot move: the profile stays, nothing is touched
+  const held = await s.post('/system/profiles/delete', { id: work.id, projects: 'main' });
+  expect(held.status).toBe(409);
+  expect(await held.json()).toEqual({ codexKept: 1 });
+  expect(s.profiles.get(work.id)).not.toBeNull();
+  expect(fs.existsSync(codex)).toBe(true);
+  expect(s.signOuts).toEqual([]);
+  expect(s.calls).toEqual([]);
+  fs.writeFileSync(codex, rollout('/tmp/other', 'a')); // now another folder's: it goes to the trash with the profile
   const r = await s.post('/system/profiles/delete', { id: work.id, projects: 'main' });
   expect(r.status).toBe(200);
-  expect(await r.json()).toEqual({ moved: { claude: 1, codex: 1 } });
+  expect(await r.json()).toEqual({ moved: { claude: 1, codex: 0 } });
   expect(fs.readFileSync(path.join(main.claude, 'projects', projectFolder(root), `${S1}.jsonl`), 'utf8')).toBe('transcript');
-  expect(fs.existsSync(path.join(main.codex, 'sessions', '2026', '12', '17', 'rollout-a.jsonl'))).toBe(true);
   expect(s.profiles.profileOf(root)).toBe(MAIN);
   expect(s.profiles.get(work.id)).toBeNull();
   expect(fs.existsSync(path.join(base, 'profiles', work.id))).toBe(false);
   expect(trashed('profiles', work.id)).toBe(true);
   expect(s.signOuts).toEqual([['claude', { CLAUDE_CONFIG_DIR: dirs.claude }], ['codex', { CODEX_HOME: dirs.codex }]]);
+  expect(s.calls).toEqual([`stop ${root}`, `reopen ${root}`]);
+  expect(s.profiles.foldersOf(work.id)).toEqual([]);
+});
+
+it('delete with main keeps the profile when a file of the folder cannot move, and says what stayed', async () => {
+  const s = await serve();
+  const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+  s.profiles.assign(root, work.id);
+  const from = path.join(profileDirs(work.id, base)!.claude, 'projects', projectFolder(root));
+  put(path.join(from, `${S1}.jsonl`), 'transcript');
+  put(path.join(from, 'memory', 'MEMORY.md'), 'work');
+  put(path.join(main.claude, 'projects', projectFolder(root), 'memory', 'MEMORY.md'), 'personal');
+  const r = await s.post('/system/profiles/delete', { id: work.id, projects: 'main' });
+  expect(r.status).toBe(409);
+  expect(await r.json()).toEqual({ kept: [path.join(from, 'memory', 'MEMORY.md')], moved: { claude: 1, codex: 0 } });
+  expect(fs.readFileSync(path.join(from, 'memory', 'MEMORY.md'), 'utf8')).toBe('work');
+  expect(fs.readFileSync(path.join(main.claude, 'projects', projectFolder(root), 'memory', 'MEMORY.md'), 'utf8')).toBe('personal');
+  expect(s.profiles.get(work.id)).not.toBeNull();
+  expect(s.profiles.profileOf(root)).toBe(work.id);
+  expect(fs.existsSync(path.join(base, 'trash'))).toBe(false);
+  expect(s.signOuts).toEqual([]);
   expect(s.calls).toEqual([`stop ${root}`, `reopen ${root}`]);
 });
 
@@ -169,7 +201,8 @@ it('delete with remove trashes the profile folder (under the trash of the test\'
   expect(s.icons.version(work.id)).toBeNull();
   expect(fs.existsSync(path.join(base, 'trash', 'profile-icons'))).toBe(true);
   expect(icon).toBeTruthy();
-  // the folder's profile is gone: it does not fall back to main
-  expect(s.profiles.profileOf(root)).toBe('missing');
+  // the person asked to forget its projects: no assignment to the gone profile is left, the folder is main's again
+  expect(s.profiles.profileOf(root)).toBe(MAIN);
+  expect(s.profiles.foldersOf(work.id)).toEqual([]);
   expect(s.calls).toEqual([`stop ${root}`]); // nothing to reopen: its sessions are in the trash
 });

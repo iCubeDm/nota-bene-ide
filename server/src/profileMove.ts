@@ -1,5 +1,5 @@
-// A project moves to another profile with its conversations (issue 776): its Claude transcripts and Codex rollouts go from
-// one profile's folders into the other's. Moves, never copies; a name the target already has stays where it is, reported.
+// A project moves to another profile with its conversations (issue 776): its Claude transcripts go from one profile's
+// folder into the other's. Moves, never copies; a name the target already has stays where it is, reported.
 import fs from 'node:fs';
 import path from 'node:path';
 import { projectFolder } from './agent/claude/times.ts';
@@ -89,21 +89,21 @@ function moveInto(src: string, dst: string, kept: string[]): boolean {
 }
 
 /**
- * Moves `root`'s sessions from profile `from` to `to`: Claude's project folder (transcripts and their subagent folders),
- * Codex's rollouts of that folder to the same relative path. Counts the transcripts and rollouts moved; `kept` lists what
- * stayed. omp sessions are not moved: its folder layout is unverified (issue 781).
+ * Moves `root`'s sessions from profile `from` to `to`: Claude's project folder (transcripts and their subagent folders).
+ * Counts the transcripts moved; `kept` lists what stayed (a same name, a failed rename). `codexKept`: the folder's Codex
+ * conversations, which stay where they are (`codex` is always 0).
  */
-export function moveSessions(root: string, from: ProfileId, to: ProfileId, o: Where = {}): { claude: number; codex: number; kept: string[] } {
+export function moveSessions(root: string, from: ProfileId, to: ProfileId, o: Where = {}): { claude: number; codex: number; codexKept: number; kept: string[] } {
   const a = folders(from, o), b = folders(to, o);
   const kept: string[] = [];
-  let claude = 0, codex = 0;
+  let claude = 0;
   for (const dir of claudeProjects(root, a.claude)) {
     const target = path.join(b.claude, 'projects', path.basename(dir));
     for (const n of fs.readdirSync(dir)) if (moveInto(path.join(dir, n), path.join(target, n), kept) && n.endsWith('.jsonl')) claude++;
     try { fs.rmdirSync(dir); } catch { /* something stayed */ }
   }
-  for (const r of codexRollouts(root, a.codex)) if (moveInto(path.join(a.codex, r.rel), path.join(b.codex, r.rel), kept)) codex++;
-  return { claude, codex, kept };
+  // Codex lists its threads from its own database, which a moved rollout is not in; omp's layout is unverified (issue 781)
+  return { claude, codex: 0, codexKept: codexRollouts(root, a.codex).length, kept };
 }
 
 /** The ids of `root`'s sessions under profile `id`: Claude's transcripts, Codex's threads. */

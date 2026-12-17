@@ -92,12 +92,6 @@ export function profileRoutes(o: {
       return run;
     }).catch((e: unknown) => (e instanceof SyntaxError || (e instanceof Error && e.message === 'body too large') ? text(res, 400, 'bad request') : fail(res, route, e)));
   };
-  /** the sessions' move; what stayed (a same name in the target, a failed rename) is reported */
-  const move = (root: string, from: ProfileId, to: ProfileId, route: string) => {
-    const { kept, ...moved } = moveSessions(root, from, to, where);
-    if (kept.length) reportError(o.hub, route, new Error(`left in place: ${kept.join(', ')}`));
-    return moved;
-  };
   const idOf = (req: IncomingMessage) => {
     const id = new URL(req.url ?? '/', 'http://x').searchParams.get('id');
     return id !== null && o.profiles.get(id) ? id : null;
@@ -138,22 +132,25 @@ export function profileRoutes(o: {
       const root = b.root, to = b.id;
       if (!o.profiles.get(to)) return text(res, 404, 'no such profile');
       const from = o.profiles.profileOf(root);
-      if (from === to) return json(res, 200, { moved: NONE });
+      if (from === to) return json(res, 200, { moved: NONE, codexKept: 0 });
       if (agents.working(root)) return text(res, 409, 'busy');
       const back = await agents.stop(root);
-      let moved = NONE;
+      let r = { ...NONE, codexKept: 0, kept: [] as string[] };
       try {
-        if (from !== 'missing') moved = move(root, from, to, '/system/profiles/move'); // a gone profile's sessions went with it
+        if (from !== 'missing') r = moveSessions(root, from, to, where); // a gone profile's sessions went with it
         o.profiles.assign(root, to);
       } finally {
         await back(true);
       }
-      json(res, 200, { moved });
+      // what stayed is still in the source profile, which stands: reported, the folder moves all the same
+      if (r.kept.length) reportError(o.hub, '/system/profiles/move', new Error(`left in place: ${r.kept.join(', ')}`));
+      json(res, 200, { moved: { claude: r.claude, codex: r.codex }, codexKept: r.codexKept });
     }),
 
     // `projects`: `main` moves the profile's projects with their sessions to main; `remove` forgets them, their sessions
-    // going to the trash with the profile's folder. Its sign-ins are signed out first (a failure is reported, the delete
-    // goes on); its folders stay assigned to it, so they never fall back to main unasked
+    // going to the trash with the profile's folder. Either way its folders are main's after. `main` stops at 409, the
+    // profile left whole, while a session of its projects cannot move: a Codex one (none moves), or a file that stays.
+    // Then its sign-ins are signed out (a failure is reported, the delete goes on)
     '/system/profiles/delete': post('/system/profiles/delete', async (b, res) => {
       if (typeof b.id !== 'string' || (b.projects !== 'main' && b.projects !== 'remove')) return text(res, 400, 'bad request');
       if (b.id === MAIN) return text(res, 400, 'the main profile cannot be deleted');
@@ -161,24 +158,31 @@ export function profileRoutes(o: {
       if (!o.profiles.get(id)) return text(res, 404, 'no such profile');
       const folders = o.profiles.foldersOf(id);
       if (folders.some((f) => agents.working(f))) return text(res, 409, 'busy');
+      const codexKept = toMain ? folders.reduce((n, f) => n + sessionsOf(f, id, where).codex.length, 0) : 0;
+      if (codexKept) return json(res, 409, { codexKept });
       const backs: ((again: boolean) => Promise<void>)[] = [];
       for (const f of folders) backs.push(await agents.stop(f));
       const moved = { ...NONE };
       let done = false;
       try {
+        const base = o.base ?? stateBaseDir();
+        const errors: string[] = [];
+        const kept: string[] = [];
+        for (const f of folders) {
+          if (toMain) {
+            const m = moveSessions(f, id, MAIN, where);
+            moved.claude += m.claude;
+            kept.push(...m.kept);
+            if (!m.kept.length) o.profiles.assign(f, MAIN); // one that left something stays in the profile, with it
+          } else {
+            errors.push(...forgetProject(f, sessionsOf(f, id, where), base));
+            o.profiles.assign(f, MAIN);
+          }
+        }
+        if (kept.length) return json(res, 409, { kept, moved });
         const dirs = profileDirs(id, o.base)!;
         for (const [provider, env] of [['claude', { CLAUDE_CONFIG_DIR: dirs.claude }], ['codex', { CODEX_HOME: dirs.codex }]] as const) {
           try { await signOut(provider, env); } catch (e) { reportError(o.hub, '/system/profiles/delete', e); }
-        }
-        const base = o.base ?? stateBaseDir();
-        const errors: string[] = [];
-        for (const f of folders) {
-          if (toMain) {
-            const m = move(f, id, MAIN, '/system/profiles/delete');
-            moved.claude += m.claude;
-            moved.codex += m.codex;
-            o.profiles.assign(f, MAIN);
-          } else errors.push(...forgetProject(f, sessionsOf(f, id, where), base));
         }
         const now = Date.now();
         if (fs.existsSync(path.join(base, 'profiles', id))) errors.push(...moveToTrash(base, 'profiles', [id], now).errors);
