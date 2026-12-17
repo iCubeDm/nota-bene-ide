@@ -1,0 +1,136 @@
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { EventHub } from './hub.ts';
+import { copyMain, mainFolders } from './profileCopy.ts';
+import { profileIconRoute, profileRoutes } from './profileRoutes.ts';
+import { MAIN, PALETTE, ProfileStore, profileDirs } from './profiles.ts';
+import { ProjectIconStore } from './projectIcon.ts';
+
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('body-a')]);
+
+let base: string;
+const closers: (() => Promise<void>)[] = [];
+beforeEach(() => { base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nb-profroutes-'))); });
+afterEach(async () => {
+  while (closers.length) await closers.pop()!();
+  fs.rmSync(base, { recursive: true, force: true });
+});
+
+async function serve(copy?: (to: string) => void, windowRoot = '/tmp/work') {
+  const profiles = new ProfileStore(base);
+  const icons = new ProjectIconStore({ dir: path.join(base, 'profile-icons'), plain: true });
+  const hub = new EventHub();
+  const routes = { ...profileRoutes({ hub, profiles, icons, base, ...(copy ? { copyMain: copy } : {}) }), ...profileIconRoute({ store: icons, profiles, root: () => windowRoot, hub }) };
+  const srv = http.createServer((req, res) => (routes[new URL(req.url!, 'http://x').pathname] ?? ((_q, r) => { r.writeHead(404); r.end(); }))(req, res));
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+  closers.push(() => new Promise<void>((r) => srv.close(() => r())));
+  const url = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
+  const save = (body: unknown) => fetch(`${url}/system/profiles/save`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const list = async () => ((await (await fetch(`${url}/system/profiles`)).json()) as { profiles: { id: string; name: string; colour: string; icon?: string; folder: string | null }[] }).profiles;
+  return { url, save, list, profiles, icons };
+}
+
+it('create, rename and recolour round-trip through the list', async () => {
+  const s = await serve();
+  expect((await s.list()).map((p) => [p.id, p.folder])).toEqual([[MAIN, null]]);
+  const made = (await (await s.save({ name: ' Work ', colour: PALETTE[1] })).json()) as { id: string; name: string };
+  expect(made.name).toBe('Work');
+  let list = await s.list();
+  expect(list.map((p) => p.name)).toEqual(['Personal', 'Work']);
+  expect(list[1]!.folder).toBe(profileDirs(made.id, base)!.claude);
+  expect((await s.save({ id: made.id, name: 'Office', colour: PALETTE[2] })).status).toBe(200);
+  expect((await s.save({ id: MAIN, name: 'Home', colour: PALETTE[3], copyMain: true })).status).toBe(200);
+  list = await s.list();
+  expect(list.map((p) => [p.name, p.colour])).toEqual([['Home', PALETTE[3]], ['Office', PALETTE[2]]]);
+  expect(list[0]!.folder).toBeNull();
+  expect((await s.save({ id: 'nope00', name: 'X', colour: PALETTE[0] })).status).toBe(404);
+});
+
+it('an empty or duplicate name, or a colour outside the palette, is 400', async () => {
+  const s = await serve();
+  const made = (await (await s.save({ name: 'Work', colour: PALETTE[1] })).json()) as { id: string };
+  expect((await s.save({ name: 'work', colour: PALETTE[1] })).status).toBe(400);
+  expect((await s.save({ name: 'personal', colour: PALETTE[1] })).status).toBe(400);
+  expect((await s.save({ name: '  ', colour: PALETTE[1] })).status).toBe(400);
+  expect((await s.save({ name: 'Other', colour: '#123456' })).status).toBe(400);
+  expect((await s.save({ id: made.id, name: 'Work', colour: PALETTE[4] })).status).toBe(200); // its own name is not taken
+  expect((await s.list()).length).toBe(2);
+});
+
+it('copyMain: true on create copies for the new id only; an update ignores it', async () => {
+  const calls: string[] = [];
+  const s = await serve((to) => void calls.push(to));
+  const made = (await (await s.save({ name: 'Work', colour: PALETTE[1], copyMain: true })).json()) as { id: string };
+  await s.save({ id: made.id, name: 'Work2', colour: PALETTE[1], copyMain: true });
+  await s.save({ name: 'Plain', colour: PALETTE[2] });
+  expect(calls).toEqual([made.id]);
+});
+
+it('an icon PUT shows as the profile version in the list; the picture is served, the window route too, and DELETE clears it', async () => {
+  const s = await serve(undefined, base);
+  const made = (await (await s.save({ name: 'Work', colour: PALETTE[1] })).json()) as { id: string };
+  const put = await fetch(`${s.url}/system/profiles/icon?id=${made.id}`, { method: 'PUT', headers: { 'content-type': 'image/png' }, body: PNG });
+  expect(put.status).toBe(200);
+  const { icon } = (await put.json()) as { icon: string };
+  expect((await s.list()).find((p) => p.id === made.id)!.icon).toBe(icon);
+  expect(s.profiles.tagOf(base)).toMatchObject({ id: MAIN, icon: null });
+  const got = await fetch(`${s.url}/system/profiles/icon?id=${made.id}&v=${icon}`);
+  expect(got.status).toBe(200);
+  expect(Buffer.from(await got.arrayBuffer())).toEqual(PNG);
+  // the window route answers its folder's profile's picture: main has none, then the folder moves to Work
+  expect((await fetch(`${s.url}/profile-icon`)).status).toBe(404);
+  s.profiles.assign(base, made.id);
+  expect((await fetch(`${s.url}/profile-icon`)).status).toBe(200);
+  expect((await fetch(`${s.url}/profile-icon`, { method: 'DELETE' })).status).toBe(405);
+  expect((await fetch(`${s.url}/system/profiles/icon?id=zzzzzz`)).status).toBe(404);
+  expect((await fetch(`${s.url}/system/profiles/icon?id=${made.id}`, { method: 'DELETE' })).status).toBe(204);
+  expect((await s.list()).find((p) => p.id === made.id)!.icon).toBeUndefined();
+  expect((await fetch(`${s.url}/system/profiles/icon?id=${made.id}`)).status).toBe(404);
+});
+
+it('an SVG body is 415, with or without the declared type', async () => {
+  const s = await serve();
+  const made = (await (await s.save({ name: 'Work', colour: PALETTE[1] })).json()) as { id: string };
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
+  expect((await fetch(`${s.url}/system/profiles/icon?id=${made.id}`, { method: 'PUT', headers: { 'content-type': 'image/svg+xml' }, body: svg })).status).toBe(415);
+  expect((await fetch(`${s.url}/system/profiles/icon?id=${made.id}`, { method: 'PUT', headers: { 'content-type': 'image/png' }, body: svg })).status).toBe(415);
+  expect((await s.list()).find((p) => p.id === made.id)!.icon).toBeUndefined();
+});
+
+it('copyMain copies skills and MCP, never credentials', () => {
+  const from = { claude: path.join(base, 'main-claude'), claudeJson: path.join(base, 'main-claude.json'), codex: path.join(base, 'main-codex') };
+  const put = (f: string, body = 'x') => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, body); };
+  put(path.join(from.claude, 'settings.json'), '{"theme":"dark"}');
+  put(path.join(from.claude, 'skills', 'one', 'SKILL.md'));
+  put(path.join(from.claude, '.credentials.json'), 'secret');
+  put(path.join(from.claude, 'projects', 'p', 's.jsonl'));
+  put(from.claudeJson, JSON.stringify({ oauthAccount: { email: 'a@b.c' }, mcpServers: { files: { command: 'x' } } }));
+  put(path.join(from.codex, 'config.toml'), 'model = "m"');
+  put(path.join(from.codex, 'prompts', 'p.md'));
+  put(path.join(from.codex, 'auth.json'), 'secret');
+  put(path.join(from.codex, 'sessions', 's.jsonl'));
+  const to = 'abc234';
+  const dirs = profileDirs(to, base)!;
+  copyMain(to, from, base);
+  expect(fs.readFileSync(path.join(dirs.claude, 'settings.json'), 'utf8')).toBe('{"theme":"dark"}');
+  expect(fs.existsSync(path.join(dirs.claude, 'skills', 'one', 'SKILL.md'))).toBe(true);
+  expect(JSON.parse(fs.readFileSync(path.join(dirs.claude, '.claude.json'), 'utf8'))).toEqual({ mcpServers: { files: { command: 'x' } } });
+  expect(fs.existsSync(path.join(dirs.codex, 'config.toml'))).toBe(true);
+  expect(fs.existsSync(path.join(dirs.codex, 'prompts', 'p.md'))).toBe(true);
+  for (const f of [path.join(dirs.claude, '.credentials.json'), path.join(dirs.claude, 'projects'), path.join(dirs.codex, 'auth.json'), path.join(dirs.codex, 'sessions')]) expect(fs.existsSync(f)).toBe(false);
+  // a re-run never overwrites what the profile has changed since
+  fs.writeFileSync(path.join(dirs.claude, 'settings.json'), 'mine');
+  copyMain(to, from, base);
+  expect(fs.readFileSync(path.join(dirs.claude, 'settings.json'), 'utf8')).toBe('mine');
+  // nothing there to copy is no error
+  expect(() => copyMain('def567', { claude: path.join(base, 'no1'), claudeJson: path.join(base, 'no2'), codex: path.join(base, 'no3') }, base)).not.toThrow();
+  expect(() => copyMain(MAIN, from, base)).not.toThrow();
+});
+
+it('the main folders: CLAUDE_CONFIG_DIR holds its own .claude.json, else it sits beside ~/.claude', () => {
+  expect(mainFolders({ CLAUDE_CONFIG_DIR: '/x/c', CODEX_HOME: '/x/h' })).toEqual({ claude: '/x/c', claudeJson: path.join('/x/c', '.claude.json'), codex: '/x/h' });
+  expect(mainFolders({})).toEqual({ claude: path.join(os.homedir(), '.claude'), claudeJson: path.join(os.homedir(), '.claude.json'), codex: path.join(os.homedir(), '.codex') });
+});

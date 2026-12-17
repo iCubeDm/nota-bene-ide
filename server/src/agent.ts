@@ -15,6 +15,7 @@ import { HistoryArchive, historyRoutes } from './archive.ts';
 import { subagentRoutes } from './subagent.ts';
 import { taskOutputRoutes } from './taskOutput.ts';
 import { AttachmentStore, attachmentRoutes } from './attachments.ts';
+import { profileIconRoute } from './profileRoutes.ts';
 import { ProjectIconStore, projectIconRoutes } from './projectIcon.ts';
 import { MarkFiles, markRoutes } from './marks.ts';
 import { CommentStore } from './comments.ts';
@@ -88,6 +89,8 @@ export type Shared = {
   control: string;
   port: () => number;
   projectIcons: ProjectIconStore;
+  /** the profiles' pictures (issue 776) */
+  profileIcons: ProjectIconStore;
   supervised: () => boolean;
   codeChanged: () => boolean;
   repoDir: string;
@@ -147,7 +150,7 @@ export type Agent = {
 
 /** An agent of the server `s`: its session, stores, routes, socket and one-tab rule. */
 export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
-  const { o, audit, authorize, allowedHosts, allowedOrigins, projectIcons, supervised, codeChanged, repoDir, newer, win, restart, requestRestart, exitWith } = s;
+  const { o, audit, authorize, allowedHosts, allowedOrigins, projectIcons, profileIcons, supervised, codeChanged, repoDir, newer, win, restart, requestRestart, exitWith } = s;
   const agent = a.agent;
   const profiles = o.profiles ?? new ProfileStore();
   const hub = new EventHub();
@@ -380,6 +383,8 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
         ...voiceRoutes({ hub, store: attachments }),
         // the project folder's picture, set from the phone (protocol 15)
         ...projectIconRoutes({ store: projectIcons, root, hub }),
+        // the picture of the folder's profile (read only, issue 776)
+        ...profileIconRoute({ store: profileIcons, profiles, root, hub }),
         // only the current conversation's archive: a page of another one (before a switch or a /clear) gets 409
         ...historyRoutes(archive, () => manager.archiveId(), hub),
         // the web's prompt history (HTTP only): the current conversation's sent prompts

@@ -13,7 +13,8 @@ import { EventHub, type EmitInput } from './hub.ts';
 import { agentPrefix, httpHandler, isAllowedHost, pathOf } from './http.ts';
 import type { IdleConfig } from './idle.ts';
 import { launchTarget } from './sessions.ts';
-import { ProfileMissingError, type ProfileStore } from './profiles.ts';
+import { ProfileMissingError, ProfileStore } from './profiles.ts';
+import { profileRoutes } from './profileRoutes.ts';
 import { codeChecker } from './codeStamp.ts';
 import { AGENT_ID, agentContext, agentPath, envAgentContext, newAgentId, stateBaseDir, type AgentContext } from './state.ts';
 import { AuditLog } from './audit.ts';
@@ -131,6 +132,9 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
     const agent = o.agent ?? envAgentContext();
     // a picture per project folder, shared by every agent on it: the state folder, never the project
     const projectIcons = new ProjectIconStore({ dir: path.join(stateBaseDir(), 'project-icons') });
+    // the profiles' pictures, keyed by profile id (issue 776)
+    const profileIcons = new ProjectIconStore({ dir: path.join(stateBaseDir(), 'profile-icons'), plain: true });
+    const profiles = o.profiles ?? new ProfileStore();
     // supervised = our launcher is still our parent: an orphan (launcher killed) must not offer a restart nobody catches.
     // Windows never reparents, so the parent must also still be there: its IPC channel open (main.ts watchLauncher), or
     // without one (an older launcher) its pid alive
@@ -201,7 +205,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
     };
     const s: Shared = {
       o, audit, ...(authorize ? { authorize } : {}), allowedHosts, allowedOrigins, open: { '/auth': authRoute, '/hello': helloRoute }, control,
-      port: () => ownPort, projectIcons, supervised, codeChanged, repoDir, newer, win, restart, requestRestart, exiting: () => exiting, exitWith,
+      port: () => ownPort, projectIcons, profileIcons, supervised, codeChanged, repoDir, newer, win, restart, requestRestart, exiting: () => exiting, exitWith,
       controlOpen: async () => ({ status: 503, body: 'starting' }),
       closeAgent: () => 409,
       agents: () => [...agents.values()].map((x) => ({ id: x.id, provider: x.provider, root: x.root() })),
@@ -297,6 +301,8 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       extra: {
         // the switcher's, the starter's: the home page lists the projects and opens them (issue 639)
         ...projectRoutes({ hub: homeHub, port: () => s.port(), self: s.self, ...(o.remote ? { computers: () => o.remote!.computers() } : {}) }),
+        // Settings → Profiles (issue 776)
+        ...profileRoutes({ hub: homeHub, profiles, icons: profileIcons }),
         '/control/': controlRoute({
           hub: homeHub,
           control: {
