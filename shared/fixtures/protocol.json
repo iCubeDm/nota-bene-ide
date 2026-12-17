@@ -1528,6 +1528,15 @@
     {
       "provider": "claude",
       "period": "7d",
+      "profile": "main",
+      "profiles": [
+        {
+          "id": "main",
+          "name": "Personal",
+          "colour": "#4f7cff",
+          "icon": null
+        }
+      ],
       "from": 1700000000000,
       "trip": null,
       "importing": false,
@@ -1665,6 +1674,15 @@
     {
       "provider": "codex",
       "period": "all",
+      "profile": "main",
+      "profiles": [
+        {
+          "id": "main",
+          "name": "Personal",
+          "colour": "#4f7cff",
+          "icon": null
+        }
+      ],
       "from": null,
       "trip": 1700000000000,
       "importing": true,

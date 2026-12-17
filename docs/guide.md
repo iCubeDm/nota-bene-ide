@@ -17,6 +17,7 @@ Contents
 - [Subagents and background tasks](#subagents-and-background-tasks)
 - [Sessions and history](#sessions-and-history)
 - [Projects: switching, opening, creating](#projects-switching-opening-creating)
+- [Profiles](#profiles)
 - [Permission modes, settings, languages](#permission-modes-settings-languages)
 - [Hotkeys](#hotkeys)
 - [Usage, updates and the audit log](#usage-updates-and-the-audit-log)
@@ -480,6 +481,19 @@ The **projects rail** on the window's left edge shows the same running folders a
 - **Open folder…**: a folder dialog (places, a clickable path, Tab completion, repositories first, **Show hidden**); pick the agent and **Open**.
 - **New folder here** / **New project…** creates a folder (a git repository unless unchecked) and opens it. Names Windows refuses (`: * ? " < > |`, CON, a trailing dot) are refused everywhere.
 
+## Profiles
+
+A profile is a set of agent logins with its own settings, MCP, skills and sessions, so work and personal projects run under different Claude and Codex accounts. **Personal** is the main profile: the server's own folders (`~/.claude`, `~/.codex`), renamable, never deleted. With one profile nothing below shows.
+
+- **Create**: Settings → **Profiles** → **+ New profile**: name, icon (PNG, JPEG or WebP; else the first letter), colour, and **Empty** or **Copy of Personal**. The copy takes Claude's `settings.json`, MCP config and skills, so any token in those files' `env` is copied too. The new profile's first agent asks to sign in, in the window as always.
+- **Put a project in one**: **Open folder…** has a **Profile** field. A new folder starts in the profile of its neighbours in the same parent folder; later it only changes by a move. A project is in one profile at a time.
+- **Move**: the **Profile** menu on a project's row in the switcher (a folder not running too, under Recent). It stops the project's agents, moves its Claude sessions and starts them again under the new profile. **Codex sessions stay** in the old profile (a note says so). Nothing moves while an agent is working, or if the other side already has a session of the same name.
+- **Delete**: Settings → Profiles → **Delete…**. Choose **Move to “Personal”** (the projects and their Claude sessions) or **Remove from the list** (files on disk are not touched). The profile's sign-ins end; its MCP, skills and history go to Nota Bene's own Trash (`trash/`), not the system's. A profile with Codex sessions cannot move them: choose Remove from the list.
+- With two or more profiles the switcher groups projects by profile, each row has a coloured strip and the header a chip with the window's profile. **Usage** opens on the window's profile and switches between profiles' accounts.
+- `/nb` in a session of another profile asks first in the feed: **Copy to** (a fork) copies the conversation to this profile, **Move to** (a hand-over) moves it, **New conversation** starts a fresh one.
+
+A folder whose profile is gone (its record deleted or `profiles.json` unreadable) never runs under Personal: its agent does not start and says why. Move the project to a profile in Settings → Profiles.
+
 ## Permission modes, settings, languages
 
 ### Agent permission modes
@@ -773,6 +787,7 @@ Everything is in `~/.nota-bene/` (`NOTA_BENE_HOME` to move it; `npm run dev` use
 | `agent-choice.json` | each folder's last agent |
 | `recent.json`, `recent-hidden.json` | the switcher's Recent folders, and those removed with ✕ |
 | `project-icons/` | project pictures set from the phone |
+| `profiles.json`, `profiles/<id>/`, `profile-icons/` | the [profiles](#profiles) and each folder's profile; a profile's own `claude/`, `codex/`, `omp/` and `usage/`; their pictures |
 | `update-check.json`, `runtime/` | the newest npm version; [updates](#updates) installed, with state and log |
 | `audit/YYYY-MM-DD.jsonl` | the [audit log](#audit-log) |
 | `usage/` | Usage counts and short labels (64 characters of a prompt, a subagent's description) |
