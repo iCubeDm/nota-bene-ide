@@ -131,6 +131,8 @@ you"): today's permission, plan and question, and now the limit card and a sign-
 - **omp is in profiles from phase 1** (user: a profile and a folder can have logins of several providers): each
   profile has its own omp folder, passed to omp the way Claude and Codex get theirs. Sign-in to omp stays `omp login`
   in a terminal with that folder until Nota Bene signs omp in from the window (issue 781).
+- **The phone groups by profile, not by computer, once there are two profiles**: the same groups as the desktop;
+  the computer moves into the row.
 - **Remote projects and the phone in phase 1** (user: the same UX everywhere): the profile travels with each window in
   the protocol. Groups of the same name from several computers are one group; a remote project keeps its laptop
   corner in it.
@@ -198,9 +200,87 @@ are left out.
 | `server/src/main.ts` `backendFor` | takes the agent's profile; `sdkBackend` passes `env` to `query()`, `codexBackend` and `ompBackend` pass it to their RPC spawn (both already take `env`) |
 | `sessions.ts`, `idle.ts`, `agent/choice.ts`, `usage/importer.ts`, `system.ts`, `agent/claude/login.ts` | take the folder from the agent's profile instead of `process.env` |
 | `projects.ts`, `recent.ts`, `shared/src/host.ts` | running and recent rows carry the profile; `HostWindow.profile` goes to remote computers and the phone (`npm run gen:protocol`) |
-| `web/src/plugins/settings`, `projects`; the window header | Settings → Profiles; grouped rail and list, colour strip, **Profile ▸**, drag between groups, **Profile** field in Open folder; the chip |
-| `mobile/` | the same groups and chip from `HostWindow.profile` |
-| `web/src/core/shell/sounds.ts` | `ask` also for the `/nb` card (phase 1), the limit card and sign-in (phases 2–3) |
+| `web/`, `mobile/` | see below |
+
+### Frontend and mobile
+
+One rule for both: a row already carries everything needed to draw its profile, `profile: { id, name, colour, icon }`
+(the icon is a version hash, fetched like a project picture, issue 565). The same shape for this computer's rows, a
+remote computer's and the phone's, so grouping never looks anything up. Groups merge by name; with fewer than two
+profiles there are no heads, strips or chip.
+
+```mermaid
+flowchart TB
+  subgraph Srv["server"]
+    ROWS["projects list and host stream: rows with profile"]
+    PAPI["profile routes"]
+  end
+  subgraph Web["web/src/plugins/projects"]
+    API["api.ts: row.profile, profilesResource, moves"]
+    GRP["rows.ts: groupByProfile"]
+    RAIL["ProjectRail, Tile: groups, strip"]
+    LIST["ProjectsList: groups, Profile menu, drag"]
+    START["Starter: Profile field"]
+    CHIP["ProjectTitle: chip"]
+    SETS["Profiles.tsx: Settings, Profiles; dialogs"]
+    MARK["ProfileMark.tsx: icon or letter on colour"]
+  end
+  subgraph Mob["mobile/app/lib"]
+    GEN["protocol.g.dart: HostWindow.profile"]
+    HS["hosts/hosts_screen.dart: profile groups"]
+    PI["hosts/project_icon.dart: strip"]
+    CH["chat/chat_header.dart: chip"]
+  end
+  ROWS --> API
+  PAPI --> API
+  API --> GRP
+  GRP --> RAIL
+  GRP --> LIST
+  API --> START
+  API --> CHIP
+  API --> SETS
+  MARK --> RAIL
+  MARK --> LIST
+  MARK --> CHIP
+  MARK --> SETS
+  ROWS --> GEN
+  GEN --> HS
+  GEN --> PI
+  GEN --> CH
+
+  classDef new fill:#d6f5d6,stroke:#2e7d32,color:#10240f
+  classDef changed fill:#fff1c2,stroke:#b8860b,color:#2b2100
+  class PAPI,GRP,SETS,MARK new
+  class ROWS,API,RAIL,LIST,START,CHIP,GEN,HS,PI,CH changed
+```
+
+**Web.** No new plugin: the projects plugin already owns the rail, the list, Open folder and the header title, so
+profiles live there. Feature folders import only `@/sdk` (`scripts/boundaries.test.ts`), and nothing outside the
+plugin needs a profile in phase 1.
+
+| File | Change |
+|---|---|
+| `projects/api.ts` | `RunningRow`, `RecentRow`: `profile`; `profilesResource` (`/api/profiles`); `setProfile(root, id)`, create, edit, delete |
+| `projects/rows.ts` | `ProjectRow.profile`; `groupByProfile(rows)`: the main profile first, then by name; inside a group today's order |
+| `projects/ProfileMark.tsx` (new) | the profile's icon, or its first letter on its colour: rail and list heads, chip, Settings |
+| `projects/Tile.tsx`, `ProjectRail.tsx` | the colour strip at a tile's bottom; a group head with the icon |
+| `projects/ProjectSwitcher.tsx` | `ProjectsList` (the list, Home's panel too): group heads, **Profile ▸** in the row menu, drag between groups; `ProjectTitle`: the chip |
+| `projects/Starter.tsx` | the **Profile** field in Open folder, its proposal from the server |
+| `projects/Profiles.tsx` (new) | Settings → Profiles, through the plugin's `settings` (as `settings.tsx` adds the rail row): cards, the new-profile and delete dialogs |
+| `core/i18n` | every new string in all `LANGS` |
+
+The `/nb` card (and later the limit card) is a question the server puts in the feed, the same item as an agent's
+question: the `!` badge, Inbox "Waiting for you" and the `ask` sound come with it, so `core/shell/sounds.ts` does not
+change.
+
+**Mobile.** The phone gets `HostWindow.profile` from `npm run gen:protocol`; no new requests.
+
+| File | Change |
+|---|---|
+| `mobile/protocol` | regenerated: `HostWindow.profile`, `HostRecent.profile` |
+| `hosts/hosts_screen.dart` | with two or more profiles the list groups by profile, merged across computers by name, as on the desktop; a row names its computer when there are two or more; a computer's connection state (connecting, offline) stays as a slim line above the groups. With one profile: today's groups by computer |
+| `hosts/project_icon.dart` | the colour strip under a project's picture; `store/project_icons.dart` also fetches profile icons (same version hashes) |
+| `chat/chat_header.dart` | the chip |
 
 ## Left to the builder
 
