@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { badgeOf, foldRows, initials, rowTitle, titlePrefix } from './rows.ts';
+import { badgeOf, foldRows, groupByProfile, initials, rowTitle, titlePrefix } from './rows.ts';
 import type { RunningRow } from './api.ts';
 
 const row = (o: Partial<RunningRow>): RunningRow => ({
@@ -80,4 +80,36 @@ it('issue 509: a row\'s title: this window\'s own, else the first window with on
   expect(rowTitle(r!)).toBe('Mine');
   expect(rowTitle(foldRows([row({ port: 1, title: null, last: { role: 'assistant', text: 'x', at: 30 } }), row({ port: 2, title: 'Older' }), row({ port: 3, current: true })])[0]!)).toBe('Older');
   expect(rowTitle(foldRows([row({ port: 1 }), row({ port: 2, title: '' })])[0]!)).toBeNull();
+});
+
+const tag = (id: string, name: string, icon: string | null = null) => ({ id, name, colour: '#4f7cff', icon });
+const PERSONAL = tag('main', 'Personal');
+const WORK = tag('p-w1', 'Work', 'v1');
+
+it('groupByProfile: main first, then by name, remote same-name merged, untagged last', () => {
+  const rows = [
+    { k: 'a', profile: tag('p-z', 'Zeta') },
+    { k: 'b', profile: WORK },
+    { k: 'c', profile: PERSONAL },
+    { k: 'd' },
+    { k: 'e', profile: tag('p-other', 'work', 'other-computer'), remote: { host: 'h', name: 'Studio' } },
+    { k: 'f', profile: PERSONAL },
+  ];
+  const groups = groupByProfile(rows);
+  expect(groups.map((g) => g.profile?.name ?? null)).toEqual(['Personal', 'Work', 'Zeta', null]);
+  expect(groups.map((g) => g.rows.map((r) => r.k))).toEqual([['c', 'f'], ['b', 'e'], ['a'], ['d']]);
+  // another computer's picture is its own profile's: this computer's tag stands for the group
+  expect(groups[1]!.profile).toBe(WORK);
+});
+
+it('groupByProfile: a group of another computer alone has no picture to fetch', () => {
+  const [g] = groupByProfile([{ profile: PERSONAL }, { profile: tag('q', 'Far', 'v9'), remote: {} }]).slice(1);
+  expect(g!.profile).toMatchObject({ name: 'Far', icon: null });
+});
+
+it('groupByProfile: one profile: one headless group', () => {
+  const rows = [{ profile: WORK }, { profile: WORK }, {}];
+  expect(groupByProfile(rows)).toEqual([{ profile: null, rows }]);
+  expect(groupByProfile([{}, {}]).map((g) => g.profile)).toEqual([null]);
+  expect(groupByProfile([])).toEqual([]);
 });

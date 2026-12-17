@@ -8,7 +8,8 @@ import { makeStore } from '@/core/testing';
 import { page } from '@/core/net/local.ts';
 import type { ProjectsList, RunningRow } from './api.ts';
 import { enterFailure, nav, setProjectsMenu, setStarter } from './api.ts';
-import { ProjectSwitcher } from './ProjectSwitcher.tsx';
+import userEvent from '@testing-library/user-event';
+import { ProjectSwitcher, ProjectTitle } from './ProjectSwitcher.tsx';
 
 const S1 = '11111111-1111-4111-8111-111111111111';
 const S2 = '22222222-2222-4222-8222-222222222222';
@@ -47,10 +48,14 @@ let calls: { url: string; body: Record<string, unknown> | undefined }[];
 let list: ProjectsList;
 let enter: () => Response;
 let hidden: string[];
+let profiles: { id: string; name: string; colour: string; folder: string | null }[];
+let move: (body: Record<string, unknown>) => Response;
 beforeEach(() => {
   setLang('en');
   calls = [];
   hidden = [];
+  profiles = [];
+  move = () => Response.json({ moved: { claude: 1, codex: 0 }, codexKept: 0 });
   list = LIST;
   enter = () => Response.json({ url: URL_OK });
   vi.stubGlobal('fetch', vi.fn(async (u: string, init?: RequestInit) => {
@@ -64,6 +69,8 @@ beforeEach(() => {
       if (body?.host === 'h4') return Response.json({ error: 'EACCES: some raw exception' }, { status: 500 });
       return Response.json({ error: 'no such window' }, { status: 404 });
     }
+    if (url === '/system/profiles') return Response.json({ profiles });
+    if (url === '/system/profiles/move') return move(body!);
     if (url === '/system/projects/forget') { hidden.push(String(body?.root)); return Response.json({ ok: true }); }
     if (url === '/system/projects/enter') return enter();
     if (url === '/system/projects/open') return Response.json({ url: URL_OK });
@@ -462,4 +469,84 @@ it('phase 3: an expanded project with several agents lists them; one beside the 
   fireEvent.click(within(agents).getByRole('button', { name: `${t('agentClose')}: Claude · Count the files` }));
   fireEvent.click(await screen.findByRole('button', { name: t('agentClose') }));
   await waitFor(() => expect(calls.filter((c) => c.url === '/system/projects/stop').map((c) => c.body)).toEqual([{ provider: 'claude', port: notes.port, root: '/w/notes', agent: 'claude-h2h2h2' }]));
+});
+
+const PERSONAL = { id: 'main', name: 'Personal', colour: '#4f7cff', icon: null };
+const WORK = { id: 'p-w1', name: 'Work', colour: '#d9822b', icon: null };
+const TWO = [{ ...PERSONAL, folder: null }, { ...WORK, folder: '/s/profiles/p-w1/claude' }];
+/** two profiles: site and gone are Work's, the rest Personal's */
+const twoProfiles = () => {
+  profiles = TWO;
+  list = { ...LIST, running: LIST.running.map((r) => ({ ...r, profile: r.root === '/w/site' || r.root === '/w/gone' ? WORK : PERSONAL })) };
+};
+const rowOf = (root: string) => document.querySelector<HTMLElement>(`[data-root="${root}"]`)!;
+
+it('Profile menu moves the row (calls moveProject): the current profile is checked', async () => {
+  twoProfiles();
+  await openMenu();
+  const groups = within(screen.getByRole('group', { name: t('projProjects') })).getAllByRole('group', { name: /^(Personal|Work)$/ });
+  expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Personal', 'Work']);
+  expect(within(groups[1]!).getByRole('button', { name: /^site ·/ })).toBeInTheDocument();
+  await userEvent.click(within(rowOf('/w/site')).getByRole('button', { name: t('profMenu') }));
+  expect(await screen.findByRole('menuitemradio', { name: 'Work' })).toBeChecked();
+  expect(screen.getByRole('menuitemradio', { name: 'Personal' })).not.toBeChecked();
+  await userEvent.click(screen.getByRole('menuitemradio', { name: 'Personal' }));
+  await waitFor(() => expect(calls.find((c) => c.url === '/system/profiles/move')?.body).toEqual({ root: '/w/site', id: 'main' }));
+  expect(getToasts().map((x) => x.title)).not.toContain(t('profMoveFailed', ''));
+});
+
+it('a row dropped on another group moves there', async () => {
+  twoProfiles();
+  await openMenu();
+  const data = new Map<string, string>();
+  const dataTransfer = { setData: (k: string, v: string) => data.set(k, v), getData: (k: string) => data.get(k) ?? '', effectAllowed: '', dropEffect: '', types: ['application/x-nb-root'] };
+  fireEvent.dragStart(rowOf('/w/blog'), { dataTransfer });
+  const work = screen.getByRole('group', { name: 'Work' });
+  fireEvent.dragOver(work, { dataTransfer });
+  fireEvent.drop(work, { dataTransfer });
+  await waitFor(() => expect(calls.find((c) => c.url === '/system/profiles/move')?.body).toEqual({ root: '/w/blog', id: 'p-w1' }));
+});
+
+it('a refused move is a toast: busy, a conversation already there, Codex kept behind', async () => {
+  twoProfiles();
+  await openMenu();
+  const choose = async (name: string) => {
+    await userEvent.click(within(rowOf('/w/blog')).getByRole('button', { name: t('profMenu') }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name }));
+  };
+  move = () => new Response('busy', { status: 409 });
+  await choose('Work');
+  await waitFor(() => expect(getToasts().map((x) => x.title)).toContain(t('profBusy')));
+  move = () => Response.json({ kept: ['s1'] }, { status: 409 });
+  await choose('Work');
+  await waitFor(() => expect(getToasts().map((x) => x.title)).toContain(t('profKept')));
+  move = () => Response.json({ moved: { claude: 1, codex: 0 }, codexKept: 2 });
+  await choose('Work');
+  await waitFor(() => expect(getToasts().map((x) => x.title)).toContain(t('profCodexKept')));
+});
+
+it('with fewer than two profiles the list has no heads and no Profile menu', async () => {
+  profiles = [TWO[0]!];
+  await openMenu();
+  expect(within(screen.getByRole('group', { name: t('projProjects') })).queryAllByRole('group', { name: /^(Personal|Work)$/ })).toEqual([]);
+  expect(screen.queryByRole('button', { name: t('profMenu') })).toBeNull();
+});
+
+function title(root: string) {
+  const store = mk({ url: 'ws://x', connect: (_u, onEvent, onState) => {
+    queueMicrotask(() => { (onState as (s: string) => void)('open'); onEvent({ kind: 'session', id: S1, root, title: 'Weekly notes', model: null } as ServerEvent); });
+    return { send: () => true, close() {} };
+  } });
+  render(<Provider store={store}><ProjectTitle /></Provider>);
+}
+
+it('the chip shows the window\'s profile only with two profiles', async () => {
+  twoProfiles();
+  title('/w/notes');
+  expect(await screen.findByText('Personal')).toBeInTheDocument();
+  cleanup();
+  profiles = [TWO[0]!];
+  title('/w/notes');
+  await waitFor(() => expect(calls.filter((c) => c.url === '/system/profiles').length).toBeGreaterThan(1));
+  expect(screen.queryByText('Personal')).toBeNull();
 });

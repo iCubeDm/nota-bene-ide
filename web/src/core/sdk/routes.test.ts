@@ -10,6 +10,10 @@ it('encodes query values and leaves out the ones not given', () => {
   expect(routes.usage('codex', 'trip')).toBe('/usage?provider=codex&period=trip');
   expect(routes.systemPrefs()).toBe('/system/prefs');
   expect(routes.systemProjects('stop-others')).toBe('/system/projects/stop-others');
+  expect(routes.systemProfiles()).toBe('/system/profiles');
+  expect(routes.systemProfiles('move')).toBe('/system/profiles/move');
+  expect(routes.systemProfilePropose('/a b')).toBe('/system/profiles/propose?dir=%2Fa%20b');
+  expect(routes.systemProfileIcon('p-1', 'v2')).toBe('/system/profiles/icon?id=p-1&v=v2');
 });
 
 it('a file of the checkout carries no src; another source and a download say so', () => {

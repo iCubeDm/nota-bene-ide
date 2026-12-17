@@ -2,9 +2,10 @@
 // types (mirrored: the web does not import from server/), the polled list, and the move of this tab to another window.
 import { useEffect, useRef, useState } from 'react';
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
-import type { Interaction, InteractionAnswer } from '@nota-bene/shared';
+import type { Interaction, InteractionAnswer, ProfileTag } from '@nota-bene/shared';
 import { t, defineResource, repository, routes, toast, useResource, remotePage, type RootState, send } from '@/sdk';
 
+export type { ProfileTag };
 export type Provider = 'claude' | 'codex' | 'omp';
 export type ProjectState = 'working' | 'waiting' | 'idle' | 'restarting' | 'silent';
 export type LastMessage = { role: 'user' | 'assistant'; text: string; at?: number };
@@ -21,11 +22,13 @@ export type RunningRow = {
   agent?: string;
   /** issue 651: its open asks, oldest first: only an agent of this page's server, which answers them (answerAsk) */
   asks?: OpenAsk[];
+  /** issue 776: the profile of its folder; absent from an older computer's rows, or when it cannot be resolved */
+  profile?: ProfileTag;
 };
 /** A row as the switcher's routes take it back: a window, or a server's agent by its id. */
 export const rowRef = (w: RunningRow): { provider: Provider; port: number; root: string; agent?: string } =>
   ({ provider: w.provider, port: w.port, root: w.root, ...(w.agent ? { agent: w.agent } : {}) });
-type RecentRow = { root: string; provider: Provider; at: number; running: boolean };
+type RecentRow = { root: string; provider: Provider; at: number; running: boolean; profile?: ProfileTag };
 export type ProjectsList = { running: RunningRow[]; recent: RecentRow[]; /** folders removed from Recent: out of this window's history too */ hidden?: string[] };
 
 export const PROVIDER_LABEL: Record<Provider, string> = { claude: 'Claude', codex: 'Codex', omp: 'omp' };
@@ -83,6 +86,19 @@ export const installedResource = defineResource<void, { agents: Provider[]; defa
     return { agents: j.agents, ...(j.default ? { default: j.default } : {}) };
   },
 });
+
+/** GET /system/profiles (issue 776): this computer's profiles; `folder` is where a non-main one keeps its Claude login. Read when asked, no poll. */
+export type Profile = { id: string; name: string; colour: string; icon?: string; folder: string | null };
+export const profilesResource = defineResource<void, Profile[]>({
+  id: 'projects.profiles',
+  key: () => '',
+  route: () => routes.systemProfiles(),
+  // a malformed answer is no profiles
+  parse: (text) => { const j = JSON.parse(text) as { profiles?: unknown }; return Array.isArray(j?.profiles) ? (j.profiles as Profile[]) : []; },
+});
+/** This computer's profiles; none until they are read. Fewer than two: nothing of profiles shows. */
+export const useProfiles = (): Profile[] => useResource(profilesResource, undefined).data ?? NO_PROFILES;
+const NO_PROFILES: Profile[] = [];
 
 const hasFocus = () => typeof document.hasFocus !== 'function' || document.hasFocus();
 
@@ -209,6 +225,61 @@ export async function stopProject(row: RunningRow): Promise<string | null> {
   }
 }
 
+const keptOf = (text: string): boolean => {
+  try { return Array.isArray((JSON.parse(text) as { kept?: unknown }).kept); } catch { return false; }
+};
+
+/**
+ * Moves `root` to profile `id` with its conversations (POST /system/profiles/move). A refusal is a toast: 409 `busy` (an
+ * agent of the folder is working) or `{ kept }` (a conversation already exists there): nothing moved. A move that left
+ * Codex conversations behind says so. True when the folder moved.
+ */
+export async function moveProject(root: string, id: string): Promise<boolean> {
+  try {
+    const r = await send(routes.systemProfiles('move'), { root, id });
+    const text = (await r.text().catch(() => '')).trim();
+    if (!r.ok) {
+      toast(r.status === 409 ? t(keptOf(text) ? 'profKept' : 'profBusy') : t('profMoveFailed', reasonText(text || String(r.status))), root);
+      return false;
+    }
+    if (((JSON.parse(text) as { codexKept?: number }).codexKept ?? 0) > 0) toast(t('profCodexKept'), root);
+    return true;
+  } catch (e) {
+    toast(t('profMoveFailed', e instanceof Error ? e.message : String(e)), root);
+    return false;
+  }
+}
+
+/** Saves a profile (POST /system/profiles/save): a new one, or `id`'s name and colour; `copyMain` fills a new one from main's settings. The refusal's reason, or null. */
+export async function saveProfile(p: { id?: string; name: string; colour: string; copyMain?: boolean }): Promise<string | null> {
+  try {
+    const r = await send(routes.systemProfiles('save'), p);
+    return r.ok ? null : await reasonOf(r);
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+}
+
+/** Deletes a profile (POST /system/profiles/delete): its projects go to main or are forgotten. The refusal's reason, or null. */
+export async function deleteProfile(id: string, projects: 'remove' | 'main'): Promise<string | null> {
+  try {
+    const r = await send(routes.systemProfiles('delete'), { id, projects });
+    return r.ok ? null : await reasonOf(r);
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+}
+
+/** Sets a profile's picture (PUT /system/profiles/icon, the file's bytes), or takes it away with none. The refusal's reason, or null. */
+export async function setProfileIcon(id: string, file: Blob | null): Promise<string | null> {
+  try {
+    const r = await send(routes.systemProfileIcon(id), file ?? undefined, { method: file ? 'PUT' : 'DELETE' });
+    return r.ok ? null : await reasonOf(r);
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+}
+
 /** The starter's open handle (Starter.tsx mounts the dialog and listens). */
 let starter: ((mode: 'open' | 'new') => void) | null = null;
 export const setStarter = (f: ((mode: 'open' | 'new') => void) | null): void => { starter = f; };
@@ -218,11 +289,13 @@ export const openStarter = (mode: 'open' | 'new'): void => starter?.(mode);
  * Opens `dir` in a window of `provider` (started if none) and moves this tab there, to `session` when given (landing.ts);
  * resolves to the refusal's reason, or null.
  */
-export async function openFolder(dir: string, provider: Provider, create?: { name: string; git: boolean }, session?: string, fresh?: boolean): Promise<string | null> {
+export async function openFolder(dir: string, provider: Provider, create?: { name: string; git: boolean }, session?: string, fresh?: boolean, profile?: string): Promise<string | null> {
   try {
+    // `profile` (issue 776): where a new folder goes; the server keeps an assigned or known folder's own
+    const into = profile ? { profile } : {};
     const r = create
-      ? await send(routes.systemProjects('create'), { parent: dir, name: create.name, git: create.git, provider })
-      : await send(routes.systemProjects('open'), { dir, provider, ...(fresh ? { new: true } : {}) });
+      ? await send(routes.systemProjects('create'), { parent: dir, name: create.name, git: create.git, provider, ...into })
+      : await send(routes.systemProjects('open'), { dir, provider, ...(fresh ? { new: true } : {}), ...into });
     if (!r.ok) return reasonOf(r);
     const { url } = (await r.json()) as { url?: unknown };
     if (typeof url !== 'string') return 'bad answer';

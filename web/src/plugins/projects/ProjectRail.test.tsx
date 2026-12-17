@@ -6,7 +6,7 @@ import { makeStore } from '@/core/testing';
 import { getToasts } from '@/core/shell/toast.ts';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { page } from '@/core/net/local.ts';
-import type { ProjectsList } from './api.ts';
+import type { ProfileTag, ProjectsList } from './api.ts';
 import { nav, setStarter } from './api.ts';
 import { ProjectRail } from './ProjectRail.tsx';
 import { ProjectSwitcher } from './ProjectSwitcher.tsx';
@@ -355,4 +355,27 @@ it('issue 651: the Home tile comes first and goes to the server\'s home page fro
   expect(home.getAttribute('aria-current')).toBeNull();
   fireEvent.click(home);
   expect(nav.go).toHaveBeenCalledWith('/');
+});
+
+const PERSONAL: ProfileTag = { id: 'main', name: 'Personal', colour: '#4f7cff', icon: null };
+const WORK: ProfileTag = { id: 'p-w1', name: 'Work', colour: '#d9822b', icon: 'v1' };
+const profiled = (map: Record<string, ProfileTag | undefined>): ProjectsList => ({ ...LIST, running: LIST.running.map((r) => ({ ...r, ...(map[r.root] ? { profile: map[r.root] } : {}) })) });
+
+it('the rail draws a head per group and a strip per tile only with two profiles', async () => {
+  projects = () => Response.json(profiled({ '/w/site': WORK, '/w/notes': PERSONAL, '/w/Blog': PERSONAL, '/w/gone': PERSONAL, '/x/blog': PERSONAL }));
+  await setup();
+  const groups = within(rail()).getAllByRole('group');
+  expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Personal', 'Work']);
+  expect(within(groups[1]!).getAllByRole('button').map((b) => b.dataset.root)).toEqual(['/w/site']);
+  expect(tile('/w/site').querySelector('[data-strip]')).toHaveStyle({ backgroundColor: '#d9822b' });
+  expect(tile('/w/notes').querySelector('[data-strip]')).toHaveStyle({ backgroundColor: '#4f7cff' });
+  // the group's picture comes from this computer's profile route
+  expect(groups[1]!.querySelector('img')?.getAttribute('src')).toBe('/system/profiles/icon?id=p-w1&v=v1');
+});
+
+it('the rail with one profile, or none, shows no head and no strip', async () => {
+  projects = () => Response.json(profiled(Object.fromEntries(LIST.running.map((r) => [r.root, WORK]))));
+  await setup();
+  expect(within(rail()).queryAllByRole('group')).toEqual([]);
+  expect(rail().querySelector('[data-strip]')).toBeNull();
 });
