@@ -192,7 +192,7 @@ The menu is a list of chats: the web folds the agents of one folder into one row
 | `prefs.ts`, `state.ts`, `windows.ts` | JSON state files (written through tmp + rename). `state.ts` also owns the state folder (created 700) and refuses one owned by another user. |
 | `stats.ts`, `idle.ts` | Context, limits and cost through `AgentSession` (Codex cost is unknown). Idle compaction. |
 
-`usage/` is independent of the session (one store per profile: main's `<NOTA_BENE_HOME>/usage/`, the others' under their profile folder, each fed only from its own folders): `parse.ts` turns transcript lines of Claude and Codex into normalized records, `importer.ts` reads new bytes incrementally under a lock, `store.ts` keeps `<NOTA_BENE_HOME>/usage/`, `report.ts` builds the `UsageReport`, `routes.ts` serves it. The only link to a live session is `onStats`, through which main.ts records Claude's limit readings, which no transcript keeps.
+`usage/` is independent of the session (one store per profile: main's `<NOTA_BENE_HOME>/usage/`, the others' under their profile folder, each fed only from its own folders): `parse.ts` turns transcript lines of Claude and Codex into normalized records, `importer.ts` reads new bytes incrementally under a lock, `store.ts` keeps a profile's store (main's `<NOTA_BENE_HOME>/usage/`), with how much of each session moved in from another profile that one counted already, `report.ts` builds the `UsageReport`, `routes.ts` serves it. The only link to a live session is `onStats`, through which main.ts records Claude's limit readings, which no transcript keeps.
 
 ### 3.2 How SessionManager works
 

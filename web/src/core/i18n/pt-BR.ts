@@ -450,6 +450,7 @@ export const ptBR: Dict = {
   whyRemoteFailed: 'não foi possível abrir a janela do outro computador',
   whyNotAnswering: 'a janela não responde',
   whyRefused: 'a janela recusou',
+  whyProfileGone: 'o perfil desta pasta não existe mais: mova o projeto para um perfil pelo menu “Perfil” dele na lista de projetos',
   whyNotFolder: 'essa pasta não existe',
   whyNotReadable: 'não é possível ler a pasta',
   whyNotWritable: 'não é possível criar pastas aqui',

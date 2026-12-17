@@ -74,7 +74,7 @@ describe('checkTarget', () => {
     expect(await to(null)).toBe(B);
     expect(await to(SID)).toBe(B);
     fs.writeFileSync(path.join(tmp, 'profiles.json'), '{'); // torn: no folder's profile is known
-    expect(await refusal(to(SID, true))).toBe("This folder's profile is gone. Move the project to a profile in Settings → Profiles.");
+    expect(await refusal(to(SID, true))).toBe("This folder's profile is gone. Move the project to a profile from its Profile menu in the project list.");
   });
 
   it('realOr: the realpath, or the resolved path when it does not exist', () => {

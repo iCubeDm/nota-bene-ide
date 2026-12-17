@@ -450,6 +450,7 @@ export const es: Dict = {
   whyRemoteFailed: 'no se pudo abrir la ventana del otro ordenador',
   whyNotAnswering: 'la ventana no responde',
   whyRefused: 'la ventana lo rechazó',
+  whyProfileGone: 'el perfil de esta carpeta ya no existe: mueve el proyecto a un perfil desde su menú «Perfil» en la lista de proyectos',
   whyNotFolder: 'no existe esa carpeta',
   whyNotReadable: 'no se puede leer la carpeta',
   whyNotWritable: 'no se pueden crear carpetas aquí',

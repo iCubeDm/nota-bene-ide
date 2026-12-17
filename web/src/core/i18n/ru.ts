@@ -459,6 +459,7 @@ export const ru = {
   whyRemoteFailed: 'не удалось открыть окно другого компьютера',
   whyNotAnswering: 'окно не отвечает',
   whyRefused: 'окно отказало',
+  whyProfileGone: 'профиля этой папки больше нет: перенесите проект в профиль через его меню «Профиль» в списке проектов',
   whyNotFolder: 'такой папки нет',
   whyNotReadable: 'нет доступа к папке',
   whyNotWritable: 'в эту папку нельзя писать',

@@ -91,6 +91,8 @@ export type Shared = {
   projectIcons: ProjectIconStore;
   /** the profiles' pictures (issue 776) */
   profileIcons: ProjectIconStore;
+  /** Settings → Profiles' routes for a page's hub, built once: one queue of moves and deletes for every page (issue 776) */
+  profileRoutes: (hub: EventHub) => Record<string, http.RequestListener>;
   supervised: () => boolean;
   codeChanged: () => boolean;
   repoDir: string;
@@ -389,6 +391,8 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
         ...projectIconRoutes({ store: projectIcons, root, hub }),
         // the picture of the folder's profile (read only, issue 776)
         ...profileIconRoute({ store: profileIcons, profiles, root, hub }),
+        // Settings → Profiles, as on the home page (issue 776)
+        ...s.profileRoutes(hub),
         // only the current conversation's archive: a page of another one (before a switch or a /clear) gets 409
         ...historyRoutes(archive, () => manager.archiveId(), hub),
         // the web's prompt history (HTTP only): the current conversation's sent prompts

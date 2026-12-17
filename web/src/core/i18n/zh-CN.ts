@@ -450,6 +450,7 @@ export const zhCN: Dict = {
   whyRemoteFailed: '无法打开另一台电脑的窗口',
   whyNotAnswering: '窗口无响应',
   whyRefused: '窗口拒绝了请求',
+  whyProfileGone: '此文件夹的配置文件已不存在：请在项目列表中通过该项目的“配置文件”菜单将其移到某个配置文件',
   whyNotFolder: '没有这个文件夹',
   whyNotReadable: '无法读取该文件夹',
   whyNotWritable: '无法在此创建文件夹',

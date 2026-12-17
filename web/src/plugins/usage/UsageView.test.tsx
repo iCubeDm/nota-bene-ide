@@ -334,3 +334,13 @@ it('the Usage tab switches profiles only when there are two', async () => {
   fireEvent.click(within(screen.getByText(/Start counting from now/).parentElement!).getByRole('button', { name: 'Reset' }));
   await waitFor(() => expect(posts).toEqual([{ url: '/usage/reset', body: { provider: 'codex', profile: 'w1' } }]));
 });
+
+it('a report with no profiles (a computer before protocol 46) shows with no switch, and a reset names none', async () => {
+  reply = () => { const { profile: _p, profiles: _ps, ...old } = REPORT; return old; };
+  setup();
+  await screen.findByText('Review the parser');
+  expect(screen.queryByRole('button', { name: 'Personal' })).toBeNull();
+  fireEvent.click(await screen.findByRole('button', { name: 'Reset' }));
+  fireEvent.click(within(screen.getByText(/Start counting from now/).parentElement!).getByRole('button', { name: 'Reset' }));
+  await waitFor(() => expect(posts).toEqual([{ url: '/usage/reset', body: { provider: 'claude' } }]));
+});

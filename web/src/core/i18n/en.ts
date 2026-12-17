@@ -460,6 +460,7 @@ export const en: Dict = {
   whyRemoteFailed: 'the other computer’s window could not be opened',
   whyNotAnswering: 'the window is not answering',
   whyRefused: 'the window refused',
+  whyProfileGone: "this folder's profile is gone: move the project to a profile from its Profile menu in the project list",
   whyNotFolder: 'no such folder',
   whyNotReadable: 'the folder cannot be read',
   whyNotWritable: 'cannot create folders here',

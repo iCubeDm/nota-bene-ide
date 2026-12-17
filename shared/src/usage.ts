@@ -36,8 +36,9 @@ export type UsageTank = { from: number; to: number; pct: number; w: number; perP
 
 export type UsageReport = {
   provider: UsageProvider; period: UsagePeriod;
-  /** the profile reported (issue 776: usage is per signed-in account), and every profile of this computer, main first */
-  profile: string; profiles: ProfileTag[];
+  /** the profile reported (issue 776: usage is per signed-in account), and every profile of this computer, main first;
+   *  none from a computer older than protocol 46 */
+  profile?: string; profiles?: ProfileTag[];
   /** the start of the period; null: all of it */
   from: number | null;
   /** the last reset; null: never */

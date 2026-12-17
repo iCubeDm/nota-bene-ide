@@ -69,7 +69,7 @@ describe('issue 776: agents run with their folder\'s profile', () => {
     fs.writeFileSync(file, JSON.stringify({ ...data, profiles: data.profiles.filter((p: { id: string }) => p.id !== work) }));
     for (const p of ['claude', 'codex', 'omp'] as const) {
       expect(() => backends(p, project)).toThrow(ProfileMissingError);
-      expect(() => backends(p, project)).toThrow("This folder's profile is gone. Move the project to a profile in Settings → Profiles.");
+      expect(() => backends(p, project)).toThrow("This folder's profile is gone. Move the project to a profile from its Profile menu in the project list.");
     }
     // a torn file: every folder refuses, an unassigned one too
     fs.writeFileSync(file, '{');

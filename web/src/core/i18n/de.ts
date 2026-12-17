@@ -450,6 +450,7 @@ export const de: Dict = {
   whyRemoteFailed: 'das Fenster des anderen Computers ließ sich nicht öffnen',
   whyNotAnswering: 'das Fenster antwortet nicht',
   whyRefused: 'das Fenster hat abgelehnt',
+  whyProfileGone: 'das Profil dieses Ordners gibt es nicht mehr: das Projekt über sein Menü „Profil“ in der Projektliste in ein Profil verschieben',
   whyNotFolder: 'diesen Ordner gibt es nicht',
   whyNotReadable: 'der Ordner ist nicht lesbar',
   whyNotWritable: 'hier können keine Ordner angelegt werden',

@@ -3120,7 +3120,7 @@
           "$ref": "#/definitions/UsagePeriod"
         },
         "profile": {
-          "description": "the profile reported (issue 776: usage is per signed-in account), and every profile of this computer, main first",
+          "description": "the profile reported (issue 776: usage is per signed-in account), and every profile of this computer, main first; none from a computer older than protocol 46",
           "type": "string"
         },
         "profiles": {
@@ -3252,8 +3252,6 @@
       "required": [
         "provider",
         "period",
-        "profile",
-        "profiles",
         "from",
         "trip",
         "importing",

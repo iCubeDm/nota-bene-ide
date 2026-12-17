@@ -356,12 +356,12 @@ export function UsageView({ active }: { active: boolean }) {
   const error = resetError ?? (got.failed ? (got.status === undefined ? got.error : String(got.status)) : null);
   // the next report that loads clears a failed reset's line
   useEffect(() => { if (report) setError(null); }, [report]);
-  // the switch stays while the next report loads
-  useEffect(() => { if (report) setProfiles(report.profiles); }, [report]);
+  // the switch stays while the next report loads; a computer before protocol 46 has none
+  useEffect(() => { if (report) setProfiles(report.profiles ?? []); }, [report]);
 
   const reset = async () => {
     setAsking(false);
-    const r = await send(routes.usageReset(), { provider, ...(shown ? { profile: shown.profile } : {}) }).catch(() => null);
+    const r = await send(routes.usageReset(), { provider, ...(shown?.profile ? { profile: shown.profile } : {}) }).catch(() => null);
     if (r?.ok) { setError(null); setPeriod('trip'); got.refresh(); } else setError(t('usageLoadFail', String(r?.status ?? 'network')));
   };
 

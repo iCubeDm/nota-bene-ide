@@ -172,6 +172,14 @@ it('a server refusal is shown in the dialog', async () => {
   expect(nav.go).not.toHaveBeenCalled();
 });
 
+it("a folder whose profile is gone says so in the page's language, and where to move it", async () => {
+  setLang('ru');
+  answer = (url) => (url === '/system/projects/open' ? new Response("This folder's profile is gone. Move the project to a profile from its Profile menu in the project list.", { status: 502 }) : null);
+  await start();
+  fireEvent.click(screen.getByRole('button', { name: t('startOpen') }));
+  expect(await screen.findByText(t('startFailed', t('whyProfileGone')))).toBeInTheDocument();
+});
+
 // issue 449: Back to this page after opening a folder brings it from the back/forward cache with the dialog still open
 it('a page restored by Back has the dialog closed', async () => {
   await start();

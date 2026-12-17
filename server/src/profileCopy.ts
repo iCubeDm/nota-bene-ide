@@ -14,8 +14,13 @@ export function mainFolders(env: NodeJS.ProcessEnv = process.env): MainFolders {
   return { claude, claudeJson: env.CLAUDE_CONFIG_DIR ? path.join(claude, '.claude.json') : path.join(os.homedir(), '.claude.json'), codex: env.CODEX_HOME || path.join(os.homedir(), '.codex') };
 }
 
-const CLAUDE_ITEMS = ['settings.json', 'CLAUDE.md', 'skills', 'agents', 'commands', 'plugins'];
-const CODEX_ITEMS = ['config.toml', 'AGENTS.md', 'prompts', 'skills'];
+const CLAUDE_ITEMS = ['CLAUDE.md', 'skills', 'agents', 'commands', 'plugins'];
+const CODEX_ITEMS = ['AGENTS.md', 'prompts', 'skills'];
+/** What in Claude's settings.json signs in (a key, a token, a script that fetches one): main's account, never the copy's. */
+const CLAUDE_AUTH = ['apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport'];
+const CLAUDE_AUTH_ENV = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'AWS_BEARER_TOKEN_BEDROCK'];
+/** A model provider's token written into Codex's config.toml (`env_key` names a variable instead, and stays). */
+const CODEX_AUTH_LINE = /^[ \t]*experimental_bearer_token[ \t]*=.*(?:\r?\n|$)/gm;
 
 /** Copies what is there and skips what is not; a file already in the target stays as it is, so a re-run is harmless. */
 function copyItems(from: string, to: string, items: string[]): void {
@@ -35,20 +40,53 @@ function copyMcpServers(from: string, to: string): void {
     return; // missing or not JSON: nothing to copy
   }
   if (!mcpServers || typeof mcpServers !== 'object' || Array.isArray(mcpServers)) return;
+  writeNew(to, JSON.stringify({ mcpServers }, null, 2) + '\n');
+}
+
+/** `text` into a new file `to`; one already there stays as it is. */
+function writeNew(to: string, text: string): void {
   try {
-    fs.writeFileSync(to, JSON.stringify({ mcpServers }, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+    fs.writeFileSync(to, text, { flag: 'wx', mode: 0o600 });
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
   }
 }
 
-/** Never the sign-in (`.credentials.json`, `auth.json`), the sessions or the history: they are not in the lists above. */
+/** Claude's settings without what signs in (as they are when nothing does); one that is not a JSON object cannot be
+ *  checked, so it stays out. */
+function copySettings(from: string, to: string): void {
+  let text: string, settings: Record<string, unknown>;
+  try {
+    text = fs.readFileSync(from, 'utf8');
+    settings = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    return;
+  }
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return;
+  const env = settings.env && typeof settings.env === 'object' ? settings.env as Record<string, unknown> : {};
+  const auth = [...CLAUDE_AUTH.filter((k) => k in settings), ...CLAUDE_AUTH_ENV.filter((k) => k in env)];
+  if (!auth.length) return writeNew(to, text);
+  for (const k of CLAUDE_AUTH) delete settings[k];
+  for (const k of CLAUDE_AUTH_ENV) delete env[k];
+  writeNew(to, JSON.stringify(settings, null, 2) + '\n');
+}
+
+/** Codex's config without a provider's token written into it. */
+function copyConfig(from: string, to: string): void {
+  let text: string;
+  try { text = fs.readFileSync(from, 'utf8'); } catch { return; }
+  writeNew(to, text.replace(CODEX_AUTH_LINE, ''));
+}
+
+/** Never the sign-in (`.credentials.json`, `auth.json`, a key or token in the settings), the sessions or the history. */
 export function copyMain(to: ProfileId, from: MainFolders = mainFolders(), base: string = stateBaseDir()): void {
   const dirs = profileDirs(to, base);
   if (!dirs) return; // main is the source
   const claude = ensureStateDir(dirs.claude);
   const codex = ensureStateDir(dirs.codex);
   copyItems(from.claude, claude, CLAUDE_ITEMS);
+  copySettings(path.join(from.claude, 'settings.json'), path.join(claude, 'settings.json'));
   copyMcpServers(from.claudeJson, path.join(claude, '.claude.json'));
   copyItems(from.codex, codex, CODEX_ITEMS);
+  copyConfig(path.join(from.codex, 'config.toml'), path.join(codex, 'config.toml'));
 }

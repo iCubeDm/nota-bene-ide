@@ -52,7 +52,8 @@ function keyOf(root: string): string {
 /** A folder whose profile cannot be resolved: its agent does not start, and this says why (issue 776). */
 export class ProfileMissingError extends Error {
   constructor() {
-    super("This folder's profile is gone. Move the project to a profile in Settings → Profiles.");
+    // the web shows it in the page's language (web/src/plugins/projects/api.ts REASONS): change both together
+    super("This folder's profile is gone. Move the project to a profile from its Profile menu in the project list.");
     this.name = 'ProfileMissingError';
   }
 }
@@ -124,10 +125,16 @@ export class ProfileStore {
     });
   }
 
-  /** Folders still assigned to it become `'missing'`: the caller moves them first (and never erases, issue 776). */
-  remove(id: ProfileId): void {
+  /**
+   * Folders still assigned to it become `'missing'`: the caller moves them first (and never erases, issue 776), or names
+   * them in `released`, which become main's in the same write (a delete that forgets its projects).
+   */
+  remove(id: ProfileId, released: readonly string[] = []): void {
     if (id === MAIN) throw new Error('the main profile cannot be removed');
-    this.change((d) => { d.profiles = d.profiles.filter((p) => p.id !== id); });
+    this.change((d) => {
+      d.profiles = d.profiles.filter((p) => p.id !== id);
+      for (const f of released) if (d.folders[keyOf(f)] === id) delete d.folders[keyOf(f)];
+    });
   }
 
   /** `main` when unassigned; `'missing'` when assigned to a profile that is gone, or when the file is unreadable. */

@@ -23,7 +23,7 @@ async function serve(copy?: (to: string) => void, windowRoot = '/tmp/work') {
   const profiles = new ProfileStore(base);
   const icons = new ProjectIconStore({ dir: path.join(base, 'profile-icons'), plain: true });
   const hub = new EventHub();
-  const routes = { ...profileRoutes({ hub, profiles, icons, base, ...(copy ? { copyMain: copy } : {}) }), ...profileIconRoute({ store: icons, profiles, root: () => windowRoot, hub }) };
+  const routes = { ...profileRoutes({ profiles, icons, base, ...(copy ? { copyMain: copy } : {}) })(hub), ...profileIconRoute({ store: icons, profiles, root: () => windowRoot, hub }) };
   const srv = http.createServer((req, res) => (routes[new URL(req.url!, 'http://x').pathname] ?? ((_q, r) => { r.writeHead(404); r.end(); }))(req, res));
   await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
   closers.push(() => new Promise<void>((r) => srv.close(() => r())));
@@ -128,6 +128,24 @@ it('copyMain copies skills and MCP, never credentials', () => {
   // nothing there to copy is no error
   expect(() => copyMain('def567', { claude: path.join(base, 'no1'), claudeJson: path.join(base, 'no2'), codex: path.join(base, 'no3') }, base)).not.toThrow();
   expect(() => copyMain(MAIN, from, base)).not.toThrow();
+});
+
+it("copyMain leaves out main's credentials kept in its settings: the copy signs in on its own", () => {
+  const from = { claude: path.join(base, 'main-claude'), claudeJson: path.join(base, 'main-claude.json'), codex: path.join(base, 'main-codex') };
+  const put = (f: string, body: string) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, body); };
+  put(path.join(from.claude, 'settings.json'), JSON.stringify({
+    theme: 'dark', apiKeyHelper: '/bin/key', awsAuthRefresh: 'aws sso login', awsCredentialExport: '/bin/aws-creds',
+    env: { ANTHROPIC_API_KEY: 'k', ANTHROPIC_AUTH_TOKEN: 't', CLAUDE_CODE_OAUTH_TOKEN: 'o', AWS_BEARER_TOKEN_BEDROCK: 'b', DISABLE_TELEMETRY: '1' },
+  }));
+  put(path.join(from.codex, 'config.toml'), 'model = "m"\n\n[model_providers.gw]\nbase_url = "https://gw.example"\nexperimental_bearer_token = "t"\nenv_key = "GW_KEY"\n');
+  const dirs = profileDirs('abc234', base)!;
+  copyMain('abc234', from, base);
+  expect(JSON.parse(fs.readFileSync(path.join(dirs.claude, 'settings.json'), 'utf8'))).toEqual({ theme: 'dark', env: { DISABLE_TELEMETRY: '1' } });
+  expect(fs.readFileSync(path.join(dirs.codex, 'config.toml'), 'utf8')).toBe('model = "m"\n\n[model_providers.gw]\nbase_url = "https://gw.example"\nenv_key = "GW_KEY"\n');
+  // a settings file that cannot be read cannot be checked: it stays out
+  put(path.join(from.claude, 'settings.json'), '{ "apiKeyHelper": ');
+  copyMain('def567', from, base);
+  expect(fs.existsSync(path.join(profileDirs('def567', base)!.claude, 'settings.json'))).toBe(false);
 });
 
 it('the main folders: CLAUDE_CONFIG_DIR holds its own .claude.json, else it sits beside ~/.claude', () => {

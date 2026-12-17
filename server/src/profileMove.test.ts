@@ -2,15 +2,21 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { projectFolder } from './agent/claude/times.ts';
 import { EventHub } from './hub.ts';
-import { moveSessions } from './profileMove.ts';
+import { copySession, moveSessions } from './profileMove.ts';
 import { profileRoutes } from './profileRoutes.ts';
 import { MAIN, PALETTE, ProfileStore, profileDirs } from './profiles.ts';
 import { ProjectIconStore } from './projectIcon.ts';
 import { readRecent, recordRecent } from './recent.ts';
 import { markSeen, readSeen } from './seen.ts';
+import { claudeSource, importUsage } from './usage/importer.ts';
+import { UsageStore } from './usage/store.ts';
+
+// the SDK's own `claude`, as sign-in finds it (a script here)
+const bundled = vi.hoisted(() => ({ path: '' }));
+vi.mock('./agent/claude/login.ts', async (orig) => ({ ...await orig<typeof import('./agent/claude/login.ts')>(), claudeBinary: () => bundled.path || null }));
 
 const S1 = '11111111-1111-4111-8111-111111111111';
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('body-a')]);
@@ -40,20 +46,20 @@ const trashed = (kind: string, name: string) => {
   return fs.existsSync(dir) && fs.readdirSync(dir).some((stamp) => fs.existsSync(path.join(dir, stamp, name)));
 };
 
-async function serve(o: { working?: (root: string) => boolean; signOut?: (p: 'claude' | 'codex', env: Record<string, string>) => Promise<void> } = {}) {
+async function serve(o: { working?: (root: string) => boolean; signOut?: (p: 'claude' | 'codex', env: Record<string, string>) => Promise<void>; cli?: true } = {}) {
   const profiles = new ProfileStore(base);
   const icons = new ProjectIconStore({ dir: path.join(base, 'profile-icons'), plain: true });
   const hub = new EventHub();
   const calls: string[] = [];
   const signOuts: [string, Record<string, string>][] = [];
   const routes = profileRoutes({
-    hub, profiles, icons, base, main,
+    profiles, icons, base, main,
     agents: {
       working: (r) => o.working?.(r) ?? false,
       stop: async (r) => { calls.push(`stop ${r}`); return async (again) => void (again && calls.push(`reopen ${r}`)); },
     },
-    signOut: async (p, env) => { signOuts.push([p, env]); await o.signOut?.(p, env); },
-  });
+    ...(o.cli ? {} : { signOut: async (p: 'claude' | 'codex', env: Record<string, string>) => { signOuts.push([p, env]); await o.signOut?.(p, env); } }),
+  })(hub);
   const srv = http.createServer((req, res) => (routes[new URL(req.url!, 'http://x').pathname] ?? ((_q, r) => { r.writeHead(404); r.end(); }))(req, res));
   await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
   closers.push(() => new Promise<void>((r) => srv.close(() => r())));
@@ -225,4 +231,65 @@ it('delete with remove trashes the profile folder (under the trash of the test\'
   expect(s.profiles.profileOf(root)).toBe(MAIN);
   expect(s.profiles.foldersOf(work.id)).toEqual([]);
   expect(s.calls).toEqual([`stop ${root}`]); // nothing to reopen: its sessions are in the trash
+});
+
+it('delete with remove that fails part-way leaves the folders in the profile: their agents never come back under main', async () => {
+  const s = await serve();
+  const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+  s.profiles.assign(root, work.id);
+  s.profiles.remove = () => { throw new Error('profiles.json cannot be read'); };
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const r = await s.post('/system/profiles/delete', { id: work.id, projects: 'remove' });
+  expect(r.status).toBe(500);
+  expect(s.profiles.profileOf(root)).toBe(work.id);
+  expect(s.calls).toEqual([`stop ${root}`, `reopen ${root}`]);
+});
+
+it.skipIf(process.platform === 'win32')('delete signs Claude out with the binary its sign-in runs, not a `claude` on PATH', async () => {
+  const said = path.join(tmp, 'said');
+  const script = (name: string) => {
+    const f = path.join(tmp, name);
+    fs.writeFileSync(f, `#!/bin/sh\necho "${name} $* $CLAUDE_CONFIG_DIR$CODEX_HOME" >> "${said}"\n`, { mode: 0o755 });
+    return f;
+  };
+  bundled.path = script('bundled-claude');
+  const codex = process.env.NOTA_BENE_CODEX;
+  process.env.NOTA_BENE_CODEX = script('codex');
+  try {
+    const s = await serve({ cli: true });
+    const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+    const dirs = profileDirs(work.id, base)!;
+    expect((await s.post('/system/profiles/delete', { id: work.id, projects: 'remove' })).status).toBe(200);
+    expect(fs.readFileSync(said, 'utf8').trim().split('\n')).toEqual([`bundled-claude auth logout ${dirs.claude}`, `codex logout ${dirs.codex}`]);
+  } finally {
+    bundled.path = '';
+    if (codex === undefined) delete process.env.NOTA_BENE_CODEX; else process.env.NOTA_BENE_CODEX = codex;
+  }
+});
+
+it("a moved or copied session counts once: the target account's usage reads only what is written after", async () => {
+  const S2 = '22222222-2222-4222-8222-222222222222';
+  const work = new ProfileStore(base).create({ name: 'Work', colour: PALETTE[1] });
+  const call = (id: string) => JSON.stringify({ type: 'assistant', timestamp: '2026-12-17T10:00:00.000Z', cwd: '/work/app', message: { id, model: 'opus', usage: { input_tokens: 1, output_tokens: 2 } } }) + '\n';
+  const from = path.join(main.claude, 'projects', projectFolder(root));
+  put(path.join(from, `${S1}.jsonl`), call('m1'));
+  put(path.join(from, S1, 'subagents', 'agent-a.jsonl'), call('m2'));
+  put(path.join(from, `${S2}.jsonl`), call('m3'));
+  const ids = async (store: UsageStore) => (await store.load()).flatMap((r) => (r.k === 'c' ? [r.id] : [])).sort();
+  const personal = new UsageStore('claude', path.join(base, 'usage'));
+  expect(await importUsage(personal, claudeSource(path.join(main.claude, 'projects')))).toBe(true);
+  expect(copySession(root, MAIN, work.id, S2, { base, main })).toEqual([]);
+  moveSessions(root, MAIN, work.id, { base, main }, S1);
+  const dirs = profileDirs(work.id, base)!;
+  const to = path.join(dirs.claude, 'projects', projectFolder(root));
+  fs.appendFileSync(path.join(to, `${S1}.jsonl`), call('m4'));
+  fs.appendFileSync(path.join(to, `${S2}.jsonl`), call('m5'));
+  const store = new UsageStore('claude', dirs.usage);
+  expect(await importUsage(store, claudeSource(path.join(dirs.claude, 'projects')))).toBe(true);
+  expect(await ids(store)).toEqual(['m4', 'm5']);
+  // and back: what Work counted there is not Personal's
+  moveSessions(root, work.id, MAIN, { base, main }, S1);
+  fs.appendFileSync(path.join(from, `${S1}.jsonl`), call('m6'));
+  expect(await importUsage(personal, claudeSource(path.join(main.claude, 'projects')))).toBe(true);
+  expect(await ids(new UsageStore('claude', path.join(base, 'usage')))).toEqual(['m1', 'm2', 'm3', 'm6']);
 });

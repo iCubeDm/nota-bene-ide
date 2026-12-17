@@ -123,10 +123,16 @@ export async function importUsage(store: UsageStore, source: UsageSource): Promi
       }
     };
     const flush = () => { store.append(batch); batch = []; };
-    for (const file of source.files()) {
+    const files = source.files();
+    // read after the listing: a session moved in from another account is marked before it moves (profileMove.ts)
+    const moved = store.readMoved();
+    for (const file of files) {
       let size: number;
       try { size = fs.statSync(file).size; } catch { continue; } // vanished meanwhile
-      const known = state[file]?.v === PARSE_VERSION ? state[file] : undefined;
+      // what another account counted before the move in is never read here (a session that comes back included), an older
+      // parser's file neither
+      const read = state[file]?.v === PARSE_VERSION ? state[file] : undefined, floor = moved[file];
+      const known = floor !== undefined && floor > (read?.offset ?? -1) ? { ...read, offset: floor } : read;
       const prev = known && size >= known.offset ? known : { offset: 0 }; // smaller: rewritten, read it anew
       if (size === prev.offset) continue;
       const reader = source.reader(file, prev);

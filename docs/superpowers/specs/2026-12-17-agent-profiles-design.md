@@ -56,7 +56,7 @@ the only separation is a second server with other `CLAUDE_CONFIG_DIR`, `CODEX_HO
 
 ## Approaches
 
-1. **A separate server per profile** (a `claude-dh` wrapper or `nota-bene --profile dh` setting the three variables).
+1. **A separate server per profile** (a `claude-work` wrapper or `nota-bene --profile work` setting the three variables).
    Nearly free and works today, but two tabs, two project lists, the phone sees one; a `/nb` from a plain terminal
    lands in the wrong one. Not "one place to work", and no answer for case 1.
 2. **One server; the profile is the project's, the login the window's** (chosen). The server starts each window's

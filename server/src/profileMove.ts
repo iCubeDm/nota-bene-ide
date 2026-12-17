@@ -12,6 +12,7 @@ import { forgetRecent } from './recent.ts';
 import { forgetSeen } from './seen.ts';
 import { stateBaseDir } from './state.ts';
 import { moveToTrash } from './system.ts';
+import { usageDir, UsageStore } from './usage/store.ts';
 
 /** Where the profiles' folders are: `base` for the others, `main` for main's (default: the server's own). */
 export type Where = { base?: string; main?: MainFolders };
@@ -70,6 +71,21 @@ function codexRollouts(root: string, codex: string): { rel: string; id: string }
 
 /** The entries of a project folder that move: all, or session `id`'s alone (its transcript and its subagent folder). */
 const picked = (dir: string, id?: string) => fs.readdirSync(dir).filter((n) => id === undefined || n === `${id}.jsonl` || n === id);
+
+/**
+ * The transcripts under `src` and their sizes, by where they land under `dst`, into the usage store of profile `to`
+ * before they go: its account reads only what is written after, as the other account counted the rest (issue 776).
+ */
+function markMoved(pairs: readonly (readonly [string, string])[], to: ProfileId, o: Where): void {
+  const files: Record<string, number> = {};
+  const walk = (src: string, dst: string) => {
+    const st = fs.lstatSync(src, { throwIfNoEntry: false });
+    if (st?.isDirectory()) for (const n of fs.readdirSync(src)) walk(path.join(src, n), path.join(dst, n));
+    else if (st?.isFile() && src.endsWith('.jsonl')) files[dst] = st.size;
+  };
+  for (const [src, dst] of pairs) walk(src, dst);
+  new UsageStore('claude', usageDir(to, o.base)).addMoved(files);
+}
 
 /** `src` to `dst`, merging into a folder already there; what cannot go (a same name, a failed rename) stays and lands in `kept`. */
 function moveInto(src: string, dst: string, kept: string[]): boolean {
@@ -133,7 +149,9 @@ export function moveSessions(root: string, from: ProfileId, to: ProfileId, o: Wh
   let claude = 0;
   for (const dir of claudeProjects(root, a.claude)) {
     const target = path.join(b.claude, 'projects', path.basename(dir));
-    for (const n of picked(dir, session)) if (moveInto(path.join(dir, n), path.join(target, n), kept) && n.endsWith('.jsonl')) claude++;
+    const names = picked(dir, session);
+    markMoved(names.map((n) => [path.join(dir, n), path.join(target, n)]), to, o);
+    for (const n of names) if (moveInto(path.join(dir, n), path.join(target, n), kept) && n.endsWith('.jsonl')) claude++;
     try { fs.rmdirSync(dir); } catch { /* something stayed */ }
   }
   // Codex lists its threads from its own database, which a moved rollout is not in; omp's layout is unverified (issue 781)
@@ -151,6 +169,7 @@ export function copySession(root: string, from: ProfileId, to: ProfileId, sessio
   const out: string[] = [];
   for (const [src, dst] of pairs) clashes(src, dst, out);
   if (out.length) return out;
+  markMoved(pairs, to, o);
   for (const [src, dst] of pairs) {
     fs.mkdirSync(path.dirname(dst), { recursive: true, mode: 0o700 });
     fs.cpSync(src, dst, { recursive: true, force: false, errorOnExist: true }); // links copied as links, never followed
