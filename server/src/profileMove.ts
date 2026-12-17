@@ -140,6 +140,24 @@ export function moveSessions(root: string, from: ProfileId, to: ProfileId, o: Wh
   return { claude, codex: 0, codexKept: session === undefined ? codexRollouts(root, a.codex).length : 0, kept };
 }
 
+/**
+ * Copies Claude session `session` of `root` (its transcript and its subagent folder) from profile `from` to `to`, all or
+ * nothing: what the target already has comes back and nothing is copied. The source stays as it is: a `/nb fork`'s
+ * terminal goes on writing to it.
+ */
+export function copySession(root: string, from: ProfileId, to: ProfileId, session: string, o: Where = {}): string[] {
+  const a = folders(from, o), b = folders(to, o);
+  const pairs = claudeProjects(root, a.claude).flatMap((dir) => picked(dir, session).map((n) => [path.join(dir, n), path.join(b.claude, 'projects', path.basename(dir), n)] as const));
+  const out: string[] = [];
+  for (const [src, dst] of pairs) clashes(src, dst, out);
+  if (out.length) return out;
+  for (const [src, dst] of pairs) {
+    fs.mkdirSync(path.dirname(dst), { recursive: true, mode: 0o700 });
+    fs.cpSync(src, dst, { recursive: true, force: false, errorOnExist: true }); // links copied as links, never followed
+  }
+  return [];
+}
+
 /** The first of `ids` whose Claude folder has session `id` of `root` (its transcript); null when none has it. */
 export function sessionProfile(root: string, id: string, ids: readonly ProfileId[], o: Where = {}): ProfileId | null {
   if (!SAFE_SESSION_ID.test(id)) return null;

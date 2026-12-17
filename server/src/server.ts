@@ -14,7 +14,7 @@ import { agentPrefix, httpHandler, isAllowedHost, pathOf } from './http.ts';
 import type { IdleConfig } from './idle.ts';
 import { launchTarget } from './sessions.ts';
 import { ProfileMissingError, ProfileStore, type ProfileId } from './profiles.ts';
-import { moveBlockers, moveSessions, sessionProfile } from './profileMove.ts';
+import { copySession, moveBlockers, moveSessions, sessionProfile } from './profileMove.ts';
 import { profileRoutes, type FolderAgents } from './profileRoutes.ts';
 import { codeChecker } from './codeStamp.ts';
 import { AGENT_ID, agentContext, agentPath, envAgentContext, newAgentId, stateBaseDir, type AgentContext } from './state.ts';
@@ -274,20 +274,25 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       const from = sessionProfile(root, session, [to, ...profiles.list().map((p) => p.id)]);
       return from && from !== to ? { from, to } : null;
     };
-    /** the card of a held session: Move brings its files over, then the agent opens it as asked; New conversation leaves it */
+    /**
+     * The card of a held session: allowed, its files come over and the agent opens it as asked; refused, it stays where it
+     * is and the agent on its new conversation. A fork copies (its terminal goes on with the source), a hand-over moves.
+     */
     const hold = async (a: Agent, root: string, session: string, h: { from: ProfileId; to: ProfileId }, fork: boolean) => {
-      if (!(await a.ask('nb_move_session', { from: profiles.tag(h.from), to: profiles.tag(h.to), session }))) return;
+      if (!(await a.ask('nb_move_session', { from: profiles.tag(h.from), to: profiles.tag(h.to), session, fork }))) return;
       try {
-        // all or nothing: what the target has already, or another volume, moves nothing
-        const blocked = moveBlockers(root, h.from, h.to, {}, session);
-        if (blocked.length) throw new Error(`the conversation cannot move: ${blocked.join(', ')}`);
-        const { kept } = moveSessions(root, h.from, h.to, {}, session);
+        // a switch refuses a busy agent (a turn typed while the card waited): nothing moves for a switch that cannot follow
+        if (a.working()) throw new Error('the agent is busy; the conversation was not brought over');
+        // all or nothing: what the target has already (or, for a move, another volume) brings nothing over
+        const blocked = fork ? copySession(root, h.from, h.to, session) : moveBlockers(root, h.from, h.to, {}, session);
+        if (blocked.length) throw new Error(`the conversation cannot be brought over: ${blocked.join(', ')}`);
+        const kept = fork ? [] : moveSessions(root, h.from, h.to, {}, session).kept;
         // what the pre-scan cannot foresee (EACCES part-way) stays and is said; what moved opens
         if (kept.length) reportError(a.hub, 'nb_move_session', new Error(`left in place: ${kept.join(', ')}`));
       } catch (e) {
         return reportError(a.hub, 'nb_move_session', e);
       }
-      await a.switch({ id: session, dir: root, ...(fork ? { fork } : {}) });
+      await a.switch({ id: session, dir: root, ...(fork ? { fork } : {}) }); // at once: nothing can make it busy in between
     };
     /** an agent (epic 383): its own id, minted unless one is kept, under `/a/<id>/` */
     const openAgent = async (x: { provider: AgentProvider; cwd: string; backend: AgentBackend; resume?: string; fork?: boolean; id?: string }): Promise<string> => {

@@ -3,8 +3,10 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import WebSocket from 'ws';
+import type { ServerEvent } from '@nota-bene/shared';
 import { projectFolder } from './agent/claude/times.ts';
-import { fakeBackend } from './agent/fake.ts';
+import { fakeBackend, type FakeTurn } from './agent/fake.ts';
 import { attachAgent } from './attach.ts';
 import { accessToken, proofFor } from './auth.ts';
 import { MAIN, PALETTE, ProfileStore, profileDirs } from './profiles.ts';
@@ -101,53 +103,115 @@ it('a refused ask (no such folder) throws', async () => {
   await expect(attachAgent({ root: path.join(tmp, 'gone'), provider: 'codex', mode: 'resume' })).rejects.toThrow(/no such folder/);
 });
 
-it('a /nb session from another profile opens behind nb_move_session; allow moves the transcript and resumes it; deny starts a fresh one', async () => {
+/**
+ * A server with folder `b` in main and sessions `ids` of `b` under profile Work; `put` writes one of their files under a
+ * profile's Claude folder. Each agent opened on `b` gets the next fake (with `turns`).
+ */
+async function nbServer(ids: string[], turns: FakeTurn[] = []) {
   const work = new ProfileStore().create({ name: 'Work', colour: PALETTE[1]! });
   const b = path.join(tmp, 'b');
-  const transcript = (claude: string, id: string) => path.join(claude, 'projects', projectFolder(b), `${id}.jsonl`);
-  const put = (f: string) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, '{}\n'); };
-  const [held, refused, here] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333'];
-  const workClaude = profileDirs(work.id)!.claude, mainClaude = process.env.CLAUDE_CONFIG_DIR!;
-  put(transcript(workClaude, held));
-  put(path.join(workClaude, 'projects', projectFolder(b), held, 'subagents', 'agent-1.jsonl'));
-  put(transcript(workClaude, refused));
-  put(transcript(mainClaude, here));
-  const fakes = [held, refused, here].map(() => fakeBackend([], { sessions: [held, refused, here].map((id) => ({ id, cwd: b })) }));
+  const claude = { work: profileDirs(work.id)!.claude, main: process.env.CLAUDE_CONFIG_DIR! };
+  const file = (where: keyof typeof claude, ...rest: string[]) => path.join(claude[where], 'projects', projectFolder(b), ...rest);
+  const put = (where: keyof typeof claude, ...rest: string[]) => {
+    fs.mkdirSync(path.dirname(file(where, ...rest)), { recursive: true });
+    fs.writeFileSync(file(where, ...rest), `${where} ${rest.join('/')}\n`);
+  };
+  const fakes = ids.map(() => fakeBackend(turns, { sessions: ids.map((id) => ({ id, cwd: b })) }));
   let n = 0;
   const s = await launchServer({ insecureNoAuth: true, cwd: path.join(tmp, 'a'), port: 0, backend: fakeBackend([]), webDist: path.join(tmp, 'dist'), backends: () => fakes[n++]! });
   closers.push(s.close);
-  const open = async (session: string) => {
-    const r = await fetch(`${s.url}/control/open`, { method: 'POST', headers: { [CONTROL_HEADER]: controlToken() }, body: JSON.stringify({ root: b, provider: 'claude', session, fork: true }) });
+  const open = async (session: string, fork: boolean) => {
+    const r = await fetch(`${s.url}/control/open`, { method: 'POST', headers: { [CONTROL_HEADER]: controlToken() }, body: JSON.stringify({ root: b, provider: 'claude', session, fork }) });
     return ((await r.json()) as { agent: string }).agent;
   };
-  type Ask = { id: string; toolName: string; input: unknown };
-  const asks = async (agent: string) => ((await (await fetch(`${s.url}/a/${agent}/info`)).json()) as { asks?: Ask[] }).asks ?? [];
+  type Ask = { id: string; toolName: string; input: Record<string, unknown> };
+  const card = async (agent: string) => ((await (await fetch(`${s.url}/a/${agent}/info`)).json()) as { asks?: Ask[] }).asks?.find((x) => x.toolName === 'nb_move_session');
   const answer = (agent: string, id: string, allow: boolean) => fetch(`${s.url}/a/${agent}/permission`, { method: 'POST', headers: { origin: s.url, 'content-type': 'application/json' }, body: JSON.stringify({ id, allow }) });
-  const until = async (ok: () => boolean) => { for (let i = 0; !ok(); i++) { if (i > 200) throw new Error('timeout'); await new Promise((r) => setTimeout(r, 10)); } };
+  /** a page of `agent`: what it hears */
+  const page = async (agent: string) => {
+    const ws = new WebSocket(`${s.url.replace('http', 'ws')}/a/${agent}/ws`);
+    const events: ServerEvent[] = [];
+    ws.on('message', (d) => events.push(JSON.parse(String(d)) as ServerEvent));
+    await new Promise<void>((res, rej) => { ws.once('open', () => res()); ws.once('error', rej); });
+    closers.push(async () => { ws.terminate(); });
+    return { ws, events };
+  };
+  return { work, b, file, put, fakes, open, card, answer, page };
+}
+const until = async (ok: () => boolean) => { for (let i = 0; !ok(); i++) { if (i > 300) throw new Error('timeout'); await new Promise((r) => setTimeout(r, 10)); } };
+const ids = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444'] as const;
 
-  // Move: a new conversation in the folder's profile (main) with the card, then that session's files come over and it is forked
-  const one = await open(held);
-  expect(fakes[0]!.starts).toEqual([expect.not.objectContaining({ resume: expect.anything() })]);
-  const [ask] = await asks(one);
-  expect(ask).toEqual({ id: expect.any(String), toolName: 'nb_move_session', input: { from: { id: work.id, name: 'Work', colour: PALETTE[1], icon: null }, to: { id: MAIN, name: 'Personal', colour: PALETTE[0], icon: null }, session: held } });
-  expect((await answer(one, ask!.id, true)).status).toBe(200);
-  await until(() => fakes[0]!.starts.length === 2);
-  expect(fakes[0]!.starts[1]).toMatchObject({ cwd: b, resume: held, fork: true });
-  expect(fs.existsSync(transcript(mainClaude, held)) && !fs.existsSync(transcript(workClaude, held))).toBe(true);
-  expect(fs.existsSync(path.join(mainClaude, 'projects', projectFolder(b), held, 'subagents', 'agent-1.jsonl'))).toBe(true);
-  expect(fs.existsSync(transcript(workClaude, refused))).toBe(true); // the other session stays where it is
+it('a /nb session from another profile opens behind nb_move_session; allow moves the transcript and resumes it; deny starts a fresh one', async () => {
+  const [forked, handed, refused, here] = ids;
+  const t = await nbServer([...ids]);
+  for (const id of [forked, handed, refused]) {
+    t.put('work', `${id}.jsonl`);
+    t.put('work', id, 'subagents', 'agent-1.jsonl');
+  }
+  t.put('main', `${here}.jsonl`);
+  const at = (where: 'work' | 'main', id: string) => fs.existsSync(t.file(where, `${id}.jsonl`)) && fs.existsSync(t.file(where, id, 'subagents', 'agent-1.jsonl'));
+
+  // /nb fork: a new conversation in the folder's profile (main) with the card; Allow copies the session over, its
+  // terminal's own files untouched, and forks the copy
+  const one = await t.open(forked, true);
+  expect(t.fakes[0]!.starts).toEqual([expect.not.objectContaining({ resume: expect.anything() })]);
+  const ask = await t.card(one);
+  expect(ask).toEqual({ id: expect.any(String), toolName: 'nb_move_session', input: { from: { id: t.work.id, name: 'Work', colour: PALETTE[1], icon: null }, to: { id: MAIN, name: 'Personal', colour: PALETTE[0], icon: null }, session: forked, fork: true } });
+  expect((await t.answer(one, ask!.id, true)).status).toBe(200);
+  await until(() => t.fakes[0]!.starts.length === 2);
+  expect(t.fakes[0]!.starts[1]).toMatchObject({ cwd: t.b, resume: forked, fork: true });
+  expect([at('main', forked), at('work', forked)]).toEqual([true, true]);
+  expect(fs.readFileSync(t.file('work', `${forked}.jsonl`), 'utf8')).toBe(`work ${forked}.jsonl\n`);
+  expect(fs.readFileSync(t.file('main', `${forked}.jsonl`), 'utf8')).toBe(`work ${forked}.jsonl\n`);
+
+  // a hand-over (no fork): Allow moves it, then resumes it
+  const two = await t.open(handed, false);
+  const move = await t.card(two);
+  expect(move!.input.fork).toBe(false);
+  expect((await t.answer(two, move!.id, true)).status).toBe(200);
+  await until(() => t.fakes[1]!.starts.length === 2);
+  expect(t.fakes[1]!.starts[1]).toMatchObject({ cwd: t.b, resume: handed });
+  expect(t.fakes[1]!.starts[1]!.fork).toBeUndefined();
+  expect([at('main', handed), fs.existsSync(t.file('work', `${handed}.jsonl`))]).toEqual([true, false]);
 
   // New conversation: the session stays where it is, the agent on the new one
-  const two = await open(refused);
-  const [no] = await asks(two);
-  expect(no!.toolName).toBe('nb_move_session');
-  expect((await answer(two, no!.id, false)).status).toBe(200);
-  expect(await asks(two)).toEqual([]);
-  expect(fakes[1]!.starts).toHaveLength(1);
-  expect(fs.existsSync(transcript(workClaude, refused)) && !fs.existsSync(transcript(mainClaude, refused))).toBe(true);
+  const three = await t.open(refused, false);
+  const no = await t.card(three);
+  expect((await t.answer(three, no!.id, false)).status).toBe(200);
+  expect(await t.card(three)).toBeUndefined();
+  expect(t.fakes[2]!.starts).toHaveLength(1);
+  expect([at('work', refused), fs.existsSync(t.file('main', `${refused}.jsonl`))]).toEqual([true, false]);
 
   // a session already in the folder's profile opens as asked, with no card
-  const three = await open(here);
-  expect(await asks(three)).toEqual([]);
-  expect(fakes[2]!.starts).toEqual([expect.objectContaining({ resume: here, fork: true })]);
+  const four = await t.open(here, true);
+  expect(await t.card(four)).toBeUndefined();
+  expect(t.fakes[3]!.starts).toEqual([expect.objectContaining({ resume: here, fork: true })]);
+});
+
+it('nb_move_session: a clash, or an agent busy when Allow comes, brings nothing over and says so', async () => {
+  const [clash, busy] = ids;
+  const t = await nbServer([clash, busy], [{ text: 'ok', ask: { toolName: 'Bash', input: { command: 'ls' } } }]);
+  for (const id of [clash, busy]) t.put('work', `${id}.jsonl`);
+  t.put('work', clash, 'subagents', 'agent-1.jsonl');
+  t.put('main', clash, 'subagents', 'agent-1.jsonl'); // main has a file of that name already: all or nothing
+  const refusal = (events: ServerEvent[]) => events.find((e) => e.kind === 'server-error' && e.where === 'nb_move_session');
+
+  const one = await t.open(clash, false);
+  const p1 = await t.page(one);
+  expect((await t.answer(one, (await t.card(one))!.id, true)).status).toBe(200);
+  await until(() => !!refusal(p1.events));
+  expect(fs.existsSync(t.file('work', `${clash}.jsonl`)) && fs.existsSync(t.file('work', clash, 'subagents', 'agent-1.jsonl'))).toBe(true);
+  expect(fs.existsSync(t.file('main', `${clash}.jsonl`))).toBe(false);
+  expect(fs.readFileSync(t.file('main', clash, 'subagents', 'agent-1.jsonl'), 'utf8')).toBe(`main ${clash}/subagents/agent-1.jsonl\n`);
+  expect(t.fakes[0]!.starts).toHaveLength(1);
+
+  // a turn typed while the card waited (here it waits on its own ask): the switch could not follow, so nothing moves
+  const two = await t.open(busy, false);
+  const p2 = await t.page(two);
+  p2.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'run' }));
+  await until(() => p2.events.some((e) => e.kind === 'permission' && e.toolName === 'Bash'));
+  expect((await t.answer(two, (await t.card(two))!.id, true)).status).toBe(200);
+  await until(() => !!refusal(p2.events));
+  expect([fs.existsSync(t.file('work', `${busy}.jsonl`)), fs.existsSync(t.file('main', `${busy}.jsonl`))]).toEqual([true, false]);
+  expect(t.fakes[1]!.starts).toHaveLength(1);
 });
