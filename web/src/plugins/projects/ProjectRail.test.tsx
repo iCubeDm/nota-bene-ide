@@ -30,6 +30,7 @@ const LIST: ProjectsList = {
 };
 
 let calls: string[];
+let profileList: { id: string; name: string; colour: string; folder: string | null }[];
 let projects: () => Response | Promise<Response>;
 let enter: () => Response | Promise<Response>;
 let prefsGet: () => Response | Promise<Response>;
@@ -39,6 +40,7 @@ beforeEach(() => {
   localStorage.clear();
   railPref.reload();
   calls = [];
+  profileList = [];
   projects = () => Response.json(LIST);
   enter = () => Response.json({ url: URL_OK });
   prefsGet = () => Response.json({ projectRail: true });
@@ -47,6 +49,7 @@ beforeEach(() => {
     const url = String(u);
     calls.push(init?.method === 'POST' ? `POST ${url}` : url);
     if (url === '/system/projects') return projects();
+    if (url === '/system/profiles') return Response.json({ profiles: profileList });
     if (url === '/system/projects/enter') return enter();
     if (url === '/system/prefs' && init?.method === 'POST') return prefsPost(JSON.parse(String(init.body)) as Record<string, unknown>);
     if (url === '/system/prefs') return prefsGet();
@@ -371,6 +374,15 @@ it('the rail draws a head per group and a strip per tile only with two profiles'
   expect(tile('/w/notes').querySelector('[data-strip]')).toHaveStyle({ backgroundColor: '#4f7cff' });
   // the group's picture comes from this computer's profile route
   expect(groups[1]!.querySelector('img')?.getAttribute('src')).toBe('/system/profiles/icon?id=p-w1&v=v1');
+});
+
+it('two profiles on this computer: every tile has its strip, though all open projects are in one', async () => {
+  profileList = [{ ...PERSONAL, folder: null }, { ...WORK, folder: '/s/profiles/p-w1/claude' }];
+  projects = () => Response.json(profiled(Object.fromEntries(LIST.running.map((r) => [r.root, WORK]))));
+  await setup();
+  await waitFor(() => expect(tile('/w/site').querySelector('[data-strip]')).not.toBeNull());
+  expect(tiles().every((b) => b.querySelector('[data-strip]'))).toBe(true);
+  expect(within(rail()).queryAllByRole('group')).toEqual([]);
 });
 
 it('the rail with one profile, or none, shows no head and no strip', async () => {

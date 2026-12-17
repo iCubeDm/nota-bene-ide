@@ -786,6 +786,7 @@ export const ptBR: Dict = {
   projForgetFail: (why: string) => `Não foi possível remover dos Recentes: ${why}`,
   profField: 'Perfil',
   profMenu: 'Perfil',
+  profMenuFor: (p: string) => `Perfil de ${p}`,
   profBusy: 'Não movido: um agente está trabalhando',
   profKept: 'Não movido: já existe uma conversa lá',
   profCodexKept: 'Movido. As conversas do Codex ficam no perfil anterior',

@@ -255,13 +255,15 @@ export function projectRoutes(o: {
       await open(res, dir, b.provider, true, b.profile);
     }),
 
-    // Open folder's Profile field (issue 776): the profile the folder's siblings agree on, else main
+    // Open folder's Profile field (issue 776): `fixed` when the folder has its profile already (assigned, or opened before) and
+    // `id` is that one; else the profile its siblings agree on, or main, for the person to confirm
     '/system/profiles/propose': (req, res) => {
       if (!only('GET', req, res)) return;
       const dir = new URL(req.url ?? '/', 'http://x').searchParams.get('dir');
       if (dir === null || !path.isAbsolute(dir)) return text(res, 400, 'bad request');
       try {
-        json(res, 200, { id: profiles.propose(dir, known()) });
+        const own = profiles.fixed(dir, known());
+        json(res, 200, own === null ? { id: profiles.propose(dir, known()), fixed: false } : { id: own, fixed: true });
       } catch (e) {
         fail(res, '/system/profiles/propose', e);
       }

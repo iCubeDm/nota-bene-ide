@@ -487,7 +487,7 @@ it('Profile menu moves the row (calls moveProject): the current profile is check
   const groups = within(screen.getByRole('group', { name: t('projProjects') })).getAllByRole('group', { name: /^(Personal|Work)$/ });
   expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Personal', 'Work']);
   expect(within(groups[1]!).getByRole('button', { name: /^site ·/ })).toBeInTheDocument();
-  await userEvent.click(within(rowOf('/w/site')).getByRole('button', { name: t('profMenu') }));
+  await userEvent.click(within(rowOf('/w/site')).getByRole('button', { name: t('profMenuFor', 'site') }));
   expect(await screen.findByRole('menuitemradio', { name: 'Work' })).toBeChecked();
   expect(screen.getByRole('menuitemradio', { name: 'Personal' })).not.toBeChecked();
   await userEvent.click(screen.getByRole('menuitemradio', { name: 'Personal' }));
@@ -507,11 +507,32 @@ it('a row dropped on another group moves there', async () => {
   await waitFor(() => expect(calls.find((c) => c.url === '/system/profiles/move')?.body).toEqual({ root: '/w/blog', id: 'p-w1' }));
 });
 
+it('a drop on the row\'s own group sends nothing; on another computer\'s group named like a local profile it moves to that local one', async () => {
+  twoProfiles();
+  // a remote-only group: its `main` id is another profile's name here; its `Work` is named like this computer's
+  list = { ...list, running: [...list.running, { ...REMOTE, root: '/r/far', profile: { id: 'main', name: 'work', colour: '#d9822b', icon: null } }, { ...REMOTE, port: 4800, root: '/r/other', profile: { id: 'main', name: 'Elsewhere', colour: '#8a63d2', icon: null } }] };
+  await openMenu();
+  const data = new Map<string, string>();
+  const dataTransfer = { setData: (k: string, v: string) => data.set(k, v), getData: (k: string) => data.get(k) ?? '', effectAllowed: '', dropEffect: '', types: ['application/x-nb-root'] };
+  const dropOn = (root: string, group: string) => {
+    fireEvent.dragStart(rowOf(root), { dataTransfer });
+    fireEvent.drop(screen.getByRole('group', { name: group }), { dataTransfer });
+  };
+  dropOn('/w/blog', 'Personal');
+  // another computer's group of no local name is no target, whatever its id
+  dropOn('/w/blog', 'Elsewhere');
+  await act(async () => { await Promise.resolve(); });
+  expect(calls.filter((c) => c.url === '/system/profiles/move')).toEqual([]);
+  // `work` (the other computer's, lower case) is this computer's Work: merged into its group, which takes the drop
+  dropOn('/w/blog', 'Work');
+  await waitFor(() => expect(calls.filter((c) => c.url === '/system/profiles/move').map((c) => c.body)).toEqual([{ root: '/w/blog', id: 'p-w1' }]));
+});
+
 it('a refused move is a toast: busy, a conversation already there, Codex kept behind', async () => {
   twoProfiles();
   await openMenu();
   const choose = async (name: string) => {
-    await userEvent.click(within(rowOf('/w/blog')).getByRole('button', { name: t('profMenu') }));
+    await userEvent.click(within(rowOf('/w/blog')).getByRole('button', { name: t('profMenuFor', 'blog') }));
     await userEvent.click(await screen.findByRole('menuitemradio', { name }));
   };
   move = () => new Response('busy', { status: 409 });
@@ -529,7 +550,7 @@ it('with fewer than two profiles the list has no heads and no Profile menu', asy
   profiles = [TWO[0]!];
   await openMenu();
   expect(within(screen.getByRole('group', { name: t('projProjects') })).queryAllByRole('group', { name: /^(Personal|Work)$/ })).toEqual([]);
-  expect(screen.queryByRole('button', { name: t('profMenu') })).toBeNull();
+  expect(screen.queryByRole('button', { name: t('profMenuFor', 'site') })).toBeNull();
 });
 
 function title(root: string) {

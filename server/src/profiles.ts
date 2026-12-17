@@ -180,6 +180,17 @@ export class ProfileStore {
     });
   }
 
+  /**
+   * The profile `root` already has, when `place` would leave it where it is: assigned, or among `known` (main's while
+   * unassigned); null for a folder that has none yet, where a choice counts.
+   */
+  fixed(root: string, known: readonly string[] = []): ProfileId | null {
+    const key = keyOf(root);
+    const id = this.read()?.folders[key];
+    if (id !== undefined) return this.get(id) ? id : MAIN;
+    return known.some((k) => keyOf(k) === key) ? MAIN : null;
+  }
+
   foldersOf(id: ProfileId): string[] {
     return Object.entries(this.read()?.folders ?? {}).filter(([, p]) => p === id).map(([f]) => f);
   }

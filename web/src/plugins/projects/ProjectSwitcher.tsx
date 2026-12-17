@@ -35,13 +35,13 @@ const UNKNOWN: ProfileTag = { id: '', name: '?', colour: '', icon: null };
  * The row's Profile menu (issue 776): the profile marks the row, a click lists this computer's, the current one checked;
  * choosing another moves the folder with its conversations (a refusal is a toast, api.ts moveProject).
  */
-function ProfileMenu({ tag, profiles, onMove, hover }: { tag: ProfileTag | undefined; profiles: Profile[]; onMove: (id: string) => void; hover: string }) {
+function ProfileMenu({ tag, folder, profiles, onMove, hover }: { tag: ProfileTag | undefined; folder: string; profiles: Profile[]; onMove: (id: string) => void; hover: string }) {
   const t = useT();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" aria-label={t('profMenu')} title={t('profMenu')}
-          className={`grid size-6 flex-none cursor-pointer place-items-center rounded opacity-0 hover:bg-muted focus-visible:opacity-100 data-[state=open]:opacity-100 ${hover}`}>
+        <button type="button" aria-label={t('profMenuFor', folder)} title={t('profMenuFor', folder)}
+          className={`grid size-6 flex-none cursor-pointer place-items-center rounded opacity-0 hover:bg-muted focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100 ${hover}`}>
           <ProfileMark tag={tag ?? UNKNOWN} size={14} />
         </button>
       </DropdownMenuTrigger>
@@ -117,8 +117,8 @@ export function ProjectsList({ onDone: close, allOpen = false }: { onDone: () =>
   const profiles = useProfiles();
   const session = useAppSelector(selectSession);
   const [q, setQ] = useState('');
-  // the row being dragged to another profile's group
-  const [drag, setDrag] = useState<string | null>(null);
+  // the row being dragged to another profile's group, and the name of the group it is in
+  const [drag, setDrag] = useState<{ root: string; group: string } | null>(null);
   const [busy, setBusy] = useState(false);
   // the rows opened or closed by hand; any other is open when it starts so (this project's, or every one with `allOpen`)
   const [toggled, setToggled] = useState<Map<string, boolean>>(new Map());
@@ -149,7 +149,11 @@ export function ProjectsList({ onDone: close, allOpen = false }: { onDone: () =>
   // gets a head and takes a dropped row. Another computer's page and rows move nothing here.
   const many = profiles.length >= 2;
   const groups = groupByProfile(rows);
+  // strips also where a paired computer's groups make two (its profiles are named differently from this computer's)
+  const strips = many || groups.length > 1;
   const movable = many && !here;
+  // a group's profile on this computer, by name (ids are per computer): where a row dropped on it goes
+  const localOf = (name: string) => profiles.find((p) => p.name.toLowerCase() === name.toLowerCase());
   const stoppable = stopsAlone(running);
   const runningRoots = new Set(running.filter((r) => !r.remote).map((r) => r.root));
   const hidden = new Set([...(data?.hidden ?? []), ...forgot]);
@@ -210,10 +214,10 @@ export function ProjectsList({ onDone: close, allOpen = false }: { onDone: () =>
     return (
       <div key={r.key}>
         <div data-root={r.root} className={`group/proj flex items-center gap-1 rounded-md pr-1 ${r.current ? 'bg-primary/10' : ''}`}
-          {...(drags ? { draggable: true, onDragStart: (e: DragEvent) => { e.dataTransfer.setData('application/x-nb-root', r.root); e.dataTransfer.effectAllowed = 'move'; setDrag(r.root); }, onDragEnd: () => setDrag(null) } : {})}>
+          {...(drags ? { draggable: true, onDragStart: (e: DragEvent) => { e.dataTransfer.setData('application/x-nb-root', r.root); e.dataTransfer.effectAllowed = 'move'; setDrag({ root: r.root, group: (r.profile?.name ?? '').toLowerCase() }); }, onDragEnd: () => setDrag(null) } : {})}>
           <button type="button" aria-label={`${folder} · ${detail}`} title={short(r.root)} onClick={() => goTo(r)}
             className={`flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-muted ${!r.current && !r.windows.some((w) => LIVE.has(w.state)) ? 'opacity-60' : ''}`}>
-            <Tile root={r.root} title={rowTitle(r)} state={r.state} remote={!!r.remote} {...(many && r.profile ? { strip: r.profile.colour } : {})} />
+            <Tile root={r.root} title={rowTitle(r)} state={r.state} remote={!!r.remote} {...(strips && r.profile ? { strip: r.profile.colour } : {})} />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="flex items-baseline gap-2">
                 <span className="truncate text-[0.8125rem] font-semibold text-foreground">{folder}</span>
@@ -224,7 +228,7 @@ export function ProjectsList({ onDone: close, allOpen = false }: { onDone: () =>
             </span>
             <BadgeView b={b} />
           </button>
-          {drags && <ProfileMenu tag={r.profile} profiles={profiles} onMove={(id) => void moveTo(r.root, id)} hover="group-hover/proj:opacity-100" />}
+          {drags && <ProfileMenu tag={r.profile} folder={folder} profiles={profiles} onMove={(id) => void moveTo(r.root, id)} hover="group-hover/proj:opacity-100" />}
           {!r.current && !r.remote && !here && r.windows.some(stoppable) && (
             <button type="button" aria-label={t('projStop', folder)} title={t('projStop', folder)} onClick={() => setStopAsk(r)}
               className="grid size-6 flex-none cursor-pointer place-items-center rounded text-muted-foreground opacity-0 hover:bg-muted hover:text-destructive focus-visible:opacity-100 group-hover/proj:opacity-100">
@@ -250,9 +254,14 @@ export function ProjectsList({ onDone: close, allOpen = false }: { onDone: () =>
               // a head per profile, which takes a row dropped on it
               ? (
                 <div key={g.profile.name.toLowerCase()} role="group" aria-label={g.profile.name}
-                  {...(movable && profiles.some((p) => p.id === g.profile!.id) ? {
+                  {...(movable && localOf(g.profile.name) ? {
                     onDragOver: (e: DragEvent) => { if (drag) e.preventDefault(); },
-                    onDrop: (e: DragEvent) => { e.preventDefault(); const root = drag; setDrag(null); if (root) void moveTo(root, g.profile!.id); },
+                    onDrop: (e: DragEvent) => {
+                      e.preventDefault();
+                      const d = drag, to = localOf(g.profile!.name);
+                      setDrag(null);
+                      if (d && to && d.group !== to.name.toLowerCase()) void moveTo(d.root, to.id);
+                    },
                   } : {})}>
                   <div className={`${sectionCls} flex items-center gap-1.5`}><ProfileMark tag={g.profile} size={12} />{g.profile.name}</div>
                   {g.rows.map(rowView)}
@@ -273,7 +282,7 @@ export function ProjectsList({ onDone: close, allOpen = false }: { onDone: () =>
                   <div className="group/rec flex items-center gap-1 pr-1">
                     <button type="button" aria-label={`${folder} · ${short(e.root)} · ${PROVIDER_LABEL[e.provider]}`} disabled={busy} onClick={() => void openRecent(e)}
                       className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md px-2 py-1 text-left opacity-80 hover:bg-muted disabled:opacity-50">
-                      <Tile root={e.root} {...(many && e.profile ? { strip: e.profile.colour } : {})} />
+                      <Tile root={e.root} {...(strips && e.profile ? { strip: e.profile.colour } : {})} />
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="flex items-baseline gap-2">
                           <span className="truncate text-[0.8125rem] text-foreground">{folder}</span>
@@ -282,7 +291,7 @@ export function ProjectsList({ onDone: close, allOpen = false }: { onDone: () =>
                         <span className="truncate font-mono text-[0.65625rem] text-muted-foreground">{short(e.root)} · {PROVIDER_LABEL[e.provider]}</span>
                       </span>
                     </button>
-                    {many && e.profile && !here && <ProfileMenu tag={e.profile} profiles={profiles} onMove={(id) => void moveTo(e.root, id)} hover="group-hover/rec:opacity-100" />}
+                    {many && e.profile && !here && <ProfileMenu tag={e.profile} folder={folder} profiles={profiles} onMove={(id) => void moveTo(e.root, id)} hover="group-hover/rec:opacity-100" />}
                     <button type="button" aria-label={t('projForget', folder)} title={t('projForget', folder)} onClick={() => void forget(e.root)}
                       className="grid size-6 flex-none cursor-pointer place-items-center rounded text-muted-foreground opacity-0 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/rec:opacity-100">
                       <Svg size={10}><path d="M18 6 6 18M6 6l12 12" /></Svg>

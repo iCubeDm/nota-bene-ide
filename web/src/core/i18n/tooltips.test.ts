@@ -61,6 +61,7 @@ const SAMPLES: Record<string, (lang: string) => unknown[][]> = {
   projStop: () => [['my-project']],
   projExpand: () => [['my-project']],
   projForget: () => [['my-project']],
+  profMenuFor: () => [['my-project']],
   vcsAgainst: () => [['feature/login']],
   vcsSwitchTip: () => [['feature/login']],
   vcsOpenTreeTip: () => [['feature/login']],

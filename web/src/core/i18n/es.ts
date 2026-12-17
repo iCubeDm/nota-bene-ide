@@ -786,6 +786,7 @@ export const es: Dict = {
   projForgetFail: (why: string) => `No se pudo quitar de Recientes: ${why}`,
   profField: 'Perfil',
   profMenu: 'Perfil',
+  profMenuFor: (p: string) => `Perfil de ${p}`,
   profBusy: 'No se movió: un agente está trabajando',
   profKept: 'No se movió: ya hay una conversación allí',
   profCodexKept: 'Movido. Las conversaciones de Codex quedan en el perfil anterior',

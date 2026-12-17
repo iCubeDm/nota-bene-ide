@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useT, connection, repository, routes, send } from '@/sdk';
 import { Dialog, DialogContent, DialogTitle } from '@/sdk/ui';
-import { installedResource, isAbsolute, onPageRestore, openFolder, PROVIDER_LABEL, profilesResource, projectsResource, reasonOf, reasonText, setStarter, validName, type Profile, type Provider } from './api.ts';
+import { installedResource, isAbsolute, onPageRestore, openFolder, PROVIDER_LABEL, profilesResource, reasonOf, reasonText, setStarter, validName, type Profile, type Provider } from './api.ts';
 
 type Dir = { name: string; git: boolean };
 type Place = { path: string; kind: 'home' | 'desktop' | 'recent' };
@@ -47,9 +47,9 @@ export function Starter() {
   const [git, setGit] = useState(true);
   const [note, setNote] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
-  // issue 776: this computer's profiles, the folders it knows (running or in Recent: they keep their own profile), the choice
+  // issue 776: this computer's profiles, what the server proposes for the folder (`fixed`: it has its profile already), the choice
   const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [known, setKnown] = useState<Set<string>>(new Set());
+  const [fixed, setFixed] = useState<boolean | null>(null);
   const [profile, setProfile] = useState('main');
   const seq = useRef(0);
   const last = useRef<string | undefined>(undefined);
@@ -95,7 +95,6 @@ export function Starter() {
         if (j.default) setAgent(j.default);
       });
       void repository.load(profilesResource, undefined).then((j) => setProfiles(j ?? []));
-      void repository.load(projectsResource, undefined).then((j) => setKnown(new Set(j ? [...j.running.filter((r) => !r.remote).map((r) => r.root), ...j.recent.map((r) => r.root)] : [])));
     });
     return () => setStarter(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- registered once; browse reads the state it is given
@@ -127,22 +126,27 @@ export function Starter() {
     setRunning(false);
     if (why) setNote(why === 'exists' ? reasonText(why) : t('startFailed', reasonText(why)));
   };
-  // the Profile field: for a folder with no profile yet (a new one, or any with New folder here), with two or more profiles
+  // the Profile field: for a folder with no profile yet (the server says: `fixed` is an assigned or known one, whose choice it
+  // would ignore), with two or more profiles. For New folder here the folder is not there yet: its siblings decide.
   const target = list ? (selected ? join(list.path, selected) : list.path) : null;
   const proposeFor = !list ? null : making ? join(list.path, 'new') : target;
-  const asking = profiles.length >= 2 && proposeFor !== null && (making || !known.has(target!));
+  const asking = profiles.length >= 2 && fixed === false;
   useEffect(() => {
-    if (!asking || proposeFor === null) return;
+    setFixed(null);
+    if (profiles.length < 2 || proposeFor === null) return;
     let gone = false;
     void (async () => {
+      let p: { id?: unknown; fixed?: unknown } | null = null;
       try {
         const r = await connection.fetch(routes.systemProfilePropose(proposeFor));
-        const id = r.ok ? ((await r.json()) as { id?: unknown }).id : null;
-        if (!gone) setProfile(typeof id === 'string' && profiles.some((p) => p.id === id) ? id : 'main');
-      } catch { /* the field keeps its choice */ }
+        p = r.ok ? ((await r.json()) as { id?: unknown; fixed?: unknown }) : null;
+      } catch { /* no proposal: main */ }
+      if (gone) return;
+      setProfile(typeof p?.id === 'string' && profiles.some((x) => x.id === p.id) ? p.id : 'main');
+      setFixed(p?.fixed === true);
     })();
     return () => { gone = true; };
-  }, [asking, proposeFor, profiles]);
+  }, [proposeFor, profiles]);
   const into = asking ? profile : undefined;
   const nameBad = making && name !== '' && !validName(name);
   const dirs = [...(list?.dirs ?? [])].sort(byGitThenName);

@@ -803,6 +803,7 @@ export const ru = {
   projForgetFail: (why: string) => `Не удалось убрать из недавних: ${why}`,
   profField: 'Профиль',
   profMenu: 'Профиль',
+  profMenuFor: (p: string) => `Профиль проекта ${p}`,
   profBusy: 'Не перенесён: агент работает',
   profKept: 'Не перенесён: там уже есть беседа',
   profCodexKept: 'Перенесён. Беседы Codex остались в прежнем профиле',

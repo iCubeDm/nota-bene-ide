@@ -249,11 +249,14 @@ it('propose returns the siblings\' profile: theirs when they agree, else main; a
   profiles.assign(path.join(tree, 'p', 'a'), work.id);
   profiles.assign(path.join(tree, 'p', 'b'), work.id);
   const s = await serve();
-  const propose = async (dir: string) => (await (await fetch(`${s.base}/system/profiles/propose?dir=${encodeURIComponent(dir)}`)).json()) as { id: string };
-  expect(await propose(path.join(tree, 'p', 'new'))).toEqual({ id: work.id });
-  expect(await propose(path.join(tree, 'q', 'new'))).toEqual({ id: MAIN });
+  const propose = async (dir: string) => (await (await fetch(`${s.base}/system/profiles/propose?dir=${encodeURIComponent(dir)}`)).json()) as { id: string; fixed: boolean };
+  expect(await propose(path.join(tree, 'p', 'new'))).toEqual({ id: work.id, fixed: false });
+  expect(await propose(path.join(tree, 'q', 'new'))).toEqual({ id: MAIN, fixed: false });
   recordRecent(home, path.join(tree, 'p', 'c'), 'claude');
-  expect(await propose(path.join(tree, 'p', 'new'))).toEqual({ id: MAIN });
+  expect(await propose(path.join(tree, 'p', 'new'))).toEqual({ id: MAIN, fixed: false });
+  // a folder with a profile already: assigned (Recent or not) or opened before, unassigned; its own id, not the siblings'
+  expect(await propose(path.join(tree, 'p', 'a'))).toEqual({ id: work.id, fixed: true });
+  expect(await propose(path.join(tree, 'p', 'c'))).toEqual({ id: MAIN, fixed: true });
   expect((await fetch(`${s.base}/system/profiles/propose?dir=rel`)).status).toBe(400);
   expect((await fetch(`${s.base}/system/profiles/propose`)).status).toBe(400);
 });

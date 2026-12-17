@@ -786,6 +786,7 @@ export const zhCN: Dict = {
   projForgetFail: (why: string) => `无法从最近中移除：${why}`,
   profField: '配置文件',
   profMenu: '配置文件',
+  profMenuFor: (p: string) => `${p} 的配置文件`,
   profBusy: '未移动：代理正在工作',
   profKept: '未移动：那里已有对话',
   profCodexKept: '已移动。Codex 对话仍留在原配置文件',

@@ -786,6 +786,7 @@ export const de: Dict = {
   projForgetFail: (why: string) => `Konnte nicht aus „Zuletzt verwendet“ entfernt werden: ${why}`,
   profField: 'Profil',
   profMenu: 'Profil',
+  profMenuFor: (p: string) => `Profil von ${p}`,
   profBusy: 'Nicht verschoben: ein Agent arbeitet',
   profKept: 'Nicht verschoben: dort gibt es schon eine Unterhaltung',
   profCodexKept: 'Verschoben. Codex-Unterhaltungen bleiben im alten Profil',

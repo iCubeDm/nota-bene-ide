@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { useT, remotePage, useStored, useOnHome } from '@/sdk';
 import { ICONS, Svg, Tooltip, TooltipContent, TooltipTrigger } from '@/sdk/ui';
-import { enterProject, nav, openStarter, PROVIDER_LABEL, useProjects, type RunningRow } from './api.ts';
+import { enterProject, nav, openStarter, PROVIDER_LABEL, useProfiles, useProjects, type RunningRow } from './api.ts';
 import { useRailPref } from './railPref.ts';
 import { colourOf, ProfileMark } from './ProfileMark.tsx';
 import { foldRows, groupByProfile, rowTitle, type Badge, type ProjectRow } from './rows.ts';
@@ -47,6 +47,7 @@ function Rail() {
   const t = useT();
   const home = useOnHome();
   const { data, reload } = useProjects(true);
+  const profiles = useProfiles();
   const [moving, setMoving] = useState(false);
   const move = async (w: RunningRow) => {
     if (moving) return;
@@ -59,15 +60,16 @@ function Rail() {
     if (!ok) reload();
   };
   const groups = groupByProfile(foldRows(data?.running ?? []).sort(byName));
-  // issue 776: heads and strips only where there are two or more profiles
+  // issue 776: strips where there are two or more profiles (or the rows show two: a paired computer's), heads over the groups
   const profiled = groups.length > 1;
+  const strips = profiles.length >= 2 || profiled;
   const tileOf = (r: ProjectRow) => {
     const sib = r.current ? siblingsOf(r) : null;
     const target = sib ? sib.target : r.windows.find((w) => LIVE.has(w.state));
     const go = !!target;
     const title = rowTitle(r);
     const agents = [...new Set(r.windows.map((w) => PROVIDER_LABEL[w.provider]))].join(', ');
-    const lines = [...(title ? [title] : []), folderOf(r.root), ...(r.remote ? [r.remote.name] : []), ...(profiled && r.profile ? [r.profile.name] : []), agents, t(STATE_KEY[r.state]), ...(r.current ? [t('projThis')] : []),
+    const lines = [...(title ? [title] : []), folderOf(r.root), ...(r.remote ? [r.remote.name] : []), ...(strips && r.profile ? [r.profile.name] : []), agents, t(STATE_KEY[r.state]), ...(r.current ? [t('projThis')] : []),
       ...(sib?.waiting ? [t('projSiblingWaits', PROVIDER_LABEL[sib.waiting.provider])] : [])];
     return (
       <Tooltip key={r.key}>
@@ -76,7 +78,7 @@ function Rail() {
             aria-disabled={!r.current && !go ? 'true' : undefined}
             onClick={() => { if (target) void move(target); }}
             className={`relative grid flex-none place-items-center rounded-lg p-0.5 ${r.current ? `bg-primary/15 ring-1 ring-primary/50 ${go ? 'cursor-pointer' : 'cursor-default'}` : go ? 'cursor-pointer hover:bg-muted' : 'cursor-default opacity-45'}`}>
-            <Tile root={r.root} title={title} state={r.state} remote={!!r.remote} ring="border-chrome" {...(profiled && r.profile ? { strip: r.profile.colour } : {})} />
+            <Tile root={r.root} title={title} state={r.state} remote={!!r.remote} ring="border-chrome" {...(strips && r.profile ? { strip: r.profile.colour } : {})} />
             <span className="absolute -top-1 -right-1 flex">
               <BadgeView b={sib ? sib.badge : rowBadge(r)} />
             </span>

@@ -805,6 +805,7 @@ export const en: Dict = {
   projForgetFail: (why: string) => `Could not remove from Recent: ${why}`,
   profField: 'Profile',
   profMenu: 'Profile',
+  profMenuFor: (p: string) => `Profile of ${p}`,
   profBusy: 'Not moved: an agent is working',
   profKept: 'Not moved: a conversation is already there',
   profCodexKept: 'Moved. Codex conversations stay in the old profile',

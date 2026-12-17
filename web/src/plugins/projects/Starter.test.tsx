@@ -186,11 +186,14 @@ it('validName mirrors the server: no Windows-reserved names or characters', () =
 
 const PROFILES = { profiles: [{ id: 'main', name: 'Personal', colour: '#4f7cff', folder: null }, { id: 'p-w1', name: 'Work', colour: '#d9822b', folder: '/s/profiles/p-w1/claude' }] };
 const profileField = () => screen.queryByRole('combobox', { name: t('profField') }) as HTMLSelectElement | null;
-const withProfiles = (propose: string, known: string[] = []) => {
+/** `fixed`: the folders that have their profile already */
+const withProfiles = (propose: string, fixed: string[] = []) => {
   answer = (url) => {
     if (url === '/system/profiles') return Response.json(PROFILES);
-    if (url === '/system/projects') return Response.json({ running: [], recent: known.map((root) => ({ root, provider: 'claude', at: 1, running: false })) });
-    if (url.startsWith('/system/profiles/propose')) return Response.json({ id: propose });
+    if (url.startsWith('/system/profiles/propose')) {
+      const dir = new URL(url, 'http://x').searchParams.get('dir')!;
+      return Response.json(fixed.includes(dir) ? { id: 'main', fixed: true } : { id: propose, fixed: false });
+    }
     return null;
   };
 };
@@ -215,11 +218,22 @@ it('the Profile field is absent with fewer than two profiles', async () => {
   expect(profileField()).toBeNull();
 });
 
-it('the Profile field is absent for a folder already in Recent, there for a new one', async () => {
+it('the Profile field is absent for a folder that has its profile already, there for a new one', async () => {
   withProfiles('main', [`${HOME}/alpha`]);
   await start();
   fireEvent.click(within(list()).getByRole('option', { name: /beta/ }));
   await waitFor(() => expect(profileField()).not.toBeNull());
   fireEvent.click(within(list()).getByRole('option', { name: /alpha/ }));
   await waitFor(() => expect(profileField()).toBeNull());
+});
+
+it('a proposal that fails leaves main, not the previous folder\'s choice', async () => {
+  withProfiles('p-w1');
+  await start();
+  fireEvent.click(within(list()).getByRole('option', { name: /alpha/ }));
+  await waitFor(() => expect(profileField()?.value).toBe('p-w1'));
+  const ok = answer;
+  answer = (url, body) => (url.startsWith('/system/profiles/propose') ? new Response('x', { status: 500 }) : ok(url, body));
+  fireEvent.click(within(list()).getByRole('option', { name: /beta/ }));
+  await waitFor(() => expect(profileField()?.value).toBe('main'));
 });
