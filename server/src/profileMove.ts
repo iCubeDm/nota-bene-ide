@@ -88,9 +88,39 @@ function moveInto(src: string, dst: string, kept: string[]): boolean {
   return false;
 }
 
+/** What under `src` the target already has, as `moveInto` would meet it (a folder merges, so its entries are looked at). */
+function clashes(src: string, dst: string, out: string[]): void {
+  const there = fs.lstatSync(dst, { throwIfNoEntry: false });
+  if (!there) return;
+  if (there.isDirectory() && fs.lstatSync(src).isDirectory()) for (const n of fs.readdirSync(src)) clashes(path.join(src, n), path.join(dst, n), out);
+  else out.push(src);
+}
+
+/** The nearest folder of `p` that exists (the target's may not yet). */
+function existing(p: string): string {
+  while (!fs.existsSync(p) && path.dirname(p) !== p) p = path.dirname(p);
+  return p;
+}
+
+/**
+ * What would stop `moveSessions` part-way, checked before anything stops or moves (a move is all or nothing): every
+ * entry the target already has, and a source folder on another volume than the target (a rename there fails, EXDEV).
+ */
+export function moveBlockers(root: string, from: ProfileId, to: ProfileId, o: Where = {}): string[] {
+  const a = folders(from, o), b = folders(to, o);
+  const out: string[] = [];
+  for (const dir of claudeProjects(root, a.claude)) {
+    const target = path.join(b.claude, 'projects', path.basename(dir));
+    if (fs.statSync(dir).dev !== fs.statSync(existing(target)).dev) out.push(dir);
+    else for (const n of fs.readdirSync(dir)) clashes(path.join(dir, n), path.join(target, n), out);
+  }
+  return out;
+}
+
 /**
  * Moves `root`'s sessions from profile `from` to `to`: Claude's project folder (transcripts and their subagent folders).
- * Counts the transcripts moved; `kept` lists what stayed (a same name, a failed rename). `codexKept`: the folder's Codex
+ * Counts the transcripts moved; `kept` lists what stayed (a same name, a failed rename: `moveBlockers` foresees
+ * those, this guards what it cannot, such as EACCES part-way). `codexKept`: the folder's Codex
  * conversations, which stay where they are (`codex` is always 0).
  */
 export function moveSessions(root: string, from: ProfileId, to: ProfileId, o: Where = {}): { claude: number; codex: number; codexKept: number; kept: string[] } {

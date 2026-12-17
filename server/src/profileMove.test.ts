@@ -157,7 +157,7 @@ it('delete with main moves the sessions and reassigns', async () => {
   expect(s.profiles.foldersOf(work.id)).toEqual([]);
 });
 
-it('delete with main keeps the profile when a file of the folder cannot move, and says what stayed', async () => {
+it('delete with main keeps the profile when a file of the folder cannot move, says what, and moves nothing', async () => {
   const s = await serve();
   const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
   s.profiles.assign(root, work.id);
@@ -167,14 +167,34 @@ it('delete with main keeps the profile when a file of the folder cannot move, an
   put(path.join(main.claude, 'projects', projectFolder(root), 'memory', 'MEMORY.md'), 'personal');
   const r = await s.post('/system/profiles/delete', { id: work.id, projects: 'main' });
   expect(r.status).toBe(409);
-  expect(await r.json()).toEqual({ kept: [path.join(from, 'memory', 'MEMORY.md')], moved: { claude: 1, codex: 0 } });
+  expect(await r.json()).toEqual({ kept: [path.join(from, 'memory', 'MEMORY.md')] });
+  expect(fs.readFileSync(path.join(from, `${S1}.jsonl`), 'utf8')).toBe('transcript'); // the agent's own stays with it
+  expect(fs.existsSync(path.join(main.claude, 'projects', projectFolder(root), `${S1}.jsonl`))).toBe(false);
   expect(fs.readFileSync(path.join(from, 'memory', 'MEMORY.md'), 'utf8')).toBe('work');
   expect(fs.readFileSync(path.join(main.claude, 'projects', projectFolder(root), 'memory', 'MEMORY.md'), 'utf8')).toBe('personal');
   expect(s.profiles.get(work.id)).not.toBeNull();
   expect(s.profiles.profileOf(root)).toBe(work.id);
   expect(fs.existsSync(path.join(base, 'trash'))).toBe(false);
   expect(s.signOuts).toEqual([]);
-  expect(s.calls).toEqual([`stop ${root}`, `reopen ${root}`]);
+  expect(s.calls).toEqual([]); // no agent stopped
+});
+
+it('a move with a file the target already has moves nothing and says what', async () => {
+  const s = await serve();
+  const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+  const from = path.join(main.claude, 'projects', projectFolder(root));
+  const to = path.join(profileDirs(work.id, base)!.claude, 'projects', projectFolder(root));
+  put(path.join(from, `${S1}.jsonl`), 'transcript');
+  put(path.join(from, 'memory', 'MEMORY.md'), 'personal');
+  put(path.join(to, 'memory', 'MEMORY.md'), 'work');
+  const r = await s.post('/system/profiles/move', { root, id: work.id });
+  expect(r.status).toBe(409);
+  expect(await r.json()).toEqual({ kept: [path.join(from, 'memory', 'MEMORY.md')] });
+  expect(fs.readFileSync(path.join(from, `${S1}.jsonl`), 'utf8')).toBe('transcript');
+  expect(fs.existsSync(path.join(to, `${S1}.jsonl`))).toBe(false);
+  expect(fs.readFileSync(path.join(to, 'memory', 'MEMORY.md'), 'utf8')).toBe('work');
+  expect(s.profiles.profileOf(root)).toBe(MAIN);
+  expect(s.calls).toEqual([]);
 });
 
 it('delete with remove trashes the profile folder (under the trash of the test\'s state folder) and forgets the folders', async () => {

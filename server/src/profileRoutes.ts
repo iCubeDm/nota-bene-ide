@@ -7,7 +7,7 @@ import { agentOutput } from './agent/bin.ts';
 import { reportError } from './errors.ts';
 import type { EventHub } from './hub.ts';
 import { copyMain as copyMainFolders, type MainFolders } from './profileCopy.ts';
-import { forgetProject, moveSessions, sessionsOf } from './profileMove.ts';
+import { forgetProject, moveBlockers, moveSessions, sessionsOf } from './profileMove.ts';
 import { MAIN, PALETTE, profileDirs, type ProfileId, type ProfileStore } from './profiles.ts';
 import { projectIconRoutes, type ProjectIconStore } from './projectIcon.ts';
 import { stateBaseDir } from './state.ts';
@@ -134,6 +134,8 @@ export function profileRoutes(o: {
       const from = o.profiles.profileOf(root);
       if (from === to) return json(res, 200, { moved: NONE, codexKept: 0 });
       if (agents.working(root)) return text(res, 409, 'busy');
+      const blocked = from === 'missing' ? [] : moveBlockers(root, from, to, where);
+      if (blocked.length) return json(res, 409, { kept: blocked });
       const back = await agents.stop(root);
       let r = { ...NONE, codexKept: 0, kept: [] as string[] };
       try {
@@ -142,15 +144,15 @@ export function profileRoutes(o: {
       } finally {
         await back(true);
       }
-      // what stayed is still in the source profile, which stands: reported, the folder moves all the same
+      // what a failure the pre-scan cannot foresee (EACCES part-way) left in the source profile is reported
       if (r.kept.length) reportError(o.hub, '/system/profiles/move', new Error(`left in place: ${r.kept.join(', ')}`));
       json(res, 200, { moved: { claude: r.claude, codex: r.codex }, codexKept: r.codexKept });
     }),
 
     // `projects`: `main` moves the profile's projects with their sessions to main; `remove` forgets them, their sessions
-    // going to the trash with the profile's folder. Either way its folders are main's after. `main` stops at 409, the
-    // profile left whole, while a session of its projects cannot move: a Codex one (none moves), or a file that stays.
-    // Then its sign-ins are signed out (a failure is reported, the delete goes on)
+    // going to the trash with the profile's folder. Either way its folders are main's after. `main` stops at 409 before
+    // anything stops or moves while a session of its projects cannot move: a Codex one (none moves), a name main already
+    // has, another volume. Then its sign-ins are signed out (a failure is reported, the delete goes on)
     '/system/profiles/delete': post('/system/profiles/delete', async (b, res) => {
       if (typeof b.id !== 'string' || (b.projects !== 'main' && b.projects !== 'remove')) return text(res, 400, 'bad request');
       if (b.id === MAIN) return text(res, 400, 'the main profile cannot be deleted');
@@ -160,6 +162,8 @@ export function profileRoutes(o: {
       if (folders.some((f) => agents.working(f))) return text(res, 409, 'busy');
       const codexKept = toMain ? folders.reduce((n, f) => n + sessionsOf(f, id, where).codex.length, 0) : 0;
       if (codexKept) return json(res, 409, { codexKept });
+      const blocked = toMain ? folders.flatMap((f) => moveBlockers(f, id, MAIN, where)) : [];
+      if (blocked.length) return json(res, 409, { kept: blocked });
       const backs: ((again: boolean) => Promise<void>)[] = [];
       for (const f of folders) backs.push(await agents.stop(f));
       const moved = { ...NONE };
