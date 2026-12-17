@@ -168,7 +168,7 @@ export { FEATURES, has, type Feature } from './features.ts';
  * stream; only the connector speaks them, so a managed connector of an older protocol is replaced.
  * 44 (issue 764): `POST /snapshot` and a page snapshot's `MediaPage.near` (`FEATURES.pageSnapshot`).
  * 45 (issue 769): `sign-in`, and `POST /agent-account` with a code (`FEATURES.signIn`).
- * 46 (issue 776): a window's and a row's `profile` (`ProfileTag`), in `/info` and the host stream.
+ * 46 (issue 776): a window's and a row's `profile` (`ProfileTag`), in `/info` and the host stream; the `/usage` report's `profile` and `profiles`.
  */
 export const PROTOCOL = 46;
 

@@ -6,9 +6,8 @@
 // ✕ removes one from both (the server keeps it out until it is launched again).
 import { useEffect, useState, type DragEvent } from 'react';
 import { useT, shortHome, folderName, repository, sessionsResource, toast, withKey, selectSession, useAppDispatch, useAppSelector, remotePage, useRegistry, ago, type SessionRow } from '@/sdk';
-import { Popover, PopoverContent, PopoverTrigger, ConfirmDialog, DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, ICONS, Svg } from '@/sdk/ui';
+import { Popover, PopoverContent, PopoverTrigger, ConfirmDialog, DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, ICONS, ProfileMark, Svg, colourOf } from '@/sdk/ui';
 import { enterProject, forgetRecent, moveProject, onPageRestore, openFolder, reasonText, openStarter, PROVIDER_LABEL, selectProjectsMenu, setProjectsMenu, stopProject, useProfiles, useProjects, type Profile, type ProfileTag, type Provider, type RunningRow } from './api.ts';
-import { colourOf, ProfileMark } from './ProfileMark.tsx';
 import { ProjectSessions } from './ProjectSessions.tsx';
 import { badgeOf, foldRows, groupByProfile, rowKey, rowTitle, titlePrefix, type ProjectRow } from './rows.ts';
 import { BadgeView, folderOf, LIVE, rowBadge, STATE_KEY, Tile } from './Tile.tsx';

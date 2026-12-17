@@ -23,6 +23,7 @@ export { SettingsRow, SettingsFail } from '../components/SettingsRow.tsx';
 export { AgentIcon, ICONS, Svg, ArchiveIcon } from '../components/icons.tsx';
 export { focusTab } from '../tabs/focus.ts';
 export { FileIcon } from '../components/FileIcon.tsx';
+export { colourOf, ProfileMark } from '../components/ProfileMark.tsx';
 export { PlayIcon, PauseIcon, ReplayIcon, VolumeOffIcon, VolumeLowIcon, VolumeHighIcon, PencilIcon, PipIcon, EnterFullscreenIcon, ExitFullscreenIcon, EdgeBackIcon, EdgeForwardIcon, FrameBackIcon, FrameForwardIcon } from '../components/playerIcons.tsx';
 export { MessageInput, MicButton, SendIcon, PlaneIcon } from '../components/MessageInput.tsx';
 export { Slots } from '../shell/Slots.tsx';

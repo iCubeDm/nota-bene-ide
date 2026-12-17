@@ -1,16 +1,27 @@
+import fs from 'node:fs';
 import http, { type RequestListener } from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { EventHub } from '../hub.ts';
+import { ProfileStore } from '../profiles.ts';
 import type { UsageRecord } from './parse.ts';
 import { hitRecorder, limitRecorder, usageRoutes, type UsageService } from './routes.ts';
 import type { UsageStore } from './store.ts';
 
 let server: http.Server | undefined;
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nb-usage-routes-'));
 afterEach(() => new Promise<void>((done) => { if (server) server.close(() => done()); else done(); }));
+afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-async function serve(service: Partial<UsageService>): Promise<string> {
-  const routes = usageRoutes({ hub: new EventHub(), service: () => service as UsageService });
+let asked: string[] = [];
+async function serve(service: Partial<UsageService>, o: { profiles?: ProfileStore; root?: string } = {}): Promise<string> {
+  asked = [];
+  const routes = usageRoutes({
+    hub: new EventHub(), profiles: o.profiles ?? new ProfileStore(tmp), root: () => o.root ?? '/tmp/app',
+    service: (p, profile) => { asked.push(`${p}:${profile}`); return service as UsageService; },
+  });
   server = http.createServer(((req, res) => routes[req.url!.split('?')[0]!]!(req, res)) as RequestListener);
   await new Promise<void>((done) => server!.listen(0, '127.0.0.1', done));
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -83,7 +94,7 @@ describe('/usage', () => {
   it('answers the report of the period asked for, trip by default', async () => {
     const asked: string[] = [];
     const base = await serve({ report: (p) => { asked.push(p); return Promise.resolve({ period: p } as never); } });
-    expect((await (await fetch(`${base}/usage?provider=claude&period=7d`)).json())).toEqual({ period: '7d' });
+    expect(await (await fetch(`${base}/usage?provider=claude&period=7d`)).json()).toMatchObject({ period: '7d' });
     await fetch(`${base}/usage?provider=codex`);
     expect(asked).toEqual(['7d', 'trip']);
   });
@@ -98,6 +109,50 @@ describe('/usage', () => {
   it('a failing report is a 500, not a hang', async () => {
     const base = await serve({ report: () => Promise.reject(new Error('disk')) });
     expect((await fetch(`${base}/usage?provider=claude`)).status).toBe(500);
+  });
+});
+
+describe('/usage per profile', () => {
+  const report = { report: (p: string) => Promise.resolve({ period: p } as never) };
+  const work = () => {
+    const profiles = new ProfileStore(tmp);
+    const w = profiles.create({ name: 'Work', colour: '#336699' });
+    profiles.assign('/tmp/work-app', w.id);
+    return { profiles, w };
+  };
+
+  it("the report defaults to the window's profile, and lists the profiles", async () => {
+    const { profiles, w } = work();
+    const base = await serve(report, { profiles, root: '/tmp/work-app' });
+    const r = await (await fetch(`${base}/usage?provider=claude`)).json();
+    expect(r.profile).toBe(w.id);
+    expect(r.profiles.map((p: { id: string; name: string }) => [p.id, p.name])).toEqual([['main', 'Personal'], [w.id, 'Work']]);
+    expect((await (await fetch(`${base}/usage?provider=claude&profile=main`)).json()).profile).toBe('main');
+    expect(asked).toEqual([`claude:${w.id}`, 'claude:main']);
+    const plain = await (await fetch(`${(await serve(report, { profiles }))}/usage?provider=codex`)).json();
+    expect(plain.profile).toBe('main');
+    expect(asked).toEqual(['codex:main']);
+  });
+
+  it('an unknown profile is 400; a window whose profile is gone has no default but may ask for one', async () => {
+    const { profiles, w } = work();
+    const base = await serve(report, { profiles, root: '/tmp/work-app' });
+    expect((await fetch(`${base}/usage?provider=claude&profile=nope`)).status).toBe(400);
+    profiles.remove(w.id);
+    expect((await fetch(`${base}/usage?provider=claude`)).status).toBe(409);
+    expect((await fetch(`${base}/usage?provider=claude&profile=main`)).status).toBe(200);
+  });
+
+  it('a reset is of the profile it names, else the window\'s', async () => {
+    const { profiles, w } = work();
+    let resets = 0;
+    const base = await serve({ reset: () => { resets++; } }, { profiles, root: '/tmp/work-app' });
+    const post = (body: object) => fetch(`${base}/usage/reset`, { method: 'POST', body: JSON.stringify(body) });
+    expect((await post({ provider: 'claude' })).status).toBe(200);
+    expect((await post({ provider: 'claude', profile: 'main' })).status).toBe(200);
+    expect((await post({ provider: 'claude', profile: 'nope' })).status).toBe(400);
+    expect(asked).toEqual([`claude:${w.id}`, 'claude:main']);
+    expect(resets).toBe(2);
   });
 });
 

@@ -3880,6 +3880,8 @@ final class UsageReport implements _Json {
   const UsageReport({
     required this.provider,
     required this.period,
+    required this.profile,
+    required this.profiles,
     this.from,
     this.trip,
     required this.importing,
@@ -3898,6 +3900,8 @@ final class UsageReport implements _Json {
     return UsageReport(
       provider: UsageProvider.fromJson(json['provider']),
       period: UsagePeriod.fromJson(json['period']),
+      profile: json['profile'] as String,
+      profiles: _list(json['profiles'], _obj(ProfileTag.fromJson)),
       from: json['from'] as num?,
       trip: json['trip'] as num?,
       importing: json['importing'] as bool,
@@ -3915,6 +3919,8 @@ final class UsageReport implements _Json {
 
   final UsageProvider provider;
   final UsagePeriod period;
+  final String profile;
+  final List<ProfileTag> profiles;
   final num? from;
   final num? trip;
   final bool importing;
@@ -3933,6 +3939,8 @@ final class UsageReport implements _Json {
     return {
       'provider': provider.toJson(),
       'period': period.toJson(),
+      'profile': profile,
+      'profiles': _jsonList(profiles),
       'from': from,
       'trip': trip,
       'importing': importing,

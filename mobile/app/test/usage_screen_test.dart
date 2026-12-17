@@ -34,6 +34,10 @@ Map<String, Object?> report({
 }) => {
   'provider': provider,
   'period': period,
+  'profile': 'main',
+  'profiles': [
+    {'id': 'main', 'name': 'Personal', 'colour': '#0a84ff', 'icon': null},
+  ],
   'from': 1700000000000,
   'importing': importing,
   'total': row(calls, total, sub: total / 4),

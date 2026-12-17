@@ -1,7 +1,8 @@
 // A profile's mark (issue 776): its picture, else its first letter on its colour. The rail's and the list's group heads, the
-// window's chip and a row's Profile menu draw it. Another computer's tag has no picture to fetch (`icon` null).
-import { connection, routes } from '@/sdk';
-import type { ProfileTag } from './api.ts';
+// window's chip, a row's Profile menu and the Usage tab's switch draw it. Another computer's tag has no picture to fetch (`icon` null).
+import type { ProfileTag } from '@nota-bene/shared';
+import { connection } from '../sdk/connections.ts';
+import { routes } from '../sdk/routes.ts';
 
 /** A colour the page may paint with: a hex the server's palette sends; anything else is the muted one. */
 export const colourOf = (c: string): string => (/^#[0-9a-f]{3,8}$/i.test(c) ? c : '#7a7f87');

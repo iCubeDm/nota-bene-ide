@@ -1,9 +1,11 @@
-// `<NOTA_BENE_HOME>/usage/`: one store for every project and window. `<provider>.jsonl` is append-only normalized records,
+// `<NOTA_BENE_HOME>/usage/` (a profile's: `<NOTA_BENE_HOME>/profiles/<id>/usage/`, issue 776): one store for every project and window
+// of an account. `<provider>.jsonl` is append-only normalized records,
 // `<provider>.state.json` how far each transcript was read, `trips.json` the reset points. It outlives the transcripts.
 import fs from 'node:fs';
 import path from 'node:path';
 import type { UsageProvider } from '@nota-bene/shared';
 import { updateJson, writeAtomic } from '../atomicFile.ts';
+import { MAIN, profileDirs, type ProfileId } from '../profiles.ts';
 import { stateBaseDir } from '../state.ts';
 import type { CodexContext, UsageRecord } from './parse.ts';
 
@@ -12,7 +14,8 @@ import type { CodexContext, UsageRecord } from './parse.ts';
 export type FileState = { offset: number; v?: number; context?: CodexContext };
 export type ImportState = Record<string, FileState>;
 
-export const usageDir = (): string => path.join(stateBaseDir(), 'usage');
+/** A profile's store; main's keeps its place, so its history stays. */
+export const usageDir = (profile: ProfileId = MAIN): string => profileDirs(profile)?.usage ?? path.join(stateBaseDir(), 'usage');
 
 function readJson<T>(file: string, fallback: T): T {
   try {

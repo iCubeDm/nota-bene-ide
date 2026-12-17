@@ -4,10 +4,9 @@
 // narrow window has no room for it.
 import { useState } from 'react';
 import { useT, remotePage, useStored, useOnHome } from '@/sdk';
-import { ICONS, Svg, Tooltip, TooltipContent, TooltipTrigger } from '@/sdk/ui';
+import { colourOf, ICONS, ProfileMark, Svg, Tooltip, TooltipContent, TooltipTrigger } from '@/sdk/ui';
 import { enterProject, nav, openStarter, PROVIDER_LABEL, useProfiles, useProjects, type RunningRow } from './api.ts';
 import { useRailPref } from './railPref.ts';
-import { colourOf, ProfileMark } from './ProfileMark.tsx';
 import { foldRows, groupByProfile, rowTitle, type Badge, type ProjectRow } from './rows.ts';
 import { BadgeView, folderOf, LIVE, rowBadge, STATE_KEY, Tile } from './Tile.tsx';
 

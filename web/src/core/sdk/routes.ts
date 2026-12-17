@@ -62,7 +62,8 @@ export const routes = {
   agentAccount: () => '/agent-account',
   subagent: (session: string, tool: string) => q('/subagent', { session, tool }),
   taskOutput: (session: string, task: string) => q('/task-output', { session, task }),
-  usage: (provider: string, period: string) => q('/usage', { provider, period }),
+  /** `profile`: left out, the window's own (issue 776) */
+  usage: (provider: string, period: string, profile?: string) => q('/usage', { provider, period, profile }),
   usageReset: () => '/usage/reset',
   dictation: (action?: 'install' | 'on' | 'remove' | 'lang') => (action ? `/dictation/${action}` : '/dictation'),
 

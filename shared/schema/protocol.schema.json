@@ -3119,6 +3119,16 @@
         "period": {
           "$ref": "#/definitions/UsagePeriod"
         },
+        "profile": {
+          "description": "the profile reported (issue 776: usage is per signed-in account), and every profile of this computer, main first",
+          "type": "string"
+        },
+        "profiles": {
+          "items": {
+            "$ref": "#/definitions/ProfileTag"
+          },
+          "type": "array"
+        },
         "projects": {
           "items": {
             "properties": {
@@ -3242,6 +3252,8 @@
       "required": [
         "provider",
         "period",
+        "profile",
+        "profiles",
         "from",
         "trip",
         "importing",

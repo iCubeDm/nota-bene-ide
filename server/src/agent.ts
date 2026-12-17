@@ -500,7 +500,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
             res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' }).end('{"ok":true}');
           }, () => void res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' }).end('bad request'));
         },
-        ...usageRoutes({ hub }),
+        ...usageRoutes({ hub, profiles, root }),
         ...dictationRoutes({ hub }),
         ...cutRoutes({ hub, exporter: cutExporter, peaks: cutPeaks, reverse: cutReverse, root }),
         ...remoteRoutes({ hub, keeper: o.remote }),

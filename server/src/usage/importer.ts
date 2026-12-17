@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { UsageProvider } from '@nota-bene/shared';
 import { realpathNative } from '../platform.ts';
+import { MAIN, profileDirs, type ProfileId } from '../profiles.ts';
 import { defaultProjectsDir } from '../sessions.ts';
 import { claudeAgentRecord, claudeFile, isTempDir, parseClaudeLine, parseCodexLine, type UsageRecord } from './parse.ts';
 import { readLines, type FileState, type ImportState, type UsageStore } from './store.ts';
@@ -77,7 +78,12 @@ export function codexSource(home: string = process.env.CODEX_HOME ?? path.join(o
   };
 }
 
-export const defaultSource = (provider: UsageProvider): UsageSource => (provider === 'codex' ? codexSource() : claudeSource());
+/** A profile's source reads that profile's folder only (its account's); main's reads what the server itself uses. */
+export function defaultSource(provider: UsageProvider, profile: ProfileId = MAIN): UsageSource {
+  const dirs = profileDirs(profile);
+  if (provider === 'codex') return codexSource(dirs?.codex);
+  return claudeSource(dirs ? path.join(dirs.claude, 'projects') : undefined);
+}
 
 /** Drops what the store already says: a call's later lines only count when a counter grew. */
 function freshFilter(known: readonly UsageRecord[]): (r: UsageRecord) => boolean {

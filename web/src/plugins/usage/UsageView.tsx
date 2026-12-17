@@ -1,13 +1,13 @@
 import { Fragment, useEffect, useState, type ComponentProps, type ReactNode } from 'react';
-import { USAGE_PERIODS, type UsageHit, type UsagePeriod, type UsageProvider, type UsageReport, type UsageTank, type UsageTaskRow } from '@nota-bene/shared';
+import { USAGE_PERIODS, type ProfileTag, type UsageHit, type UsagePeriod, type UsageProvider, type UsageReport, type UsageTank, type UsageTaskRow } from '@nota-bene/shared';
 import { useAppDispatch, useAppSelector, getLang, openView, useT, defineResource, routes, useResource, compact, compactParts, money, num, percent, type TabView, send } from '@/sdk';
-import { DropdownMenuItem, ICONS, MENU_ROW, Svg, ViewPane } from '@/sdk/ui';
+import { DropdownMenuItem, ICONS, MENU_ROW, ProfileMark, Svg, ViewPane } from '@/sdk/ui';
 
 const POLL_MS = 2000;
-export const usageResource = defineResource<{ provider: UsageProvider; period: UsagePeriod }, UsageReport>({
+export const usageResource = defineResource<{ provider: UsageProvider; period: UsagePeriod; profile?: string }, UsageReport>({
   id: 'usage.report',
-  key: (a) => `${a.provider}\0${a.period}`,
-  route: (a) => routes.usage(a.provider, a.period),
+  key: (a) => `${a.provider}\0${a.period}\0${a.profile ?? ''}`,
+  route: (a) => routes.usage(a.provider, a.period, a.profile),
 });
 const AGENTS_SHOWN = 12, MODELS_SHOWN = 2, ROWS_SHOWN = 5, WEEKS_SHOWN = 16, WINDOWS_SHOWN = 32, TANKS_SHOWN = 8;
 const PROVIDERS: { id: UsageProvider; name: string }[] = [{ id: 'claude', name: 'Claude' }, { id: 'codex', name: 'Codex' }];
@@ -343,24 +343,30 @@ export function UsageView({ active }: { active: boolean }) {
   const [choice, setChoice] = useState<UsageProvider | null>(null);
   const provider: UsageProvider = choice ?? (windowProvider === 'codex' ? 'codex' : 'claude');
   const [period, setPeriod] = useState<UsagePeriod>('trip');
+  // issue 776: usage is per signed-in account; none chosen is the window's profile
+  const [profileChoice, setProfileChoice] = useState<string | null>(null);
+  const [profiles, setProfiles] = useState<ProfileTag[]>([]);
   const [resetError, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [spent, setSpent] = useState<SpentView>({ list: 'tasks', all: false });
 
   // an import still running is read again every POLL_MS; a failed read ends that
-  const got = useResource(usageResource, { provider, period }, { on: active, every: (now) => (now.data?.importing && !now.failed ? POLL_MS : 0) });
+  const got = useResource(usageResource, { provider, period, ...(profileChoice ? { profile: profileChoice } : {}) }, { on: active, every: (now) => (now.data?.importing && !now.failed ? POLL_MS : 0) });
   const report = got.data;
   const error = resetError ?? (got.failed ? (got.status === undefined ? got.error : String(got.status)) : null);
   // the next report that loads clears a failed reset's line
   useEffect(() => { if (report) setError(null); }, [report]);
+  // the switch stays while the next report loads
+  useEffect(() => { if (report) setProfiles(report.profiles); }, [report]);
 
   const reset = async () => {
     setAsking(false);
-    const r = await send(routes.usageReset(), { provider }).catch(() => null);
+    const r = await send(routes.usageReset(), { provider, ...(shown ? { profile: shown.profile } : {}) }).catch(() => null);
     if (r?.ok) { setError(null); setPeriod('trip'); got.refresh(); } else setError(t('usageLoadFail', String(r?.status ?? 'network')));
   };
 
-  const shown = report?.provider === provider && report.period === period ? report : null;
+  const shown = report?.provider === provider && report.period === period && (!profileChoice || report.profile === profileChoice) ? report : null;
+  const profile = profileChoice ?? report?.profile;
   return (
     <div className="nb-card nb-prose grid gap-6 px-6 py-5">
       <div className="grid gap-5">
@@ -371,6 +377,15 @@ export function UsageView({ active }: { active: boolean }) {
           <div className="flex gap-3">
             {USAGE_PERIODS.map((p) => <button key={p} type="button" aria-pressed={period === p} className={CHOICE} onClick={() => setPeriod(p)}>{t(PERIOD_KEY[p])}</button>)}
           </div>
+          {profiles.length >= 2 && (
+            <div className="flex gap-3">
+              {profiles.map((p) => (
+                <button key={p.id} type="button" aria-pressed={profile === p.id} className={`${CHOICE} flex items-center gap-1.5`} onClick={() => setProfileChoice(p.id)}>
+                  <ProfileMark tag={p} size={14} />{p.name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         {shown && live(shown) && (
           <div className="flex flex-wrap items-center gap-3.5">

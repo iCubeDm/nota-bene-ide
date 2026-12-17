@@ -4,9 +4,8 @@
 import { useRef, useState } from 'react';
 import { PALETTE } from '@nota-bene/shared';
 import { repository, t, toast, useT } from '@/sdk';
-import { Button, ConfirmDialog, Dialog, DialogContent, DialogTitle } from '@/sdk/ui';
+import { Button, ConfirmDialog, Dialog, DialogContent, DialogTitle, ProfileMark } from '@/sdk/ui';
 import { deleteProfile, nav, profilesResource, projectsResource, reasonText, saveProfile, setProfileIcon, useProfiles, type Profile } from './api.ts';
-import { ProfileMark } from './ProfileMark.tsx';
 import { folderOf } from './Tile.tsx';
 
 const MAIN = 'main';

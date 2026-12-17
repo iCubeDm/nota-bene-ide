@@ -12,11 +12,11 @@ import { RemoteKeeper } from './remote/keeper.ts';
 import { startServer } from './server.ts';
 import { HANDOVER } from './updater.ts';
 import { hitRecorder, limitRecorder } from './usage/routes.ts';
-import { UsageStore } from './usage/store.ts';
+import { usageDir, UsageStore } from './usage/store.ts';
 import { launchTarget } from './sessions.ts';
 import { migratePrefs } from './prefsMigration.ts';
 import { AGENT_ID, agentContext, serverStateDir, stateBaseDir } from './state.ts';
-import { ProfileStore, agentEnv, profileDirs, type ProfileId } from './profiles.ts';
+import { ProfileStore, agentEnv, type ProfileId } from './profiles.ts';
 import { parseProvider, type AgentProvider } from './agent/provider.ts';
 import { pidAlive, realpathNative, samePath } from './platform.ts';
 import { packageVersion } from './version.ts';
@@ -148,15 +148,15 @@ export function backendFactory(store: ProfileStore, base: string = stateBaseDir(
  * What records a Claude agent's limit readings and hits: one pair per profile, on its own usage store (its account's), shared
  * by its agents: each remembers the last reading, so a pair per agent would record the account's twice.
  */
-function claudeUsage(store: ProfileStore) {
-  const pairs = new Map<ProfileId, { onStats: ReturnType<typeof limitRecorder>; onLimit: ReturnType<typeof hitRecorder> }>();
-  return (cwd: string) => {
+export function claudeUsage(store: ProfileStore) {
+  type Pair = { onStats: ReturnType<typeof limitRecorder>; onLimit: ReturnType<typeof hitRecorder> };
+  const pairs = new Map<ProfileId, Pair>();
+  return (cwd: string): Partial<Pair> => {
     let id: ProfileId;
     try { id = store.resolve(cwd); } catch { return {}; } // its agent has not started either
     let pair = pairs.get(id);
     if (!pair) {
-      const dir = profileDirs(id)?.usage;
-      const usage = () => (dir ? new UsageStore('claude', dir) : new UsageStore('claude'));
+      const usage = () => new UsageStore('claude', usageDir(id));
       pairs.set(id, pair = { onStats: limitRecorder(usage()), onLimit: hitRecorder(usage()) });
     }
     return pair;
