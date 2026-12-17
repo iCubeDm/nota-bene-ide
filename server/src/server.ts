@@ -13,7 +13,8 @@ import { EventHub, type EmitInput } from './hub.ts';
 import { agentPrefix, httpHandler, isAllowedHost, pathOf } from './http.ts';
 import type { IdleConfig } from './idle.ts';
 import { launchTarget } from './sessions.ts';
-import { ProfileMissingError, ProfileStore } from './profiles.ts';
+import { ProfileMissingError, ProfileStore, type ProfileId } from './profiles.ts';
+import { moveBlockers, moveSessions, sessionProfile } from './profileMove.ts';
 import { profileRoutes, type FolderAgents } from './profileRoutes.ts';
 import { codeChecker } from './codeStamp.ts';
 import { AGENT_ID, agentContext, agentPath, envAgentContext, newAgentId, stateBaseDir, type AgentContext } from './state.ts';
@@ -263,19 +264,48 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
     const same = !!kept && ((o.keep!.launcherPid !== undefined && kept.launcherPid === o.keep!.launcherPid) || kept.nonce === nonce);
     const reopen = same ? kept!.agents : [];
     let closing: Promise<void> | null = null;
+    /**
+     * issue 776: the profile a Claude session to resume is in when that is not its folder's (`/nb fork` from a terminal of
+     * another profile): its transcript under main's or another profile's folder. null: the folder's own, or none has it
+     */
+    const heldIn = (root: string, session: string): { from: ProfileId; to: ProfileId } | null => {
+      let to: ProfileId;
+      try { to = profiles.resolve(root); } catch { return null; } // such a folder opens no agent at all
+      const from = sessionProfile(root, session, [to, ...profiles.list().map((p) => p.id)]);
+      return from && from !== to ? { from, to } : null;
+    };
+    /** the card of a held session: Move brings its files over, then the agent opens it as asked; New conversation leaves it */
+    const hold = async (a: Agent, root: string, session: string, h: { from: ProfileId; to: ProfileId }, fork: boolean) => {
+      if (!(await a.ask('nb_move_session', { from: profiles.tag(h.from), to: profiles.tag(h.to), session }))) return;
+      try {
+        // all or nothing: what the target has already, or another volume, moves nothing
+        const blocked = moveBlockers(root, h.from, h.to, {}, session);
+        if (blocked.length) throw new Error(`the conversation cannot move: ${blocked.join(', ')}`);
+        const { kept } = moveSessions(root, h.from, h.to, {}, session);
+        // what the pre-scan cannot foresee (EACCES part-way) stays and is said; what moved opens
+        if (kept.length) reportError(a.hub, 'nb_move_session', new Error(`left in place: ${kept.join(', ')}`));
+      } catch (e) {
+        return reportError(a.hub, 'nb_move_session', e);
+      }
+      await a.switch({ id: session, dir: root, ...(fork ? { fork } : {}) });
+    };
     /** an agent (epic 383): its own id, minted unless one is kept, under `/a/<id>/` */
     const openAgent = async (x: { provider: AgentProvider; cwd: string; backend: AgentBackend; resume?: string; fork?: boolean; id?: string }): Promise<string> => {
       if (closing || exiting) throw new Error('the server is stopping');
       if (x.id !== undefined && agents.has(x.id)) throw new Error(`agent ${x.id} is open already`);
       let id = x.id ?? '';
       while (!id || agents.has(id)) id = newAgentId(x.provider);
-      const added = await startAgent(s, { agent: agentContext(x.provider), id, cwd: x.cwd, backend: x.backend, ...(x.resume ? { resume: x.resume } : {}), ...(x.fork ? { fork: true } : {}), ...o.usage?.(x.provider, x.cwd) });
+      // a held session is not opened behind the person's back: the agent starts a new conversation, its feed asks first
+      const held = x.provider === 'claude' && x.resume ? heldIn(x.cwd, x.resume) : null;
+      const target = x.resume && !held ? { resume: x.resume, ...(x.fork ? { fork: true } : {}) } : {};
+      const added = await startAgent(s, { agent: agentContext(x.provider), id, cwd: x.cwd, backend: x.backend, ...target, ...o.usage?.(x.provider, x.cwd) });
       if (closing || exiting) {
         await added.close(); // the close has already gone through the map: this one would outlive it
         throw new Error('the server is stopping');
       }
       adopt(added);
       keep();
+      if (held) void hold(added, x.cwd, x.resume!, held, x.fork === true);
       return id;
     };
     // a launch folder whose profile is gone opens no agent (issue 776): the server starts all the same, with its home and
@@ -332,7 +362,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       info: homeInfo,
       extra: {
         // the switcher's, the starter's: the home page lists the projects and opens them (issue 639)
-        ...projectRoutes({ hub: homeHub, port: () => s.port(), self: s.self, ...(o.remote ? { computers: () => o.remote!.computers() } : {}) }),
+        ...projectRoutes({ hub: homeHub, port: () => s.port(), self: s.self, profiles, ...(o.remote ? { computers: () => o.remote!.computers() } : {}) }),
         // Settings → Profiles (issue 776)
         ...profileRoutes({ hub: homeHub, profiles, icons: profileIcons, agents: folderAgents }),
         '/control/': controlRoute({

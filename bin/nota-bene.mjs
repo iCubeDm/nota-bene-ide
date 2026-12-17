@@ -48,7 +48,8 @@ import { transcriptExists } from '../server/src/sessions.ts';
 import { agentPath, envAgentContext, lastSession, serverStateDir, stateBaseDir } from '../server/src/state.ts';
 import { defaultChoice, detectAgents, lastAgent, menu, parseChoice, rememberAgent } from '../server/src/agent/choice.ts';
 import { attachAgent, runningServer } from '../server/src/attach.ts';
-import { recordRecent } from '../server/src/recent.ts';
+import { ProfileStore, envProfile } from '../server/src/profiles.ts';
+import { readRecent, recordRecent } from '../server/src/recent.ts';
 import { hostNow, installShortcut } from '../server/src/shortcut.ts';
 import { parentPluginVersion, pluginInstallVersion } from '../server/src/pluginOrigin.ts';
 import { parseProvider } from '../server/src/agent/provider.ts';
@@ -194,6 +195,8 @@ export function serverEnv(base, launcherPid, { handover = false, updatedFrom, fo
   delete env.NOTA_BENE_HANDOVER;
   delete env.NOTA_BENE_UPDATED_FROM;
   delete env.NOTA_BENE_FOLD;
+  // issue 776: a profile's folder in the launching shell named the folder's profile (main below); the server is main's
+  for (const k of envProfile(base)?.vars ?? []) delete env[k];
   if (handover) env.NOTA_BENE_HANDOVER = '1';
   if (fold) env.NOTA_BENE_FOLD = '1';
   if (updatedFrom) env.NOTA_BENE_UPDATED_FROM = updatedFrom;
@@ -1138,6 +1141,13 @@ export async function main(argv) {
     if (notAProject(o.dir, given)) {
       say(`refusing to open the whole ${o.dir} as a project — name a project folder.`);
       return 1;
+    }
+    // issue 776: a shell under a profile's folder puts a folder with no profile yet in it (before Recent knows the folder)
+    const hint = envProfile(process.env);
+    try {
+      if (hint) new ProfileStore().place(o.dir, hint.id, readRecent(stateBaseDir()).map((e) => e.root));
+    } catch (e) {
+      say(`the profile ${hint.id} of ${hint.vars.join(', ')} was not used: ${e.message}`);
     }
     rememberAgent(stateBaseDir(), o.dir, o.agent ?? 'claude');
     recordRecent(stateBaseDir(), o.dir, o.agent ?? 'claude');

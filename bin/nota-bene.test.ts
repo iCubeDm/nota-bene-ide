@@ -10,7 +10,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import WS from 'ws';
 import { killTree, pidAlive } from '../server/src/platform.ts';
+import { MAIN, PALETTE, ProfileStore } from '../server/src/profiles.ts';
+import { recordRecent } from '../server/src/recent.ts';
 import { shellEnv } from '../server/src/session/shellText.ts';
+import { stateBaseDir } from '../server/src/state.ts';
 // @ts-expect-error plain ESM, no types
 import { acquireLaunchLock, buildLock, candidatePorts, ensureBuild, ensureBuildAsync, handoverTarget, needsBuild, pluginOriginEnv, portFree, serverEnv } from './nota-bene.mjs';
 
@@ -608,6 +611,24 @@ describe('nota-bene launcher', () => {
     const pages = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []);
     await waitFor(() => pages().length > 0);
     expect(fs.readFileSync(pages()[0]!, 'utf8')).toMatch(new RegExp(`http://127\\.0\\.0\\.1:${port}/a/${m![1]}/${loginRe}`));
+  }, 40000);
+
+  it('the launcher hint puts a new folder in the hinted profile, and a server it spawns has no CLAUDE_CONFIG_DIR from the hint', async () => {
+    const work = new ProfileStore(home).create({ name: 'Work', colour: PALETTE[1]! });
+    const hint = { CLAUDE_CONFIG_DIR: path.join(home, 'profiles', work.id, 'claude') };
+    const known = path.join(tmp, 'known');
+    fs.mkdirSync(known);
+    recordRecent(home, known, 'claude'); // opened before: main's, whatever the shell says
+    const a = launch(['--detach'], hint);
+    expect(await a.exited, a.err()).toBe(0);
+    const b = launch(['--detach'], hint, FAKE, known);
+    expect(await b.exited, b.err()).toBe(0);
+    expect([new ProfileStore(home).profileOf(project), new ProfileStore(home).profileOf(known)]).toEqual([work.id, MAIN]);
+    // the server goes without the hint's folder variables (main stays main); any other one stays as it is
+    const under = (v: string) => path.join(stateBaseDir(), 'profiles', 'abc234', v);
+    const env = serverEnv({ CLAUDE_CONFIG_DIR: under('claude'), CODEX_HOME: under('codex'), KEEP: '1' }, 1);
+    expect([env.CLAUDE_CONFIG_DIR, env.CODEX_HOME, env.KEEP]).toEqual([undefined, undefined, '1']);
+    expect(serverEnv({ CLAUDE_CONFIG_DIR: '/x/claude' }, 1).CLAUDE_CONFIG_DIR).toBe('/x/claude');
   }, 40000);
 
   it('issue 642: a folder whose agent was closed opens a new agent there, not the server\'s home', async () => {

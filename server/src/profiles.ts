@@ -146,14 +146,18 @@ export class ProfileStore {
     return id;
   }
 
+  /** What shows of profile `id`; none when it is gone. */
+  tag(id: ProfileId): ProfileTag | undefined {
+    const p = this.get(id);
+    return p ? { id: p.id, name: p.name, colour: p.colour, icon: p.icon ?? null } : undefined;
+  }
+
   /** What a row of `root` shows of its profile; none when it cannot be resolved (a gone profile, an unreadable store). */
   tagOf(root: string): ProfileTag | undefined {
-    let p: Profile | null;
     try {
       const id = this.profileOf(root);
-      p = id === 'missing' ? null : this.get(id);
+      return id === 'missing' ? undefined : this.tag(id);
     } catch { return undefined; }
-    return p ? { id: p.id, name: p.name, colour: p.colour, icon: p.icon ?? null } : undefined;
   }
 
   /** `main` takes the folder out of the file. */
@@ -164,18 +168,34 @@ export class ProfileStore {
     });
   }
 
+  /**
+   * `root` into `id` when it has no profile yet: not assigned and not among `known` (the projects opened before, main's
+   * while unassigned). Any other keeps its own: a move is Settings' (issue 776). Throws for a profile that is not there.
+   */
+  place(root: string, id: ProfileId, known: readonly string[] = []): void {
+    const key = keyOf(root), had = known.some((k) => keyOf(k) === key);
+    this.change((d) => {
+      if (id !== MAIN && !d.profiles.some((p) => p.id === id)) throw new Error(`no profile ${id}`);
+      if (id !== MAIN && !had && !(key in d.folders)) d.folders[key] = id;
+    });
+  }
+
   foldersOf(id: ProfileId): string[] {
     return Object.entries(this.read()?.folders ?? {}).filter(([, p]) => p === id).map(([f]) => f);
   }
 
   /**
-   * The profile every assigned folder next to `root` (same parent) shares, else `main`. Only assigned folders are known
-   * here: a sibling in main leaves no record.
+   * The profile every folder next to `root` (same parent) shares, else `main`: the assigned ones, and those of `known` (the
+   * projects opened before), which are main's while unassigned (main leaves no record).
    */
-  propose(root: string): ProfileId {
+  propose(root: string, known: readonly string[] = []): ProfileId {
     const key = keyOf(root), parent = path.dirname(key);
-    const ids = new Set(Object.entries(this.read()?.folders ?? {}).filter(([f]) => f !== key && path.dirname(f) === parent).map(([, id]) => id));
-    return ids.size === 1 ? [...ids][0] : MAIN;
+    const folders = this.read()?.folders ?? {};
+    const near = (f: string) => f !== key && path.dirname(f) === parent;
+    const ids = new Set(Object.entries(folders).filter(([f]) => near(f)).map(([, id]) => id));
+    for (const k of known.map(keyOf)) if (near(k) && !(k in folders)) ids.add(MAIN);
+    const only = ids.size === 1 ? [...ids][0] : undefined;
+    return only && this.get(only) ? only : MAIN; // a gone profile's folders propose nothing
   }
 }
 
@@ -200,6 +220,19 @@ export function profilesOnDisk(base: string = stateBaseDir()): ProfileId[] {
 }
 
 const ENV_VAR: Record<AgentProvider, string> = { claude: 'CLAUDE_CONFIG_DIR', codex: 'CODEX_HOME', omp: OMP_DIR_VAR };
+
+/**
+ * The profile a launching shell names (issue 776): its folder variables that lie under `<base>/profiles/<id>/`, and that
+ * `id` (the first one's). A server the launcher starts goes without them, so main stays main.
+ */
+export function envProfile(env: NodeJS.ProcessEnv, base: string = stateBaseDir()): { id: ProfileId; vars: string[] } | null {
+  const dir = keyOf(path.join(base, 'profiles'));
+  const named = Object.values(ENV_VAR).flatMap((v) => {
+    const [id] = env[v] ? path.relative(dir, keyOf(env[v])).split(path.sep) : [];
+    return id && id !== MAIN && PLAIN_ID.test(id) ? [{ v, id }] : []; // `..` and another drive's absolute path fail the test
+  });
+  return named.length ? { id: named[0].id, vars: named.map((n) => n.v) } : null;
+}
 
 /** What `provider` is started with under profile `id`: `{}` for main; else its folder variable, the folder created (700). */
 export function agentEnv(id: ProfileId, provider: AgentProvider, base: string = stateBaseDir()): Record<string, string> {

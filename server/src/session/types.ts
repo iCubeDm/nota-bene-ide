@@ -35,10 +35,12 @@ export type SessionManager = {
   switching(): boolean;
   /**
    * Closes the agent, moves to `dir` (absolute, an existing directory; for an id, the session's own cwd) and resumes
-   * `id` there, or starts a new session for null. Rejects with a SwitchError while busy or for a bad target, before
-   * anything is torn down.
+   * `id` there (`fork`: as a new session branched off it), or starts a new session for null. Rejects with a SwitchError
+   * while busy or for a bad target, before anything is torn down.
    */
-  switch(o: { id: string | null; dir: string }): Promise<void>;
+  switch(o: { id: string | null; dir: string; fork?: boolean }): Promise<void>;
+  /** The server's own ask in the feed, shown, counted and answered as an agent's (issue 776's `/nb` card): true for allow. */
+  ask(toolName: string, input: Record<string, unknown>): Promise<boolean>;
   /**
    * switch({ id: current id, dir: root }): the same session resumed by a fresh agent; a fresh start when there is no
    * id yet. Allowed while busy (the stuck-agent escape hatch): it interrupts first (2 s cap); only a switch blocks it.

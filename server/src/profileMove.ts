@@ -68,6 +68,9 @@ function codexRollouts(root: string, codex: string): { rel: string; id: string }
   return out;
 }
 
+/** The entries of a project folder that move: all, or session `id`'s alone (its transcript and its subagent folder). */
+const picked = (dir: string, id?: string) => fs.readdirSync(dir).filter((n) => id === undefined || n === `${id}.jsonl` || n === id);
+
 /** `src` to `dst`, merging into a folder already there; what cannot go (a same name, a failed rename) stays and lands in `kept`. */
 function moveInto(src: string, dst: string, kept: string[]): boolean {
   const there = fs.lstatSync(dst, { throwIfNoEntry: false });
@@ -105,35 +108,42 @@ function existing(p: string): string {
 /**
  * What would stop `moveSessions` part-way, checked before anything stops or moves (a move is all or nothing): every
  * entry the target already has, and a source folder on another volume than the target (a rename there fails, EXDEV).
+ * `session`: of that Claude session alone.
  */
-export function moveBlockers(root: string, from: ProfileId, to: ProfileId, o: Where = {}): string[] {
+export function moveBlockers(root: string, from: ProfileId, to: ProfileId, o: Where = {}, session?: string): string[] {
   const a = folders(from, o), b = folders(to, o);
   const out: string[] = [];
   for (const dir of claudeProjects(root, a.claude)) {
     const target = path.join(b.claude, 'projects', path.basename(dir));
     if (fs.statSync(dir).dev !== fs.statSync(existing(target)).dev) out.push(dir);
-    else for (const n of fs.readdirSync(dir)) clashes(path.join(dir, n), path.join(target, n), out);
+    else for (const n of picked(dir, session)) clashes(path.join(dir, n), path.join(target, n), out);
   }
   return out;
 }
 
 /**
- * Moves `root`'s sessions from profile `from` to `to`: Claude's project folder (transcripts and their subagent folders).
- * Counts the transcripts moved; `kept` lists what stayed (a same name, a failed rename: `moveBlockers` foresees
- * those, this guards what it cannot, such as EACCES part-way). `codexKept`: the folder's Codex
- * conversations, which stay where they are (`codex` is always 0).
+ * Moves `root`'s sessions from profile `from` to `to`: Claude's project folder (transcripts and their subagent folders),
+ * or with `session` that Claude session alone (the `/nb` card). Counts the transcripts moved; `kept` lists what stayed
+ * (a same name, a failed rename: `moveBlockers` foresees those, this guards what it cannot, such as EACCES part-way).
+ * `codexKept`: the folder's Codex conversations, which stay where they are (`codex` is always 0; none with `session`).
  */
-export function moveSessions(root: string, from: ProfileId, to: ProfileId, o: Where = {}): { claude: number; codex: number; codexKept: number; kept: string[] } {
+export function moveSessions(root: string, from: ProfileId, to: ProfileId, o: Where = {}, session?: string): { claude: number; codex: number; codexKept: number; kept: string[] } {
   const a = folders(from, o), b = folders(to, o);
   const kept: string[] = [];
   let claude = 0;
   for (const dir of claudeProjects(root, a.claude)) {
     const target = path.join(b.claude, 'projects', path.basename(dir));
-    for (const n of fs.readdirSync(dir)) if (moveInto(path.join(dir, n), path.join(target, n), kept) && n.endsWith('.jsonl')) claude++;
+    for (const n of picked(dir, session)) if (moveInto(path.join(dir, n), path.join(target, n), kept) && n.endsWith('.jsonl')) claude++;
     try { fs.rmdirSync(dir); } catch { /* something stayed */ }
   }
   // Codex lists its threads from its own database, which a moved rollout is not in; omp's layout is unverified (issue 781)
-  return { claude, codex: 0, codexKept: codexRollouts(root, a.codex).length, kept };
+  return { claude, codex: 0, codexKept: session === undefined ? codexRollouts(root, a.codex).length : 0, kept };
+}
+
+/** The first of `ids` whose Claude folder has session `id` of `root` (its transcript); null when none has it. */
+export function sessionProfile(root: string, id: string, ids: readonly ProfileId[], o: Where = {}): ProfileId | null {
+  if (!SAFE_SESSION_ID.test(id)) return null;
+  return ids.find((p) => claudeProjects(root, folders(p, o).claude).some((d) => fs.existsSync(path.join(d, `${id}.jsonl`)))) ?? null;
 }
 
 /** The ids of `root`'s sessions under profile `id`: Claude's transcripts, Codex's threads. */

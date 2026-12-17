@@ -303,7 +303,7 @@ export async function createSessionManager(o: SessionOptions): Promise<SessionMa
   }
 
   // `restart` is the escape hatch for a stuck agent: it is not busy-gated (only another switch blocks it)
-  async function switchTo(id: string | null, dir: string, restart: boolean): Promise<void> {
+  async function switchTo(id: string | null, dir: string, restart: boolean, fork = false): Promise<void> {
     const working = () => activity(turns, permissions) !== 'idle';
     if (!phase.beginSwitch()) return; // closed: nothing to switch
     let tornDown = false;
@@ -326,7 +326,7 @@ export async function createSessionManager(o: SessionOptions): Promise<SessionMa
       turns.clear();
       queue.reset();
       // 2. the new session's state
-      const same = who.enter(id, real);
+      const same = who.enter(id, real, fork);
       if (!same) shell.dropQueue(); // another conversation; a restart keeps the runs waiting for the agent
       modes.enter(who.root);
       models.enter(who.root);
@@ -480,7 +480,9 @@ export async function createSessionManager(o: SessionOptions): Promise<SessionMa
     pending: () => permissions.pending() > 0,
     asks: () => permissions.asks(),
     switching: () => phase.switching,
-    switch: ({ id, dir }) => switchTo(id, dir, false),
+    switch: ({ id, dir, fork }) => switchTo(id, dir, false, fork),
+    // never aborted by the caller: a switch, a close or the agent's death denies it, as an agent's own ask
+    ask: (toolName, input) => permissions.ask(() => slot.gen, slot.gen)(toolName, input, new AbortController().signal),
     restart: () => switchTo(who.id, who.root, true),
     activity: () => idle.touch(),
     idleCompact: idleState,

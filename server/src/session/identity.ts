@@ -81,12 +81,12 @@ export class SessionIdentity {
     return next;
   }
 
-  /** A switch lands on `id` in `real`; true when it is the same session in the same dir (a restart). */
-  enter(id: string | null, real: string): boolean {
+  /** A switch lands on `id` in `real` (`fork`: branched off it); true when it is the same session in the same dir (a restart). */
+  enter(id: string | null, real: string, fork = false): boolean {
     const same = id === this.sid && samePath(realOr(real), realOr(this.dir));
     this.dir = real;
-    // a restart before the fork's first init keeps forking; any other target ends the pending fork
-    if (!(this.forkPending && id === this.sid)) this.forkPending = false;
+    // a restart before the fork's first init keeps forking; any other target ends the pending fork, unless it forks itself
+    if (!(this.forkPending && id === this.sid)) this.forkPending = fork && id !== null;
     this.sid = id;
     this.cleared = false;
     this.saved = this.forkPending ? null : id;

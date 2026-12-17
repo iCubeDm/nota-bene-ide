@@ -144,6 +144,10 @@ export type Agent = {
   onSessionId(fn: () => void): void;
   /** a turn the exit cuts stays marked */
   freeze(): void;
+  /** the server's own ask in its feed (issue 776's `/nb` card): true for allow */
+  ask(toolName: string, input: Record<string, unknown>): Promise<boolean>;
+  /** its session switch, as a page's; a refusal is reported to its pages */
+  switch(o: { id: string; dir: string; fork?: boolean }): Promise<void>;
   close(): Promise<void>;
 };
 
@@ -500,7 +504,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
         ...dictationRoutes({ hub }),
         ...cutRoutes({ hub, exporter: cutExporter, peaks: cutPeaks, reverse: cutReverse, root }),
         ...remoteRoutes({ hub, keeper: o.remote }),
-        ...projectRoutes({ hub, port: () => s.port(), agent: a.id, self: s.self, ...(o.remote ? { computers: () => o.remote!.computers() } : {}) }),
+        ...projectRoutes({ hub, port: () => s.port(), agent: a.id, self: s.self, profiles, ...(o.remote ? { computers: () => o.remote!.computers() } : {}) }),
         ...systemRoutes({
           updater: win, newer,
           hub, root, stateDir: agent.stateDir, modes: a.backend.capabilities.modes, port: () => s.port(), repoDir,
@@ -930,6 +934,8 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       onSwitch: (fn) => manager.onSwitch((_id, { restart: same }) => fn(same)),
       onSessionId: (fn) => manager.onSessionId(() => fn()),
       freeze: () => turnMarks.freeze(),
+      ask: (toolName, input) => manager.ask(toolName, input),
+      switch: (to) => manager.switch(to).catch(switchFailed),
       close,
     };
   } catch (e) {

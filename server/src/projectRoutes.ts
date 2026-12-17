@@ -14,6 +14,7 @@ import { isSessionId } from '@nota-bene/shared';
 import { reportError } from './errors.ts';
 import type { EventHub } from './hub.ts';
 import { HIDDEN, notAProject } from './platform.ts';
+import { ProfileStore } from './profiles.ts';
 import { enterUrl, listProjects, remoteRows, sessionsOf, stopAt, stopOthers, type Computer, type Self } from './projects.ts';
 import { forgetRecent, readRecent, recordRecent } from './recent.ts';
 import { AGENT_ID, stateBaseDir } from './state.ts';
@@ -93,8 +94,15 @@ export function projectRoutes(o: {
   agents?: Agents;
   /** issue 297: the paired computers online and their windows (the connector's, remote/keeper.ts); none when absent */
   computers?: () => Promise<Computer[]>;
+  /** where a folder opens (issue 776); default: the state folder's */
+  profiles?: ProfileStore;
 }): Record<string, RequestListener> {
   const agents = o.agents ?? defaultAgents();
+  const profiles = o.profiles ?? new ProfileStore();
+  /** the projects opened before: main's while unassigned (profiles.ts place, propose) */
+  const known = () => readRecent(stateBaseDir()).map((e) => e.root);
+  /** a profile the page names for the folder: absent, or one that is there */
+  const profileOk = (p: unknown): p is string | undefined => p === undefined || (typeof p === 'string' && profiles.get(p) !== null);
   const warned = new Set<string>();
   const own = () => ({ port: o.port(), self: o.self, ...(o.agent ? { agent: o.agent } : {}) });
   /** a row of the list as the page sends it back: a window, or an agent with its id; null for anything else */
@@ -112,7 +120,8 @@ export function projectRoutes(o: {
     if (!only('POST', req, res)) return;
     void readJson(req).then((b) => handle(b as Record<string, unknown>, res)).catch((e: unknown) => (badBody(e) ? text(res, 400, 'bad request') : fail(res, where, e)));
   };
-  const open = async (res: ServerResponse, given: string, provider: AgentProvider, fresh: boolean) => {
+  /** `profile`: where the folder goes when it has none yet (an assigned or known one keeps its own) */
+  const open = async (res: ServerResponse, given: string, provider: AgentProvider, fresh: boolean, profile?: string) => {
     let dir: string;
     try {
       dir = fs.realpathSync.native(given);
@@ -120,6 +129,7 @@ export function projectRoutes(o: {
       return text(res, 404, 'not a folder');
     }
     if (notAProject(dir, given)) return text(res, 400, 'not a project folder');
+    if (profile !== undefined) profiles.place(dir, profile, known());
     let url: string;
     try {
       url = (await o.self.open(dir, provider, fresh)).url();
@@ -222,12 +232,12 @@ export function projectRoutes(o: {
     }),
 
     '/system/projects/open': post('/system/projects/open', async (b, res) => {
-      if (typeof b.dir !== 'string' || !path.isAbsolute(b.dir) || !isProvider(b.provider)) return text(res, 400, 'bad request');
-      await open(res, path.resolve(b.dir), b.provider, b.new === true);
+      if (typeof b.dir !== 'string' || !path.isAbsolute(b.dir) || !isProvider(b.provider) || !profileOk(b.profile)) return text(res, 400, 'bad request');
+      await open(res, path.resolve(b.dir), b.provider, b.new === true, b.profile);
     }),
 
     '/system/projects/create': post('/system/projects/create', async (b, res) => {
-      if (typeof b.parent !== 'string' || !path.isAbsolute(b.parent) || !validName(b.name) || !isProvider(b.provider)) return text(res, 400, 'bad request');
+      if (typeof b.parent !== 'string' || !path.isAbsolute(b.parent) || !validName(b.name) || !isProvider(b.provider) || !profileOk(b.profile)) return text(res, 400, 'bad request');
       const dir = path.join(path.resolve(b.parent), b.name);
       try {
         fs.mkdirSync(dir);
@@ -242,7 +252,19 @@ export function projectRoutes(o: {
         const ok = await new Promise<boolean>((resolve) => execFile('git', ['init', '-q'], { cwd: dir, timeout: 10_000, ...HIDDEN }, (e) => resolve(!e)));
         if (!ok) return text(res, 502, 'git init failed');
       }
-      await open(res, dir, b.provider, true);
+      await open(res, dir, b.provider, true, b.profile);
     }),
+
+    // Open folder's Profile field (issue 776): the profile the folder's siblings agree on, else main
+    '/system/profiles/propose': (req, res) => {
+      if (!only('GET', req, res)) return;
+      const dir = new URL(req.url ?? '/', 'http://x').searchParams.get('dir');
+      if (dir === null || !path.isAbsolute(dir)) return text(res, 400, 'bad request');
+      try {
+        json(res, 200, { id: profiles.propose(dir, known()) });
+      } catch (e) {
+        fail(res, '/system/profiles/propose', e);
+      }
+    },
   };
 }
