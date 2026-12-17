@@ -20,6 +20,7 @@ import { DEFAULT_SOUNDS, isShellChoice, isSounds, readPrefs, setAuditPref, setDe
 import { winShells } from './session/shell.ts';
 import { auditDir } from './audit.ts';
 import { defaultProjectsDir } from './sessions.ts';
+import { profileDirs, profilesOnDisk } from './profiles.ts';
 import { HIDDEN, renameRetry } from './platform.ts';
 import { installShortcut, shortcutInstalled, shortcutPath } from './shortcut.ts';
 import { changelog, isNewer, RELEASE, updateCheck, updateCheckForcedOff } from './update.ts';
@@ -135,7 +136,8 @@ const ARCHIVE_RE = /^([0-9a-zA-Z-]{1,100})\.jsonl$/;
  * Archives (`<stateDir>/history/<id>.jsonl`, R-M7-1) whose session transcript is gone from every project: nothing
  * can resume that session, so nothing can page its archive in. A projects dir that cannot be read proves nothing
  * (a disk not mounted): then no archive is stale. An archive written within CLEAN_MIN_AGE_MS is never stale either
- * (a window with another CLAUDE_CONFIG_DIR may be writing it). The trash is the safety net for the rest.
+ * (a window with another CLAUDE_CONFIG_DIR may be writing it). The trash is the safety net for the rest. A transcript in any
+ * profile's Claude folder counts as well (issue 776): the archives of every profile's sessions share `stateDir`.
  */
 export function staleArchives(stateDir: string, projectsDir = defaultProjectsDir(), now = Date.now()): { files: string[]; bytes: number } {
   const dir = path.join(stateDir, 'history');
@@ -144,7 +146,8 @@ export function staleArchives(stateDir: string, projectsDir = defaultProjectsDir
   let projects: string[];
   let names: string[];
   try {
-    projects = fs.readdirSync(projectsDir).map((p) => path.join(projectsDir, p));
+    const profiles = profilesOnDisk().map((id) => path.join(profileDirs(id)!.claude, 'projects')).filter((d) => fs.existsSync(d));
+    projects = [projectsDir, ...profiles].flatMap((d) => fs.readdirSync(d).map((p) => path.join(d, p)));
     names = fs.readdirSync(dir);
   } catch {
     return { files, bytes };

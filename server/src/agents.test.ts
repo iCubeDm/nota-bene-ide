@@ -7,6 +7,7 @@ import WebSocket from 'ws';
 import type { ServerEvent } from '@nota-bene/shared';
 import { fakeBackend } from './agent/fake.ts';
 import { CONTROL_HEADER, controlToken } from './system.ts';
+import { ProfileStore } from './profiles.ts';
 import { readKeptAgents } from './windows.ts';
 import { startServer } from './server.ts';
 import { launchServer } from './testing.ts';
@@ -444,5 +445,51 @@ describe('kept agents (2c-2, issue 639): a relaunch of the same launch reopens e
     closers.push(fresh.close);
     expect(await ids(fresh.url, b)).toBe(404);
     expect(readKeptAgents(port)?.agents.map((k) => k.id)).toEqual(await agents(fresh.url));
+  });
+});
+
+describe('issue 776: a folder whose profile is gone opens no agent, and only that one', () => {
+  /** `dir` named by a profile whose record is gone (the state's profiles.json, as the server reads it) */
+  const orphan = (dir: string) => {
+    const store = new ProfileStore();
+    const w = store.create({ name: 'Work', colour: '#2fa37a' });
+    store.assign(dir, w.id);
+    const file = path.join(tmp, 'home', 'profiles.json');
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), profiles: [] }));
+  };
+  // what main.ts's factory does first: a folder's profile, refused when it is gone
+  const backends = (_p: unknown, cwd: string) => (new ProfileStore().resolve(cwd), fakeBackend([]));
+  const agents = async (url: string) => ((await (await fetch(`${url}/info`)).json()) as { agents: { id: string; root?: string }[] }).agents.map((a) => a.id);
+
+  it('a fresh launch in it starts the server with no agent and says why', async () => {
+    orphan(path.join(tmp, 'a'));
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const s = await startServer({ insecureNoAuth: true, cwd: path.join(tmp, 'a'), port: 0, webDist: path.join(tmp, 'dist'), backends });
+    closers.push(s.close);
+    expect(await agents(s.url)).toEqual([]);
+    expect(said.mock.calls.flat().map(String).join('\n')).toContain("This folder's profile is gone");
+    said.mockRestore();
+  });
+
+  it('a relaunch reopens the kept agent of a healthy folder; the launch folder\'s is refused alone', async () => {
+    const start = (port: number) => startServer({ insecureNoAuth: true, cwd: path.join(tmp, 'a'), port, webDist: path.join(tmp, 'dist'), nonce: 'c'.repeat(32), keep: { launcherPid: 111 }, backends });
+    const s = await start(0);
+    const port = Number(new URL(s.url).port);
+    const b = await s.open({ provider: 'claude', cwd: path.join(tmp, 'b'), backend: fakeBackend([]) });
+    await s.close();
+    orphan(path.join(tmp, 'a'));
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    const again = await start(port);
+    closers.push(again.close);
+    expect(await agents(again.url)).toEqual([b]);
+  });
+
+  it('/control/open answers 400 with the reason, so the launcher says it instead of starting a server', async () => {
+    orphan(path.join(tmp, 'b'));
+    const s = await startServer({ insecureNoAuth: true, cwd: tmp, home: true, port: 0, webDist: path.join(tmp, 'dist'), backends });
+    closers.push(s.close);
+    const r = await fetch(`${s.url}/control/open`, { method: 'POST', headers: { [CONTROL_HEADER]: controlToken() }, body: JSON.stringify({ root: path.join(tmp, 'b') }) });
+    expect([r.status, await r.text()]).toEqual([400, "This folder's profile is gone. Move the project to a profile in Settings → Profiles."]);
+    expect(await agents(s.url)).toEqual([]);
   });
 });

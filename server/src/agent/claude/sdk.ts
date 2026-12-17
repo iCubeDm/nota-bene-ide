@@ -237,6 +237,7 @@ export function sdkBackend(o: { env?: Record<string, string> } = {}): AgentBacke
   return {
     capabilities: { ...CLAUDE_CAPABILITIES, deleteSession: true },
     projectsDir,
+    ...(o.env ? { env: o.env } : {}),
     warning: () => warning,
     login: (done) => login.start(done),
     loginCode: (code) => login.code(code),

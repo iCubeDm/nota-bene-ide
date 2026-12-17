@@ -178,6 +178,16 @@ export function profileDirs(id: ProfileId, base: string = stateBaseDir()): { cla
   return { claude: path.join(dir, 'claude'), codex: path.join(dir, 'codex'), omp: path.join(dir, 'omp'), usage: path.join(dir, 'usage') };
 }
 
+/** The profiles that have folders under `<base>/profiles/`, a profile whose record is gone too (its files are still there). */
+export function profilesOnDisk(base: string = stateBaseDir()): ProfileId[] {
+  try {
+    return fs.readdirSync(path.join(base, 'profiles')).filter((n) => n !== MAIN && PLAIN_ID.test(n));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw e;
+  }
+}
+
 const ENV_VAR: Record<AgentProvider, string> = { claude: 'CLAUDE_CONFIG_DIR', codex: 'CODEX_HOME', omp: OMP_DIR_VAR };
 
 /** What `provider` is started with under profile `id`: `{}` for main; else its folder variable, the folder created (700). */

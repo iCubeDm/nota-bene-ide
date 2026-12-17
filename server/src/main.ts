@@ -16,7 +16,7 @@ import { UsageStore } from './usage/store.ts';
 import { launchTarget } from './sessions.ts';
 import { migratePrefs } from './prefsMigration.ts';
 import { AGENT_ID, agentContext, serverStateDir, stateBaseDir } from './state.ts';
-import { ProfileMissingError, ProfileStore, agentEnv, profileDirs, type ProfileId } from './profiles.ts';
+import { ProfileStore, agentEnv, profileDirs, type ProfileId } from './profiles.ts';
 import { parseProvider, type AgentProvider } from './agent/provider.ts';
 import { pidAlive, realpathNative, samePath } from './platform.ts';
 import { packageVersion } from './version.ts';
@@ -183,9 +183,6 @@ async function main(): Promise<void> {
   // --fake (the launcher's tests): every agent plays the same script
   const script = args.fake ? JSON.parse(fs.readFileSync(args.fake, 'utf8')) : undefined;
   const backends = script ? () => fakeFromScript(script, args.dir) : backendFactory(profiles);
-  const native = args.agent === 'codex' || args.agent === 'omp';
-  // the folder's last session, while its profile still has its transcript (a folder whose profile is gone stops here)
-  const target = args.home ? {} : launchTarget({ ...args, native }, agent.stateDir, native ? undefined : backends(agent.provider, args.dir).projectsDir);
   // the launcher's launch nonce (public, but it stays out of the agent's and the `!` commands' environment all the same)
   const nonce = isNonce(process.env.NOTA_BENE_NONCE) ? process.env.NOTA_BENE_NONCE : undefined;
   delete process.env.NOTA_BENE_NONCE;
@@ -200,7 +197,8 @@ async function main(): Promise<void> {
       port: args.port,
       ...(args.id ? { id: args.id } : {}),
       ...(args.home ? { home: true } : {}),
-      ...target,
+      // a named session; else the folder's last one, found by the server in its profile's transcripts
+      ...(args.resume ? { resume: args.resume, ...(args.fork ? { fork: true } : {}) } : args.new ? {} : { last: true }),
       agent,
       backends,
       webDist,
@@ -281,10 +279,6 @@ if (process.argv[1] && samePath(realpathNative(process.argv[1]), realpathNative(
     if (e instanceof SecretError) {
       console.error(`Nota Bene: ${e.message}`); // one clear line, not a stack: the user has to fix a file
       process.exit(1);
-    }
-    if (e instanceof ProfileMissingError) { // issue 776: the launch's folder names a profile that is gone; a relaunch cannot help
-      console.error(`Nota Bene: ${e.message}`);
-      process.exit(NO_AGENT_BINARY);
     }
     if (e instanceof Error && /^Native CLI binary .* not found/.test(e.message)) { // the SDK's word for a missing optional binary
       console.error('Nota Bene: this install has no Claude Code binary (it was installed with --omit=optional). Reinstall without that flag, or start a Codex window with --agent codex.');

@@ -99,7 +99,7 @@ export async function createSessionManager(o: SessionOptions): Promise<SessionMa
     phase: () => phase.kind,
   });
   // `! cmd` runs (protocol 11): outside the agent and the turn ledger; the root is read per run, a switch moves it
-  const shell = new ShellRunner({ emit: (ev, opt) => hub.emit(ev, opt), root: () => who.root, report, ...(o.shell ?? {}) });
+  const shell = new ShellRunner({ emit: (ev, opt) => hub.emit(ev, opt), root: () => who.root, report, ...(backend.env ? { agentEnv: backend.env } : {}), ...(o.shell ?? {}) });
   const queue = new SendQueue({ gen: () => slot.gen, agent: () => slot.ensure(), running: (id) => turns.running(id), isCurrent: (a) => slot.agent === a, interruptMs: o.interruptTimeoutMs ?? INTERRUPT_TIMEOUT_MS, report, fail: (e, id) => failTurn(e, id), drop: (id) => dropSend(id) });
   /** A send not yet answered, a waiting permission, or a switch in progress (R-M4-4); `closed` is not part of it. */
   const busy = () => phase.switching || activity(turns, permissions) !== 'idle';
@@ -110,8 +110,8 @@ export async function createSessionManager(o: SessionOptions): Promise<SessionMa
     onError: (e) => report('stats', e),
   });
   const { idle, state: idleState } = idleCompaction({
-    // Claude's own settings: its profile's, in the folder above its transcripts (issue 776)
-    config: o.idle, offInSettings: backend.nativeSessions ? () => false : o.idleOffInSettings ?? (backend.projectsDir ? () => offInClaudeSettings({ CLAUDE_CONFIG_DIR: path.dirname(backend.projectsDir!) }) : undefined),
+    // Claude's own settings: its profile's (issue 776)
+    config: o.idle, offInSettings: backend.nativeSessions ? () => false : o.idleOffInSettings ?? (() => offInClaudeSettings({ ...process.env, ...backend.env })),
     provider, root: () => who.root, capabilities: backend.capabilities,
     // no agent (it died): starting one only to compact, with nobody watching, is not ours to do
     busy: () => phase.kind !== 'live' || slot.agent === null || busy(),

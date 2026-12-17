@@ -70,6 +70,8 @@ export interface AgentBackend<M = Mode, E = EffortLevel> {
   nativeSessions?: boolean;
   /** Claude's: the transcripts' folder, `<config folder>/projects`, of the agent's profile (issue 776); default the server's own. */
   projectsDir?: string;
+  /** What the agent runs with on top of the server's environment: its profile's folder variable (issue 776); none for main. */
+  env?: Record<string, string>;
   close?(): Promise<void>;
   account?(): Promise<{ signedIn: boolean; required: boolean }>;
   /** A problem of this machine the agent works on with reduced powers (Claude Code on Windows without Git Bash); the

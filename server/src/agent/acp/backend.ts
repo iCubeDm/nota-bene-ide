@@ -60,7 +60,7 @@ export function acpBackend(profile: AcpProfile, options: { connect?: (mode: Agen
   const take = (): Preopened | undefined => { const p = preopened; preopened = undefined; if (p) clearTimeout(p.timer); return p; };
   const drop = async () => { await take()?.rpc.close(); };
   return {
-    capabilities: profile.capabilities, nativeSessions: true,
+    capabilities: profile.capabilities, nativeSessions: true, ...(env ? { env } : {}),
     start(o) {
       const pre = preopened && o.resume === preopened.id && samePath(real(o.cwd), preopened.cwd) ? take() : undefined;
       let s: AcpSession;

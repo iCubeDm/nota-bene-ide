@@ -13,6 +13,7 @@ import { EventHub, type EmitInput } from './hub.ts';
 import { agentPrefix, httpHandler, isAllowedHost, pathOf } from './http.ts';
 import type { IdleConfig } from './idle.ts';
 import { launchTarget } from './sessions.ts';
+import { ProfileMissingError } from './profiles.ts';
 import { codeChecker } from './codeStamp.ts';
 import { AGENT_ID, agentContext, agentPath, envAgentContext, newAgentId, stateBaseDir, type AgentContext } from './state.ts';
 import { AuditLog } from './audit.ts';
@@ -50,6 +51,8 @@ export type ServerOptions = {
   port: number;
   resume?: string;
   fork?: boolean;
+  /** no `resume`: the launch agent resumes its folder's last session while its transcript is there (main.ts; sessions.ts launchTarget) */
+  last?: boolean;
   /** a start with no agent: the server's home page, where a project is opened (`nota-bene` with no folder); `cwd` is then no project */
   home?: boolean;
   /** the launch agent's id (main.ts --id: the e2e fixtures' page address is fixed); default: a minted one */
@@ -269,10 +272,20 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       keep();
       return id;
     };
-    const launchAgent = () => openAgent({
-      provider: agent.provider, cwd: o.cwd, backend: o.backends(agent.provider, o.cwd),
-      ...(o.resume ? { resume: o.resume } : {}), ...(o.fork ? { fork: true } : {}), ...(o.id ? { id: o.id } : {}),
-    });
+    // a launch folder whose profile is gone opens no agent (issue 776): the server starts all the same, with its home and
+    // whatever agents it keeps, and says why
+    const launchAgent = async () => {
+      let backend: AgentBackend;
+      try {
+        backend = o.backends(agent.provider, o.cwd);
+      } catch (e) {
+        if (!(e instanceof ProfileMissingError)) throw e;
+        return report('agents', e);
+      }
+      const target = o.last ? launchTarget({ dir: o.cwd, native: agent.provider !== 'claude' }, agent.stateDir, backend.projectsDir)
+        : { ...(o.resume ? { resume: o.resume } : {}), ...(o.fork ? { fork: true } : {}) };
+      await openAgent({ provider: agent.provider, cwd: o.cwd, backend, ...target, ...(o.id ? { id: o.id } : {}) });
+    };
     if (!same && !o.home) await launchAgent();
     // issue 639: what has no agent prefix is the server's own: the app shell, the login, its folder and agents, /control/*
     const homeHub = new EventHub();
@@ -424,7 +437,14 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
           && (b.session === undefined || a.session()?.toLowerCase() === String(b.session).toLowerCase()));
         if (have) return { status: 200, body: { agent: have.id, opened: false, ...shown(have) } };
       }
-      const backend = o.backends(provider, root);
+      let backend: AgentBackend;
+      try {
+        backend = o.backends(provider, root);
+      } catch (e) {
+        // the launcher says why instead of starting a server for it (attach.ts OpenRefused)
+        if (e instanceof ProfileMissingError) return { status: 400, body: e.message };
+        throw e;
+      }
       const target = launchTarget({ dir: root, resume: b.session as string | undefined, fork: b.fork === true, new: b.mode === 'new', native: provider !== 'claude' }, agentContext(provider).stateDir, backend.projectsDir);
       const id = await openAgent({ provider, cwd: root, backend, ...target });
       return { status: 200, body: { agent: id, opened: true, ...shown(agents.get(id)!) } };

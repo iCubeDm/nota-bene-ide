@@ -38,6 +38,8 @@ describe('issue 776: agents run with their folder\'s profile', () => {
     const { base, project, store, dirs } = setup('claude');
     const backends = backendFactory(store, base);
     expect(backends('claude', project).projectsDir).toBe(path.join(dirs.claude, 'projects'));
+    // what its `! cmd` runs and idle check read too
+    expect(backends('claude', project).env).toEqual({ CLAUDE_CONFIG_DIR: dirs.claude });
     expect(fs.statSync(dirs.claude).isDirectory()).toBe(true);
     // a folder in main runs in the server's own folders
     const other = path.join(base, 'personal');
@@ -52,6 +54,7 @@ describe('issue 776: agents run with their folder\'s profile', () => {
     spawned.length = 0;
     await backends('codex', project).account!();
     await backends('omp', project).listSessions();
+    expect([backends('codex', project).env, backends('omp', project).env]).toEqual([{ CODEX_HOME: dirs.codex }, { PI_CODING_AGENT_DIR: dirs.omp }]);
     expect(spawned.map((o) => o.env?.CODEX_HOME)).toEqual([dirs.codex, undefined]);
     expect(spawned.map((o) => o.env?.PI_CODING_AGENT_DIR)).toEqual([undefined, dirs.omp]);
     for (const o of spawned) expect(o.env?.PATH).toBe(process.env.PATH);

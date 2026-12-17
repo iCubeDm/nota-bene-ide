@@ -157,7 +157,8 @@ export function shellEnv(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env = { ...base };
   for (const k of ['NOTA_BENE_SUPERVISED', 'NOTA_BENE_LAUNCHER_PID', 'NOTA_BENE_LOCKED', 'NOTA_BENE_AUTOPORT', 'NOTA_BENE_NONCE', 'NOTA_BENE_PLUGIN_VERSION']) delete env[k];
   // under /nb the window is a Claude Code background task: these carry its token and a false "inside Claude Code" state.
-  // CLAUDE_CONFIG_DIR stays: it is the user's own choice of where Claude Code keeps its settings
+  // CLAUDE_CONFIG_DIR stays: it is the user's own choice of where Claude Code keeps its settings (main's; an agent of another
+  // profile puts its own on top, session/shell.ts agentEnv, issue 776)
   for (const k of Object.keys(env)) if (k === 'CLAUDECODE' || k === 'CLAUDE_PID' || k.startsWith('CLAUDE_CODE_')) delete env[k];
   if (!(base.npm_execpath || base.npm_lifecycle_event)) return env;
   for (const k of Object.keys(env)) if (/^npm_/.test(k)) delete env[k];

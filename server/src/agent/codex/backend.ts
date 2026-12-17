@@ -32,7 +32,7 @@ export function codexBackend(options: {
   };
   const read = async (id: string, connection = rpc()) => record(record(await connection.request('thread/read', { threadId: id, includeTurns: false })).thread);
   return {
-    capabilities: CODEX_CAPABILITIES, nativeSessions: true,
+    capabilities: CODEX_CAPABILITIES, nativeSessions: true, ...(env ? { env } : {}),
     start(o) { const s = new CodexSession(o, connect(o.cwd)); sessions.add(s); void s.rpc.closed.then(() => sessions.delete(s)); return s; },
     async close() { for (const s of sessions) s.close(); await Promise.all([...sessions].map((s) => s.rpc.closed)); await metadata?.close(); },
     async account() { const r = record(await rpc().request('account/read', {})); return { signedIn: !!r.account || r.requiresOpenaiAuth === false, required: r.requiresOpenaiAuth === true }; },
