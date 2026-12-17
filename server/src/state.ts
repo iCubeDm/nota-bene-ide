@@ -37,7 +37,7 @@ export function agentContext(provider: AgentProvider, base: string = stateBaseDi
   return { provider, stateDir: ensureStateDir(providerStateDir(base, provider)) };
 }
 
-const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
+export const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
 
 export { AGENT_ID, agentPath } from '@nota-bene/shared';
 
@@ -60,7 +60,7 @@ export function serverStateDir(): string {
 }
 
 /** Created 700 and checked once per process: ours (owner), and on Windows inside the user profile. */
-function ensureStateDir(dir: string): string {
+export function ensureStateDir(dir: string): string {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (!tightened.has(dir)) {
     if (process.platform === 'win32') {
