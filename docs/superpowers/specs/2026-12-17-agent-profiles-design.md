@@ -131,6 +131,8 @@ you"): today's permission, plan and question, and now the limit card and a sign-
 - **omp is in profiles from phase 1** (user: a profile and a folder can have logins of several providers): each
   profile has its own omp folder, passed to omp the way Claude and Codex get theirs. Sign-in to omp stays `omp login`
   in a terminal with that folder until Nota Bene signs omp in from the window (issue 781).
+- **Usage is per signed-in account** (user): each account has its own usage and limits; the Usage tab opens on its
+  window's account and switches between accounts. In phase 1 an account is a profile's login of that agent.
 - **The phone groups by profile, not by computer, once there are two profiles**: the same groups as the desktop;
   the computer moves into the row.
 - **Remote projects and the phone in phase 1** (user: the same UX everywhere): the profile travels with each window in

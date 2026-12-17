@@ -47,8 +47,10 @@ logins per profile, no limit card, no meter menu (phase 2).
 - **omp**: its folder variable and session layout are unverified (issue 781). Phase 1 passes `PI_CODING_AGENT_DIR` (one
   constant, `OMP_DIR_VAR`), does not copy omp settings into a new profile, and does not move omp sessions on a move.
 - **`agent/choice.ts` stays**: it detects whether Claude is installed, not which profile runs.
-- **Usage**: one store and one Usage page for all profiles. The importer reads every profile's transcripts; live limit
-  records of a non-main profile go to `<state>/profiles/<id>/usage/` (another account's limits must not mix with main's).
+- **Usage is per signed-in account** (user, 2026-12-17). In phase 1 a profile has one login per agent, so the account is
+  the profile: each profile has its own usage store (main: `<state>/usage/`, others: `<state>/profiles/<id>/usage/`),
+  fed only from its own folders, with its own limit records. The Usage tab opens on its window's profile and switches
+  between profiles' accounts when there are two or more. Phase 2 (several logins in a profile) splits it per login.
 - **The `/nb` card** is an ask in the feed (toolName `nb_move_session`), so `!`, Inbox and the `ask` sound come with it;
   web and phone render that toolName with their own localized card.
 - **Launcher**: a `CLAUDE_CONFIG_DIR` / `CODEX_HOME` inside `<state>/profiles/` in the launching shell is a profile hint for
@@ -105,12 +107,11 @@ logins per profile, no limit card, no meter menu (phase 2).
 ### Task 2: Agents run with their folder's profile
 
 **Files:**
-- Modify: `server/src/main.ts:150-162` (`backendFor`, usage recorders), `server/src/server.ts:93,262,272,427,464` (`backends(provider, cwd)`, `usage(provider, cwd)`)
+- Modify: `server/src/main.ts:150-162` (`backendFor`; the Claude limit recorders keyed by profile, each on its profile's `UsageStore` from Task 10), `server/src/server.ts:93,262,272,427,464` (`backends(provider, cwd)`, `usage(provider, cwd)`)
 - Modify: `server/src/agent/claude/sdk.ts` (`sdkBackend(o)`, `SdkSession` `options.env`, every `defaultProjectsDir()` → the backend's `projectsDir`), `server/src/agent/claude/login.ts:36` (spawn `env`)
 - Create: `server/src/agent/claude/profileSdk.ts`, `server/src/agent/claude/profileSdkWorker.ts`, `server/src/agent/claude/profileSdk.test.ts`
 - Modify: `server/src/agent/codex/backend.ts:14` (`env` → `CodexRpc`), `server/src/agent/acp/omp.ts` / `acp/backend.ts` (`env` → `AcpRpc`)
 - Modify: `server/src/agent/types.ts:70` (`projectsDir?: string` on the backend), `server/src/sessions.ts:110-116,213-219`, `server/src/session/target.ts:45,59` (use `backend.projectsDir`), `server/src/idle.ts:40` caller (pass the agent's env)
-- Modify: `server/src/usage/importer.ts:49,70,80` (sources over every profile's folder)
 - Test: `server/src/main.test.ts` or a new `server/src/profileAgents.test.ts`
 
 **Interfaces:**
@@ -120,13 +121,11 @@ logins per profile, no limit card, no meter menu (phase 2).
   - `claudeSessions(configDir: string | null): SessionApi` in `profileSdk.ts`, `SessionApi` = the six SDK helpers' signatures; `null` → the in-process SDK; a folder → one lazily started Worker per folder, kept, closed by `closeClaudeSessions()`
   - `codexBackend({ stateDir, env })`, `ompBackend(env?)`
   - `ServerOptions.backends: (provider: AgentProvider, cwd: string) => AgentBackend` — throws `ProfileMissingError` (message: `This folder's profile is gone. Move the project to a profile in Settings → Profiles.`) when `profileOf` is `'missing'`
-  - `claudeSource(roots: string[])`, `codexSource(homes: string[])`; `defaultSource` passes main's plus every profile's
 
 - [ ] **Step 1: Write the failing tests**
   - `profileSdk.test.ts`: `a profile's sessions come from its own folder` — write a minimal transcript (`{"type":"user","cwd":"/tmp/p","sessionId":"<uuid>",…}`, copy the shape from an existing fixture in `server/src/agent/claude/*.test.ts`) under a temp `<dir>/projects/-tmp-p/<uuid>.jsonl`; `await claudeSessions(dir).listSessions({ dir: '/tmp/p' })` contains `<uuid>`; `claudeSessions(null).listSessions(...)` does not
   - `profileAgents.test.ts`: `backends builds a Claude agent with the profile's CLAUDE_CONFIG_DIR` (assign a folder to a profile, call the `backendFor` factory exported from `main.ts` as `backendFactory(store)`, assert `backend.projectsDir` under `<state>/profiles/<id>/claude`); `a missing profile refuses` → throws `ProfileMissingError` (Review Focus 2); `codex gets CODEX_HOME` via an injected `connect` capturing the env
-  - `importer.test.ts` (existing file): `claudeSource reads every root`
-- [ ] **Step 2: Run** `rtk test npx vitest run server/src/agent/claude/profileSdk.test.ts server/src/profileAgents.test.ts server/src/usage` — Expected: FAIL.
+- [ ] **Step 2: Run** `rtk test npx vitest run server/src/agent/claude/profileSdk.test.ts server/src/profileAgents.test.ts` — Expected: FAIL.
 - [ ] **Step 3: Implement.** Worker: `new Worker(new URL('./profileSdkWorker.ts', import.meta.url), { env })`, request/response by id over `postMessage`; errors cross as `{ message, notFound }` so `SessionNotFoundError` survives. Check the worker loads under the published build (`npm run build` output) as well as from the checkout; if the build cannot load a `.ts` worker, ledger a ruling and point it at the built `.js`.
 - [ ] **Step 4: Run** the Step 2 command, then `rtk test npx vitest run server` — Expected: PASS.
 - [ ] **Step 5: Commit** `gh-776: each agent runs with its folder's profile; SDK session helpers per profile`
@@ -251,7 +250,25 @@ logins per profile, no limit card, no meter menu (phase 2).
 - [ ] **Step 4: Run** the same and `flutter analyze` — Expected: PASS, no issues.
 - [ ] **Step 5: Commit** `gh-776: phone: profile groups, strip, chip, move-session card`
 
-### Task 10: Docs and a live check
+### Task 10: Usage per account
+
+**Files:**
+- Modify: `server/src/usage/store.ts:15,49` (`usageDir(profile)`), `server/src/usage/importer.ts:49,70,80` (`defaultSource(provider, profile)` reads that profile's folder only), `server/src/usage/routes.ts:24-60` (one `UsageService` per provider and profile, made on first use; `/usage?provider=&period=&profile=`, default the window's profile; `/usage/reset` takes `profile` too)
+- Modify: `web/src/core/sdk/routes.ts:65-66`, `web/src/plugins/usage/UsageView.tsx` (resource key gains `profile`; a profile switch in the tab's head with `ProfileMark`-like icon and name, only with two or more profiles), `web/src/core/i18n/*.ts`
+- Modify: `mobile/app/lib/usage/` (the phone's usage view asks for its window's profile)
+- Test: `server/src/usage/routes.test.ts`, `server/src/usage/store.test.ts`, `web/src/plugins/usage/UsageView.test.tsx`
+
+**Interfaces:**
+- Consumes: `profileDirs`, `ProfileStore.list` (Task 1); `ProfileTag` (Task 3); `profilesResource` (Task 7).
+- Produces: `usageDir(profile: ProfileId = 'main'): string`; `defaultSource(provider: UsageProvider, profile: ProfileId = 'main'): UsageSource`; `UsageReport.profile: string`.
+
+- [ ] **Step 1: Write the failing tests**: `a work profile's transcripts count only in its own report`; `limit records of a work agent land in the work store`; `the report defaults to the window's profile`; `the Usage tab switches profiles only when there are two`.
+- [ ] **Step 2: Run** `rtk test npx vitest run server/src/usage web/src/plugins/usage` — Expected: FAIL.
+- [ ] **Step 3: Implement.** The main store keeps its path and files, so existing history stays.
+- [ ] **Step 4: Run** the same and `cd mobile/app && flutter test test/usage*` — Expected: PASS.
+- [ ] **Step 5: Commit** `gh-776: usage per account`
+
+### Task 11: Docs and a live check
 
 **Files:**
 - Modify: `docs/guide.md` (Profiles: create, put a project in one, move, delete), `docs/architecture.md` (the profile store, agent env, the SDK worker, `HostWindow.profile`)
