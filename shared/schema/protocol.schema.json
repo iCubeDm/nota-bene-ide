@@ -919,6 +919,10 @@
             "null"
           ]
         },
+        "profile": {
+          "$ref": "#/definitions/ProfileTag",
+          "description": "issue 776: the profile of the folder; absent from a host before protocol 46, or when it cannot be resolved"
+        },
         "provider": {
           "$ref": "#/definitions/AgentProvider",
           "description": "the agent it was last opened with, which the `open` stream opens it with"
@@ -1004,6 +1008,10 @@
         "port": {
           "description": "Transport only: the port the host reaches the window on (the `port` of the `ws` / `http` stream kinds).",
           "type": "integer"
+        },
+        "profile": {
+          "$ref": "#/definitions/ProfileTag",
+          "description": "issue 776: the profile of the window's folder; absent from a host before protocol 46, or when it cannot be resolved"
         },
         "provider": {
           "$ref": "#/definitions/AgentProvider"
@@ -1532,6 +1540,33 @@
         "source",
         "selector",
         "trail"
+      ],
+      "type": "object"
+    },
+    "ProfileTag": {
+      "description": "Issue 776: the profile a project folder belongs to, as a row shows it. `icon`: the version of its picture; null when it has none.",
+      "properties": {
+        "colour": {
+          "type": "string"
+        },
+        "icon": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "colour",
+        "icon"
       ],
       "type": "object"
     },
@@ -4177,5 +4212,5 @@
     "voiceDetect": 18,
     "wholePicture": 25
   },
-  "x-protocol": 45
+  "x-protocol": 46
 }

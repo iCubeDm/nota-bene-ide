@@ -4,6 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { ProfileTag } from '@nota-bene/shared';
 import type { AgentProvider } from './agent/provider.ts';
 import { updateJson } from './atomicFile.ts';
 import { realpathNative } from './platform.ts';
@@ -143,6 +144,16 @@ export class ProfileStore {
     try { id = this.profileOf(root); } catch { id = 'missing'; } // a store it cannot read (EACCES) knows no profile either
     if (id === 'missing') throw new ProfileMissingError();
     return id;
+  }
+
+  /** What a row of `root` shows of its profile; none when it cannot be resolved (a gone profile, an unreadable store). */
+  tagOf(root: string): ProfileTag | undefined {
+    let p: Profile | null;
+    try {
+      const id = this.profileOf(root);
+      p = id === 'missing' ? null : this.get(id);
+    } catch { return undefined; }
+    return p ? { id: p.id, name: p.name, colour: p.colour, icon: p.icon ?? null } : undefined;
   }
 
   /** `main` takes the folder out of the file. */

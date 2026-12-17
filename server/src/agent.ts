@@ -34,6 +34,7 @@ import { markSeen, readSeen } from './seen.ts';
 import { forgetSession, type AgentContext } from './state.ts';
 import { AuditLog } from './audit.ts';
 import { clipAsk } from './session/permissions.ts';
+import { ProfileStore } from './profiles.ts';
 import { listProjects, type ProbedInfo, type Self } from './projects.ts';
 import { readJson, systemRoutes } from './system.ts';
 import { RESTART, restartGate } from './restartGate.ts';
@@ -148,6 +149,7 @@ export type Agent = {
 export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
   const { o, audit, authorize, allowedHosts, allowedOrigins, projectIcons, supervised, codeChanged, repoDir, newer, win, restart, requestRestart, exitWith } = s;
   const agent = a.agent;
+  const profiles = o.profiles ?? new ProfileStore();
   const hub = new EventHub();
   hubs.add(hub);
   audit && hub.tap((ev) => audit.server(ev));
@@ -357,7 +359,8 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       const asks = manager.asks();
       // busy (a turn or a running task, issue 667) and clients: for the lists of
       // projects; pending, last, replies: the phone's list
-      return { agent: a.id, root, session: id, title, model, supervised: supervised(), codeChanged: codeChanged(), busy: working(), restartPending: restart.pending(), pending: manager.pending(), ...hub.summary(seenAt()), clients: hub.clients(), icon: projectIcons.versionOrNull(root), agents: s.agents(), ...(asks.length ? { asks: asks.map(clipAsk) } : {}) };
+      const profile = profiles.tagOf(root);
+      return { agent: a.id, root, session: id, title, model, supervised: supervised(), codeChanged: codeChanged(), busy: working(), restartPending: restart.pending(), pending: manager.pending(), ...hub.summary(seenAt()), clients: hub.clients(), icon: projectIcons.versionOrNull(root), agents: s.agents(), ...(profile ? { profile } : {}), ...(asks.length ? { asks: asks.map(clipAsk) } : {}) };
     };
     const handler = httpHandler({
       hub,

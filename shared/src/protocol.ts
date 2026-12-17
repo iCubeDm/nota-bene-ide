@@ -168,8 +168,9 @@ export { FEATURES, has, type Feature } from './features.ts';
  * stream; only the connector speaks them, so a managed connector of an older protocol is replaced.
  * 44 (issue 764): `POST /snapshot` and a page snapshot's `MediaPage.near` (`FEATURES.pageSnapshot`).
  * 45 (issue 769): `sign-in`, and `POST /agent-account` with a code (`FEATURES.signIn`).
+ * 46 (issue 776): a window's and a row's `profile` (`ProfileTag`), in `/info` and the host stream.
  */
-export const PROTOCOL = 45;
+export const PROTOCOL = 46;
 
 /** The form of an agent id (epic 383): `<provider>-<6 base32>`, as in `/a/<id>/`. */
 export const AGENT_ID = /^[a-z]+-[a-z2-7]{6}$/;
@@ -797,7 +798,7 @@ export function parseClientMessage(raw: string): ClientMessage | { error: string
 }
 
 export type { AgentEvent, AgentProvider, StopReason, WireAgentEvent } from './agent.ts';
-export { HOST_WINDOW_INFO, type HostOpenAnswer, type HostRecent, type HostStreamMessage, type HostWindow, type LastMessage } from './host.ts';
+export { HOST_WINDOW_INFO, type HostOpenAnswer, type HostRecent, type HostStreamMessage, type HostWindow, type LastMessage, type ProfileTag } from './host.ts';
 export { FINISHED_CAP, orderedTasks, reduceTasks, shortModel, taskKind, type Task, type TaskKind, type TasksState, type TaskStatus } from './tasks.ts';
 export { BATCH_HEAD, BATCH_HEADS, DEFAULT_THEME, isThemeId, isUiLang, isUiScale, THEME_KIND, THEMES, UI_LANGS, UI_SCALES, type ThemeId, type UiLang, type UiScale } from './lang.ts';
 export type { GitSwitchAnswer, GitSwitched, GitSwitchError, GitSwitchRefusal, VcsBaseHow, VcsBranch, VcsCommit, VcsCommitDetail, VcsDiff, VcsFile, VcsLog, VcsNoRepo, VcsPatch, VcsRepoDiff } from './vcs.ts';

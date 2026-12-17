@@ -11,6 +11,9 @@ export type LastMessage = {
   at?: number;
 };
 
+/** Issue 776: the profile a project folder belongs to, as a row shows it. `icon`: the version of its picture; null when it has none. */
+export type ProfileTag = { id: string; name: string; colour: string; icon: string | null };
+
 /**
  * One agent (once: one window) as the host stream lists it. `port`, `provider` and `root` are always there; every other field may be
  * missing (the host could not read the window's /info that time, or an older host).
@@ -54,6 +57,8 @@ export type HostWindow = {
    * answered at the top).
    */
   agent?: string;
+  /** issue 776: the profile of the window's folder; absent from a host before protocol 46, or when it cannot be resolved */
+  profile?: ProfileTag;
 };
 
 /** Issue 750: a folder of the project switcher's Recent that no window shows, as the host stream lists it. */
@@ -65,6 +70,8 @@ export type HostRecent = {
   at: number;
   /** the version (a hash) of the folder's picture; null when it has none */
   icon?: string | null;
+  /** issue 776: the profile of the folder; absent from a host before protocol 46, or when it cannot be resolved */
+  profile?: ProfileTag;
 };
 
 /**
@@ -81,4 +88,4 @@ export type HostOpenAnswer = {
 };
 
 /** The fields of a window's /info the host stream passes on. */
-export const HOST_WINDOW_INFO = ['title', 'session', 'model', 'busy', 'supervised', 'pending', 'last', 'replies', 'unseen', 'icon'] as const satisfies readonly (keyof HostWindow)[];
+export const HOST_WINDOW_INFO = ['title', 'session', 'model', 'busy', 'supervised', 'pending', 'last', 'replies', 'unseen', 'icon', 'profile'] as const satisfies readonly (keyof HostWindow)[];

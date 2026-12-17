@@ -18,12 +18,14 @@ import { generateKeyPair, type KeyPair } from './noise.ts';
 import { b64u, hostKey, pairProof } from './store.ts';
 import { Phone } from './testPhone.ts';
 import { launchServer } from '../testing.ts';
+import { ProfileStore } from '../profiles.ts';
 import { forgetRecent, readRecent, recordRecent } from '../recent.ts';
 
 let tmp: string;
 const prevHome = process.env.NOTA_BENE_HOME;
 const closers: (() => Promise<void> | void)[] = [];
 const BIG = 2 * 1024 * 1024;
+const MAIN_TAG = { id: 'main', name: 'Personal', colour: '#4f7cff', icon: null };
 
 beforeEach(() => {
   tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nb-dev-')));
@@ -241,6 +243,7 @@ describe('device channel', () => {
     expect(w).toMatchObject({ id: windowKey('claude', path.join(tmp, 'proj')), port: a.port });
     // /info says more (clients, codeChanged, restartPending, unseen): for other windows, not for the phone
     expect(Object.keys(w).filter((k) => !['id', 'port', 'agent', 'provider', 'root', ...HOST_WINDOW_INFO].includes(k))).toEqual([]);
+    expect(w.profile).toEqual(MAIN_TAG); // issue 776
   });
 
   /** Windows of stub launches whose /info fails (a 500 on an ephemeral port): what `list()` gives is all there is. */
@@ -475,9 +478,22 @@ describe('recent folders (issue 750)', () => {
     await until(() => h.lists.length > 0);
     // proj has a window; other is listed once, by its newest launch
     expect(h.recents.at(-1)).toEqual([
-      { root: other, provider: 'codex', at: 2000, icon: null },
-      { root: old, provider: 'claude', at: 1000, icon: null },
+      { root: other, provider: 'codex', at: 2000, icon: null, profile: MAIN_TAG },
+      { root: old, provider: 'claude', at: 1000, icon: null, profile: MAIN_TAG },
     ]);
+  });
+
+  it('issue 776: a recent folder of another profile is listed with that profile', async () => {
+    await window();
+    const work = dir('work');
+    const store = new ProfileStore(base());
+    const p = store.create({ name: 'Work', colour: '#2fa37a' });
+    store.assign(work, p.id);
+    recordRecent(base(), work, 'claude', 500);
+    const l = await paired(await windows());
+    const h = l.phone.host();
+    await until(() => h.lists.length > 0);
+    expect(h.recents.at(-1)).toEqual([{ root: work, provider: 'claude', at: 500, icon: null, profile: { id: p.id, name: 'Work', colour: '#2fa37a', icon: null } }]);
   });
 
   it('with no server running the host stream lists no recent folder, and open refuses: nothing could open it', async () => {

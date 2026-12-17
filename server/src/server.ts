@@ -13,7 +13,7 @@ import { EventHub, type EmitInput } from './hub.ts';
 import { agentPrefix, httpHandler, isAllowedHost, pathOf } from './http.ts';
 import type { IdleConfig } from './idle.ts';
 import { launchTarget } from './sessions.ts';
-import { ProfileMissingError } from './profiles.ts';
+import { ProfileMissingError, type ProfileStore } from './profiles.ts';
 import { codeChecker } from './codeStamp.ts';
 import { AGENT_ID, agentContext, agentPath, envAgentContext, newAgentId, stateBaseDir, type AgentContext } from './state.ts';
 import { AuditLog } from './audit.ts';
@@ -95,6 +95,8 @@ export type ServerOptions = {
   /** a backend for an agent of `provider` in `cwd`, under that folder's profile (main.ts; tests pass fakes); throws
    *  ProfileMissingError for a folder whose profile is gone (issue 776): no agent opens */
   backends: (provider: AgentProvider, cwd: string) => AgentBackend;
+  /** the profiles the agents' `/info` tags their folders with (issue 776); default: the state folder's own (main.ts passes the one `backends` uses) */
+  profiles?: ProfileStore;
   /**
    * The launcher's server (main.ts): its agents are kept beside its registry entry (`<port>.agents.json`), and a
    * relaunch of the same launch (this launcher pid: a crash; this nonce: a restart or an update) reopens them under their ids

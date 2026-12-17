@@ -12,6 +12,7 @@ import { attachAgent, OpenRefused } from '../attach.ts';
 import { agentPrefix } from '../http.ts';
 import { notAProject, realpathNative } from '../platform.ts';
 import { ProjectIconStore } from '../projectIcon.ts';
+import { ProfileStore } from '../profiles.ts';
 import { readRecent, recordRecent } from '../recent.ts';
 import { stateBaseDir } from '../state.ts';
 import { wirePath } from '../wirePath.ts';
@@ -85,13 +86,15 @@ const projectFolder = (root: string): boolean => {
 function recentRows(shown: readonly { root: string }[]): HostRecent[] {
   const base = stateBaseDir();
   const icons = new ProjectIconStore({ dir: path.join(base, 'project-icons') });
+  const profiles = new ProfileStore(base);
   const taken = new Set(shown.map((w) => wirePath(w.root)));
   const out: HostRecent[] = [];
   for (const e of readRecent(base)) {
     if (out.length === RECENT_LISTED) break;
     if (taken.has(wirePath(e.root)) || !projectFolder(e.root)) continue;
     taken.add(wirePath(e.root));
-    out.push({ ...e, icon: icons.versionOrNull(e.root) });
+    const profile = profiles.tagOf(e.root);
+    out.push({ ...e, icon: icons.versionOrNull(e.root), ...(profile ? { profile } : {}) });
   }
   return out;
 }

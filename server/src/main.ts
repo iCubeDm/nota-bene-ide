@@ -201,6 +201,7 @@ async function main(): Promise<void> {
       ...(args.resume ? { resume: args.resume, ...(args.fork ? { fork: true } : {}) } : args.new ? {} : { last: true }),
       agent,
       backends,
+      profiles,
       webDist,
       allowedOrigins: args.allowOrigins,
       ...(args.fake ? {} : { usage: (provider, cwd) => (provider === 'claude' ? usageOf(cwd) : {}) }),
