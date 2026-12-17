@@ -45,6 +45,27 @@ String promptTitle(AppLocalizations t, PermissionItem p) =>
       null => t.allowTool(p.toolName),
     };
 
+/// The `/nb` question's words (issue 776; the web's MoveSessionAsk): the server asks (toolName `nb_move_session`) when `/nb`
+/// opens a conversation of another profile. Allow moves or copies it over, Deny starts a new one. Null for any other
+/// ask, which keeps the generic card.
+({String title, String allow, String deny})? moveAsk(
+  AppLocalizations t,
+  PermissionItem p,
+) {
+  if (p.toolName != 'nb_move_session') return null;
+  String name(String k) => switch (p.input[k]) {
+    {'name': final String n} => n,
+    _ => '',
+  };
+  return (
+    title: t.profAskFrom(name('from')),
+    allow: p.input['fork'] == true
+        ? t.profAskCopy(name('to'))
+        : t.profMoveTo(name('to')),
+    deny: t.profAskNew,
+  );
+}
+
 String permissionBody(PermissionItem p) {
   final i = p.input;
   final v = i['command'] ?? i['file_path'];
@@ -137,6 +158,7 @@ class _Sheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final c = Theme.of(context).extension<NbColors>()!;
+    final move = moveAsk(t, item);
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -145,46 +167,48 @@ class _Sheet extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              promptTitle(t, item),
+              move?.title ?? promptTitle(t, item),
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            const SizedBox(height: 10),
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(context).height * 0.5,
-              ),
-              child: Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: c.codeBg,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: c.border),
+            if (move == null) ...[
+              const SizedBox(height: 10),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * 0.5,
                 ),
-                child: SingleChildScrollView(
-                  child: SelectableText(
-                    permissionBody(item),
-                    style: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 13,
+                child: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: c.codeBg,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: c.border),
+                  ),
+                  child: SingleChildScrollView(
+                    child: SelectableText(
+                      permissionBody(item),
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 13,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
+            ],
             const SizedBox(height: 14),
             Row(
               children: [
                 Expanded(
                   child: OutlinedButton(
                     onPressed: () => onAnswer(false),
-                    child: Text(t.deny),
+                    child: Text(move?.deny ?? t.deny),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: FilledButton(
                     onPressed: () => onAnswer(true),
-                    child: Text(t.allow),
+                    child: Text(move?.allow ?? t.allow),
                   ),
                 ),
               ],

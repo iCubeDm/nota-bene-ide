@@ -235,6 +235,7 @@ class _AppRootState extends State<AppRoot> {
                   link: link,
                   window: w,
                   stores: d.stores,
+                  links: d.links,
                   visible: _visible,
                 );
         },

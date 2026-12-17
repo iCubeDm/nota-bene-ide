@@ -1,7 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nb_app/chat/permission_sheet.dart' show moveAsk;
+import 'package:nb_app/l10n/app_localizations.dart';
 import 'package:nb_app/chat/feed.dart';
 import 'package:nb_app/chat/session_state.dart';
 import 'package:nb_protocol/nb_protocol.dart';
@@ -235,6 +238,47 @@ void main() {
     ]);
     final p = f.items.single as PermissionItem;
     expect((p.toolName, p.answer), ('Bash', false));
+  });
+
+  test('nb_move_session card with its two buttons', () async {
+    final f = run([
+      {
+        'kind': 'permission',
+        'id': 'm1',
+        'toolName': 'nb_move_session',
+        'input': {
+          'from': {
+            'id': 'main',
+            'name': 'Personal',
+            'colour': '#4a7bd0',
+            'icon': null,
+          },
+          'to': {
+            'id': 'k3j9x2',
+            'name': 'Work',
+            'colour': '#d0654a',
+            'icon': null,
+          },
+          'session': 's1',
+          'fork': false,
+        },
+        'ts': 1,
+      },
+      {
+        'kind': 'permission',
+        'id': 'p1',
+        'toolName': 'Bash',
+        'input': {'command': 'ls'},
+        'ts': 2,
+      },
+    ]);
+    final ru = await AppLocalizations.delegate.load(const Locale('ru'));
+    final ask = moveAsk(ru, f.items[0] as PermissionItem);
+    expect(ask?.title, 'Беседа из «Personal»');
+    expect(ask?.allow, 'Перевести в «Work»');
+    expect(ask?.deny, 'Новая беседа');
+    // another tool keeps the generic card
+    expect(moveAsk(ru, f.items[1] as PermissionItem), isNull);
   });
 
   test('compaction leaves a marker, reset clears the feed', () {

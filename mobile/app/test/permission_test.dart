@@ -38,6 +38,43 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
   });
 
+  Map<String, Object?> moveAsk({bool fork = false}) => {
+    'kind': 'permission',
+    'id': 'm1',
+    'toolName': 'nb_move_session',
+    'input': {
+      'from': {
+        'id': 'main',
+        'name': 'Personal',
+        'colour': '#4a7bd0',
+        'icon': null,
+      },
+      'to': {'id': 'k3j9x2', 'name': 'Work', 'colour': '#d0654a', 'icon': null},
+      'session': 's1',
+      'fork': fork,
+    },
+    'ts': 1,
+  };
+
+  testWidgets('the /nb ask: Move to or Copy to, or New conversation', (
+    t,
+  ) async {
+    await r.open(t);
+    r.event(moveAsk());
+    await t.pumpAndSettle();
+    expect(find.text('Conversation from “Personal”'), findsWidgets);
+    expect(find.text('Move to “Work”'), findsOneWidget);
+    expect(find.textContaining('nb_move_session'), findsNothing);
+    await t.tapText('Move to “Work”');
+    expect(r.sent.single, {'type': 'permission', 'id': 'm1', 'allow': true});
+    r.event({'kind': 'permission-done', 'id': 'm1', 'allow': true, 'ts': 2});
+    r.event({...moveAsk(fork: true), 'id': 'm2'});
+    await t.pumpAndSettle();
+    expect(find.text('Copy to “Work”'), findsOneWidget);
+    await t.tapText('New conversation');
+    expect(r.sent.last, {'type': 'permission', 'id': 'm2', 'allow': false});
+  });
+
   testWidgets('permission-done closes the sheet', (t) async {
     await r.open(t);
     r.event(plain('p1', 'ls'));

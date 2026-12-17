@@ -31,6 +31,7 @@ class ChatRoute extends StatefulWidget {
     required this.window,
     required this.stores,
     this.visible,
+    this.links,
     this.onTab,
     this.retry,
   });
@@ -40,6 +41,9 @@ class ChatRoute extends StatefulWidget {
   /// The window as it was listed when the chat opened; the tab follows it by its key.
   final HostWindow window;
   final AppStores stores;
+
+  /// The app's links, for the profile chip (issue 776).
+  final Links? links;
 
   /// Whether the app is on screen: the window is told the person looks only while it is (none, as in tests: not told).
   final AppVisible? visible;
@@ -58,6 +62,7 @@ class _ChatRouteState extends State<ChatRoute> {
     widget.window,
     stores: widget.stores,
     visible: widget.visible,
+    links: widget.links,
     retry: widget.retry,
   );
   PermissionWatcher? _asks;
@@ -138,7 +143,7 @@ class _ChatRouteState extends State<ChatRoute> {
         onPressed: () => _asks?.open(it),
         icon: Icon(Icons.help_outline, color: c.accent, size: 18),
         label: Text(
-          t.permissionAsked(it.toolName),
+          moveAsk(t, it)?.title ?? t.permissionAsked(it.toolName),
           style: TextStyle(color: c.accent),
         ),
       ),

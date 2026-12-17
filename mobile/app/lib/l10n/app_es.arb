@@ -343,5 +343,9 @@
   "notifyWaitingText": "El agente te espera",
   "notifyReplyPublic": "Nueva respuesta en {project}",
   "notifyWaitingPublic": "{project}: el agente te espera",
-  "pageSource": "Código fuente"
+  "pageSource": "Código fuente",
+  "profAskFrom": "Conversación de «{name}»",
+  "profMoveTo": "Mover a «{name}»",
+  "profAskCopy": "Copiar a «{name}»",
+  "profAskNew": "Nueva conversación"
 }

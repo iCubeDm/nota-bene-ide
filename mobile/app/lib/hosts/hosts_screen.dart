@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:nb_channel/nb_channel.dart';
+import 'package:nb_protocol/nb_protocol.dart' show ProfileTag;
 
 import '../l10n/app_localizations.dart';
 import '../chat/chat_header.dart' show providerLetter;
@@ -10,6 +11,7 @@ import '../theme.dart';
 import '../ui/paper.dart';
 import '../ui/time.dart';
 import 'host_link.dart';
+import 'profiles.dart';
 import 'project_icon.dart';
 
 String folderOf(String root) {
@@ -27,7 +29,7 @@ String rowTime(DateTime at, DateTime now, String locale) {
   return DateFormat('d.MM', locale).format(at);
 }
 
-/// One group per paired host, its windows as rows.
+/// One group per paired host, its windows as rows; with two or more profiles (issue 776) one per profile instead.
 class HostsList extends StatelessWidget {
   const HostsList({
     super.key,
@@ -72,13 +74,8 @@ class HostsList extends StatelessWidget {
   final void Function(HostLink link, HostWindow w)? onSetIcon, onRemoveIcon;
   final DateTime Function() clock;
 
-  @override
-  Widget build(BuildContext context) {
-    final t = AppLocalizations.of(context);
-    final c = Theme.of(context).extension<NbColors>()!;
-    final rows = <Widget>[];
-    for (final l in links) {
-      final (dot, status) = switch (l.state) {
+  (Color, String?) _state(AppLocalizations t, NbColors c, HostLink l) =>
+      switch (l.state) {
         LinkState.online => (c.success, null),
         LinkState.connecting => (c.mutedFg, t.connecting),
         LinkState.offline => (
@@ -89,76 +86,61 @@ class HostsList extends StatelessWidget {
         ),
         LinkState.unpaired => (c.destructive, t.unpaired),
       };
-      final group = <Widget>[];
-      group.add(
-        ListTile(
-          onLongPress: onRename == null ? null : () => onRename!(l),
-          leading: Icon(Icons.circle, size: 10, color: dot),
-          title: Text(
-            l.host.label,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          subtitle: status == null ? null : Text(status),
-          trailing: l.state == LinkState.unpaired
-              ? TextButton(onPressed: () => onForget(l), child: Text(t.forget))
-              : null,
-        ),
-      );
-      if (l.state != LinkState.unpaired) {
-        if (l.windows.isEmpty && l.state == LinkState.connecting) {
-          group.add(const _SkeletonRow());
-          group.add(const _SkeletonRow());
-        }
-        if (l.windows.isEmpty && l.state == LinkState.online) {
-          group.add(
-            Padding(
-              padding: const EdgeInsets.fromLTRB(56, 0, 16, 12),
-              child: Text(t.noWindows, style: TextStyle(color: c.mutedFg)),
-            ),
-          );
-        }
-        for (final e in groupWindows(l.windows)) {
-          final w = e.window;
-          group.add(
-            _SessionRow(
-              icons: icons,
-              link: l,
-              window: w,
-              nested: e.nested,
-              online: l.state == LinkState.online,
-              unread: unread.of(l.host.id, w),
-              now: clock(),
-              onOpen: () => onOpen(l, w),
-              onSetIcon: onSetIcon == null ? null : () => onSetIcon!(l, w),
-              onRemoveIcon: onRemoveIcon == null || w.icon == null
-                  ? null
-                  : () => onRemoveIcon!(l, w),
-              onMarkRead: () => onMarkRead(l, w),
-            ),
-          );
-        }
-        for (final r in l.recent) {
-          group.add(
-            _RecentRow(
-              icons: icons,
-              link: l,
-              recent: r,
-              online: l.state == LinkState.online && onOpenRecent != null,
-              starting: l.starting(r),
-              now: clock(),
-              onOpen: () => onOpenRecent?.call(l, r),
-            ),
-          );
-        }
-      }
-      // the web's paper card (.nb-card): the computer and its windows, the paper between computers
-      rows.add(
-        PaperCard(
-          key: ValueKey('host-card-${l.host.id}'),
-          child: Column(children: group),
-        ),
-      );
-    }
+
+  Widget _session(
+    HostLink l,
+    HostWindow w, {
+    bool nested = false,
+    String? computer,
+    bool strips = false,
+  }) => _SessionRow(
+    icons: icons,
+    link: l,
+    window: w,
+    nested: nested,
+    computer: computer,
+    strip: strips ? w.profile?.colour : null,
+    online: l.state == LinkState.online,
+    unread: unread.of(l.host.id, w),
+    now: clock(),
+    onOpen: () => onOpen(l, w),
+    onSetIcon: onSetIcon == null ? null : () => onSetIcon!(l, w),
+    onRemoveIcon: onRemoveIcon == null || w.icon == null
+        ? null
+        : () => onRemoveIcon!(l, w),
+    onMarkRead: () => onMarkRead(l, w),
+  );
+
+  Widget _recent(
+    HostLink l,
+    HostRecent r, {
+    String? computer,
+    bool strips = false,
+  }) => _RecentRow(
+    icons: icons,
+    link: l,
+    recent: r,
+    computer: computer,
+    strip: strips ? r.profile?.colour : null,
+    online: l.state == LinkState.online && onOpenRecent != null,
+    starting: l.starting(r),
+    now: clock(),
+    onOpen: () => onOpenRecent?.call(l, r),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final c = Theme.of(context).extension<NbColors>()!;
+    final all = links.toList();
+    // issue 776: with two or more profiles the groups are the profiles', across computers; else one card per computer
+    final byProfile = profileCount(all) >= 2;
+    final rows = <Widget>[
+      if (byProfile)
+        ..._profileGroups(context, t, c, all)
+      else
+        for (final l in all) _hostCard(t, c, l),
+    ];
     final list = ListView(
       // an empty or short list can still be pulled
       physics: const AlwaysScrollableScrollPhysics(),
@@ -170,7 +152,178 @@ class HostsList extends StatelessWidget {
         ? list
         : RefreshIndicator(onRefresh: refresh, child: list);
   }
+
+  // the web's paper card (.nb-card): the computer and its windows, the paper between computers
+  Widget _hostCard(AppLocalizations t, NbColors c, HostLink l) {
+    final (dot, status) = _state(t, c, l);
+    final group = <Widget>[];
+    group.add(
+      ListTile(
+        onLongPress: onRename == null ? null : () => onRename!(l),
+        leading: Icon(Icons.circle, size: 10, color: dot),
+        title: Text(
+          l.host.label,
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        subtitle: status == null ? null : Text(status),
+        trailing: l.state == LinkState.unpaired
+            ? TextButton(onPressed: () => onForget(l), child: Text(t.forget))
+            : null,
+      ),
+    );
+    if (l.state != LinkState.unpaired) {
+      if (l.windows.isEmpty && l.state == LinkState.connecting) {
+        group.add(const _SkeletonRow());
+        group.add(const _SkeletonRow());
+      }
+      if (l.windows.isEmpty && l.state == LinkState.online) {
+        group.add(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(56, 0, 16, 12),
+            child: Text(t.noWindows, style: TextStyle(color: c.mutedFg)),
+          ),
+        );
+      }
+      for (final e in groupWindows(l.windows)) {
+        group.add(_session(l, e.window, nested: e.nested));
+      }
+      for (final r in l.recent) {
+        group.add(_recent(l, r));
+      }
+    }
+    return PaperCard(
+      key: ValueKey('host-card-${l.host.id}'),
+      child: Column(children: group),
+    );
+  }
+
+  /// A slim line of the computers' states above the groups, where the groups no longer say them: only with two or more
+  /// computers, or one that is not online (a lone computer online has nothing to say).
+  Widget? _computersLine(AppLocalizations t, NbColors c, List<HostLink> all) {
+    if (all.length < 2 && all.every((l) => l.state == LinkState.online)) {
+      return null;
+    }
+    return Padding(
+      key: const ValueKey('computers-line'),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Wrap(
+        spacing: 16,
+        runSpacing: 2,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          for (final l in all)
+            InkWell(
+              onLongPress: onRename == null ? null : () => onRename!(l),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.circle, size: 8, color: _state(t, c, l).$1),
+                  const SizedBox(width: 6),
+                  Text(l.host.label, style: const TextStyle(fontSize: 13)),
+                  if (_state(t, c, l).$2 case final s?) ...[
+                    const SizedBox(width: 6),
+                    Text(s, style: TextStyle(fontSize: 13, color: c.mutedFg)),
+                  ],
+                  if (l.state == LinkState.unpaired)
+                    TextButton(
+                      onPressed: () => onForget(l),
+                      child: Text(t.forget),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _profileGroups(
+    BuildContext context,
+    AppLocalizations t,
+    NbColors c,
+    List<HostLink> all,
+  ) {
+    final entries = <_Entry>[
+      for (final l in all)
+        if (l.state != LinkState.unpaired) ...[
+          for (final e in groupWindows(l.windows))
+            (link: l, window: e.window, recent: null, nested: e.nested),
+          for (final r in l.recent)
+            (link: l, window: null, recent: r, nested: false),
+        ],
+    ];
+    final many = all.length >= 2;
+    final line = _computersLine(t, c, all);
+    return [
+      ?line,
+      for (final g in groupByProfile(
+        entries,
+        (e) => e.window?.profile ?? e.recent?.profile,
+      ))
+        PaperCard(
+          key: ValueKey('profile-group-${g.profile?.name.toLowerCase() ?? ''}'),
+          child: Column(
+            children: [
+              if (g.profile case final p?) _groupHead(c, p, g.rows),
+              for (final e in g.rows)
+                if (e.window case final w?)
+                  _session(
+                    e.link,
+                    w,
+                    nested: e.nested,
+                    computer: many ? e.link.host.label : null,
+                    strips: true,
+                  )
+                else
+                  _recent(
+                    e.link,
+                    e.recent!,
+                    computer: many ? e.link.host.label : null,
+                    strips: true,
+                  ),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  /// A group's head: the profile's mark (its picture from the first window that has one) and name.
+  Widget _groupHead(NbColors c, ProfileTag p, List<_Entry> rows) {
+    final from = rows.where((e) => e.window?.profile?.icon != null).firstOrNull;
+    final tag = from?.window?.profile ?? p;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
+      child: Row(
+        children: [
+          ProfileMark(
+            tag: tag,
+            size: 20,
+            icons: icons,
+            link: from?.link,
+            address: from?.window?.address,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              p.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
+
+/// A row of the profile list: a window, or a recent folder with none.
+typedef _Entry = ({
+  HostLink link,
+  HostWindow? window,
+  HostRecent? recent,
+  bool nested,
+});
 
 /// A host's row as the list shows it (epic 383 phase 3): `nested` for a folder's later agents, kept under its first.
 typedef WindowEntry = ({HostWindow window, bool nested});
@@ -279,11 +432,17 @@ class _RecentRow extends StatelessWidget {
     required this.starting,
     required this.now,
     required this.onOpen,
+    this.computer,
+    this.strip,
   });
 
   final HostLink link;
   final ProjectIcons icons;
   final HostRecent recent;
+
+  /// The computer's name, where the list names it (two or more computers), and the profile colour of the strip
+  /// (two or more profiles).
+  final String? computer, strip;
   final bool online, starting;
   final DateTime now;
   final VoidCallback onOpen;
@@ -301,65 +460,70 @@ class _RecentRow extends StatelessWidget {
       opacity: starting ? 1 : 0.5,
       child: InkWell(
         onTap: online && !starting ? onOpen : null,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-          child: Row(
-            children: [
-              _avatar(c, link, icons, null, r.icon, r.provider),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            folderOf(r.root),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w500,
+        child: ProfileStrip(
+          colour: strip,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+            child: Row(
+              children: [
+                _avatar(c, link, icons, null, r.icon, r.provider),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              computer == null
+                                  ? folderOf(r.root)
+                                  : '${folderOf(r.root)} · $computer',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                           ),
-                        ),
-                        if (at != null) ...[
-                          const SizedBox(width: 8),
-                          Text(
-                            rowTime(
-                              at,
-                              now,
-                              Localizations.localeOf(context).languageCode,
+                          if (at != null) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              rowTime(
+                                at,
+                                now,
+                                Localizations.localeOf(context).languageCode,
+                              ),
+                              style: TextStyle(fontSize: 13, color: c.mutedFg),
                             ),
-                            style: TextStyle(fontSize: 13, color: c.mutedFg),
-                          ),
+                          ],
                         ],
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            starting ? t.startingProject : t.notOpen,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 15, color: c.mutedFg),
+                      ),
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              starting ? t.startingProject : t.notOpen,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 15, color: c.mutedFg),
+                            ),
                           ),
-                        ),
-                        if (starting)
-                          const SizedBox.square(
-                            dimension: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                      ],
-                    ),
-                  ],
+                          if (starting)
+                            const SizedBox.square(
+                              dimension: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -378,10 +542,15 @@ class _SessionRow extends StatelessWidget {
     required this.onOpen,
     required this.onMarkRead,
     this.nested = false,
+    this.computer,
+    this.strip,
     this.onSetIcon,
     this.onRemoveIcon,
   });
 
+  /// The computer's name, where the list names it (two or more computers), and the profile colour of the strip
+  /// (two or more profiles).
+  final String? computer, strip;
   final HostLink link;
   final ProjectIcons icons;
   final HostWindow window;
@@ -446,102 +615,107 @@ class _SessionRow extends StatelessWidget {
     final lang = Localizations.localeOf(context).languageCode;
     final w = window;
     final last = w.last;
-    final folder = folderOf(w.root);
+    final folder = computer == null
+        ? folderOf(w.root)
+        : '${folderOf(w.root)} · $computer';
     return Opacity(
       key: ValueKey('dim-${w.port}'),
       opacity: online ? 1 : 0.5,
       child: InkWell(
         onTap: online ? onOpen : null,
         onLongPress: () => _menu(context),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(nested ? 40 : 16, 10, 16, 10),
-          child: Row(
-            children: [
-              SizedBox.square(
-                dimension: 54,
-                child: Stack(
-                  children: [
-                    _avatar(c, link, icons, w.address, w.icon, w.provider),
-                    if (w.busy == true)
-                      Positioned(
-                        right: 0,
-                        bottom: 0,
-                        child: Container(
-                          width: 14,
-                          height: 14,
-                          decoration: BoxDecoration(
-                            color: c.accent,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: c.paneBg, width: 2),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            w.title ?? t.untitled,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w500,
+        child: ProfileStrip(
+          colour: strip,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(nested ? 40 : 16, 10, 16, 10),
+            child: Row(
+              children: [
+                SizedBox.square(
+                  dimension: 54,
+                  child: Stack(
+                    children: [
+                      _avatar(c, link, icons, w.address, w.icon, w.provider),
+                      if (w.busy == true)
+                        Positioned(
+                          right: 0,
+                          bottom: 0,
+                          child: Container(
+                            width: 14,
+                            height: 14,
+                            decoration: BoxDecoration(
+                              color: c.accent,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: c.paneBg, width: 2),
                             ),
                           ),
                         ),
-                        if (last?.time case final at?) ...[
-                          const SizedBox(width: 8),
-                          Text(
-                            rowTime(at, now, lang),
-                            style: TextStyle(fontSize: 13, color: c.mutedFg),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              w.title ?? t.untitled,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
                           ),
+                          if (last?.time case final at?) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              rowTime(at, now, lang),
+                              style: TextStyle(fontSize: 13, color: c.mutedFg),
+                            ),
+                          ],
                         ],
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    // the folder names the window, as a messenger names the sender in a group
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text.rich(
-                            TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: last == null ? folder : '$folder: ',
-                                  style: TextStyle(color: c.primary),
-                                ),
-                                if (last != null)
+                      ),
+                      const SizedBox(height: 3),
+                      // the folder names the window, as a messenger names the sender in a group
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text.rich(
+                              TextSpan(
+                                children: [
                                   TextSpan(
-                                    text: last.role == LastMessageRole.user
-                                        ? '${t.youPrefix}${last.text}'
-                                        : last.text,
+                                    text: last == null ? folder : '$folder: ',
+                                    style: TextStyle(color: c.primary),
                                   ),
-                              ],
+                                  if (last != null)
+                                    TextSpan(
+                                      text: last.role == LastMessageRole.user
+                                          ? '${t.youPrefix}${last.text}'
+                                          : last.text,
+                                    ),
+                                ],
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 15, color: c.mutedFg),
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 15, color: c.mutedFg),
                           ),
-                        ),
-                        if (w.pending == true)
-                          _Badge('!', c.accent, c.background)
-                        else if (unread > 0)
-                          _Badge('$unread', c.primary, c.primaryFg),
-                      ],
-                    ),
-                  ],
+                          if (w.pending == true)
+                            _Badge('!', c.accent, c.background)
+                          else if (unread > 0)
+                            _Badge('$unread', c.primary, c.primaryFg),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

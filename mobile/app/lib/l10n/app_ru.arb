@@ -343,5 +343,9 @@
   "notifyWaitingText": "Агент ждёт тебя",
   "notifyReplyPublic": "Новый ответ в {project}",
   "notifyWaitingPublic": "{project}: агент ждёт тебя",
-  "pageSource": "Исходник"
+  "pageSource": "Исходник",
+  "profAskFrom": "Беседа из «{name}»",
+  "profMoveTo": "Перевести в «{name}»",
+  "profAskCopy": "Скопировать в «{name}»",
+  "profAskNew": "Новая беседа"
 }

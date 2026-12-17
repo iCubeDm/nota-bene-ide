@@ -11,11 +11,13 @@ import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 import 'package:nb_channel/nb_channel.dart' show AgentAddress, WindowHttp;
 import 'package:nb_protocol/nb_protocol.dart'
-    show AgentProvider, ProjectIconAnswer;
+    show AgentProvider, ProfileTag, ProjectIconAnswer;
 
 import '../media/attach.dart' show Prepared, UnsupportedImage;
 import '../store/project_icons.dart';
+import '../theme.dart';
 import 'host_link.dart';
+import 'profiles.dart';
 
 /// The edge of the stored picture; the host takes up to [iconMaxBytes].
 const iconEdge = 256;
@@ -104,6 +106,8 @@ class ProjectIconAvatar extends StatefulWidget {
     this.badge,
     this.semanticLabel,
     required this.icons,
+    this.path = '/project-icon',
+    this.rounded = false,
   });
 
   final HostLink link;
@@ -124,6 +128,12 @@ class ProjectIconAvatar extends StatefulWidget {
 
   /// The pictures fetched so far, the app's.
   final ProjectIcons icons;
+
+  /// What the picture is fetched from: the folder's, or a profile's (`/profile-icon`, issue 776).
+  final String path;
+
+  /// A square with rounded corners instead of a circle.
+  final bool rounded;
 
   @override
   State<ProjectIconAvatar> createState() => _ProjectIconAvatarState();
@@ -181,12 +191,19 @@ class _ProjectIconAvatarState extends State<ProjectIconAvatar> {
       return;
     }
     _loading = true;
-    widget.icons.load(v, _http).then((b) {
+    widget.icons.load(v, _http, path: widget.path).then((b) {
       _loading = false;
       if (!mounted || widget.icon != v) return;
       if (b != null) setState(() => _bytes = b);
     });
   }
+
+  Widget _clip(Widget child) => widget.rounded
+      ? ClipRRect(
+          borderRadius: BorderRadius.circular(widget.size * 0.22),
+          child: child,
+        )
+      : ClipOval(child: child);
 
   @override
   Widget build(BuildContext context) {
@@ -202,10 +219,12 @@ class _ProjectIconAvatarState extends State<ProjectIconAvatar> {
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            ClipOval(
-              child: Image.memory(
+            _clip(
+              Image.memory(
                 b,
-                key: const ValueKey('project-icon'),
+                key: ValueKey(
+                  widget.path.substring(1),
+                ), // project-icon, profile-icon
                 width: widget.size,
                 height: widget.size,
                 fit: BoxFit.cover,
@@ -225,6 +244,94 @@ class _ProjectIconAvatarState extends State<ProjectIconAvatar> {
         ? inner
         : Semantics(label: label, excludeSemantics: true, child: inner);
   }
+}
+
+/// A profile's mark (issue 776): its picture, else its first letter on its colour. [address] fetches the picture from a
+/// window of that profile; none: only a picture the phone already has.
+class ProfileMark extends StatelessWidget {
+  const ProfileMark({
+    super.key,
+    required this.tag,
+    required this.size,
+    required this.icons,
+    this.link,
+    this.address,
+  });
+
+  final ProfileTag tag;
+  final double size;
+  final ProjectIcons icons;
+  final HostLink? link;
+  final AgentAddress? address;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).extension<NbColors>()!;
+    final colour = profileColour(tag.colour, c.mutedFg);
+    final letter = Container(
+      key: const ValueKey('profile-mark'),
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: colour,
+        borderRadius: BorderRadius.circular(size * 0.22),
+      ),
+      child: Text(
+        tag.name.isEmpty
+            ? ''
+            : String.fromCharCode(tag.name.runes.first).toUpperCase(),
+        style: TextStyle(
+          fontSize: size * 0.6,
+          height: 1,
+          fontWeight: FontWeight.w700,
+          color: Colors.white,
+        ),
+      ),
+    );
+    final l = link;
+    return ExcludeSemantics(
+      child: l == null
+          ? letter
+          : ProjectIconAvatar(
+              icons: icons,
+              link: l,
+              address: address,
+              icon: tag.icon,
+              size: size,
+              path: '/profile-icon',
+              rounded: true,
+              fallback: letter,
+            ),
+    );
+  }
+}
+
+/// A row's profile colour as a strip down its left edge (issue 776); no [colour]: the row as it is.
+class ProfileStrip extends StatelessWidget {
+  const ProfileStrip({super.key, required this.colour, required this.child});
+
+  final String? colour;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => colour == null
+      ? child
+      : DecoratedBox(
+          key: const ValueKey('profile-strip'),
+          decoration: BoxDecoration(
+            border: Border(
+              left: BorderSide(
+                color: profileColour(
+                  colour!,
+                  Theme.of(context).extension<NbColors>()!.mutedFg,
+                ),
+                width: 3,
+              ),
+            ),
+          ),
+          child: child,
+        );
 }
 
 /// The provider's name for a screen reader (product names, not translated).

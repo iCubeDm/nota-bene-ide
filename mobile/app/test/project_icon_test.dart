@@ -19,6 +19,7 @@ import 'package:nb_app/store/hosts.dart';
 import 'package:nb_app/store/unread.dart';
 import 'package:nb_app/store/vault.dart';
 import 'package:nb_channel/nb_channel.dart';
+import 'package:nb_protocol/nb_protocol.dart' show ProfileTag;
 
 import 'support/fakes.dart';
 
@@ -169,6 +170,24 @@ void main() {
       },
     );
 
+    test('a profile picture is asked for by its own path', () async {
+      final icons = ProjectIcons();
+      final seen = <String>[];
+      Future<HttpAnswer> http(
+        String m,
+        String path, {
+        Map<String, String>? headers,
+        List<int>? body,
+      }) async {
+        seen.add(path);
+        return answer(200, [7], {'etag': '"p1"'});
+      }
+
+      expect(await icons.load('p1', http, path: '/profile-icon'), [7]);
+      expect(seen, ['/profile-icon']);
+      expect(icons.cached('p1'), [7]);
+    });
+
     test('keeps the newest versions within its capacity', () async {
       final icons = ProjectIcons(capacity: 2);
       var asked = '';
@@ -229,6 +248,42 @@ void main() {
       await t.pumpAndSettle();
       return links;
     }
+
+    testWidgets('a profile with a picture shows it in its group head', (
+      t,
+    ) async {
+      final ch = FakeChannel([
+        window(
+          4791,
+          '/home/u/api',
+          title: 'Api',
+          profile: const ProfileTag(
+            id: 'k3j9x2',
+            name: 'Work',
+            colour: '#d0654a',
+            icon: 'p-work',
+          ),
+        ),
+        window(
+          4792,
+          '/home/u/notes',
+          title: 'Notes',
+          profile: const ProfileTag(
+            id: 'main',
+            name: 'Personal',
+            colour: '#4a7bd0',
+          ),
+        ),
+      ]);
+      ch.onHttp = (port, m, path) async => answer(200, png1());
+      f.results.add(ch);
+      final links = await pump(t);
+      expect(ch.requests, ['GET /profile-icon']);
+      expect(find.byKey(const ValueKey('profile-icon')), findsOneWidget);
+      // the other head has none: its letter
+      expect(find.byKey(const ValueKey('profile-mark')), findsOneWidget);
+      links.dispose();
+    });
 
     testWidgets(
       'a window with an icon shows the picture instead of the letter',

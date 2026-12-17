@@ -616,5 +616,30 @@
   "pageSource": "Source",
   "@pageSource": {
     "description": "An HTML page's action: show its text instead of the page"
+  },
+  "profAskFrom": "Conversation from “{name}”",
+  "profMoveTo": "Move to “{name}”",
+  "profAskCopy": "Copy to “{name}”",
+  "profAskNew": "New conversation",
+  "@profAskFrom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@profMoveTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@profAskCopy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   }
 }

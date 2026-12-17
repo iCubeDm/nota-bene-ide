@@ -57,6 +57,7 @@ class WindowTab extends ChangeNotifier {
     HostWindow w, {
     required this.stores,
     this.visible,
+    this.links,
     Future<void> Function(Duration)? retry,
   }) {
     connection = AgentConnection(
@@ -84,6 +85,9 @@ class WindowTab extends ChangeNotifier {
 
   /// Whether the app is on screen and which chat is; none (as in tests): the window is not told.
   final AppVisible? visible;
+
+  /// Every paired host's link, to see how many profiles the phone has (issue 776); none: this window's host only.
+  final Links? links;
 
   /// The window's socket: reconnects, sends.
   late final AgentConnection connection;

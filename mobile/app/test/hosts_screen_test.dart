@@ -17,6 +17,7 @@ import 'package:nb_app/store/unread.dart';
 import 'package:nb_app/store/vault.dart';
 import 'package:nb_app/store/project_icons.dart';
 import 'package:nb_channel/nb_channel.dart';
+import 'package:nb_protocol/nb_protocol.dart' show ProfileTag;
 
 import 'support/fakes.dart';
 
@@ -763,6 +764,118 @@ void main() {
       await t.tap(find.text('site'));
       await t.pumpAndSettle();
       expect(ch.opens, isEmpty);
+      links.dispose();
+    });
+  });
+
+  // issue 776: the same groups as the desktop's list; ids are per computer, so a group is the profile's name
+  group('issue 776: profiles', () {
+    const personal = ProfileTag(
+      id: 'main',
+      name: 'Personal',
+      colour: '#4a7bd0',
+    );
+    const work = ProfileTag(id: 'k3j9x2', name: 'Work', colour: '#d0654a');
+    const workThere = ProfileTag(id: 'q8w1m4', name: 'work', colour: '#d0654a');
+
+    Future<Links> pumpTwo(WidgetTester t) async {
+      await hosts.add(paired(a, 'laptop'));
+      await hosts.add(paired(b, 'desktop'));
+      f.results
+        ..add(
+          FakeChannel([
+            window(4791, '/home/u/api', title: 'Api', profile: work),
+            window(4792, '/home/u/notes', title: 'Notes', profile: personal),
+          ]),
+        )
+        ..add(
+          FakeChannel([
+            window(4793, '/home/u/web', title: 'Web', profile: workThere),
+            window(4794, '/home/u/old', title: 'Old'),
+          ]),
+        );
+      return pump(t);
+    }
+
+    double top(WidgetTester t, String text) => t.getTopLeft(find.text(text)).dy;
+
+    testWidgets(
+      'two profiles: groups by profile across hosts, same name merged',
+      (t) async {
+        final links = await pumpTwo(t);
+        // one head per name (case-insensitive), the main profile first, the untagged computer's windows last
+        expect(find.byKey(const ValueKey('profile-group-personal')), findsOne);
+        expect(find.byKey(const ValueKey('profile-group-work')), findsOne);
+        expect(find.byKey(const ValueKey('profile-group-')), findsOne);
+        expect(find.byKey(ValueKey('host-card-$a')), findsNothing);
+        expect(top(t, 'Personal'), lessThan(top(t, 'Work')));
+        // the two Work windows, one of each computer, lie in the one group
+        final inWork = find.descendant(
+          of: find.byKey(const ValueKey('profile-group-work')),
+          matching: find.textContaining('Web'),
+        );
+        expect(inWork, findsOne);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('profile-group-work')),
+            matching: find.textContaining('Api'),
+          ),
+          findsOne,
+        );
+        expect(top(t, 'Notes'), lessThan(top(t, 'Api')));
+        expect(top(t, 'Web'), lessThan(top(t, 'Old')));
+        // a colour strip on each tagged row
+        expect(find.byKey(const ValueKey('profile-strip')), findsNWidgets(3));
+        links.dispose();
+      },
+    );
+
+    testWidgets('a row names its computer with two hosts', (t) async {
+      final links = await pumpTwo(t);
+      final api = find.byKey(const ValueKey('dim-4791'));
+      expect(
+        find.descendant(of: api, matching: find.textContaining('laptop')),
+        findsOne,
+      );
+      // the slim line above the groups holds each computer's state: its name once more, not a card
+      expect(find.text('laptop'), findsOne);
+      expect(find.text('desktop'), findsOne);
+      links.dispose();
+    });
+
+    testWidgets('two profiles on one host: no computer in a row', (t) async {
+      await hosts.add(paired(a, 'laptop'));
+      f.results.add(
+        FakeChannel([
+          window(4791, '/home/u/api', title: 'Api', profile: work),
+          window(4792, '/home/u/notes', title: 'Notes', profile: personal),
+        ]),
+      );
+      final links = await pump(t);
+      expect(find.byKey(const ValueKey('profile-group-work')), findsOne);
+      expect(find.textContaining('laptop'), findsNothing);
+      links.dispose();
+    });
+
+    testWidgets('one profile: groups by host as before', (t) async {
+      await hosts.add(paired(a, 'laptop'));
+      await hosts.add(paired(b, 'desktop'));
+      f.results
+        ..add(
+          FakeChannel([
+            window(4791, '/home/u/notes', title: 'Notes', profile: personal),
+          ]),
+        )
+        ..add(
+          FakeChannel([
+            window(4793, '/home/u/web', title: 'Web', profile: personal),
+          ]),
+        );
+      final links = await pump(t);
+      expect(find.byKey(ValueKey('host-card-$a')), findsOne);
+      expect(find.byKey(ValueKey('host-card-$b')), findsOne);
+      expect(find.byKey(const ValueKey('profile-strip')), findsNothing);
+      expect(find.text('Personal'), findsNothing);
       links.dispose();
     });
   });
