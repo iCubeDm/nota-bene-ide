@@ -170,7 +170,8 @@ export function cleanStaleArchives(stateDir: string, projectsDir = defaultProjec
   return moveToTrash(stateDir, 'history', staleArchives(stateDir, projectsDir, now).files, now);
 }
 
-function moveToTrash(stateDir: string, kind: 'attachments' | 'history', files: string[], now: number): { moved: number; bytes: number; trash: string; errors: string[] } {
+/** Moves `files` (names under `<stateDir>/<kind>/`) to `<stateDir>/trash/<kind>/<stamp>/`: Nota Bene never erases. */
+export function moveToTrash(stateDir: string, kind: 'attachments' | 'history' | 'comments' | 'profiles' | 'profile-icons', files: string[], now: number): { moved: number; bytes: number; trash: string; errors: string[] } {
   const src = path.join(stateDir, kind);
   const trash = path.join(stateDir, 'trash', kind, new Date(now).toISOString().replace(/[:.]/g, '-'));
   let moved = 0;

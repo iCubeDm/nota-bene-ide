@@ -38,3 +38,13 @@ export function markSeen(id: string, at: number, dir: string): number {
   }, { mode: 0o600 });
   return mark;
 }
+
+/** The marks of sessions that are gone (a profile deleted with its projects, issue 776). */
+export function forgetSeen(ids: string[], dir: string): void {
+  const gone = new Set(ids.map((id) => id.toLowerCase()));
+  updateJson(fileIn(dir), (d) => {
+    const marks = parse(d);
+    const keep = Object.entries(marks).filter(([id]) => !gone.has(id.toLowerCase()));
+    return keep.length === Object.keys(marks).length ? undefined : Object.fromEntries(keep);
+  }, { mode: 0o600 });
+}

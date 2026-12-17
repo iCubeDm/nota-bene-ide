@@ -51,7 +51,8 @@ export class ProjectIconStore {
     return createHash('sha256').update(real).digest('hex');
   }
 
-  private files(root: string): string[] {
+  /** The picture's file names in the store's folder, newest first. */
+  files(root: string): string[] {
     const prefix = `${this.key(root)}.`;
     let names: string[];
     try {

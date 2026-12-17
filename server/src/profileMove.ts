@@ -1,0 +1,135 @@
+// A project moves to another profile with its conversations (issue 776): its Claude transcripts and Codex rollouts go from
+// one profile's folders into the other's. Moves, never copies; a name the target already has stays where it is, reported.
+import fs from 'node:fs';
+import path from 'node:path';
+import { projectFolder } from './agent/claude/times.ts';
+import { providerStateDir } from './agent/provider.ts';
+import { SAFE_SESSION_ID } from './comments.ts';
+import { renameRetry, samePath } from './platform.ts';
+import { mainFolders, type MainFolders } from './profileCopy.ts';
+import { profileDirs, type ProfileId } from './profiles.ts';
+import { forgetRecent } from './recent.ts';
+import { forgetSeen } from './seen.ts';
+import { stateBaseDir } from './state.ts';
+import { moveToTrash } from './system.ts';
+
+/** Where the profiles' folders are: `base` for the others, `main` for main's (default: the server's own). */
+export type Where = { base?: string; main?: MainFolders };
+
+const realOr = (p: string) => { try { return fs.realpathSync.native(p); } catch { return p; } };
+const folders = (id: ProfileId, o: Where): { claude: string; codex: string } => profileDirs(id, o.base) ?? o.main ?? mainFolders();
+/** Codex keeps a thread in `sessions/`, and in `archived_sessions/` once it is archived. */
+const CODEX_DIRS = ['sessions', 'archived_sessions'];
+const HEAD_MAX = 4 * 2 ** 20;
+
+/** `root`'s folders under Claude's `projects/`: the CLI names it after the path, as given and resolved. */
+function claudeProjects(root: string, claude: string): string[] {
+  return [...new Set([root, realOr(root)].map(projectFolder))].map((f) => path.join(claude, 'projects', f)).filter((d) => fs.existsSync(d));
+}
+
+/** The first line of `file` (a rollout's `session_meta`, which carries the instructions: it may be long); null past HEAD_MAX. */
+function firstLine(file: string): string | null {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const chunks: Buffer[] = [];
+    const buf = Buffer.alloc(65536);
+    for (let size = 0; size < HEAD_MAX;) {
+      const n = fs.readSync(fd, buf, 0, buf.length, size);
+      const nl = buf.subarray(0, n).indexOf(10);
+      chunks.push(Buffer.from(buf.subarray(0, nl < 0 ? n : nl)));
+      if (nl >= 0 || n === 0) return Buffer.concat(chunks).toString('utf8');
+      size += n;
+    }
+    return null;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/** The rollouts under `codex` whose `session_meta` names `root` as their folder: each path relative to `codex`, and its id. */
+function codexRollouts(root: string, codex: string): { rel: string; id: string }[] {
+  const real = realOr(root);
+  const out: { rel: string; id: string }[] = [];
+  const walk = (d: string) => {
+    let names: fs.Dirent[];
+    try { names = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const n of names) {
+      const p = path.join(d, n.name);
+      if (n.isDirectory()) { walk(p); continue; }
+      if (!n.isFile() || !n.name.endsWith('.jsonl')) continue;
+      try {
+        const j = JSON.parse(firstLine(p) ?? '') as { type?: unknown; payload?: { id?: unknown; cwd?: unknown } };
+        const { id, cwd } = j.payload ?? {};
+        if (j.type === 'session_meta' && typeof id === 'string' && typeof cwd === 'string' && (samePath(cwd, root) || samePath(realOr(cwd), real))) out.push({ rel: path.relative(codex, p), id });
+      } catch { /* unreadable or not a rollout: not this folder's */ }
+    }
+  };
+  for (const d of CODEX_DIRS) walk(path.join(codex, d));
+  return out;
+}
+
+/** `src` to `dst`, merging into a folder already there; what cannot go (a same name, a failed rename) stays and lands in `kept`. */
+function moveInto(src: string, dst: string, kept: string[]): boolean {
+  const there = fs.lstatSync(dst, { throwIfNoEntry: false });
+  try {
+    if (!there) {
+      fs.mkdirSync(path.dirname(dst), { recursive: true, mode: 0o700 });
+      renameRetry(src, dst);
+      return true;
+    }
+    if (there.isDirectory() && fs.lstatSync(src).isDirectory()) {
+      let all = true;
+      for (const n of fs.readdirSync(src)) all = moveInto(path.join(src, n), path.join(dst, n), kept) && all;
+      if (all) fs.rmdirSync(src); // emptied by the moves above
+      return all;
+    }
+  } catch { /* e.g. EXDEV: the folders on two volumes */ }
+  kept.push(src);
+  return false;
+}
+
+/**
+ * Moves `root`'s sessions from profile `from` to `to`: Claude's project folder (transcripts and their subagent folders),
+ * Codex's rollouts of that folder to the same relative path. Counts the transcripts and rollouts moved; `kept` lists what
+ * stayed. omp sessions are not moved: its folder layout is unverified (issue 781).
+ */
+export function moveSessions(root: string, from: ProfileId, to: ProfileId, o: Where = {}): { claude: number; codex: number; kept: string[] } {
+  const a = folders(from, o), b = folders(to, o);
+  const kept: string[] = [];
+  let claude = 0, codex = 0;
+  for (const dir of claudeProjects(root, a.claude)) {
+    const target = path.join(b.claude, 'projects', path.basename(dir));
+    for (const n of fs.readdirSync(dir)) if (moveInto(path.join(dir, n), path.join(target, n), kept) && n.endsWith('.jsonl')) claude++;
+    try { fs.rmdirSync(dir); } catch { /* something stayed */ }
+  }
+  for (const r of codexRollouts(root, a.codex)) if (moveInto(path.join(a.codex, r.rel), path.join(b.codex, r.rel), kept)) codex++;
+  return { claude, codex, kept };
+}
+
+/** The ids of `root`'s sessions under profile `id`: Claude's transcripts, Codex's threads. */
+export function sessionsOf(root: string, id: ProfileId, o: Where = {}): { claude: string[]; codex: string[] } {
+  const f = folders(id, o);
+  const claude = claudeProjects(root, f.claude).flatMap((d) => fs.readdirSync(d).filter((n) => n.endsWith('.jsonl')).map((n) => n.slice(0, -'.jsonl'.length)));
+  return { claude, codex: codexRollouts(root, f.codex).map((r) => r.id) };
+}
+
+/**
+ * A removed project (a profile deleted with its projects): Nota Bene's records of its sessions go to the trash (compaction
+ * archives, comments), their seen marks are dropped, and the folder leaves Recent. The recordings are content-addressed
+ * attachments every session shares: Clean trashes them once no comment refers to them. Answers what could not be moved.
+ */
+export function forgetProject(root: string, sessions: { claude: string[]; codex: string[] }, base: string = stateBaseDir(), now = Date.now()): string[] {
+  const errors: string[] = [];
+  for (const provider of ['claude', 'codex'] as const) {
+    const dir = providerStateDir(base, provider);
+    const ids = sessions[provider].filter((id) => SAFE_SESSION_ID.test(id));
+    if (!ids.length || !fs.existsSync(dir)) continue;
+    const trash = (kind: 'history' | 'comments', names: string[]) =>
+      errors.push(...moveToTrash(dir, kind, names.filter((n) => fs.existsSync(path.join(dir, kind, n))), now).errors);
+    trash('history', ids.map((id) => `${id}.jsonl`));
+    trash('comments', ids.flatMap((id) => [`${id}.json`, `${id}.v2.json`]));
+    forgetSeen(ids, dir);
+  }
+  forgetRecent(base, root);
+  return errors;
+}

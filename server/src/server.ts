@@ -14,7 +14,7 @@ import { agentPrefix, httpHandler, isAllowedHost, pathOf } from './http.ts';
 import type { IdleConfig } from './idle.ts';
 import { launchTarget } from './sessions.ts';
 import { ProfileMissingError, ProfileStore } from './profiles.ts';
-import { profileRoutes } from './profileRoutes.ts';
+import { profileRoutes, type FolderAgents } from './profileRoutes.ts';
 import { codeChecker } from './codeStamp.ts';
 import { AGENT_ID, agentContext, agentPath, envAgentContext, newAgentId, stateBaseDir, type AgentContext } from './state.ts';
 import { AuditLog } from './audit.ts';
@@ -293,6 +293,38 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       await openAgent({ provider: agent.provider, cwd: o.cwd, backend, ...target, ...(o.id ? { id: o.id } : {}) });
     };
     if (!same && !o.home) await launchAgent();
+    /** an agent back under its id on its session (or the folder's last), under the folder's profile of now */
+    const resume = async (k: { id: string; provider: AgentProvider; root: string; session?: string | null }) => {
+      const backend = o.backends(k.provider, k.root);
+      const target = launchTarget({ dir: k.root, ...(k.session ? { resume: k.session } : {}), native: k.provider !== 'claude' }, agentContext(k.provider).stateDir, backend.projectsDir);
+      await openAgent({ provider: k.provider, cwd: k.root, backend, id: k.id, ...target });
+    };
+    // issue 776: a project's move or its profile's delete stops the folder's agents first (each keeps the env it started
+    // with); a tab asking for one meanwhile waits, as for a kept agent a relaunch reopens
+    const folderAgents: FolderAgents = {
+      working: (root) => [...agents.values()].some((a) => samePath(realpathOr(a.root()), realpathOr(root)) && a.working()),
+      stop: async (root) => {
+        const gone = [...agents.values()].filter((a) => samePath(realpathOr(a.root()), realpathOr(root)));
+        const kept = gone.map((a) => ({ id: a.id, provider: a.provider, root: a.root(), session: a.session() }));
+        const waits = new Map(kept.map((k) => [k.id, Promise.withResolvers<void>()]));
+        for (const [id, w] of waits) reopening.set(id, w.promise);
+        for (const a of gone) agents.delete(a.id);
+        keep();
+        await Promise.all(gone.map((a) => a.close()));
+        return async (again) => {
+          for (const k of kept) {
+            try {
+              if (again) await resume(k);
+            } catch (e) {
+              report('agents', e);
+            } finally {
+              reopening.delete(k.id);
+              waits.get(k.id)!.resolve();
+            }
+          }
+        };
+      },
+    };
     // issue 639: what has no agent prefix is the server's own: the app shell, the login, its folder and agents, /control/*
     const homeHub = new EventHub();
     const home = httpHandler({
@@ -302,7 +334,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
         // the switcher's, the starter's: the home page lists the projects and opens them (issue 639)
         ...projectRoutes({ hub: homeHub, port: () => s.port(), self: s.self, ...(o.remote ? { computers: () => o.remote!.computers() } : {}) }),
         // Settings → Profiles (issue 776)
-        ...profileRoutes({ hub: homeHub, profiles, icons: profileIcons }),
+        ...profileRoutes({ hub: homeHub, profiles, icons: profileIcons, agents: folderAgents }),
         '/control/': controlRoute({
           hub: homeHub,
           control: {
@@ -490,9 +522,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
         const provider = parseProvider(k.provider);
         if (!AGENT_ID.test(k.id) || !k.id.startsWith(`${provider}-`)) throw new Error(`not an agent id: ${k.id}`);
         if (!fs.statSync(k.root, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`the folder of agent ${k.id} is gone: ${k.root}`);
-        const backend = o.backends(provider, k.root);
-        const target = launchTarget({ dir: k.root, ...(k.session ? { resume: k.session } : {}), native: provider !== 'claude' }, agentContext(provider).stateDir, backend.projectsDir);
-        await openAgent({ provider, cwd: k.root, backend, id: k.id, ...target });
+        await resume({ ...k, provider });
       } catch (e) {
         report('agents', e); // that one is dropped: its folder is gone, or its backend would not start
       } finally {
