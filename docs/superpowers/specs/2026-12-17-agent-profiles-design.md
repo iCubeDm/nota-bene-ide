@@ -130,7 +130,7 @@ you"): today's permission, plan and question, and now the limit card and a sign-
   archives, comments, recordings, seen and recent entries). With "Move to main" they stay.
 - **omp is in profiles from phase 1** (user: a profile and a folder can have logins of several providers): each
   profile has its own omp folder, passed to omp the way Claude and Codex get theirs. Sign-in to omp stays `omp login`
-  in a terminal with that folder until Nota Bene signs omp in from the window.
+  in a terminal with that folder until Nota Bene signs omp in from the window (issue 781).
 - **Remote projects and the phone in phase 1** (user: the same UX everywhere): the profile travels with each window in
   the protocol. Groups of the same name from several computers are one group; a remote project keeps its laptop
   corner in it.
@@ -143,65 +143,49 @@ and starts each agent with that profile's folders; everything that reads an agen
 The profile also travels with every window to the browser, remote computers and the phone.
 
 ```mermaid
-flowchart LR
-  subgraph Web["web/: browser"]
-    SET["settings: Profiles"]
-    PRJ["projects: rail, list, tiles, Open folder"]
-    CHIP["window header: profile chip"]
-    USE["usage: meter menu, limit card (phase 2)"]
-    SND["shell/sounds.ts: ask"]
+flowchart TB
+  subgraph Show["where profiles are shown"]
+    direction LR
+    WEB["web: Settings, Profiles; grouped rail and list; chip"]
+    PHONE["mobile: groups, chip"]
+    REM["another computer"]
   end
+  HW["HostWindow.profile: shared/, mobile/protocol"]
   subgraph Server["server/: one process"]
-    PS["profiles.ts: profiles, folder to profile, icons"]
-    PR["profileRoutes.ts: create, edit, move, delete"]
-    MV["profileMove.ts: move sessions, trash on delete"]
-    ENV["agentEnv(profile, provider)"]
-    MAIN["main.ts: backendFor(provider, profile)"]
-    RD["folder readers: sessions, idle, choice, usage importer, system, claude login"]
-    PJ["projects.ts: rows carry the profile"]
-    RC["remote/connector.ts"]
+    direction LR
+    PR["profileRoutes, profileMove"] --> PS["profiles.ts"]
+    PS --> ENV["agentEnv(profile, provider)"]
+    ENV --> MAIN["main.ts: backendFor"]
+    ENV --> RD["folder readers"]
+    PS --> PJ["projects.ts: rows"]
   end
-  subgraph Proto["shared/ and mobile/protocol"]
-    HW["HostWindow.profile: id, name, colour, icon"]
-  end
-  subgraph Kids["agent processes"]
-    C["Claude CLI: SDK query env"]
-    X["codex app-server: CodexRpc env"]
-    O["omp acp: AcpRpc env"]
+  subgraph Kids["agent processes, started with the profile's env"]
+    direction LR
+    C["Claude: SDK query"]
+    X["Codex: CodexRpc"]
+    O["omp: AcpRpc"]
   end
   subgraph Disk["agent folders"]
+    direction LR
     MF["main: ~/.claude, ~/.codex, ~/.omp/agent"]
     PF["state/profiles/id: claude, codex, omp"]
   end
-  PHONE["mobile app: groups, chip"]
-
-  SET --> PR
-  PRJ --> PR
-  PR --> PS
-  PR --> MV
-  MV --> Disk
-  PS --> ENV
-  ENV --> MAIN
-  ENV --> RD
+  WEB --> PR
+  PJ --> HW
+  HW --> WEB
+  HW --> PHONE
+  HW --> REM
   MAIN --> C
   MAIN --> X
   MAIN --> O
-  C --> Disk
-  X --> Disk
-  O --> Disk
+  Kids --> Disk
   RD --> Disk
-  PS --> PJ
-  PJ --> HW
-  RC --> HW
-  HW --> PRJ
-  HW --> CHIP
-  HW --> PHONE
-  USE --> MAIN
+  PR -- "move, delete" --> Disk
 
-  classDef new fill:#d6f5d6,stroke:#2e7d32
-  classDef changed fill:#fff1c2,stroke:#b8860b
-  class SET,PS,PR,MV,ENV,PF,USE new
-  class PRJ,CHIP,SND,MAIN,RD,PJ,RC,HW,C,X,O,PHONE changed
+  classDef new fill:#d6f5d6,stroke:#2e7d32,color:#10240f
+  classDef changed fill:#fff1c2,stroke:#b8860b,color:#2b2100
+  class PR,PS,ENV,PF new
+  class WEB,PHONE,REM,HW,MAIN,RD,PJ,C,X,O changed
 ```
 
 Green: new. Yellow: changed. Unchanged parts (EventHub, SessionManager, the adapters' event mapping, files, comments)
@@ -228,7 +212,7 @@ are left out.
 - Where a login's name, plan and usage come from, and how a limit is detected from each backend.
 - How the session file is found and copied on a move (Claude keys it by the project path).
 - omp's folder variable: `PI_CODING_AGENT_DIR` per Pi's docs; check it on omp itself (it may be `PI_CONFIG_DIR` or
-  its own name).
+  its own name); issue 781).
 
 ## Phases
 
