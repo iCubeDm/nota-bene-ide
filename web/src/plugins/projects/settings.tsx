@@ -1,5 +1,6 @@
 import { useT, type SettingsSection } from '@/sdk';
 import { SettingsRow } from '@/sdk/ui';
+import { Profiles } from './Profiles.tsx';
 import { railPref, useRailPref } from './railPref.ts';
 
 /** Settings → Defaults: the open projects in a rail on the left. */
@@ -17,4 +18,7 @@ function RailRow() {
   );
 }
 
-export const projectsSettings: SettingsSection[] = [{ id: 'rail', in: 'defaults', order: 70, render: RailRow }];
+export const projectsSettings: SettingsSection[] = [
+  { id: 'rail', in: 'defaults', order: 70, render: RailRow },
+  { id: 'profiles', order: 25, title: 'setProfiles', render: Profiles },
+];

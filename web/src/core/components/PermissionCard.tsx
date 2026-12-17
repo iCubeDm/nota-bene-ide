@@ -1,6 +1,7 @@
 import { memo, useEffect, useState } from 'react';
 import type { Interaction, InteractionAnswer } from '@nota-bene/shared';
 import { useT } from '@/core/i18n/index.ts';
+import type { AskView } from '@/core/sdk/registry.ts';
 
 /** An agent's ask as the card shows it: the chat's `permission` item, or one of the home page's inbox (issue 651). */
 export type CardAsk = { id: string; toolName: string; input: Record<string, unknown>; prompt?: Interaction };
@@ -9,8 +10,10 @@ export type CardAsk = { id: string; toolName: string; input: Record<string, unkn
  * An agent's ask and its answers. `answer`: how it was answered (absent while open); `archived`: an earlier run's, past
  * answering. `onAnswer` sends the answer: the chat over the socket, the home page's inbox to the agent's route.
  */
-export const PermissionCard = memo(function PermissionCard({ ask: item, answer, archived, onAnswer }: {
+export const PermissionCard = memo(function PermissionCard({ ask: item, answer, archived, onAnswer, view }: {
   ask: CardAsk; answer?: boolean; archived?: boolean; onAnswer(allow: boolean, response?: InteractionAnswer): void;
+  /** the words of a tool a plugin words (`AskView`): its title and buttons, the raw input left out */
+  view?: AskView['view'];
 }) {
   const t = useT();
   const [values, setValues] = useState<Record<string, string>>({});
@@ -23,6 +26,7 @@ export const PermissionCard = memo(function PermissionCard({ ask: item, answer, 
   const answers = () => Object.fromEntries((prompt?.fields ?? []).map((f) => [f.id, f.options?.length ? valueOf(f) : values[f.id] ?? '']));
   const choiceLabel = (label: string) => /^Approve .+ for this session$/.test(label) ? t('allowSession') : ({ accept: t('allow'), decline: t('deny'), cancel: t('cancel'), acceptForSession: t('allowSession'), 'Allow for this turn': t('allowTurn'), 'Allow for this session': t('allowSession'), 'Deny': t('deny'), 'Cancel': t('cancel'), 'Accept': t('allow'), 'Decline': t('deny'), 'Send answers': t('sendAnswers'), 'Approve': t('allow'), 'Allow once': t('allow'), 'Always allow': t('allowAlways'), 'Reject': t('deny'), 'Always reject': t('denyAlways') })[label] ?? label;
   const title = prompt?.title === 'Additional Codex permissions' ? t('codexPermissions') : prompt?.title === 'MCP request' ? t('nativeMcpRequest') : prompt?.title;
+  const words = view?.(item.input);
   const resolved = answer !== undefined;
   const body = String(item.input.command ?? item.input.file_path ?? JSON.stringify(item.input, null, 2));
   const btn = 'rounded-lg border border-transparent px-3 py-1 text-[0.8125rem] font-medium';
@@ -34,8 +38,8 @@ export const PermissionCard = memo(function PermissionCard({ ask: item, answer, 
         (resolved || archived ? 'border-border-soft opacity-60' : 'border-warn')
       }
     >
-      <b>{title ?? t('allowQ', item.toolName)}</b>
-      {Object.keys(item.input).length > 0 && <pre className="my-1.5 max-h-[200px] overflow-auto whitespace-pre-wrap font-mono text-xs">{body}</pre>}
+      <b>{words?.title ?? title ?? t('allowQ', item.toolName)}</b>
+      {!words && Object.keys(item.input).length > 0 && <pre className="my-1.5 max-h-[200px] overflow-auto whitespace-pre-wrap font-mono text-xs">{body}</pre>}
       {resolved ? (
         <span>{t(answer ? prompt?.fields ? 'answerSent' : 'allowed' : 'denied')}</span>
       ) : archived ? (
@@ -69,13 +73,13 @@ export const PermissionCard = memo(function PermissionCard({ ask: item, answer, 
             className={`${btn} bg-primary text-primary-foreground hover:opacity-90`}
             onClick={() => onAnswer(true)}
           >
-            {t('allow')}
+            {words?.allow ?? t('allow')}
           </button>{' '}
           <button
             className={`${btn} bg-muted text-muted-foreground hover:text-foreground`}
             onClick={() => onAnswer(false)}
           >
-            {t('deny')}
+            {words?.deny ?? t('deny')}
           </button>
         </>
       )}

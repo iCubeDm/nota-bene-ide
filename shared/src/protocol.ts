@@ -798,7 +798,7 @@ export function parseClientMessage(raw: string): ClientMessage | { error: string
 }
 
 export type { AgentEvent, AgentProvider, StopReason, WireAgentEvent } from './agent.ts';
-export { HOST_WINDOW_INFO, type HostOpenAnswer, type HostRecent, type HostStreamMessage, type HostWindow, type LastMessage, type ProfileTag } from './host.ts';
+export { HOST_WINDOW_INFO, PALETTE, type HostOpenAnswer, type HostRecent, type HostStreamMessage, type HostWindow, type LastMessage, type ProfileTag } from './host.ts';
 export { FINISHED_CAP, orderedTasks, reduceTasks, shortModel, taskKind, type Task, type TaskKind, type TasksState, type TaskStatus } from './tasks.ts';
 export { BATCH_HEAD, BATCH_HEADS, DEFAULT_THEME, isThemeId, isUiLang, isUiScale, THEME_KIND, THEMES, UI_LANGS, UI_SCALES, type ThemeId, type UiLang, type UiScale } from './lang.ts';
 export type { GitSwitchAnswer, GitSwitched, GitSwitchError, GitSwitchRefusal, VcsBaseHow, VcsBranch, VcsCommit, VcsCommitDetail, VcsDiff, VcsFile, VcsLog, VcsNoRepo, VcsPatch, VcsRepoDiff } from './vcs.ts';

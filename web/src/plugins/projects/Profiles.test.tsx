@@ -1,0 +1,142 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { Provider } from 'react-redux';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { PALETTE } from '@nota-bene/shared';
+import { setLang, t } from '@/core/i18n/index.ts';
+import { getToasts } from '@/core/shell/toast.ts';
+import { makeStore } from '@/core/testing';
+import { nav, type Profile, type ProjectsList } from './api.ts';
+import { Profiles } from './Profiles.tsx';
+
+const MAIN = { id: 'main', name: 'Personal', colour: PALETTE[0]!, folder: null };
+const WORK = { id: 'abc123', name: 'Work', colour: PALETTE[1]!, folder: '/tmp/nb/profiles/abc123/claude' };
+const tag = (p: Profile) => ({ id: p.id, name: p.name, colour: p.colour, icon: null });
+const row = (root: string, p: Profile, current = false) =>
+  ({ provider: 'claude' as const, port: 4791, root, title: null, session: null, state: 'idle' as const, current, clients: 0, unseen: 0, last: null, profile: tag(p) });
+
+let calls: { url: string; method: string; body: Record<string, unknown> | undefined }[];
+let profiles: Profile[];
+let list: ProjectsList;
+let del: () => Response;
+beforeEach(() => {
+  setLang('en');
+  calls = [];
+  profiles = [MAIN, WORK];
+  list = { running: [row('/tmp/work-api', WORK), row('/tmp/blog', MAIN, true)], recent: [{ root: '/tmp/billing', provider: 'claude', at: 1, running: false, profile: tag(WORK) }] };
+  del = () => Response.json({ moved: { claude: 0, codex: 0 } });
+  vi.stubGlobal('fetch', vi.fn(async (u: string, init?: RequestInit) => {
+    const url = String(u);
+    const body = init?.body && typeof init.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
+    calls.push({ url, method: init?.method ?? 'GET', body });
+    if (url === '/system/profiles') return Response.json({ profiles });
+    if (url === '/system/projects') return Response.json(list);
+    if (url === '/system/profiles/save') {
+      const made = { id: 'new001', name: String(body?.name), colour: String(body?.colour), folder: '/tmp/nb/profiles/new001/claude' };
+      profiles = [...profiles, made];
+      return Response.json(made);
+    }
+    if (url.startsWith('/system/profiles/icon')) return Response.json({ icon: 'v1' });
+    if (url === '/system/profiles/delete') return del();
+    return new Response('[]');
+  }));
+  vi.spyOn(nav, 'go').mockImplementation(() => {});
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+const setup = async () => {
+  render(<Provider store={makeStore({ url: 'ws://x', socket: false })}><Profiles /></Provider>);
+  await screen.findByText('Work');
+};
+const posted = (url: string) => calls.filter((c) => c.url === url).map((c) => c.body);
+
+it('a card per profile with icon, name, folder path, ✎ and Delete… (none on main)', async () => {
+  await setup();
+  const cards = screen.getAllByRole('listitem');
+  expect(cards).toHaveLength(2);
+  const [main, work] = cards.map((c) => within(c));
+  expect(main!.getByText('Personal')).toBeInTheDocument();
+  expect(main!.getByRole('button', { name: t('profEdit') })).toBeInTheDocument();
+  expect(main!.queryByRole('button', { name: t('profDelete') })).toBeNull();
+  expect(work!.getByText('/tmp/nb/profiles/abc123/claude')).toBeInTheDocument();
+  expect(work!.getByRole('button', { name: t('profEdit') })).toBeInTheDocument();
+  expect(work!.getByRole('button', { name: t('profDelete') })).toBeInTheDocument();
+  expect(cards[1]!.querySelector('[data-mark]')).not.toBeNull();
+});
+
+it('New profile: name, icon, colour from PALETTE, Empty (default) or Copy of “<main>”, Create', async () => {
+  await setup();
+  fireEvent.click(screen.getByRole('button', { name: t('profAdd') }));
+  const dlg = within(await screen.findByRole('dialog'));
+  expect(dlg.getByText(t('profNew'))).toBeInTheDocument();
+  expect(dlg.getByText(t('profIconHint'))).toBeInTheDocument();
+  expect(dlg.getAllByRole('radio', { name: /^#/ }).map((r) => r.getAttribute('aria-label'))).toEqual([...PALETTE]);
+  expect(dlg.getByRole('radio', { name: t('profEmpty') })).toBeChecked();
+  expect(dlg.getByRole('button', { name: t('profCreate') })).toBeDisabled(); // no name yet
+  fireEvent.change(dlg.getByLabelText(t('profName')), { target: { value: ' Studio ' } });
+  fireEvent.click(dlg.getByRole('radio', { name: PALETTE[2]! }));
+  fireEvent.click(dlg.getByRole('radio', { name: t('profCopy', 'Personal') }));
+  fireEvent.click(dlg.getByRole('button', { name: t('profCreate') }));
+  await waitFor(() => expect(posted('/system/profiles/save')).toEqual([{ name: 'Studio', colour: PALETTE[2], copyMain: true }]));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(calls.filter((c) => c.url === '/system/profiles').length).toBeGreaterThan(1); // the list is read again
+});
+
+it('Delete…: lists its projects, Remove from the list (default) or Move to “<main>”', async () => {
+  await setup();
+  fireEvent.click(within(screen.getAllByRole('listitem')[1]!).getByRole('button', { name: t('profDelete') }));
+  const dlg = within(await screen.findByRole('dialog'));
+  expect(dlg.getByText(t('profDeleteQ', 'Work'))).toBeInTheDocument();
+  expect(dlg.getByText(t('profProjects', 'billing, work-api'))).toBeInTheDocument();
+  expect(dlg.getByRole('radio', { name: t('profRemove') })).toBeChecked();
+  fireEvent.click(dlg.getByRole('radio', { name: t('profMoveTo', 'Personal') }));
+  fireEvent.click(dlg.getByRole('button', { name: t('del') }));
+  await waitFor(() => expect(posted('/system/profiles/delete')).toEqual([{ id: 'abc123', projects: 'main' }]));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(nav.go).not.toHaveBeenCalled(); // not this window's profile
+});
+
+it('deleting the current window\'s profile sends the page Home, after the delete only', async () => {
+  list = { ...list, running: [row('/tmp/work-api', WORK, true)] };
+  del = () => new Response('busy', { status: 409 });
+  await setup();
+  const open = async () => {
+    fireEvent.click(within(screen.getAllByRole('listitem')[1]!).getByRole('button', { name: t('profDelete') }));
+    return within(await screen.findByRole('dialog'));
+  };
+  fireEvent.click((await open()).getByRole('button', { name: t('del') }));
+  await waitFor(() => expect(getToasts().some((x) => x.title === t('profBusy'))).toBe(true));
+  expect(nav.go).not.toHaveBeenCalled();
+  del = () => Response.json({ moved: { claude: 0, codex: 0 } });
+  fireEvent.click((await screen.findAllByRole('button', { name: t('del') })).at(-1)!);
+  await waitFor(() => expect(nav.go).toHaveBeenCalledWith('/'));
+});
+
+it('a delete refused over Codex conversations says to choose Remove', async () => {
+  del = () => Response.json({ codexKept: 2 }, { status: 409 });
+  await setup();
+  fireEvent.click(within(screen.getAllByRole('listitem')[1]!).getByRole('button', { name: t('profDelete') }));
+  fireEvent.click(await screen.findByRole('button', { name: t('del') }));
+  await waitFor(() => expect(getToasts().some((x) => x.title === t('profCodexDelete'))).toBe(true));
+});
+
+it('a picked icon is sent once the profile is saved', async () => {
+  await setup();
+  fireEvent.click(screen.getByRole('button', { name: t('profAdd') }));
+  const dlg = within(await screen.findByRole('dialog'));
+  fireEvent.change(dlg.getByLabelText(t('profName')), { target: { value: 'Studio' } });
+  fireEvent.change(dlg.getByLabelText(t('profIcon'), { selector: 'input[type=file]' }), { target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] } });
+  expect(dlg.getByText('logo.png')).toBeInTheDocument();
+  fireEvent.click(dlg.getByRole('button', { name: t('profCreate') }));
+  await waitFor(() => expect(calls.some((c) => c.url === '/system/profiles/icon?id=new001' && c.method === 'PUT')).toBe(true));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
+
+it('a name already taken is said in the dialog, which stays', async () => {
+  vi.mocked(fetch).mockImplementation(async (u) => String(u) === '/system/profiles/save' ? new Response('name taken', { status: 400 }) : String(u) === '/system/profiles' ? Response.json({ profiles }) : new Response('[]'));
+  await setup();
+  fireEvent.click(within(screen.getAllByRole('listitem')[1]!).getByRole('button', { name: t('profEdit') }));
+  const dlg = within(await screen.findByRole('dialog'));
+  fireEvent.change(dlg.getByLabelText(t('profName')), { target: { value: 'personal' } });
+  fireEvent.click(dlg.getByRole('button', { name: t('save') }));
+  expect(await dlg.findByRole('alert')).toHaveTextContent(t('profNameTaken'));
+});

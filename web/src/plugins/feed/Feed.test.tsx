@@ -76,6 +76,21 @@ it('permission buttons dispatch answerPermission and the card shows the answer',
   expect(screen.getByText('✓ allowed')).toBeInTheDocument();
 });
 
+it('nb_move_session renders «Conversation from “Personal”» with Move to “Work” and New conversation (issue 776)', () => {
+  const { store, sent } = setup();
+  const tag = (id: string, name: string) => ({ id, name, colour: '#4f7cff', icon: null });
+  const input = { from: tag('main', 'Personal'), to: tag('abc123', 'Work'), session: 's1', fork: false };
+  act(() => { store.dispatch(serverEvent({ kind: 'permission', id: 'nb1', toolName: 'nb_move_session', input, ts: 1 })); });
+  expect(screen.getByText('Conversation from “Personal”')).toBeInTheDocument();
+  expect(screen.queryByText(/"session"/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Move to “Work”' }));
+  expect(sent).toContainEqual({ type: 'permission', id: 'nb1', allow: true });
+  act(() => { store.dispatch(serverEvent({ kind: 'permission', id: 'nb2', toolName: 'nb_move_session', input: { ...input, fork: true }, ts: 2 })); });
+  fireEvent.click(screen.getByRole('button', { name: 'Copy to “Work”' }));
+  fireEvent.click(screen.getAllByRole('button', { name: 'New conversation' }).at(-1)!);
+  expect(sent.slice(-2)).toEqual([{ type: 'permission', id: 'nb2', allow: true }, { type: 'permission', id: 'nb2', allow: false }]);
+});
+
 it('an empty chat shows a prompt to start, gone after the first message', () => {
   const { store, view } = setup();
   expect(view.container.querySelector('[data-kind="empty"]')).toHaveTextContent('Write to the agent to get started');

@@ -3,7 +3,7 @@
 // open asks, oldest first, answered here (answerAsk); one of another server or computer has none and offers to open it.
 import { useState } from 'react';
 import type { InteractionAnswer } from '@nota-bene/shared';
-import { useT, ago, toast } from '@/sdk';
+import { useT, ago, toast, useRegistry } from '@/sdk';
 import { AgentIcon, PermissionCard } from '@/sdk/ui';
 import { answerAsk, enterProject, openStarter, PROVIDER_LABEL, useProjects, type RunningRow } from './api.ts';
 import { folderOf, STATE_KEY, Tile } from './Tile.tsx';
@@ -63,6 +63,7 @@ export function Inbox() {
 
 function Item({ r, group, onAnswer }: { r: RunningRow; group: Group; onAnswer(r: RunningRow, id: string, allow: boolean, response?: InteractionAnswer): Promise<void> }) {
   const t = useT();
+  const { asks } = useRegistry();
   const folder = folderOf(r.root);
   const line = group === 'unread' ? r.last?.text : group === 'working' ? r.title ?? r.last?.text : null;
   return (
@@ -77,7 +78,7 @@ function Item({ r, group, onAnswer }: { r: RunningRow; group: Group; onAnswer(r:
       </button>
       {line && <p className="mt-1.5 line-clamp-2 pl-[42px] text-xs text-muted-foreground">{line}</p>}
       {group === 'waiting' && (r.asks?.length
-        ? <div className="pl-[42px]">{r.asks.map((a) => <PermissionCard key={a.id} ask={a} onAnswer={(allow, res) => void onAnswer(r, a.id, allow, res)} />)}</div>
+        ? <div className="pl-[42px]">{r.asks.map((a) => <PermissionCard key={a.id} ask={a} {...(asks.has(a.toolName) ? { view: asks.get(a.toolName)!.view } : {})} onAnswer={(allow, res) => void onAnswer(r, a.id, allow, res)} />)}</div>
         : <div className="mt-2 pl-[42px]"><button type="button" onClick={() => void enterProject(r)} className={`${btn} border border-border text-foreground hover:bg-muted`}>{t('inboxOpen')}</button></div>)}
     </div>
   );

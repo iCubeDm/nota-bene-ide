@@ -4,7 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { ProfileTag } from '@nota-bene/shared';
+import { PALETTE, type ProfileTag } from '@nota-bene/shared';
 import type { AgentProvider } from './agent/provider.ts';
 import { updateJson } from './atomicFile.ts';
 import { realpathNative } from './platform.ts';
@@ -16,7 +16,7 @@ export type ProfileId = string;
 export type Profile = { id: ProfileId; name: string; colour: string; icon?: string };
 
 export const MAIN: ProfileId = 'main';
-export const PALETTE: readonly string[] = ['#4f7cff', '#2fa37a', '#d9822b', '#c7457a', '#8a63d2', '#3aa6b9', '#b8a12d', '#7a7f87'];
+export { PALETTE };
 /** omp's config folder variable; unverified (issue 781), so it lives here alone. */
 export const OMP_DIR_VAR = 'PI_CODING_AGENT_DIR';
 

@@ -197,7 +197,7 @@ it('About names the agent of the window where a log would be', async () => {
 it('the sections and the Defaults rows keep their order, whichever plugin registers them (issue 511)', async () => {
   setup();
   await screen.findByText('v0.9-12-gabc');
-  expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Storage', 'Voice messages (Whisper)', 'Defaults', 'Themes', 'About']);
+  expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Storage', 'Profiles', 'Voice messages (Whisper)', 'Defaults', 'Themes', 'About']);
   const defaults = screen.getByRole('heading', { name: 'Defaults' }).closest('section')!;
   await within(defaults).findByRole('combobox', { name: 'Agent mode for projects without their own' });
   const labels = [...defaults.querySelectorAll('.w-56')].map((n) => n.textContent);

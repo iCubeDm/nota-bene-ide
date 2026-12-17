@@ -14,6 +14,9 @@ export type LastMessage = {
 /** Issue 776: the profile a project folder belongs to, as a row shows it. `icon`: the version of its picture; null when it has none. */
 export type ProfileTag = { id: string; name: string; colour: string; icon: string | null };
 
+/** The colours a profile may have (the server refuses any other); the web's swatches are these. */
+export const PALETTE: readonly string[] = ['#4f7cff', '#2fa37a', '#d9822b', '#c7457a', '#8a63d2', '#3aa6b9', '#b8a12d', '#7a7f87'];
+
 /**
  * One agent (once: one window) as the host stream lists it. `port`, `provider` and `root` are always there; every other field may be
  * missing (the host could not read the window's /info that time, or an older host).

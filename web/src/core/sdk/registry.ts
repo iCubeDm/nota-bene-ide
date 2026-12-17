@@ -106,6 +106,15 @@ export interface ToolRenderer {
   render: FC<{ item: ToolItem; open: boolean; panelId: string; comments: number; busy: boolean; onToggle(): void }>;
 }
 
+/**
+ * How the permission card words one tool's ask (issue 776): its title and button labels in place of "Allow <tool>?" over the
+ * raw input. `view` runs in the card's render, so the words follow the page's language. A tool is worded by one plugin only.
+ */
+export interface AskView {
+  toolName: string;
+  view(input: Record<string, unknown>): { title: string; allow: string; deny: string };
+}
+
 /** A part of a user message's body under its header line (a recording, the text, the images, the comments it carried), by ascending order. */
 export interface UserPart {
   id: string;
@@ -270,7 +279,7 @@ export interface Services {
   media: MediaService;
 }
 /** What a plugin contributes besides its services: every other key of a plugin is a service. */
-const CONTRIBUTIONS = new Set(['id', 'slices', 'middleware', 'listeners', 'pause', 'tabs', 'slots', 'commands', 'feed', 'tools', 'userParts',
+const CONTRIBUTIONS = new Set(['id', 'slices', 'middleware', 'listeners', 'pause', 'tabs', 'slots', 'commands', 'feed', 'tools', 'asks', 'userParts',
   'fileViews', 'anchorViews', 'sendParts', 'settings', 'resources', 'codeBlocks', 'treeActions']);
 
 /**
@@ -339,6 +348,7 @@ export interface Registry extends Partial<Services> {
   commands: readonly Command[];
   feed: ReadonlyMap<FeedKind, AnyFeedRenderer>;
   tools: readonly ToolRenderer[];
+  asks: ReadonlyMap<string, AskView>;
   /** by ascending order */
   userParts: readonly UserPart[];
   /** by ascending order */
@@ -384,6 +394,11 @@ export function buildRegistry(plugins: readonly Plugin[], core: readonly Command
   for (const r of plugins.flatMap((p) => p.feed ?? [])) {
     if (feed.has(r.kind)) throw new Error(`registry: the feed item kind "${r.kind}" is drawn twice`);
     feed.set(r.kind, r);
+  }
+  const asks = new Map<string, AskView>();
+  for (const a of plugins.flatMap((p) => p.asks ?? [])) {
+    if (asks.has(a.toolName)) throw new Error(`registry: the ask of "${a.toolName}" is worded twice`);
+    asks.set(a.toolName, a);
   }
   const userParts: UserPart[] = [];
   for (const u of plugins.flatMap((p) => p.userParts ?? [])) {
@@ -439,7 +454,7 @@ export function buildRegistry(plugins: readonly Plugin[], core: readonly Command
   }
   return Object.freeze({
     tabs, slots, commands: Object.freeze(commands.sort((a, b) => a.order - b.order)),
-    feed, tools: Object.freeze(plugins.flatMap((p) => p.tools ?? [])), userParts: Object.freeze(userParts.sort((a, b) => a.order - b.order)),
+    feed, tools: Object.freeze(plugins.flatMap((p) => p.tools ?? [])), asks, userParts: Object.freeze(userParts.sort((a, b) => a.order - b.order)),
     fileViews: Object.freeze(fileViews.sort((a, b) => a.order - b.order)), anchorViews,
     sendParts: Object.freeze(sendParts.sort((a, b) => a.order - b.order)),
     settings: Object.freeze(settings.sort((a, b) => a.order - b.order)), resources,
