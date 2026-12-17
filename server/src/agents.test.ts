@@ -7,7 +7,8 @@ import WebSocket from 'ws';
 import type { ServerEvent } from '@nota-bene/shared';
 import { fakeBackend } from './agent/fake.ts';
 import { CONTROL_HEADER, controlToken } from './system.ts';
-import { ProfileStore } from './profiles.ts';
+import { projectFolder } from './agent/claude/times.ts';
+import { ProfileStore, profileDirs } from './profiles.ts';
 import { readKeptAgents } from './windows.ts';
 import { startServer } from './server.ts';
 import { launchServer } from './testing.ts';
@@ -492,4 +493,42 @@ describe('issue 776: a folder whose profile is gone opens no agent, and only tha
     expect([r.status, await r.text()]).toEqual([400, "This folder's profile is gone. Move the project to a profile in Settings → Profiles."]);
     expect(await agents(s.url)).toEqual([]);
   });
+});
+
+it("issue 776: a project's move waits for its agent's CLI to exit, so what it writes as it exits moves too", async () => {
+  const S1 = '11111111-1111-4111-8111-111111111111';
+  const root = path.join(tmp, 'a');
+  const store = new ProfileStore();
+  const [one, two] = [store.create({ name: 'One', colour: '#2fa37a' }), store.create({ name: 'Two', colour: '#3b82f6' })];
+  store.assign(root, one.id);
+  const folder = (id: string) => path.join(profileDirs(id)!.claude, 'projects', projectFolder(root));
+  fs.mkdirSync(folder(one.id), { recursive: true });
+  fs.writeFileSync(path.join(folder(one.id), `${S1}.jsonl`), '{"type":"user"}\n');
+  // as the Claude CLI does: after close() returns, it exits a moment later and appends its last lines to the session's
+  // transcript, under the profile it started with
+  const backends = (_p: unknown, cwd: string) => {
+    const b = fakeBackend([{ text: 'ok' }]);
+    const dir = folder(new ProfileStore().resolve(cwd));
+    const start = b.start;
+    b.start = (o) => {
+      const s = start(o);
+      const close = s.close.bind(s);
+      s.close = () => {
+        close();
+        return new Promise<void>((exited) => setTimeout(() => { fs.mkdirSync(dir, { recursive: true }); fs.appendFileSync(path.join(dir, `${S1}.jsonl`), '{"type":"last-prompt"}\n'); exited(); }, 100));
+      };
+      return s;
+    };
+    return b;
+  };
+  const s = await startServer({ insecureNoAuth: true, cwd: root, port: 0, webDist: path.join(tmp, 'dist'), backends });
+  closers.push(s.close);
+  const tab = await socket((await firstAgent(s.url)).url);
+  tab.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'hi' })); // the agent's CLI runs from its first send
+  await until(() => tab.events.some((e) => e.kind === 'user' && e.id === 'u1'));
+  const r = await fetch(`${s.url}/system/profiles/move`, { method: 'POST', headers: { origin: s.url, 'content-type': 'application/json' }, body: JSON.stringify({ root, id: two.id }) });
+  expect(r.status).toBe(200);
+  await new Promise((ok) => setTimeout(ok, 300)); // a late exit would have written by now
+  expect(fs.existsSync(path.join(folder(one.id), `${S1}.jsonl`))).toBe(false);
+  expect(fs.readFileSync(path.join(folder(two.id), `${S1}.jsonl`), 'utf8')).toBe('{"type":"user"}\n{"type":"last-prompt"}\n');
 });

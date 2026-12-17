@@ -213,14 +213,11 @@ class SdkSession implements AgentSession {
     await this.q.interrupt(); // resolves when idle; real failures reach the session manager
   }
 
-  close(): void {
+  // the CLI writes its last transcript lines as it exits: the SDK's dispose waits for that (capped at 2 s), close() does not
+  async close(): Promise<void> {
     clearTimeout(this.warmup);
     this.input.end();
-    try {
-      this.q.close();
-    } catch {
-      // already closed
-    }
+    await this.q[Symbol.asyncDispose]();
   }
 }
 

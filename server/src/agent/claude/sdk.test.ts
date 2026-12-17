@@ -28,3 +28,17 @@ it("issue 776: a profile's agent runs with its CLAUDE_CONFIG_DIR on top of the s
   expect(env).toMatchObject({ CLAUDE_CONFIG_DIR: '/state/profiles/w/claude', PATH: process.env.PATH });
   expect(start(sdkBackend())).toBeUndefined();
 });
+
+it("issue 776: close resolves once the CLI has exited (the SDK's dispose waits for it), so its exit writes land before a move", async () => {
+  let exit!: () => void;
+  const exited = new Promise<void>((r) => { exit = r; });
+  sdkQuery.mockImplementationOnce(() => ({ close() {}, [Symbol.asyncDispose]: () => exited }) as never);
+  const s = sdkBackend().start({ cwd: '/project', permissionMode: 'default', ask: async () => true });
+  let closed = false;
+  const closing = Promise.resolve(s.close()).then(() => { closed = true; });
+  await new Promise((r) => setTimeout(r, 20));
+  expect(closed).toBe(false);
+  exit();
+  await closing;
+  expect(closed).toBe(true);
+});

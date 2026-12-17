@@ -40,7 +40,8 @@ export interface AgentSession<M = Mode, E = EffortLevel> {
   backgroundTask(toolUseId: string): Promise<boolean>;
   /** The end of a background shell / Monitor task's output (the CLI keeps the last 8 KiB, escape sequences included). Rejects for any other task. */
   taskOutput(taskId: string): Promise<{ output: string; totalBytes: number; truncated: boolean }>;
-  close(): void;
+  /** Its promise, if any, settles once the agent's process has exited and written what it writes as it exits (issue 776). */
+  close(): void | Promise<void>;
 }
 
 /** One entry of the CLI's session list (the fields of the SDK's SDKSessionInfo we read). */

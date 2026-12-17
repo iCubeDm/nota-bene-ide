@@ -199,7 +199,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       // a voice message whose transcript failed never reaches the agent: the comments it carried are pending again
       onDropped: (id) => { store.markPending(manager.info().id, id); broadcastComments(); },
     });
-    undo.push(() => { manager.close(); void a.backend.close?.().catch(() => {}); });
+    undo.push(() => { void manager.close(); void a.backend.close?.().catch(() => {}); });
     const store = new CommentStore({ dir: path.join(agent.stateDir, 'comments') });
     // comments are live state, not history: never stored in the replay, a new socket gets the set directly
     const currentComments = () => store.get(manager.info().id);
@@ -898,13 +898,13 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       order.stop();
       turnMarks.freeze(); // a stop (SIGTERM, ⏻) during a turn keeps its mark: the close ends the turn
       try { drafts.flush(); } catch (e) { reportError(hub, 'draft', e); }
-      manager.close();
+      const managerClose = manager.close(); // the agent's process gone: nothing of it writes after (a profile's move, issue 776)
       const backendClose = a.backend.close?.().catch((e) => reportError(hub, 'backend-close', e));
       cutExporter.dispose();
       cutPeaks.dispose();
       cutReverse.dispose();
       for (const c of wss.clients) c.terminate();
-      wss.close(() => { void Promise.resolve(backendClose).then(() => resolve()); });
+      wss.close(() => { void Promise.all([managerClose, backendClose]).then(() => resolve()); });
     }));
     return {
       id: a.id,

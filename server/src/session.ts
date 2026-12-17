@@ -511,7 +511,7 @@ export async function createSessionManager(o: SessionOptions): Promise<SessionMa
       stats.stop();
       idle.stop();
       titles.stop();
-      slot.close(() => permissions.denyAll());
+      return slot.close(() => permissions.denyAll());
     },
     onSessionId: (cb) => who.onId(cb),
   };

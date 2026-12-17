@@ -80,8 +80,8 @@ export type SessionManager = {
   stats(): Stats;
   /** A socket attached: the stats catch up when the skipped 5-minute ticks left them stale. */
   clientAttached(): void;
-  /** Stops the stats timers and closes the agent. Idempotent. */
-  close(): void;
+  /** Stops the stats timers and closes the agent; settles once the agent has exited. Idempotent. */
+  close(): Promise<void>;
   /** Called whenever the session id changes to a real id (first init, or a different id after resume/restart). */
   onSessionId(cb: (id: string, prev: string | null) => void): void;
 };
