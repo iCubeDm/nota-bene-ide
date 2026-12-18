@@ -107,6 +107,17 @@ export class UsageStore {
     updateJson(this.path(`${this.provider}.moved.json`), (d) => ({ ...(d && typeof d === 'object' ? d : {}), ...files }), { mode: 0o600 });
   }
 
+  /** Drops the marks of `files`: one that did not come in after all, or went on to another account's store. */
+  dropMoved(files: readonly string[]): void {
+    const file = this.path(`${this.provider}.moved.json`);
+    if (!files.length || !fs.existsSync(file)) return;
+    updateJson(file, (d) => {
+      const next = { ...(d && typeof d === 'object' ? d : {}) } as Record<string, number>;
+      for (const f of files) delete next[f];
+      return next;
+    }, { mode: 0o600 });
+  }
+
   /** One window imports at a time; a lock left by a dead one goes stale. Returns the release, or null if another holds it. */
   lock(staleMs: number, now: number = Date.now()): { touch(): void; release(): void } | null {
     this.ensure();

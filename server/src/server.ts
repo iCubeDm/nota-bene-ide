@@ -268,12 +268,14 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
     let closing: Promise<void> | null = null;
     /**
      * issue 776: the profile a Claude session to resume is in when that is not its folder's (`/nb fork` from a terminal of
-     * another profile): its transcript under main's or another profile's folder. null: the folder's own, or none has it
+     * another profile): its transcript under main's or another profile's folder. null: the folder's own, or none has it.
+     * A fork looks in the others first: the folder's own may be the copy of an earlier fork, and its terminal went on
      */
-    const heldIn = (root: string, session: string): { from: ProfileId; to: ProfileId } | null => {
+    const heldIn = (root: string, session: string, fork: boolean): { from: ProfileId; to: ProfileId } | null => {
       let to: ProfileId;
       try { to = profiles.resolve(root); } catch { return null; } // such a folder opens no agent at all
-      const from = sessionProfile(root, session, [to, ...profiles.list().map((p) => p.id)]);
+      const others = profiles.list().map((p) => p.id).filter((id) => id !== to);
+      const from = sessionProfile(root, session, fork ? [...others, to] : [to, ...others]);
       return from && from !== to ? { from, to } : null;
     };
     /**
@@ -288,7 +290,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
         // all or nothing: what the target has already (or, for a move, another volume) brings nothing over
         const blocked = fork ? copySession(root, h.from, h.to, session) : moveBlockers(root, h.from, h.to, {}, session);
         if (blocked.length) throw new Error(`the conversation cannot be brought over: ${blocked.join(', ')}`);
-        const kept = fork ? [] : moveSessions(root, h.from, h.to, {}, session).kept;
+        const kept = fork ? [] : (await moveSessions(root, h.from, h.to, {}, session)).kept;
         // what the pre-scan cannot foresee (EACCES part-way) stays and is said; what moved opens
         if (kept.length) reportError(a.hub, 'nb_move_session', new Error(`left in place: ${kept.join(', ')}`));
       } catch (e) {
@@ -303,7 +305,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       let id = x.id ?? '';
       while (!id || agents.has(id)) id = newAgentId(x.provider);
       // a held session is not opened behind the person's back: the agent starts a new conversation, its feed asks first
-      const held = x.provider === 'claude' && x.resume ? heldIn(x.cwd, x.resume) : null;
+      const held = x.provider === 'claude' && x.resume ? heldIn(x.cwd, x.resume, x.fork === true) : null;
       const target = x.resume && !held ? { resume: x.resume, ...(x.fork ? { fork: true } : {}) } : {};
       const added = await startAgent(s, { agent: agentContext(x.provider), id, cwd: x.cwd, backend: x.backend, ...target, ...o.usage?.(x.provider, x.cwd) });
       if (closing || exiting) {

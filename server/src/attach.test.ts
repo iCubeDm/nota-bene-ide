@@ -136,7 +136,7 @@ async function nbServer(ids: string[], turns: FakeTurn[] = []) {
     closers.push(async () => { ws.terminate(); });
     return { ws, events };
   };
-  return { work, b, file, put, fakes, open, card, answer, page };
+  return { url: s.url, work, b, file, put, fakes, open, card, answer, page };
 }
 const until = async (ok: () => boolean) => { for (let i = 0; !ok(); i++) { if (i > 300) throw new Error('timeout'); await new Promise((r) => setTimeout(r, 10)); } };
 const ids = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444'] as const;
@@ -186,6 +186,27 @@ it('a /nb session from another profile opens behind nb_move_session; allow moves
   const four = await t.open(here, true);
   expect(await t.card(four)).toBeUndefined();
   expect(t.fakes[3]!.starts).toEqual([expect.objectContaining({ resume: here, fork: true })]);
+});
+
+it('a later /nb fork of the same terminal session brings what the terminal has now, not the older copy', async () => {
+  const [forked, spare] = ids;
+  const t = await nbServer([forked, spare]);
+  t.put('work', `${forked}.jsonl`);
+  const agents: string[] = [];
+  const fork = async (n: number) => {
+    const agent = await t.open(forked, true);
+    agents.push(agent);
+    const ask = await t.card(agent);
+    expect(ask?.input.fork).toBe(true);
+    expect((await t.answer(agent, ask!.id, true)).status).toBe(200);
+    await until(() => t.fakes[n]!.starts.length === 2);
+    expect(t.fakes[n]!.starts[1]).toMatchObject({ resume: forked, fork: true });
+  };
+  await fork(0);
+  expect((await fetch(`${t.url}/a/${agents[0]}/control/close`, { method: 'POST', headers: { [CONTROL_HEADER]: controlToken() } })).status).toBe(200);
+  fs.appendFileSync(t.file('work', `${forked}.jsonl`), 'the terminal went on\n');
+  await fork(1);
+  expect(fs.readFileSync(t.file('main', `${forked}.jsonl`), 'utf8')).toBe(`work ${forked}.jsonl\nthe terminal went on\n`);
 });
 
 it('nb_move_session: a clash, or an agent busy when Allow comes, brings nothing over and says so', async () => {

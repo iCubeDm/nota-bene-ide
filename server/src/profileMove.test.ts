@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { projectFolder } from './agent/claude/times.ts';
 import { EventHub } from './hub.ts';
-import { copySession, moveSessions } from './profileMove.ts';
+import { copySession, moveBlockers, moveSessions } from './profileMove.ts';
 import { profileRoutes } from './profileRoutes.ts';
 import { MAIN, PALETTE, ProfileStore, profileDirs } from './profiles.ts';
 import { ProjectIconStore } from './projectIcon.ts';
@@ -46,7 +46,7 @@ const trashed = (kind: string, name: string) => {
   return fs.existsSync(dir) && fs.readdirSync(dir).some((stamp) => fs.existsSync(path.join(dir, stamp, name)));
 };
 
-async function serve(o: { working?: (root: string) => boolean; signOut?: (p: 'claude' | 'codex', env: Record<string, string>) => Promise<void>; cli?: true } = {}) {
+async function serve(o: { working?: (root: string) => boolean; stopFails?: string; signOut?: (p: 'claude' | 'codex', env: Record<string, string>) => Promise<void>; cli?: true } = {}) {
   const profiles = new ProfileStore(base);
   const icons = new ProjectIconStore({ dir: path.join(base, 'profile-icons'), plain: true });
   const hub = new EventHub();
@@ -56,7 +56,11 @@ async function serve(o: { working?: (root: string) => boolean; signOut?: (p: 'cl
     profiles, icons, base, main,
     agents: {
       working: (r) => o.working?.(r) ?? false,
-      stop: async (r) => { calls.push(`stop ${r}`); return async (again) => void (again && calls.push(`reopen ${r}`)); },
+      stop: async (r) => {
+        if (r === o.stopFails) throw new Error('the agent did not stop');
+        calls.push(`stop ${r}`);
+        return async (again) => void (again && calls.push(`reopen ${r}`));
+      },
     },
     ...(o.cli ? {} : { signOut: async (p: 'claude' | 'codex', env: Record<string, string>) => { signOuts.push([p, env]); await o.signOut?.(p, env); } }),
   })(hub);
@@ -68,13 +72,13 @@ async function serve(o: { working?: (root: string) => boolean; signOut?: (p: 'cl
   return { url, post, profiles, icons, calls, signOuts };
 }
 
-it('moveSessions moves a Claude transcript and its subagent folder, leaves none behind', () => {
+it('moveSessions moves a Claude transcript and its subagent folder, leaves none behind', async () => {
   const work = new ProfileStore(base).create({ name: 'Work', colour: PALETTE[1] });
   const from = path.join(main.claude, 'projects', projectFolder(root));
   put(path.join(from, `${S1}.jsonl`), 'transcript');
   put(path.join(from, S1, 'subagents', 'agent-a.jsonl'), 'sub');
   put(path.join(main.claude, 'projects', projectFolder('/tmp/other'), 'o.jsonl')); // another folder's stays
-  const moved = moveSessions(root, MAIN, work.id, { base, main });
+  const moved = await moveSessions(root, MAIN, work.id, { base, main });
   expect(moved).toMatchObject({ claude: 1, codex: 0 });
   const to = path.join(profileDirs(work.id, base)!.claude, 'projects', projectFolder(root));
   expect(fs.readFileSync(path.join(to, `${S1}.jsonl`), 'utf8')).toBe('transcript');
@@ -83,18 +87,20 @@ it('moveSessions moves a Claude transcript and its subagent folder, leaves none 
   expect(fs.existsSync(path.join(main.claude, 'projects', projectFolder('/tmp/other'), 'o.jsonl'))).toBe(true);
   // a same-named file in the target is never overwritten: the source stays and is reported
   put(path.join(from, `${S1}.jsonl`), 'again');
-  const again = moveSessions(root, MAIN, work.id, { base, main });
+  const again = await moveSessions(root, MAIN, work.id, { base, main });
   expect(again.claude).toBe(0);
   expect(again.kept).toEqual([path.join(from, `${S1}.jsonl`)]);
   expect(fs.readFileSync(path.join(to, `${S1}.jsonl`), 'utf8')).toBe('transcript');
+  // and the target account's mark of it stays the one of the file that came in
+  expect(new UsageStore('claude', profileDirs(work.id, base)!.usage).readMoved()[path.join(to, `${S1}.jsonl`)]).toBe('transcript'.length);
 });
 
-it('leaves the Codex rollouts in place and counts only that folder\'s', () => {
+it('leaves the Codex rollouts in place and counts only that folder\'s', async () => {
   const work = new ProfileStore(base).create({ name: 'Work', colour: PALETTE[1] });
   const day = path.join('sessions', '2026', '12', '17');
   put(path.join(main.codex, day, 'rollout-a.jsonl'), rollout(root, 'a'));
   put(path.join(main.codex, day, 'rollout-b.jsonl'), rollout('/tmp/other', 'b'));
-  const moved = moveSessions(root, MAIN, work.id, { base, main });
+  const moved = await moveSessions(root, MAIN, work.id, { base, main });
   // Codex indexes its threads in its own database: a moved file would not be listed (issue 781)
   expect(moved).toEqual({ claude: 0, codex: 0, codexKept: 1, kept: [] });
   expect(fs.existsSync(path.join(profileDirs(work.id, base)!.codex, day, 'rollout-a.jsonl'))).toBe(false);
@@ -245,6 +251,19 @@ it('delete with remove that fails part-way leaves the folders in the profile: th
   expect(s.calls).toEqual([`stop ${root}`, `reopen ${root}`]);
 });
 
+it('a delete whose stop fails part-way brings back the agents it stopped', async () => {
+  const other = path.join(tmp, 'other');
+  const s = await serve({ stopFails: other });
+  const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+  s.profiles.assign(root, work.id);
+  s.profiles.assign(other, work.id);
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const r = await s.post('/system/profiles/delete', { id: work.id, projects: 'remove' });
+  expect(r.status).toBe(500);
+  expect(s.profiles.get(work.id)).not.toBeNull();
+  expect(s.calls).toEqual([`stop ${root}`, `reopen ${root}`]);
+});
+
 it.skipIf(process.platform === 'win32')('delete signs Claude out with the binary its sign-in runs, not a `claude` on PATH', async () => {
   const said = path.join(tmp, 'said');
   const script = (name: string) => {
@@ -279,7 +298,7 @@ it("a moved or copied session counts once: the target account's usage reads only
   const personal = new UsageStore('claude', path.join(base, 'usage'));
   expect(await importUsage(personal, claudeSource(path.join(main.claude, 'projects')))).toBe(true);
   expect(copySession(root, MAIN, work.id, S2, { base, main })).toEqual([]);
-  moveSessions(root, MAIN, work.id, { base, main }, S1);
+  await moveSessions(root, MAIN, work.id, { base, main }, S1);
   const dirs = profileDirs(work.id, base)!;
   const to = path.join(dirs.claude, 'projects', projectFolder(root));
   fs.appendFileSync(path.join(to, `${S1}.jsonl`), call('m4'));
@@ -288,8 +307,111 @@ it("a moved or copied session counts once: the target account's usage reads only
   expect(await importUsage(store, claudeSource(path.join(dirs.claude, 'projects')))).toBe(true);
   expect(await ids(store)).toEqual(['m4', 'm5']);
   // and back: what Work counted there is not Personal's
-  moveSessions(root, work.id, MAIN, { base, main }, S1);
+  await moveSessions(root, work.id, MAIN, { base, main }, S1);
   fs.appendFileSync(path.join(from, `${S1}.jsonl`), call('m6'));
   expect(await importUsage(personal, claudeSource(path.join(main.claude, 'projects')))).toBe(true);
   expect(await ids(new UsageStore('claude', path.join(base, 'usage')))).toEqual(['m1', 'm2', 'm3', 'm6']);
+});
+
+it('copySession copies the transcript, its subagent folder and its checkpoints, all or nothing; the source stays', () => {
+  const S2 = '22222222-2222-4222-8222-222222222222';
+  const work = new ProfileStore(base).create({ name: 'Work', colour: PALETTE[1] });
+  const from = path.join(main.claude, 'projects', projectFolder(root));
+  const w = profileDirs(work.id, base)!.claude;
+  const to = path.join(w, 'projects', projectFolder(root));
+  put(path.join(from, `${S1}.jsonl`), 'transcript');
+  put(path.join(from, S1, 'subagents', 'agent-a.jsonl'), 'sub');
+  put(path.join(main.claude, 'file-history', S1, 'a@v1'), 'before');
+  put(path.join(main.claude, 'tasks', S1, '1.json'), '{}');
+  put(path.join(from, `${S2}.jsonl`), 'other');
+  put(path.join(main.claude, 'file-history', S2, 'b@v1'), 'other');
+  expect(copySession(root, MAIN, work.id, S1, { base, main })).toEqual([]);
+  expect(fs.readFileSync(path.join(to, `${S1}.jsonl`), 'utf8')).toBe('transcript');
+  expect(fs.readFileSync(path.join(to, S1, 'subagents', 'agent-a.jsonl'), 'utf8')).toBe('sub');
+  expect(fs.readFileSync(path.join(w, 'file-history', S1, 'a@v1'), 'utf8')).toBe('before');
+  expect(fs.existsSync(path.join(w, 'tasks', S1, '1.json'))).toBe(true);
+  expect([fs.existsSync(path.join(to, `${S2}.jsonl`)), fs.existsSync(path.join(w, 'file-history', S2))]).toEqual([false, false]);
+  expect(fs.readFileSync(path.join(from, `${S1}.jsonl`), 'utf8')).toBe('transcript');
+  expect(fs.existsSync(path.join(main.claude, 'file-history', S1, 'a@v1'))).toBe(true);
+  // a later copy brings what the source has now over the older copy (a terminal went on with it)
+  fs.appendFileSync(path.join(from, `${S1}.jsonl`), ' and more');
+  put(path.join(main.claude, 'file-history', S1, 'a@v2'), 'after');
+  expect(copySession(root, MAIN, work.id, S1, { base, main })).toEqual([]);
+  expect(fs.readFileSync(path.join(to, `${S1}.jsonl`), 'utf8')).toBe('transcript and more');
+  expect(fs.readFileSync(path.join(w, 'file-history', S1, 'a@v2'), 'utf8')).toBe('after');
+  // a copy that went its own way is not overwritten: nothing is copied, and what is in the way comes back
+  fs.writeFileSync(path.join(to, `${S1}.jsonl`), 'its own');
+  fs.appendFileSync(path.join(from, S1, 'subagents', 'agent-a.jsonl'), ' and more');
+  expect(copySession(root, MAIN, work.id, S1, { base, main })).toEqual([path.join(from, `${S1}.jsonl`)]);
+  expect(fs.readFileSync(path.join(to, `${S1}.jsonl`), 'utf8')).toBe('its own');
+  expect(fs.readFileSync(path.join(to, S1, 'subagents', 'agent-a.jsonl'), 'utf8')).toBe('sub');
+});
+
+it("moveSessions moves the sessions' checkpoints and tasks with them, another session's stay", async () => {
+  const S2 = '22222222-2222-4222-8222-222222222222';
+  const S3 = '33333333-3333-4333-8333-333333333333';
+  const work = new ProfileStore(base).create({ name: 'Work', colour: PALETTE[1] });
+  const from = path.join(main.claude, 'projects', projectFolder(root));
+  const w = profileDirs(work.id, base)!.claude;
+  for (const id of [S1, S2]) {
+    put(path.join(from, `${id}.jsonl`), 'transcript');
+    put(path.join(main.claude, 'file-history', id, 'a@v1'), id);
+    put(path.join(main.claude, 'tasks', id, '1.json'), id);
+  }
+  put(path.join(main.claude, 'file-history', S3, 'a@v1'), 'another folder');
+  await moveSessions(root, MAIN, work.id, { base, main }, S1);
+  expect(fs.readFileSync(path.join(w, 'file-history', S1, 'a@v1'), 'utf8')).toBe(S1);
+  expect(fs.readFileSync(path.join(w, 'tasks', S1, '1.json'), 'utf8')).toBe(S1);
+  expect(fs.existsSync(path.join(main.claude, 'file-history', S1))).toBe(false);
+  expect(fs.existsSync(path.join(w, 'file-history', S2))).toBe(false);
+  await moveSessions(root, MAIN, work.id, { base, main });
+  expect(fs.readFileSync(path.join(w, 'file-history', S2, 'a@v1'), 'utf8')).toBe(S2);
+  expect(fs.readFileSync(path.join(w, 'tasks', S2, '1.json'), 'utf8')).toBe(S2);
+  expect(fs.existsSync(path.join(main.claude, 'tasks', S2))).toBe(false);
+  expect(fs.existsSync(path.join(main.claude, 'file-history', S3, 'a@v1'))).toBe(true);
+  expect(fs.existsSync(path.join(w, 'file-history', S3))).toBe(false);
+});
+
+it('moveBlockers: a source folder on another volume than the target blocks the move', () => {
+  const work = new ProfileStore(base).create({ name: 'Work', colour: PALETTE[1] });
+  const from = path.join(main.claude, 'projects', projectFolder(root));
+  put(path.join(from, `${S1}.jsonl`), 'transcript');
+  expect(moveBlockers(root, MAIN, work.id, { base, main })).toEqual([]);
+  const stat = fs.statSync;
+  vi.spyOn(fs, 'statSync').mockImplementation(((p: fs.PathLike, o?: fs.StatSyncOptions) => {
+    const st = stat(p, o)!;
+    return p === from ? Object.assign(Object.create(Object.getPrototypeOf(st) as object) as fs.Stats, st, { dev: Number(st.dev) + 1 }) : st;
+  }) as typeof fs.statSync);
+  try {
+    expect(moveBlockers(root, MAIN, work.id, { base, main })).toEqual([from]);
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+it('a move marks for the target account only what moved, and the source account counts what it had not read yet', async () => {
+  const work = new ProfileStore(base).create({ name: 'Work', colour: PALETTE[1] });
+  const call = (id: string) => JSON.stringify({ type: 'assistant', timestamp: '2026-12-17T10:00:00.000Z', cwd: '/work/app', message: { id, model: 'opus', usage: { input_tokens: 1, output_tokens: 2 } } }) + '\n';
+  const from = path.join(main.claude, 'projects', projectFolder(root));
+  const dirs = profileDirs(work.id, base)!;
+  const to = path.join(dirs.claude, 'projects', projectFolder(root));
+  put(path.join(from, `${S1}.jsonl`), call('m1')); // Personal never imported it
+  put(path.join(from, S1, 'subagents', 'agent-a.jsonl'), call('m2'));
+  put(path.join(to, S1), 'in the way'); // the subagent folder cannot land: a file has its name
+  const moved = await moveSessions(root, MAIN, work.id, { base, main });
+  expect(moved.kept).toEqual([path.join(from, S1)]);
+  expect(Object.keys(new UsageStore('claude', dirs.usage).readMoved())).toEqual([path.join(to, `${S1}.jsonl`)]);
+  const personal = new UsageStore('claude', path.join(base, 'usage'));
+  expect((await personal.load()).flatMap((r) => (r.k === 'c' ? [r.id] : [])).sort()).toEqual(['m1', 'm2']);
+});
+
+it("a session that moves on leaves no mark in the account it left", async () => {
+  const work = new ProfileStore(base).create({ name: 'Work', colour: PALETTE[1] });
+  put(path.join(main.claude, 'projects', projectFolder(root), `${S1}.jsonl`), 'transcript\n');
+  const dirs = profileDirs(work.id, base)!;
+  await moveSessions(root, MAIN, work.id, { base, main });
+  expect(Object.keys(new UsageStore('claude', dirs.usage).readMoved())).toHaveLength(1);
+  await moveSessions(root, work.id, MAIN, { base, main });
+  expect(new UsageStore('claude', dirs.usage).readMoved()).toEqual({});
+  expect(Object.keys(new UsageStore('claude', path.join(base, 'usage')).readMoved())).toEqual([path.join(main.claude, 'projects', projectFolder(root), `${S1}.jsonl`)]);
 });

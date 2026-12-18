@@ -24,10 +24,36 @@ const CODEX_AUTH_LINE = /^[ \t]*experimental_bearer_token[ \t]*=.*(?:\r?\n|$)/gm
 
 /** Copies what is there and skips what is not; a file already in the target stays as it is, so a re-run is harmless. */
 function copyItems(from: string, to: string, items: string[]): void {
-  for (const item of items) {
-    const src = path.join(from, item);
-    if (!fs.existsSync(src)) continue;
-    fs.cpSync(src, path.join(to, item), { recursive: true, force: false, errorOnExist: false });
+  for (const item of items) copyTree(path.join(from, item), path.join(to, item), new Set());
+}
+
+/**
+ * `src` into `to` with what a link points to, never the link: a linked folder of main's would be shared, and the copy's
+ * writes would go through. A dangling link, and a link to a folder being copied (a loop), are skipped. `within`: the real
+ * paths of the folders being copied.
+ */
+function copyTree(src: string, to: string, within: Set<string>): void {
+  let real: string, st: fs.Stats;
+  try {
+    real = fs.realpathSync(src);
+    st = fs.statSync(real);
+  } catch {
+    return; // not there, dangling, or a loop of links (ELOOP)
+  }
+  if (st.isFile()) return writeCopy(real, to);
+  if (!st.isDirectory() || within.has(real)) return;
+  within.add(real);
+  fs.mkdirSync(to, { recursive: true, mode: 0o700 });
+  for (const n of fs.readdirSync(real)) copyTree(path.join(real, n), path.join(to, n), within);
+  within.delete(real);
+}
+
+/** `from` into a new file `to`; one already there stays as it is. */
+function writeCopy(from: string, to: string): void {
+  try {
+    fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
   }
 }
 

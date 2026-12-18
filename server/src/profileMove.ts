@@ -12,6 +12,7 @@ import { forgetRecent } from './recent.ts';
 import { forgetSeen } from './seen.ts';
 import { stateBaseDir } from './state.ts';
 import { moveToTrash } from './system.ts';
+import { claudeSource, importUsage } from './usage/importer.ts';
 import { usageDir, UsageStore } from './usage/store.ts';
 
 /** Where the profiles' folders are: `base` for the others, `main` for main's (default: the server's own). */
@@ -19,6 +20,8 @@ export type Where = { base?: string; main?: MainFolders };
 
 const realOr = (p: string) => { try { return fs.realpathSync.native(p); } catch { return p; } };
 const folders = (id: ProfileId, o: Where): { claude: string; codex: string } => profileDirs(id, o.base) ?? o.main ?? mainFolders();
+/** Claude's folders of a session outside its project folder, each named by its id: file checkpoints (rewind) and tasks. */
+const SESSION_DIRS = ['file-history', 'tasks'];
 /** Codex keeps a thread in `sessions/`, and in `archived_sessions/` once it is archived. */
 const CODEX_DIRS = ['sessions', 'archived_sessions'];
 const HEAD_MAX = 4 * 2 ** 20;
@@ -72,19 +75,41 @@ function codexRollouts(root: string, codex: string): { rel: string; id: string }
 /** The entries of a project folder that move: all, or session `id`'s alone (its transcript and its subagent folder). */
 const picked = (dir: string, id?: string) => fs.readdirSync(dir).filter((n) => id === undefined || n === `${id}.jsonl` || n === id);
 
-/**
- * The transcripts under `src` and their sizes, by where they land under `dst`, into the usage store of profile `to`
- * before they go: its account reads only what is written after, as the other account counted the rest (issue 776).
- */
-function markMoved(pairs: readonly (readonly [string, string])[], to: ProfileId, o: Where): void {
-  const files: Record<string, number> = {};
+type Pair = readonly [src: string, dst: string];
+
+/** What of `root`'s sessions under Claude folder `a` goes where under `b`: the project folders' entries (all, or session's
+ *  alone), then those sessions' own folders (SESSION_DIRS). */
+function sessionPairs(root: string, a: string, b: string, session?: string): { dirs: string[]; pairs: Pair[]; side: Pair[] } {
+  const dirs = claudeProjects(root, a);
+  const pairs = dirs.flatMap((dir) => picked(dir, session).map((n) => [path.join(dir, n), path.join(b, 'projects', path.basename(dir), n)] as const));
+  const ids = session !== undefined ? [session] : pairs.flatMap(([src]) => (src.endsWith('.jsonl') ? [path.basename(src, '.jsonl')] : []));
+  const side = ids.flatMap((id) => SESSION_DIRS.map((d) => [path.join(a, d, id), path.join(b, d, id)] as const)).filter(([src]) => fs.existsSync(src));
+  return { dirs, pairs, side };
+}
+
+/** The transcripts under each pair's source (a file or a folder), each with where it lands. */
+function transcripts(pairs: readonly Pair[]): Pair[] {
+  const out: Pair[] = [];
   const walk = (src: string, dst: string) => {
     const st = fs.lstatSync(src, { throwIfNoEntry: false });
     if (st?.isDirectory()) for (const n of fs.readdirSync(src)) walk(path.join(src, n), path.join(dst, n));
-    else if (st?.isFile() && src.endsWith('.jsonl')) files[dst] = st.size;
+    else if (st?.isFile() && src.endsWith('.jsonl')) out.push([src, dst]);
   };
   for (const [src, dst] of pairs) walk(src, dst);
-  new UsageStore('claude', usageDir(to, o.base)).addMoved(files);
+  return out;
+}
+
+/**
+ * Transcripts and their sizes, by where they land, into the usage store of profile `to` before they go: its account reads
+ * only what is written after, as the other account counted the rest (issue 776).
+ */
+function markMoved(files: readonly Pair[], to: ProfileId, o: Where): void {
+  const sizes: Record<string, number> = {};
+  for (const [src, dst] of files) {
+    const st = fs.statSync(src, { throwIfNoEntry: false });
+    if (st) sizes[dst] = st.size;
+  }
+  new UsageStore('claude', usageDir(to, o.base)).addMoved(sizes);
 }
 
 /** `src` to `dst`, merging into a folder already there; what cannot go (a same name, a failed rename) stays and lands in `kept`. */
@@ -107,12 +132,27 @@ function moveInto(src: string, dst: string, kept: string[]): boolean {
   return false;
 }
 
-/** What under `src` the target already has, as `moveInto` would meet it (a folder merges, so its entries are looked at). */
-function clashes(src: string, dst: string, out: string[]): void {
+/**
+ * What under `src` the target already has, as `moveInto` would meet it (a folder merges, so its entries are looked at).
+ * `older`: an older copy of a file, its first bytes the same as all of the target's, is not in the way (a copy refreshes it).
+ */
+function clashes(src: string, dst: string, out: string[], older = false): void {
   const there = fs.lstatSync(dst, { throwIfNoEntry: false });
   if (!there) return;
-  if (there.isDirectory() && fs.lstatSync(src).isDirectory()) for (const n of fs.readdirSync(src)) clashes(path.join(src, n), path.join(dst, n), out);
-  else out.push(src);
+  const st = fs.lstatSync(src);
+  if (there.isDirectory() && st.isDirectory()) for (const n of fs.readdirSync(src)) clashes(path.join(src, n), path.join(dst, n), out, older);
+  else if (!(older && there.isFile() && st.isFile() && there.size <= st.size && head(src, there.size).equals(fs.readFileSync(dst)))) out.push(src);
+}
+
+/** The first `n` bytes of `file`. */
+function head(file: string, n: number): Buffer {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const buf = Buffer.alloc(n);
+    return buf.subarray(0, fs.readSync(fd, buf, 0, n, 0));
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 /** The nearest folder of `p` that exists (the target's may not yet). */
@@ -134,45 +174,53 @@ export function moveBlockers(root: string, from: ProfileId, to: ProfileId, o: Wh
     if (fs.statSync(dir).dev !== fs.statSync(existing(target)).dev) out.push(dir);
     else for (const n of picked(dir, session)) clashes(path.join(dir, n), path.join(target, n), out);
   }
+  for (const [src, dst] of sessionPairs(root, a.claude, b.claude, session).side) clashes(src, dst, out);
   return out;
 }
 
 /**
  * Moves `root`'s sessions from profile `from` to `to`: Claude's project folder (transcripts and their subagent folders),
- * or with `session` that Claude session alone (the `/nb` card). Counts the transcripts moved; `kept` lists what stayed
- * (a same name, a failed rename: `moveBlockers` foresees those, this guards what it cannot, such as EACCES part-way).
- * `codexKept`: the folder's Codex conversations, which stay where they are (`codex` is always 0; none with `session`).
+ * or with `session` that Claude session alone (the `/nb` card), with those sessions' checkpoints and tasks. Counts the
+ * transcripts moved; `kept` lists what stayed (a same name, a failed rename: `moveBlockers` foresees those, this guards
+ * what it cannot, such as EACCES part-way). `codexKept`: the folder's Codex conversations, which stay where they are
+ * (`codex` is always 0; none with `session`).
  */
-export function moveSessions(root: string, from: ProfileId, to: ProfileId, o: Where = {}, session?: string): { claude: number; codex: number; codexKept: number; kept: string[] } {
+export async function moveSessions(root: string, from: ProfileId, to: ProfileId, o: Where = {}, session?: string): Promise<{ claude: number; codex: number; codexKept: number; kept: string[] }> {
   const a = folders(from, o), b = folders(to, o);
+  const { dirs, pairs, side } = sessionPairs(root, a.claude, b.claude, session);
+  const files = transcripts(pairs);
+  // what the source account has not read yet it reads now: the target's mark is the end of each file
+  // (one that fails, or another window's import under way, leaves those bytes uncounted, never the move undone)
+  await importUsage(new UsageStore('claude', usageDir(from, o.base)), { ...claudeSource(path.join(a.claude, 'projects')), files: () => files.map(([src]) => src) }).catch(() => false);
+  const marked = files.filter(([, dst]) => !fs.existsSync(dst)); // one whose place is taken does not move: its mark stays the target's own
+  markMoved(marked, to, o);
   const kept: string[] = [];
   let claude = 0;
-  for (const dir of claudeProjects(root, a.claude)) {
-    const target = path.join(b.claude, 'projects', path.basename(dir));
-    const names = picked(dir, session);
-    markMoved(names.map((n) => [path.join(dir, n), path.join(target, n)]), to, o);
-    for (const n of names) if (moveInto(path.join(dir, n), path.join(target, n), kept) && n.endsWith('.jsonl')) claude++;
-    try { fs.rmdirSync(dir); } catch { /* something stayed */ }
-  }
+  for (const [src, dst] of [...pairs, ...side]) if (moveInto(src, dst, kept) && src.endsWith('.jsonl')) claude++;
+  for (const dir of dirs) try { fs.rmdirSync(dir); } catch { /* something stayed */ }
+  // a transcript that stayed is not the target's; one that went is no longer the source's
+  const stayed = (src: string) => fs.existsSync(src);
+  new UsageStore('claude', usageDir(to, o.base)).dropMoved(marked.filter(([src]) => stayed(src)).map(([, dst]) => dst));
+  new UsageStore('claude', usageDir(from, o.base)).dropMoved(marked.filter(([src]) => !stayed(src)).map(([src]) => src));
   // Codex lists its threads from its own database, which a moved rollout is not in; omp's layout is unverified (issue 781)
   return { claude, codex: 0, codexKept: session === undefined ? codexRollouts(root, a.codex).length : 0, kept };
 }
 
 /**
- * Copies Claude session `session` of `root` (its transcript and its subagent folder) from profile `from` to `to`, all or
- * nothing: what the target already has comes back and nothing is copied. The source stays as it is: a `/nb fork`'s
- * terminal goes on writing to it.
+ * Copies Claude session `session` of `root` (its transcript, its subagent folder, its checkpoints and tasks) from profile
+ * `from` to `to`, all or nothing: what the target already has comes back and nothing is copied, but an older copy of it
+ * (a `/nb fork` before) is brought up to date. The source stays as it is: a `/nb fork`'s terminal goes on writing to it.
  */
 export function copySession(root: string, from: ProfileId, to: ProfileId, session: string, o: Where = {}): string[] {
   const a = folders(from, o), b = folders(to, o);
-  const pairs = claudeProjects(root, a.claude).flatMap((dir) => picked(dir, session).map((n) => [path.join(dir, n), path.join(b.claude, 'projects', path.basename(dir), n)] as const));
+  const { pairs, side } = sessionPairs(root, a.claude, b.claude, session);
   const out: string[] = [];
-  for (const [src, dst] of pairs) clashes(src, dst, out);
+  for (const [src, dst] of pairs) clashes(src, dst, out, true);
   if (out.length) return out;
-  markMoved(pairs, to, o);
-  for (const [src, dst] of pairs) {
+  markMoved(transcripts(pairs), to, o);
+  for (const [src, dst] of [...pairs, ...side]) {
     fs.mkdirSync(path.dirname(dst), { recursive: true, mode: 0o700 });
-    fs.cpSync(src, dst, { recursive: true, force: false, errorOnExist: true }); // links copied as links, never followed
+    fs.cpSync(src, dst, { recursive: true, force: true }); // links copied as links, never followed
   }
   return [];
 }

@@ -69,6 +69,36 @@ it('copyMain: true on create copies for the new id only; an update ignores it', 
   expect(calls).toEqual([made.id]);
 });
 
+it('a copy of main that fails refuses the create and leaves no profile: its partial folder goes to the trash', async () => {
+  const s = await serve((to) => {
+    fs.mkdirSync(profileDirs(to, base)!.claude, { recursive: true });
+    fs.writeFileSync(path.join(profileDirs(to, base)!.claude, 'CLAUDE.md'), 'half');
+    throw Object.assign(new Error('EACCES: skills'), { code: 'EACCES' });
+  });
+  const r = await s.save({ name: 'Work', colour: PALETTE[1], copyMain: true });
+  expect(r.status).toBe(500);
+  expect(await r.text()).toBe('copy failed');
+  expect((await s.list()).map((p) => p.name)).toEqual(['Personal']);
+  expect(fs.readdirSync(path.join(base, 'profiles'))).toEqual([]);
+  const trash = path.join(base, 'trash', 'profiles');
+  const [stamp] = fs.readdirSync(trash);
+  const [id] = fs.readdirSync(path.join(trash, stamp!));
+  expect(fs.readFileSync(path.join(trash, stamp!, id!, 'claude', 'CLAUDE.md'), 'utf8')).toBe('half');
+  // the name is free again
+  expect((await s.save({ name: 'Work', colour: PALETTE[1] })).status).toBe(200);
+});
+
+it('a body that is not an object, or a name over 64 characters, is 400', async () => {
+  const s = await serve();
+  for (const route of ['save', 'move', 'delete']) {
+    const r = await fetch(`${s.url}/system/profiles/${route}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: 'null' });
+    expect(r.status).toBe(400);
+  }
+  expect((await s.save({ name: ` ${'n'.repeat(64)} `, colour: PALETTE[1] })).status).toBe(200);
+  expect((await s.save({ name: 'm'.repeat(65), colour: PALETTE[1] })).status).toBe(400);
+  expect((await s.list()).length).toBe(2);
+});
+
 it('an icon PUT shows as the profile version in the list; the picture is served, the window route too, and DELETE clears it', async () => {
   const s = await serve(undefined, base);
   const made = (await (await s.save({ name: 'Work', colour: PALETTE[1] })).json()) as { id: string };
@@ -128,6 +158,26 @@ it('copyMain copies skills and MCP, never credentials', () => {
   // nothing there to copy is no error
   expect(() => copyMain('def567', { claude: path.join(base, 'no1'), claudeJson: path.join(base, 'no2'), codex: path.join(base, 'no3') }, base)).not.toThrow();
   expect(() => copyMain(MAIN, from, base)).not.toThrow();
+});
+
+it.skipIf(process.platform === 'win32')("copyMain copies what main's links point to, never the link: the copy's skills are its own", () => {
+  const from = { claude: path.join(base, 'main-claude'), claudeJson: path.join(base, 'main-claude.json'), codex: path.join(base, 'main-codex') };
+  const shared = path.join(base, 'shared-skills');
+  fs.mkdirSync(path.join(shared, 'one'), { recursive: true });
+  fs.writeFileSync(path.join(shared, 'one', 'SKILL.md'), 'main');
+  fs.symlinkSync(path.join(base, 'nowhere'), path.join(shared, 'dangling'));
+  fs.symlinkSync(shared, path.join(shared, 'loop')); // a link back to the folder it is in
+  fs.mkdirSync(from.claude, { recursive: true });
+  fs.symlinkSync(shared, path.join(from.claude, 'skills'));
+  fs.symlinkSync(path.join(shared, 'one', 'SKILL.md'), path.join(from.claude, 'CLAUDE.md'));
+  const dirs = profileDirs('abc234', base)!;
+  copyMain('abc234', from, base);
+  const skills = path.join(dirs.claude, 'skills');
+  expect(fs.lstatSync(skills).isDirectory()).toBe(true);
+  expect(fs.lstatSync(path.join(dirs.claude, 'CLAUDE.md')).isFile()).toBe(true);
+  fs.writeFileSync(path.join(skills, 'one', 'SKILL.md'), 'work');
+  expect(fs.readFileSync(path.join(shared, 'one', 'SKILL.md'), 'utf8')).toBe('main');
+  expect(fs.readdirSync(skills)).toEqual(['one']); // the dangling link and the loop are skipped
 });
 
 it("copyMain leaves out main's credentials kept in its settings: the copy signs in on its own", () => {

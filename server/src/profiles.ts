@@ -8,7 +8,7 @@ import { PALETTE, type ProfileTag } from '@nota-bene/shared';
 import type { AgentProvider } from './agent/provider.ts';
 import { updateJson } from './atomicFile.ts';
 import { realpathNative } from './platform.ts';
-import { readRecent } from './recent.ts';
+import { readHidden, readRecent } from './recent.ts';
 import { ensureStateDir, randomId, stateBaseDir } from './state.ts';
 
 /** `main` or 6 base32 characters. */
@@ -43,9 +43,11 @@ function parse(data: unknown): Data | null {
 const listOf = (d: Data): Profile[] => [d.profiles.find((p) => p.id === MAIN) ?? MAIN_DEFAULT, ...d.profiles.filter((p) => p.id !== MAIN)];
 const has = (d: Data, id: ProfileId) => id === MAIN || d.profiles.some((p) => p.id === id);
 
-/** `main` when it has no record (a folder not opened yet); `'missing'` when its profile is gone. */
+/** `main` when it has no record (a folder not opened yet); `'missing'` when its profile is gone or the folder cannot be resolved. */
 function idOf(d: Data, root: string): ProfileId | 'missing' {
-  const id = d.folders[keyOf(root)] ?? MAIN;
+  let key: string;
+  try { key = keyOf(root); } catch { return 'missing'; } // EACCES on an ancestor: its record cannot be found, as in a store it cannot read
+  const id = d.folders[key] ?? MAIN;
   return has(d, id) ? id : 'missing';
 }
 
@@ -105,7 +107,8 @@ export class ProfileStore {
       const d = raw === undefined && !fs.existsSync(this.file) ? { profiles: [], folders: {} } : parse(raw);
       if (!d) throw new Error(`${this.file} cannot be read; fix or remove it`);
       if (d.version !== VERSION) {
-        for (const e of readRecent(this.base)) d.folders[keyOf(e.root)] ??= MAIN;
+        // a forgotten one too: it is reopened as main's, wherever it is reopened from
+        for (const root of [...readRecent(this.base).map((e) => e.root), ...readHidden(this.base)]) d.folders[keyOf(root)] ??= MAIN;
         d.version = VERSION;
       }
       out = fn(d);
@@ -188,11 +191,9 @@ export class ProfileStore {
 
   /** What a row of `root` shows of its profile; none when it cannot be resolved (a gone profile, an unreadable store). */
   tagOf(root: string): ProfileTag | undefined {
-    try {
-      const d = this.read();
-      const id = d ? idOf(d, root) : 'missing';
-      return id === 'missing' ? undefined : tagIn(listOf(d!), id);
-    } catch { return undefined; }
+    const d = this.read();
+    const id = d ? idOf(d, root) : 'missing';
+    return id === 'missing' ? undefined : tagIn(listOf(d!), id);
   }
 
   assign(root: string, id: ProfileId): void {

@@ -1,9 +1,22 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { agentEnv, MAIN, OMP_DIR_VAR, PALETTE, profileDirs, ProfileStore } from './profiles.ts';
-import { recordRecent } from './recent.ts';
+import { forgetRecent, recordRecent } from './recent.ts';
+
+// a folder under `denied` cannot be resolved (EACCES on an ancestor, as some systems answer)
+const denied = vi.hoisted(() => ({ path: '' }));
+vi.mock('./platform.ts', async (orig) => {
+  const real = await orig<typeof import('./platform.ts')>();
+  return {
+    ...real,
+    realpathNative: (p: string) => {
+      if (denied.path && p.startsWith(denied.path)) throw Object.assign(new Error(`EACCES: ${p}`), { code: 'EACCES' });
+      return real.realpathNative(p);
+    },
+  };
+});
 
 let home: string;
 let saved: string | undefined;
@@ -114,6 +127,14 @@ it('migrate: every project opened before is main\'s by record, once; a folder op
   expect(s.fixed('/tmp/x/later')).toBe(MAIN);
 });
 
+it('migrate: a forgotten project opened before is main\'s too', () => {
+  recordRecent(home, '/tmp/x/old', 'claude');
+  forgetRecent(home, '/tmp/x/old');
+  const s = new ProfileStore();
+  s.migrate();
+  expect(s.fixed('/tmp/x/old')).toBe(MAIN);
+});
+
 it('the first write migrates before it changes anything: an old project keeps main', () => {
   recordRecent(home, '/tmp/x/old', 'claude');
   const s = new ProfileStore();
@@ -147,6 +168,30 @@ it('sameAs: a folder of the same profile; never one of a gone profile or an unre
   expect(s.sameAs('/tmp/x/a')('/tmp/x/b')).toBe(false);
   fs.writeFileSync(file(), '{');
   expect(s.sameAs('/tmp/x/c')('/tmp/x/c')).toBe(false);
+});
+
+it('a folder that cannot be resolved has no profile: profileOf, sameAs and tagOf answer so, never throw', () => {
+  const s = new ProfileStore();
+  s.assign('/tmp/x/c', MAIN);
+  const locked = path.join(home, 'locked', 'a');
+  fs.mkdirSync(locked, { recursive: true });
+  denied.path = path.dirname(locked);
+  try {
+    expect(s.profileOf(locked)).toBe('missing');
+    expect(s.sameAs('/tmp/x/c')(locked)).toBe(false);
+    expect(s.sameAs(locked)('/tmp/x/c')).toBe(false);
+    expect(s.tagOf(locked)).toBeUndefined();
+    expect(() => s.resolve(locked)).toThrow(/profile is gone/);
+  } finally {
+    denied.path = '';
+  }
+});
+
+it('tagOf: none from an unreadable store', () => {
+  const s = new ProfileStore();
+  expect(s.tagOf('/tmp/x/a')).toMatchObject({ id: MAIN });
+  fs.writeFileSync(file(), '{');
+  expect(s.tagOf('/tmp/x/a')).toBeUndefined();
 });
 
 it('agentEnv', () => {

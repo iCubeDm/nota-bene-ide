@@ -36,6 +36,8 @@ const cliSignOut: SignOut = async (provider, env) => {
   if (await agentOutput(cmd, args, 15_000, { env: { ...process.env, ...env } }) === null) throw new Error(`${cmd} ${args.join(' ')} failed`);
 };
 const NONE = { claude: 0, codex: 0 };
+/** A profile name's longest, in UTF-16 units as the page's input counts them. */
+const NAME_MAX = 64;
 
 /** The window's own profile's picture, read only (the phone draws it next to the window); 404 when it has none. */
 export function profileIconRoute(o: { store: ProjectIconStore; profiles: ProfileStore; root: () => string; hub?: EventHub }): Record<string, RequestListener> {
@@ -121,14 +123,22 @@ export function profileRoutes(o: {
       // `id` edits that profile (any `copyMain` is ignored); without it a new one is made, and `copyMain` fills it from main
       '/system/profiles/save': post('/system/profiles/save', (b, res) => {
         const name = typeof b.name === 'string' ? b.name.trim() : '';
-        if (!name || typeof b.colour !== 'string' || !PALETTE.includes(b.colour) || (b.id !== undefined && typeof b.id !== 'string')) return text(res, 400, 'bad request');
+        if (!name || name.length > NAME_MAX || typeof b.colour !== 'string' || !PALETTE.includes(b.colour) || (b.id !== undefined && typeof b.id !== 'string')) return text(res, 400, 'bad request');
         if (b.id !== undefined && !o.profiles.get(b.id)) return text(res, 404, 'no such profile');
         if (o.profiles.list().some((p) => p.id !== b.id && p.name.toLowerCase() === name.toLowerCase())) return text(res, 400, 'name taken');
         if (b.id !== undefined) return json(res, 200, o.profiles.update(b.id, { name, colour: b.colour }));
         const created = o.profiles.create({ name, colour: b.colour });
-        // the profile stands either way: a copy that failed is reported, and what it copied stays
+        // a copy that failed makes no profile: the record goes, what it copied goes to the trash (never erased)
         if (b.copyMain === true) {
-          try { copy(created.id); } catch (e) { reportError(hub, '/system/profiles/save', e); }
+          try {
+            copy(created.id);
+          } catch (e) {
+            console.error('[/system/profiles/save]', e);
+            o.profiles.remove(created.id);
+            const base = o.base ?? stateBaseDir();
+            if (fs.existsSync(path.join(base, 'profiles', created.id))) moveToTrash(base, 'profiles', [created.id], Date.now());
+            return text(res, 500, 'copy failed');
+          }
         }
         json(res, 200, created);
       }),
@@ -147,7 +157,7 @@ export function profileRoutes(o: {
         const back = await agents.stop(root);
         let r = { ...NONE, codexKept: 0, kept: [] as string[] };
         try {
-          if (from !== 'missing') r = moveSessions(root, from, to, where); // a gone profile's sessions went with it
+          if (from !== 'missing') r = await moveSessions(root, from, to, where); // a gone profile's sessions went with it
           o.profiles.assign(root, to);
         } finally {
           await back(true);
@@ -173,16 +183,16 @@ export function profileRoutes(o: {
         const blocked = toMain ? folders.flatMap((f) => moveBlockers(f, id, MAIN, where)) : [];
         if (blocked.length) return json(res, 409, { kept: blocked });
         const backs: ((again: boolean) => Promise<void>)[] = [];
-        for (const f of folders) backs.push(await agents.stop(f));
         const moved = { ...NONE };
         let done = false;
         try {
+          for (const f of folders) backs.push(await agents.stop(f)); // a stop that fails brings back the ones before it
           const base = o.base ?? stateBaseDir();
           const errors: string[] = [];
           const kept: string[] = [];
           for (const f of folders) {
             if (toMain) {
-              const m = moveSessions(f, id, MAIN, where);
+              const m = await moveSessions(f, id, MAIN, where);
               moved.claude += m.claude;
               kept.push(...m.kept);
               if (!m.kept.length) o.profiles.assign(f, MAIN); // one that left something stays in the profile, with it
