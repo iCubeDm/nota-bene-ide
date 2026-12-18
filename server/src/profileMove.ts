@@ -101,29 +101,40 @@ function transcripts(pairs: readonly Pair[]): Pair[] {
 
 /**
  * Transcripts and their sizes, by where they land, into the usage store of profile `to` before they go: its account reads
- * only what is written after, as the other account counted the rest (issue 776).
+ * only what is written after, as the other account counted the rest (issue 776). Answers the undo for those that did not
+ * land (`landed`, given each file and its marked size): their marks go back to what they were.
  */
-function markMoved(files: readonly Pair[], to: ProfileId, o: Where): void {
+function markMoved(files: readonly Pair[], to: ProfileId, o: Where): (landed: (file: Pair, size: number) => boolean) => void {
+  const store = new UsageStore('claude', usageDir(to, o.base));
+  const before = store.readMoved();
   const sizes: Record<string, number> = {};
   for (const [src, dst] of files) {
     const st = fs.statSync(src, { throwIfNoEntry: false });
     if (st) sizes[dst] = st.size;
   }
-  new UsageStore('claude', usageDir(to, o.base)).addMoved(sizes);
+  store.addMoved(sizes);
+  return (landed) => {
+    const failed = files.filter((f) => sizes[f[1]] !== undefined && !landed(f, sizes[f[1]]!)).map(([, dst]) => dst);
+    store.dropMoved(failed.filter((dst) => before[dst] === undefined));
+    store.addMoved(Object.fromEntries(failed.flatMap((dst) => (before[dst] === undefined ? [] : [[dst, before[dst]!]]))));
+  };
 }
 
-/** `src` to `dst`, merging into a folder already there; what cannot go (a same name, a failed rename) stays and lands in `kept`. */
-function moveInto(src: string, dst: string, kept: string[]): boolean {
+/**
+ * `src` to `dst`, merging into a folder already there; what cannot go (a same name, a failed rename) stays and lands in
+ * `kept`. A file `replace` allows goes over the target's.
+ */
+function moveInto(src: string, dst: string, kept: string[], replace: Replace = never): boolean {
   const there = fs.lstatSync(dst, { throwIfNoEntry: false });
   try {
-    if (!there) {
+    if (!there || (!there.isDirectory() && replace(src, dst))) {
       fs.mkdirSync(path.dirname(dst), { recursive: true, mode: 0o700 });
       renameRetry(src, dst);
       return true;
     }
     if (there.isDirectory() && fs.lstatSync(src).isDirectory()) {
       let all = true;
-      for (const n of fs.readdirSync(src)) all = moveInto(path.join(src, n), path.join(dst, n), kept) && all;
+      for (const n of fs.readdirSync(src)) all = moveInto(path.join(src, n), path.join(dst, n), kept, replace) && all;
       if (all) fs.rmdirSync(src); // emptied by the moves above
       return all;
     }
@@ -132,16 +143,25 @@ function moveInto(src: string, dst: string, kept: string[]): boolean {
   return false;
 }
 
+/** Which target file a source file may go over: none, an older copy of it, or any (a session's own folders, SESSION_DIRS). */
+type Replace = (src: string, dst: string) => boolean;
+const never: Replace = () => false;
+const always: Replace = () => true;
+/** `dst` is an older copy of `src`: a file whose bytes are all `src`'s first ones (an earlier `/nb fork` copied it). */
+const older: Replace = (src, dst) => {
+  const a = fs.lstatSync(src), b = fs.lstatSync(dst);
+  return a.isFile() && b.isFile() && b.size <= a.size && head(src, b.size).equals(fs.readFileSync(dst));
+};
+
 /**
- * What under `src` the target already has, as `moveInto` would meet it (a folder merges, so its entries are looked at).
- * `older`: an older copy of a file, its first bytes the same as all of the target's, is not in the way (a copy refreshes it).
+ * What under `src` the target already has, as `moveInto` would meet it (a folder merges, so its entries are looked at),
+ * but a file `replace` allows.
  */
-function clashes(src: string, dst: string, out: string[], older = false): void {
+function clashes(src: string, dst: string, out: string[], replace: Replace = never): void {
   const there = fs.lstatSync(dst, { throwIfNoEntry: false });
   if (!there) return;
-  const st = fs.lstatSync(src);
-  if (there.isDirectory() && st.isDirectory()) for (const n of fs.readdirSync(src)) clashes(path.join(src, n), path.join(dst, n), out, older);
-  else if (!(older && there.isFile() && st.isFile() && there.size <= st.size && head(src, there.size).equals(fs.readFileSync(dst)))) out.push(src);
+  if (there.isDirectory() && fs.lstatSync(src).isDirectory()) for (const n of fs.readdirSync(src)) clashes(path.join(src, n), path.join(dst, n), out, replace);
+  else if (!replace(src, dst)) out.push(src);
 }
 
 /** The first `n` bytes of `file`. */
@@ -164,7 +184,7 @@ function existing(p: string): string {
 /**
  * What would stop `moveSessions` part-way, checked before anything stops or moves (a move is all or nothing): every
  * entry the target already has, and a source folder on another volume than the target (a rename there fails, EXDEV).
- * `session`: of that Claude session alone.
+ * `session`: of that Claude session alone, where an older copy of it in the target is no clash (`moveSessions` replaces it).
  */
 export function moveBlockers(root: string, from: ProfileId, to: ProfileId, o: Where = {}, session?: string): string[] {
   const a = folders(from, o), b = folders(to, o);
@@ -172,10 +192,21 @@ export function moveBlockers(root: string, from: ProfileId, to: ProfileId, o: Wh
   for (const dir of claudeProjects(root, a.claude)) {
     const target = path.join(b.claude, 'projects', path.basename(dir));
     if (fs.statSync(dir).dev !== fs.statSync(existing(target)).dev) out.push(dir);
-    else for (const n of picked(dir, session)) clashes(path.join(dir, n), path.join(target, n), out);
+    else for (const n of picked(dir, session)) clashes(path.join(dir, n), path.join(target, n), out, session === undefined ? never : older);
   }
-  for (const [src, dst] of sessionPairs(root, a.claude, b.claude, session).side) clashes(src, dst, out);
+  for (const [src, dst] of sessionPairs(root, a.claude, b.claude, session).side) clashes(src, dst, out, session === undefined ? never : always);
   return out;
+}
+
+/**
+ * Whether profile `to` has Claude session `id` of `root` only as an older copy of `from`'s (an earlier `/nb fork` copied
+ * it, and its terminal went on), or not at all: then `from`'s is the one to bring over.
+ */
+export function behind(root: string, id: string, from: ProfileId, to: ProfileId, o: Where = {}): boolean {
+  if (!sessionProfile(root, id, [to], o)) return true; // no transcript there: not a session of its own
+  const out: string[] = [];
+  for (const [src, dst] of sessionPairs(root, folders(from, o).claude, folders(to, o).claude, id).pairs) clashes(src, dst, out, older);
+  return !out.length;
 }
 
 /**
@@ -192,16 +223,20 @@ export async function moveSessions(root: string, from: ProfileId, to: ProfileId,
   // what the source account has not read yet it reads now: the target's mark is the end of each file
   // (one that fails, or another window's import under way, leaves those bytes uncounted, never the move undone)
   await importUsage(new UsageStore('claude', usageDir(from, o.base)), { ...claudeSource(path.join(a.claude, 'projects')), files: () => files.map(([src]) => src) }).catch(() => false);
-  const marked = files.filter(([, dst]) => !fs.existsSync(dst)); // one whose place is taken does not move: its mark stays the target's own
-  markMoved(marked, to, o);
+  // with `session` (the /nb card) an older copy of it in the target is replaced, and its own folders' files with it
+  const [replace, replaceSide] = session === undefined ? [never, never] : [older, always];
+  // one whose place is taken does not move: its mark stays the target's own
+  const marked = files.filter(([src, dst]) => !fs.existsSync(dst) || replace(src, dst));
+  const undo = markMoved(marked, to, o);
   const kept: string[] = [];
   let claude = 0;
-  for (const [src, dst] of [...pairs, ...side]) if (moveInto(src, dst, kept) && src.endsWith('.jsonl')) claude++;
+  for (const [src, dst] of pairs) if (moveInto(src, dst, kept, replace) && src.endsWith('.jsonl')) claude++;
+  for (const [src, dst] of side) moveInto(src, dst, kept, replaceSide);
   for (const dir of dirs) try { fs.rmdirSync(dir); } catch { /* something stayed */ }
   // a transcript that stayed is not the target's; one that went is no longer the source's
-  const stayed = (src: string) => fs.existsSync(src);
-  new UsageStore('claude', usageDir(to, o.base)).dropMoved(marked.filter(([src]) => stayed(src)).map(([, dst]) => dst));
-  new UsageStore('claude', usageDir(from, o.base)).dropMoved(marked.filter(([src]) => !stayed(src)).map(([src]) => src));
+  const went = ([src]: Pair) => !fs.existsSync(src);
+  undo(went);
+  new UsageStore('claude', usageDir(from, o.base)).dropMoved(marked.filter(went).map(([src]) => src));
   // Codex lists its threads from its own database, which a moved rollout is not in; omp's layout is unverified (issue 781)
   return { claude, codex: 0, codexKept: session === undefined ? codexRollouts(root, a.codex).length : 0, kept };
 }
@@ -215,12 +250,18 @@ export function copySession(root: string, from: ProfileId, to: ProfileId, sessio
   const a = folders(from, o), b = folders(to, o);
   const { pairs, side } = sessionPairs(root, a.claude, b.claude, session);
   const out: string[] = [];
-  for (const [src, dst] of pairs) clashes(src, dst, out, true);
+  for (const [src, dst] of pairs) clashes(src, dst, out, older);
   if (out.length) return out;
-  markMoved(transcripts(pairs), to, o);
-  for (const [src, dst] of [...pairs, ...side]) {
-    fs.mkdirSync(path.dirname(dst), { recursive: true, mode: 0o700 });
-    fs.cpSync(src, dst, { recursive: true, force: true }); // links copied as links, never followed
+  const undo = markMoved(transcripts(pairs), to, o);
+  try {
+    for (const [src, dst] of [...pairs, ...side]) {
+      fs.mkdirSync(path.dirname(dst), { recursive: true, mode: 0o700 });
+      fs.cpSync(src, dst, { recursive: true, force: true }); // links copied as links, never followed
+    }
+  } catch (e) {
+    // a file copied has at least the bytes marked (the terminal may have written more since)
+    undo(([, dst], size) => (fs.statSync(dst, { throwIfNoEntry: false })?.size ?? -1) >= size);
+    throw e;
   }
   return [];
 }

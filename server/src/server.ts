@@ -14,7 +14,7 @@ import { agentPrefix, httpHandler, isAllowedHost, pathOf } from './http.ts';
 import type { IdleConfig } from './idle.ts';
 import { launchTarget } from './sessions.ts';
 import { ProfileMissingError, ProfileStore, type ProfileId } from './profiles.ts';
-import { copySession, moveBlockers, moveSessions, sessionProfile } from './profileMove.ts';
+import { behind, copySession, moveBlockers, moveSessions, sessionProfile } from './profileMove.ts';
 import { profileRoutes, type FolderAgents } from './profileRoutes.ts';
 import { codeChecker } from './codeStamp.ts';
 import { AGENT_ID, agentContext, agentPath, envAgentContext, newAgentId, stateBaseDir, type AgentContext } from './state.ts';
@@ -269,14 +269,14 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
     /**
      * issue 776: the profile a Claude session to resume is in when that is not its folder's (`/nb fork` from a terminal of
      * another profile): its transcript under main's or another profile's folder. null: the folder's own, or none has it.
-     * A fork looks in the others first: the folder's own may be the copy of an earlier fork, and its terminal went on
+     * The folder's own may be the copy of an earlier fork whose terminal went on: a fork takes the terminal's, and so does a
+     * hand-over unless the folder's own copy went its own way
      */
     const heldIn = (root: string, session: string, fork: boolean): { from: ProfileId; to: ProfileId } | null => {
       let to: ProfileId;
       try { to = profiles.resolve(root); } catch { return null; } // such a folder opens no agent at all
-      const others = profiles.list().map((p) => p.id).filter((id) => id !== to);
-      const from = sessionProfile(root, session, fork ? [...others, to] : [to, ...others]);
-      return from && from !== to ? { from, to } : null;
+      const from = sessionProfile(root, session, profiles.list().map((p) => p.id).filter((id) => id !== to));
+      return from && (fork || behind(root, session, from, to)) ? { from, to } : null;
     };
     /**
      * The card of a held session: allowed, its files come over and the agent opens it as asked; refused, it stays where it

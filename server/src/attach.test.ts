@@ -209,6 +209,27 @@ it('a later /nb fork of the same terminal session brings what the terminal has n
   expect(fs.readFileSync(t.file('main', `${forked}.jsonl`), 'utf8')).toBe(`work ${forked}.jsonl\nthe terminal went on\n`);
 });
 
+it('a /nb hand-over after an earlier fork brings the terminal\'s session, not the older copy', async () => {
+  const [forked, spare] = ids;
+  const t = await nbServer([forked, spare]);
+  t.put('work', `${forked}.jsonl`);
+  const open = async (n: number, fork: boolean) => {
+    const agent = await t.open(forked, fork);
+    const ask = await t.card(agent);
+    expect(ask?.input.fork).toBe(fork);
+    expect((await t.answer(agent, ask!.id, true)).status).toBe(200);
+    await until(() => t.fakes[n]!.starts.length === 2);
+    return agent;
+  };
+  const first = await open(0, true);
+  expect((await fetch(`${t.url}/a/${first}/control/close`, { method: 'POST', headers: { [CONTROL_HEADER]: controlToken() } })).status).toBe(200);
+  fs.appendFileSync(t.file('work', `${forked}.jsonl`), 'the terminal went on\n');
+  await open(1, false);
+  expect(t.fakes[1]!.starts[1]).toMatchObject({ resume: forked });
+  expect(fs.readFileSync(t.file('main', `${forked}.jsonl`), 'utf8')).toBe(`work ${forked}.jsonl\nthe terminal went on\n`);
+  expect(fs.existsSync(t.file('work', `${forked}.jsonl`))).toBe(false);
+});
+
 it('nb_move_session: a clash, or an agent busy when Allow comes, brings nothing over and says so', async () => {
   const [clash, busy] = ids;
   const t = await nbServer([clash, busy], [{ text: 'ok', ask: { toolName: 'Bash', input: { command: 'ls' } } }]);

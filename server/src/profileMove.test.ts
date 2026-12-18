@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { projectFolder } from './agent/claude/times.ts';
 import { EventHub } from './hub.ts';
-import { copySession, moveBlockers, moveSessions } from './profileMove.ts';
+import { behind, copySession, moveBlockers, moveSessions } from './profileMove.ts';
 import { profileRoutes } from './profileRoutes.ts';
 import { MAIN, PALETTE, ProfileStore, profileDirs } from './profiles.ts';
 import { ProjectIconStore } from './projectIcon.ts';
@@ -414,4 +414,54 @@ it("a session that moves on leaves no mark in the account it left", async () => 
   await moveSessions(root, work.id, MAIN, { base, main });
   expect(new UsageStore('claude', dirs.usage).readMoved()).toEqual({});
   expect(Object.keys(new UsageStore('claude', path.join(base, 'usage')).readMoved())).toEqual([path.join(main.claude, 'projects', projectFolder(root), `${S1}.jsonl`)]);
+});
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('a copy that fails part-way marks only what it copied: a mark of a file not copied is what it was', () => {
+  const work = new ProfileStore(base).create({ name: 'Work', colour: PALETTE[1] });
+  const from = path.join(main.claude, 'projects', projectFolder(root));
+  const to = path.join(profileDirs(work.id, base)!.claude, 'projects', projectFolder(root));
+  const store = new UsageStore('claude', profileDirs(work.id, base)!.usage);
+  const sub = (dir: string, n: string) => path.join(dir, S1, 'subagents', n);
+  put(path.join(from, `${S1}.jsonl`), 'transcript');
+  put(sub(from, 'agent-a.jsonl'), 'sub');
+  expect(copySession(root, MAIN, work.id, S1, { base, main })).toEqual([]);
+  // the terminal went on; the older copy of one file cannot be written, and a new one cannot be made
+  fs.appendFileSync(path.join(from, `${S1}.jsonl`), ' and more');
+  fs.appendFileSync(sub(from, 'agent-a.jsonl'), ' and more');
+  put(sub(from, 'agent-b.jsonl'), 'new');
+  fs.chmodSync(sub(to, 'agent-a.jsonl'), 0o400);
+  fs.chmodSync(path.dirname(sub(to, 'agent-a.jsonl')), 0o500);
+  try {
+    expect(() => copySession(root, MAIN, work.id, S1, { base, main })).toThrow();
+  } finally {
+    fs.chmodSync(path.dirname(sub(to, 'agent-a.jsonl')), 0o700);
+    fs.chmodSync(sub(to, 'agent-a.jsonl'), 0o600);
+  }
+  const marks = store.readMoved();
+  expect(marks[sub(to, 'agent-a.jsonl')]).toBe('sub'.length);
+  expect(marks[sub(to, 'agent-b.jsonl')]).toBeUndefined();
+  expect(marks[path.join(to, `${S1}.jsonl`)]).toBe(fs.statSync(path.join(to, `${S1}.jsonl`)).size);
+});
+
+it('a hand-over of one session replaces an older copy of it in the target; a copy that went its own way stays and blocks', async () => {
+  const work = new ProfileStore(base).create({ name: 'Work', colour: PALETTE[1] });
+  const from = path.join(main.claude, 'projects', projectFolder(root));
+  const w = profileDirs(work.id, base)!.claude;
+  const to = path.join(w, 'projects', projectFolder(root));
+  put(path.join(from, `${S1}.jsonl`), 'transcript');
+  put(path.join(main.claude, 'tasks', S1, '1.json'), '{"done":false}');
+  expect(copySession(root, MAIN, work.id, S1, { base, main })).toEqual([]);
+  fs.appendFileSync(path.join(from, `${S1}.jsonl`), ' and more');
+  fs.writeFileSync(path.join(main.claude, 'tasks', S1, '1.json'), '{"done":true}');
+  expect(behind(root, S1, MAIN, work.id, { base, main })).toBe(true);
+  expect(moveBlockers(root, MAIN, work.id, { base, main }, S1)).toEqual([]);
+  expect((await moveSessions(root, MAIN, work.id, { base, main }, S1)).kept).toEqual([]);
+  expect(fs.readFileSync(path.join(to, `${S1}.jsonl`), 'utf8')).toBe('transcript and more');
+  expect(fs.readFileSync(path.join(w, 'tasks', S1, '1.json'), 'utf8')).toBe('{"done":true}');
+  expect(fs.existsSync(path.join(from, `${S1}.jsonl`))).toBe(false);
+  // the target's own went on: it is not behind, and a move of the source's is blocked
+  put(path.join(from, `${S1}.jsonl`), 'transcript');
+  fs.appendFileSync(path.join(to, `${S1}.jsonl`), ' here');
+  expect(behind(root, S1, MAIN, work.id, { base, main })).toBe(false);
+  expect(moveBlockers(root, MAIN, work.id, { base, main }, S1)).toEqual([path.join(from, `${S1}.jsonl`)]);
 });
