@@ -262,6 +262,10 @@ it('propose returns the siblings\' profile: theirs when they agree, else main; a
   // a folder with a profile already: its own id, not the siblings'
   expect(await propose(path.join(tree, 'p', 'a'))).toEqual({ id: work.id, fixed: true });
   expect(await propose(path.join(tree, 'p', 'c'))).toEqual({ id: MAIN, fixed: true });
+  // a project forgotten with its deleted profile is new again: the dialog asks
+  profiles.assign(path.join(tree, 'q', 'a'), work.id);
+  profiles.remove(work.id, [path.join(tree, 'q', 'a')]);
+  expect(await propose(path.join(tree, 'q', 'a'))).toEqual({ id: MAIN, fixed: false });
   expect((await fetch(`${s.base}/system/profiles/propose?dir=rel`)).status).toBe(400);
   expect((await fetch(`${s.base}/system/profiles/propose`)).status).toBe(400);
 });

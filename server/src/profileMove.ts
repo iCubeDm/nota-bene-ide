@@ -210,6 +210,16 @@ export function behind(root: string, id: string, from: ProfileId, to: ProfileId,
 }
 
 /**
+ * What the source account has not read yet of the transcripts `moveSessions` would move it reads now, so the target's
+ * mark is the end of each file (one that fails, or another window's import under way, leaves those bytes uncounted).
+ */
+export async function countMoving(root: string, from: ProfileId, o: Where = {}, session?: string): Promise<void> {
+  const a = folders(from, o).claude;
+  const files = transcripts(sessionPairs(root, a, a, session).pairs).map(([src]) => src);
+  await importUsage(new UsageStore('claude', usageDir(from, o.base)), { ...claudeSource(path.join(a, 'projects')), files: () => files }).catch(() => false);
+}
+
+/**
  * Moves `root`'s sessions from profile `from` to `to`: Claude's project folder (transcripts and their subagent folders),
  * or with `session` that Claude session alone (the `/nb` card), with those sessions' checkpoints and tasks. Counts the
  * transcripts moved; `kept` lists what stayed (a same name, a failed rename: `moveBlockers` foresees those, this guards
@@ -217,12 +227,15 @@ export function behind(root: string, id: string, from: ProfileId, to: ProfileId,
  * (`codex` is always 0; none with `session`).
  */
 export async function moveSessions(root: string, from: ProfileId, to: ProfileId, o: Where = {}, session?: string): Promise<{ claude: number; codex: number; codexKept: number; kept: string[] }> {
+  await countMoving(root, from, o, session);
+  return moveCounted(root, from, to, o, session);
+}
+
+/** `moveSessions` once `countMoving` has run, at once (nothing in between: a caller checks what it needs right before). */
+export function moveCounted(root: string, from: ProfileId, to: ProfileId, o: Where = {}, session?: string): { claude: number; codex: number; codexKept: number; kept: string[] } {
   const a = folders(from, o), b = folders(to, o);
   const { dirs, pairs, side } = sessionPairs(root, a.claude, b.claude, session);
   const files = transcripts(pairs);
-  // what the source account has not read yet it reads now: the target's mark is the end of each file
-  // (one that fails, or another window's import under way, leaves those bytes uncounted, never the move undone)
-  await importUsage(new UsageStore('claude', usageDir(from, o.base)), { ...claudeSource(path.join(a.claude, 'projects')), files: () => files.map(([src]) => src) }).catch(() => false);
   // with `session` (the /nb card) an older copy of it in the target is replaced, and its own folders' files with it
   const [replace, replaceSide] = session === undefined ? [never, never] : [older, always];
   // one whose place is taken does not move: its mark stays the target's own

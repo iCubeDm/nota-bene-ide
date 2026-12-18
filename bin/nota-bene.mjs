@@ -48,7 +48,7 @@ import { transcriptExists } from '../server/src/sessions.ts';
 import { agentPath, envAgentContext, lastSession, serverStateDir, stateBaseDir } from '../server/src/state.ts';
 import { defaultChoice, detectAgents, lastAgent, menu, parseChoice, rememberAgent } from '../server/src/agent/choice.ts';
 import { attachAgent, runningServer } from '../server/src/attach.ts';
-import { MAIN as MAIN_PROFILE, ProfileStore, envProfile } from '../server/src/profiles.ts';
+import { ProfileStore, envProfile } from '../server/src/profiles.ts';
 import { recordRecent } from '../server/src/recent.ts';
 import { hostNow, installShortcut } from '../server/src/shortcut.ts';
 import { parentPluginVersion, pluginInstallVersion } from '../server/src/pluginOrigin.ts';
@@ -1142,10 +1142,12 @@ export async function main(argv) {
       say(`refusing to open the whole ${o.dir} as a project — name a project folder.`);
       return 1;
     }
-    // issue 776: a folder with no profile yet goes in main, or in the profile whose folder the shell is under
+    // issue 776: a folder with no profile yet goes in the profile whose folder the shell is under, else in the one its
+    // neighbours share (main when they do not)
     const hint = envProfile(process.env);
     try {
-      new ProfileStore().place(o.dir, hint?.id ?? MAIN_PROFILE);
+      const store = new ProfileStore();
+      store.place(o.dir, hint?.id ?? store.propose(o.dir));
     } catch (e) {
       say(hint ? `the profile ${hint.id} of ${hint.vars.join(', ')} was not used: ${e.message}` : `the folder has no profile: ${e.message}`);
     }

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import type { ServerEvent } from '@nota-bene/shared';
 import { projectFolder } from './agent/claude/times.ts';
@@ -15,6 +15,19 @@ import { registerWindow } from './windows.ts';
 import { launchServer } from './testing.ts';
 
 // The launcher's attach (epic 383, step 2c): a folder opens as an agent of the running server.
+
+// a move's usage import (profileMove.ts) waits for `gate` when one is set: a turn can come in meanwhile
+const usage = vi.hoisted(() => ({ gate: null as Promise<void> | null, waiting: false }));
+vi.mock('./usage/importer.ts', async (orig) => {
+  const real = await orig<typeof import('./usage/importer.ts')>();
+  return {
+    ...real,
+    importUsage: async (...a: Parameters<typeof real.importUsage>) => {
+      if (usage.gate) { usage.waiting = true; await usage.gate; }
+      return real.importUsage(...a);
+    },
+  };
+});
 
 let tmp: string;
 const prev = { home: process.env.NOTA_BENE_HOME, agent: process.env.NOTA_BENE_AGENT, claude: process.env.CLAUDE_CONFIG_DIR };
@@ -203,10 +216,25 @@ it('a later /nb fork of the same terminal session brings what the terminal has n
     expect(t.fakes[n]!.starts[1]).toMatchObject({ resume: forked, fork: true });
   };
   await fork(0);
-  expect((await fetch(`${t.url}/a/${agents[0]}/control/close`, { method: 'POST', headers: { [CONTROL_HEADER]: controlToken() } })).status).toBe(200);
   fs.appendFileSync(t.file('work', `${forked}.jsonl`), 'the terminal went on\n');
-  await fork(1);
+  await fork(1); // the first fork's agent is still open: every fork is a new conversation, never that one
+  expect(agents[1]).not.toBe(agents[0]);
   expect(fs.readFileSync(t.file('main', `${forked}.jsonl`), 'utf8')).toBe(`work ${forked}.jsonl\nthe terminal went on\n`);
+});
+
+it('a /nb fork onto a copy that went its own way forks that copy, with no card, as a hand-over does', async () => {
+  const [forked, spare] = ids;
+  const t = await nbServer([forked, spare]);
+  t.put('work', `${forked}.jsonl`);
+  const one = await t.open(forked, true);
+  expect((await t.answer(one, (await t.card(one))!.id, true)).status).toBe(200);
+  await until(() => t.fakes[0]!.starts.length === 2);
+  expect((await fetch(`${t.url}/a/${one}/control/close`, { method: 'POST', headers: { [CONTROL_HEADER]: controlToken() } })).status).toBe(200);
+  fs.appendFileSync(t.file('main', `${forked}.jsonl`), 'resumed here\n');
+  fs.appendFileSync(t.file('work', `${forked}.jsonl`), 'the terminal went on\n');
+  const two = await t.open(forked, true);
+  expect(await t.card(two)).toBeUndefined();
+  expect(t.fakes[1]!.starts).toEqual([expect.objectContaining({ resume: forked, fork: true })]);
 });
 
 it('a /nb hand-over after an earlier fork brings the terminal\'s session, not the older copy', async () => {
@@ -228,6 +256,31 @@ it('a /nb hand-over after an earlier fork brings the terminal\'s session, not th
   expect(t.fakes[1]!.starts[1]).toMatchObject({ resume: forked });
   expect(fs.readFileSync(t.file('main', `${forked}.jsonl`), 'utf8')).toBe(`work ${forked}.jsonl\nthe terminal went on\n`);
   expect(fs.existsSync(t.file('work', `${forked}.jsonl`))).toBe(false);
+});
+
+it('nb_move_session: a turn that comes in while the source account counts the session brings nothing over', async () => {
+  const [busy, spare] = ids;
+  const t = await nbServer([busy, spare], [{ text: 'ok', ask: { toolName: 'Bash', input: { command: 'ls' } } }]);
+  t.put('work', `${busy}.jsonl`);
+  const refusal = (events: ServerEvent[]) => events.find((e) => e.kind === 'server-error' && e.where === 'nb_move_session');
+  const one = await t.open(busy, false);
+  const p = await t.page(one);
+  let open!: () => void;
+  usage.gate = new Promise<void>((r) => { open = r; });
+  try {
+    expect((await t.answer(one, (await t.card(one))!.id, true)).status).toBe(200);
+    await until(() => usage.waiting);
+    p.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'run' }));
+    await until(() => p.events.some((e) => e.kind === 'permission' && e.toolName === 'Bash'));
+  } finally {
+    usage.gate = null;
+    usage.waiting = false;
+    open();
+  }
+  await until(() => !!refusal(p.events));
+  expect(refusal(p.events)).toMatchObject({ message: 'the agent is busy; the conversation was not brought over' });
+  expect([fs.existsSync(t.file('work', `${busy}.jsonl`)), fs.existsSync(t.file('main', `${busy}.jsonl`))]).toEqual([true, false]);
+  expect(t.fakes[0]!.starts).toHaveLength(1);
 });
 
 it('nb_move_session: a clash, or an agent busy when Allow comes, brings nothing over and says so', async () => {

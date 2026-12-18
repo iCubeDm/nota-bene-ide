@@ -18,6 +18,7 @@ import 'package:nb_app/media/picker.dart';
 import 'package:nb_app/store/hosts.dart';
 import 'package:nb_app/store/unread.dart';
 import 'package:nb_app/store/vault.dart';
+import 'package:nb_app/theme.dart';
 import 'package:nb_channel/nb_channel.dart';
 import 'package:nb_protocol/nb_protocol.dart' show ProfileTag;
 
@@ -575,6 +576,40 @@ void main() {
       });
     });
   });
+
+  testWidgets(
+    'a profile mark with a colour the phone does not take is an outline and a muted letter, readable in a dark theme',
+    (t) async {
+      final theme = NbTheme.byId(null).data;
+      final muted = theme.extension<NbColors>()!.mutedFg;
+      Future<void> mark(String colour) => t.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: ProfileMark(
+            tag: ProfileTag(id: 'main', name: 'Personal', colour: colour),
+            size: 16,
+            icons: ProjectIcons(),
+          ),
+        ),
+      );
+      BoxDecoration box() =>
+          t
+                  .widget<Container>(find.byKey(const ValueKey('profile-mark')))
+                  .decoration!
+              as BoxDecoration;
+      Color letter() => t.widget<Text>(find.text('P')).style!.color!;
+      await mark('not-a-colour');
+      expect(
+        [box().color, (box().border! as Border).top.color, letter()],
+        [null, muted, muted],
+      );
+      await mark('#4a7bd0');
+      expect(
+        [box().color, box().border, letter()],
+        [const Color(0xff4a7bd0), null, Colors.white],
+      );
+    },
+  );
 }
 
 /// A gallery of two photos; what is taken is answered as one picked file.

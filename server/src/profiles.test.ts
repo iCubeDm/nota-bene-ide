@@ -127,12 +127,12 @@ it('migrate: every project opened before is main\'s by record, once; a folder op
   expect(s.fixed('/tmp/x/later')).toBe(MAIN);
 });
 
-it('migrate: a forgotten project opened before is main\'s too', () => {
+it('migrate: a forgotten project gets no record (a delete may have released it from a work profile): it reopens as new', () => {
   recordRecent(home, '/tmp/x/old', 'claude');
   forgetRecent(home, '/tmp/x/old');
   const s = new ProfileStore();
   s.migrate();
-  expect(s.fixed('/tmp/x/old')).toBe(MAIN);
+  expect(s.fixed('/tmp/x/old')).toBeNull();
 });
 
 it('the first write migrates before it changes anything: an old project keeps main', () => {
@@ -144,15 +144,19 @@ it('the first write migrates before it changes anything: an old project keeps ma
   expect([s.profileOf('/tmp/x/old'), s.profileOf('/tmp/x/new')]).toEqual([MAIN, w.id]);
 });
 
-it('main keeps a record: assign and a remove that releases its folders', () => {
+it('main keeps a record; a remove that releases folders drops theirs: they reopen as new, their profile chosen again', () => {
   const s = new ProfileStore();
   const w = s.create({ name: 'Work', colour: PALETTE[1] });
+  const p = s.create({ name: 'Play', colour: PALETTE[2] });
   s.assign('/tmp/x/a', w.id);
   s.assign('/tmp/x/b', w.id);
   s.assign('/tmp/x/a', MAIN);
+  s.assign('/tmp/x/c', p.id);
   s.remove(w.id, ['/tmp/x/b']);
-  expect([s.fixed('/tmp/x/a'), s.fixed('/tmp/x/b')]).toEqual([MAIN, MAIN]);
-  expect(s.propose('/tmp/x/new')).toBe(MAIN);
+  expect([s.fixed('/tmp/x/a'), s.fixed('/tmp/x/b')]).toEqual([MAIN, null]);
+  expect(s.profileOf('/tmp/x/b')).toBe(MAIN); // nothing runs it meanwhile; if it did, as a folder with no record
+  s.assign('/tmp/x/a', p.id);
+  expect(s.propose('/tmp/x/b')).toBe(p.id); // its neighbours decide
 });
 
 it('sameAs: a folder of the same profile; never one of a gone profile or an unreadable store', () => {

@@ -268,13 +268,16 @@ class ProfileMark extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Theme.of(context).extension<NbColors>()!;
     final colour = profileColour(tag.colour, c.mutedFg);
+    // the muted colour is no fill a white letter reads on in every theme: that mark is its outline and letter
+    final fill = colour != c.mutedFg;
     final letter = Container(
       key: const ValueKey('profile-mark'),
       width: size,
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: colour,
+        color: fill ? colour : null,
+        border: fill ? null : Border.all(color: colour),
         borderRadius: BorderRadius.circular(size * 0.22),
       ),
       child: Text(
@@ -285,7 +288,7 @@ class ProfileMark extends StatelessWidget {
           fontSize: size * 0.6,
           height: 1,
           fontWeight: FontWeight.w700,
-          color: Colors.white,
+          color: fill ? Colors.white : colour,
         ),
       ),
     );

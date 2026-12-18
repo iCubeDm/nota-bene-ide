@@ -14,7 +14,7 @@ import { agentPrefix, httpHandler, isAllowedHost, pathOf } from './http.ts';
 import type { IdleConfig } from './idle.ts';
 import { launchTarget } from './sessions.ts';
 import { ProfileMissingError, ProfileStore, type ProfileId } from './profiles.ts';
-import { behind, copySession, moveBlockers, moveSessions, sessionProfile } from './profileMove.ts';
+import { behind, copySession, countMoving, moveBlockers, moveCounted, sessionProfile } from './profileMove.ts';
 import { profileRoutes, type FolderAgents } from './profileRoutes.ts';
 import { codeChecker } from './codeStamp.ts';
 import { AGENT_ID, agentContext, agentPath, envAgentContext, newAgentId, stateBaseDir, type AgentContext } from './state.ts';
@@ -269,14 +269,14 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
     /**
      * issue 776: the profile a Claude session to resume is in when that is not its folder's (`/nb fork` from a terminal of
      * another profile): its transcript under main's or another profile's folder. null: the folder's own, or none has it.
-     * The folder's own may be the copy of an earlier fork whose terminal went on: a fork takes the terminal's, and so does a
-     * hand-over unless the folder's own copy went its own way
+     * The folder's own may be the copy of an earlier fork whose terminal went on: then the terminal's is held, unless the
+     * folder's own copy went its own way
      */
-    const heldIn = (root: string, session: string, fork: boolean): { from: ProfileId; to: ProfileId } | null => {
+    const heldIn = (root: string, session: string): { from: ProfileId; to: ProfileId } | null => {
       let to: ProfileId;
       try { to = profiles.resolve(root); } catch { return null; } // such a folder opens no agent at all
       const from = sessionProfile(root, session, profiles.list().map((p) => p.id).filter((id) => id !== to));
-      return from && (fork || behind(root, session, from, to)) ? { from, to } : null;
+      return from && behind(root, session, from, to) ? { from, to } : null;
     };
     /**
      * The card of a held session: allowed, its files come over and the agent opens it as asked; refused, it stays where it
@@ -285,12 +285,14 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
     const hold = async (a: Agent, root: string, session: string, h: { from: ProfileId; to: ProfileId }, fork: boolean) => {
       if (!(await a.ask('nb_move_session', { from: profiles.tag(h.from), to: profiles.tag(h.to), session, fork }))) return;
       try {
+        // the source account counts what moves first: from the busy check on, nothing waits until the switch
+        if (!fork) await countMoving(root, h.from, {}, session);
         // a switch refuses a busy agent (a turn typed while the card waited): nothing moves for a switch that cannot follow
         if (a.working()) throw new Error('the agent is busy; the conversation was not brought over');
         // all or nothing: what the target has already (or, for a move, another volume) brings nothing over
         const blocked = fork ? copySession(root, h.from, h.to, session) : moveBlockers(root, h.from, h.to, {}, session);
         if (blocked.length) throw new Error(`the conversation cannot be brought over: ${blocked.join(', ')}`);
-        const kept = fork ? [] : (await moveSessions(root, h.from, h.to, {}, session)).kept;
+        const kept = fork ? [] : moveCounted(root, h.from, h.to, {}, session).kept;
         // what the pre-scan cannot foresee (EACCES part-way) stays and is said; what moved opens
         if (kept.length) reportError(a.hub, 'nb_move_session', new Error(`left in place: ${kept.join(', ')}`));
       } catch (e) {
@@ -305,7 +307,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       let id = x.id ?? '';
       while (!id || agents.has(id)) id = newAgentId(x.provider);
       // a held session is not opened behind the person's back: the agent starts a new conversation, its feed asks first
-      const held = x.provider === 'claude' && x.resume ? heldIn(x.cwd, x.resume, x.fork === true) : null;
+      const held = x.provider === 'claude' && x.resume ? heldIn(x.cwd, x.resume) : null;
       const target = x.resume && !held ? { resume: x.resume, ...(x.fork ? { fork: true } : {}) } : {};
       const added = await startAgent(s, { agent: agentContext(x.provider), id, cwd: x.cwd, backend: x.backend, ...target, ...o.usage?.(x.provider, x.cwd) });
       if (closing || exiting) {
@@ -532,8 +534,9 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       // a folder a profile change has stopped (issue 776): asked again once the change is over, out of the line meanwhile
       const over = changing.get(root);
       if (over) return { after: over };
-      // the folder's agent, or (a named session) the one that has that session: a retry opens no second one (fold.ts)
-      if (b.mode !== 'new') {
+      // the folder's agent, or (a named session) the one that has that session: a retry opens no second one (fold.ts). Not
+      // for a fork: each is a new conversation, and an open one of an earlier fork may still name its session
+      if (b.mode !== 'new' && b.fork !== true) {
         const have = [...agents.values()].find((a) => a.provider === provider && samePath(realpathOr(a.root()), root)
           && (b.session === undefined || a.session()?.toLowerCase() === String(b.session).toLowerCase()));
         if (have) return { status: 200, body: { agent: have.id, opened: false, ...shown(have) } };

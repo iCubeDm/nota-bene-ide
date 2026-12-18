@@ -561,6 +561,19 @@ function title(root: string) {
   render(<Provider store={store}><ProjectTitle /></Provider>);
 }
 
+it('the chip with a colour the page does not take: a valid border and a mark drawn without fill', async () => {
+  twoProfiles();
+  const odd = { ...PERSONAL, colour: 'not-a-colour' };
+  profiles = [{ ...odd, folder: null }, TWO[1]!];
+  list = { ...list, running: list.running.map((r) => (r.profile?.id === 'main' ? { ...r, profile: odd } : r)) };
+  title('/w/notes');
+  await screen.findByText('Personal');
+  const chip = document.querySelector<HTMLElement>('[data-chip]')!;
+  expect(chip.style.borderColor).toBe('color-mix(in srgb, var(--muted-fg) 45%, transparent)');
+  const mark = chip.querySelector<HTMLElement>('[data-mark]')!;
+  expect([mark.style.backgroundColor, mark.style.borderColor, mark.classList.contains('text-muted-foreground')]).toEqual(['', 'var(--muted-fg)', true]);
+});
+
 it('the chip shows the window\'s profile only with two profiles', async () => {
   twoProfiles();
   title('/w/notes');

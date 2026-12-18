@@ -110,6 +110,14 @@ describe('importUsage', () => {
     expect(await calls()).toHaveLength(1);
   });
 
+  it('drops the mark of a moved-in transcript that is gone (deleted, or moved on): the file only holds live ones', async () => {
+    const here = write('-work-app/s1.jsonl', call('m1', 1));
+    const gone = path.join(tmp, 'projects', '-work-app', 'gone.jsonl');
+    store.addMoved({ [here]: 0, [gone]: 10 });
+    await importUsage(store, source());
+    expect(store.readMoved()).toEqual({ [here]: 0 });
+  });
+
   it('a rewritten, smaller file is read anew', async () => {
     write('p/s1.jsonl', call('m1', 5) + call('m2', 5));
     await importUsage(store, source());

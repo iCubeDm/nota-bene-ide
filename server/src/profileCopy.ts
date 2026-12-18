@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { isInside } from '@nota-bene/shared/paths';
 import { profileDirs, type ProfileId } from './profiles.ts';
 import { ensureStateDir, stateBaseDir } from './state.ts';
 
@@ -19,20 +20,25 @@ const CODEX_ITEMS = ['AGENTS.md', 'prompts', 'skills'];
 /** What in Claude's settings.json signs in (a key, a token, a script that fetches one): main's account, never the copy's. */
 const CLAUDE_AUTH = ['apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport'];
 const CLAUDE_AUTH_ENV = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'AWS_BEARER_TOKEN_BEDROCK'];
+/** The sign-in files of Claude and Codex: never copied, wherever a link brings them. */
+const SIGN_IN_FILES = new Set(['.credentials.json', 'auth.json']);
 /** A model provider's token written into Codex's config.toml (`env_key` names a variable instead, and stays). */
 const CODEX_AUTH_LINE = /^[ \t]*experimental_bearer_token[ \t]*=.*(?:\r?\n|$)/gm;
 
-/** Copies what is there and skips what is not; a file already in the target stays as it is, so a re-run is harmless. */
-function copyItems(from: string, to: string, items: string[]): void {
-  for (const item of items) copyTree(path.join(from, item), path.join(to, item), new Set());
+/**
+ * Copies what is there and skips what is not; a file already in the target stays as it is, so a re-run is harmless.
+ * `own`: main's folders, which no link is followed into (their sign-in and sessions).
+ */
+function copyItems(from: string, to: string, items: string[], own: string[]): void {
+  for (const item of items) copyTree(path.join(from, item), path.join(to, item), new Set(), own);
 }
 
 /**
  * `src` into `to` with what a link points to, never the link: a linked folder of main's would be shared, and the copy's
- * writes would go through. A dangling link, and a link to a folder being copied (a loop), are skipped. `within`: the real
- * paths of the folders being copied.
+ * writes would go through. Skipped: a dangling link, a link to a folder being copied (a loop), a link into `own` (real
+ * paths), and a sign-in file. `within`: the real paths of the folders being copied.
  */
-function copyTree(src: string, to: string, within: Set<string>): void {
+function copyTree(src: string, to: string, within: Set<string>, own: string[]): void {
   let real: string, st: fs.Stats;
   try {
     real = fs.realpathSync(src);
@@ -40,11 +46,13 @@ function copyTree(src: string, to: string, within: Set<string>): void {
   } catch {
     return; // not there, dangling, or a loop of links (ELOOP)
   }
+  if (SIGN_IN_FILES.has(path.basename(src)) || SIGN_IN_FILES.has(path.basename(real))) return;
+  if (fs.lstatSync(src).isSymbolicLink() && own.some((d) => isInside(real, d, { caseInsensitive: process.platform === 'win32' }))) return;
   if (st.isFile()) return writeCopy(real, to);
   if (!st.isDirectory() || within.has(real)) return;
   within.add(real);
   fs.mkdirSync(to, { recursive: true, mode: 0o700 });
-  for (const n of fs.readdirSync(real)) copyTree(path.join(real, n), path.join(to, n), within);
+  for (const n of fs.readdirSync(real)) copyTree(path.join(real, n), path.join(to, n), within, own);
   within.delete(real);
 }
 
@@ -110,9 +118,10 @@ export function copyMain(to: ProfileId, from: MainFolders = mainFolders(), base:
   if (!dirs) return; // main is the source
   const claude = ensureStateDir(dirs.claude);
   const codex = ensureStateDir(dirs.codex);
-  copyItems(from.claude, claude, CLAUDE_ITEMS);
+  const own = [from.claude, from.codex].flatMap((d) => { try { return [fs.realpathSync(d)]; } catch { return []; } });
+  copyItems(from.claude, claude, CLAUDE_ITEMS, own);
   copySettings(path.join(from.claude, 'settings.json'), path.join(claude, 'settings.json'));
   copyMcpServers(from.claudeJson, path.join(claude, '.claude.json'));
-  copyItems(from.codex, codex, CODEX_ITEMS);
+  copyItems(from.codex, codex, CODEX_ITEMS, own);
   copyConfig(path.join(from.codex, 'config.toml'), path.join(codex, 'config.toml'));
 }

@@ -180,6 +180,26 @@ it.skipIf(process.platform === 'win32')("copyMain copies what main's links point
   expect(fs.readdirSync(skills)).toEqual(['one']); // the dangling link and the loop are skipped
 });
 
+it.skipIf(process.platform === 'win32')("copyMain never follows a link into main's own folders, and never copies a sign-in file at any depth", () => {
+  const from = { claude: path.join(base, 'main-claude'), claudeJson: path.join(base, 'main-claude.json'), codex: path.join(base, 'main-codex') };
+  const put = (f: string, body = 'x') => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, body); };
+  put(path.join(from.claude, '.credentials.json'), 'secret');
+  put(path.join(from.claude, 'projects', 'p', 's.jsonl'));
+  put(path.join(from.codex, 'auth.json'), 'secret');
+  put(path.join(from.claude, 'skills', 'one', 'SKILL.md'));
+  put(path.join(from.claude, 'skills', 'one', '.credentials.json'), 'secret');
+  put(path.join(from.claude, 'plugins', 'p', 'auth.json'), 'secret');
+  fs.symlinkSync(from.claude, path.join(from.claude, 'skills', 'all-of-claude'));
+  fs.symlinkSync(path.join(from.claude, 'projects'), path.join(from.claude, 'agents'));
+  fs.symlinkSync(from.codex, path.join(from.claude, 'commands'));
+  const dirs = profileDirs('abc234', base)!;
+  copyMain('abc234', from, base);
+  expect(fs.readdirSync(path.join(dirs.claude, 'skills'))).toEqual(['one']);
+  expect(fs.readdirSync(path.join(dirs.claude, 'skills', 'one'))).toEqual(['SKILL.md']);
+  expect(fs.readdirSync(path.join(dirs.claude, 'plugins', 'p'))).toEqual([]);
+  for (const n of ['agents', 'commands', '.credentials.json']) expect(fs.existsSync(path.join(dirs.claude, n))).toBe(false);
+});
+
 it("copyMain leaves out main's credentials kept in its settings: the copy signs in on its own", () => {
   const from = { claude: path.join(base, 'main-claude'), claudeJson: path.join(base, 'main-claude.json'), codex: path.join(base, 'main-codex') };
   const put = (f: string, body: string) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, body); };

@@ -8,7 +8,7 @@ import { PALETTE, type ProfileTag } from '@nota-bene/shared';
 import type { AgentProvider } from './agent/provider.ts';
 import { updateJson } from './atomicFile.ts';
 import { realpathNative } from './platform.ts';
-import { readHidden, readRecent } from './recent.ts';
+import { readRecent } from './recent.ts';
 import { ensureStateDir, randomId, stateBaseDir } from './state.ts';
 
 /** `main` or 6 base32 characters. */
@@ -107,8 +107,8 @@ export class ProfileStore {
       const d = raw === undefined && !fs.existsSync(this.file) ? { profiles: [], folders: {} } : parse(raw);
       if (!d) throw new Error(`${this.file} cannot be read; fix or remove it`);
       if (d.version !== VERSION) {
-        // a forgotten one too: it is reopened as main's, wherever it is reopened from
-        for (const root of [...readRecent(this.base).map((e) => e.root), ...readHidden(this.base)]) d.folders[keyOf(root)] ??= MAIN;
+        // not a forgotten one: a delete may have released it from a work profile, so it reopens as new (a question at most)
+        for (const e of readRecent(this.base)) d.folders[keyOf(e.root)] ??= MAIN;
         d.version = VERSION;
       }
       out = fn(d);
@@ -153,13 +153,14 @@ export class ProfileStore {
 
   /**
    * Folders still assigned to it become `'missing'`: the caller moves them first (and never erases, issue 776), or names
-   * them in `released`, which become main's in the same write (a delete that forgets its projects).
+   * them in `released`, which lose their record in the same write (a delete that forgets its projects): they reopen as
+   * new, their profile chosen again, never fixed to main unasked.
    */
   remove(id: ProfileId, released: readonly string[] = []): void {
     if (id === MAIN) throw new Error('the main profile cannot be removed');
     this.change((d) => {
       d.profiles = d.profiles.filter((p) => p.id !== id);
-      for (const f of released) if (d.folders[keyOf(f)] === id) d.folders[keyOf(f)] = MAIN;
+      for (const f of released) if (d.folders[keyOf(f)] === id) delete d.folders[keyOf(f)];
     });
   }
 

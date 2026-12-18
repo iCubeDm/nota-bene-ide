@@ -83,7 +83,7 @@ export function ProjectSwitcher({ project, windowTitle }: { project: string; win
           className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-md px-1 hover:bg-muted">
           <b id="proj" className="truncate text-[0.9375rem] font-semibold leading-5 tracking-[-0.01em] text-foreground">{project}</b>
           {mine && (
-            <span data-chip className="inline-flex flex-none items-center gap-1 rounded-full border px-1.5 text-[0.6875rem] leading-4 text-muted-foreground" style={{ borderColor: `${colourOf(mine.colour)}73` }}>
+            <span data-chip className="inline-flex flex-none items-center gap-1 rounded-full border px-1.5 text-[0.6875rem] leading-4 text-muted-foreground" style={{ borderColor: `color-mix(in srgb, ${colourOf(mine.colour)} 45%, transparent)` }}>
               <ProfileMark tag={mine} size={12} />{mine.name}
             </span>
           )}

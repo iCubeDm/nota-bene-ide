@@ -154,6 +154,10 @@ export async function importUsage(store: UsageStore, source: UsageSource): Promi
     }
     flush();
     store.writeState(state);
+    // a moved-in transcript not listed and gone now (deleted, or moved on) needs its mark no more; one listed later is
+    // marked again before it comes in. Checked at the end: a move marks a file just before it lands
+    const listed = new Set(files);
+    store.dropMoved(Object.keys(moved).filter((f) => !listed.has(f) && !fs.existsSync(f)));
     return true;
   } finally {
     lock.release();

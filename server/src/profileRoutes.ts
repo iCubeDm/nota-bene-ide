@@ -168,7 +168,8 @@ export function profileRoutes(o: {
       }),
 
       // `projects`: `main` moves the profile's projects with their sessions to main; `remove` forgets them, their sessions
-      // going to the trash with the profile's folder. Either way its folders are main's after. `main` stops at 409 before
+      // going to the trash with the profile's folder, and their records: reopened, they are new (their profile is chosen
+      // again, never fixed to main unasked). With `main` its folders are main's after. `main` stops at 409 before
       // anything stops or moves while a session of its projects cannot move: a Codex one (none moves), a name main already
       // has, another volume. Then its sign-ins are signed out (a failure is reported, the delete goes on)
       '/system/profiles/delete': post('/system/profiles/delete', async (b, res) => {
@@ -209,7 +210,7 @@ export function profileRoutes(o: {
           if (fs.existsSync(path.join(base, 'profiles', id))) errors.push(...moveToTrash(base, 'profiles', [id], now).errors);
           errors.push(...moveToTrash(base, 'profile-icons', o.icons.files(id), now).errors);
           if (errors.length) reportError(hub, '/system/profiles/delete', new Error(`not moved to the trash: ${errors.join(', ')}`));
-          // forgotten folders become main's only with the profile's end, in one write: a step that failed before leaves
+          // forgotten folders lose their record only with the profile's end, in one write: a step that failed before leaves
           // them in the profile, so their agents come back under it, never under main
           o.profiles.remove(id, toMain ? [] : folders);
           done = true;

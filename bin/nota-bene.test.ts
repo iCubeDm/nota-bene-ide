@@ -631,6 +631,17 @@ describe('nota-bene launcher', () => {
     expect(serverEnv({ CLAUDE_CONFIG_DIR: '/x/claude' }, 1).CLAUDE_CONFIG_DIR).toBe('/x/claude');
   }, 40000);
 
+  it('with no hint, the launcher puts a new folder in the profile its neighbours share', async () => {
+    const work = new ProfileStore(home).create({ name: 'Work', colour: PALETTE[1]! });
+    const parent = path.join(tmp, 'work-repos');
+    for (const n of ['a', 'b', 'new']) fs.mkdirSync(path.join(parent, n), { recursive: true });
+    new ProfileStore(home).assign(path.join(parent, 'a'), work.id);
+    new ProfileStore(home).assign(path.join(parent, 'b'), work.id);
+    const a = launch(['--detach'], {}, FAKE, path.join(parent, 'new'));
+    expect(await a.exited, a.err()).toBe(0);
+    expect(new ProfileStore(home).profileOf(path.join(parent, 'new'))).toBe(work.id);
+  }, 40000);
+
   it('issue 642: a folder whose agent was closed opens a new agent there, not the server\'s home', async () => {
     const a = launch(['--detach']);
     expect(await a.exited, a.err()).toBe(0);
