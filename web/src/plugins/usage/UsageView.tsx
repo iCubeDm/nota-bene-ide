@@ -362,7 +362,7 @@ export function UsageView({ active }: { active: boolean }) {
   const reset = async () => {
     setAsking(false);
     const r = await send(routes.usageReset(), { provider, ...(shown?.profile ? { profile: shown.profile } : {}) }).catch(() => null);
-    if (r?.ok) { setError(null); setPeriod('trip'); got.refresh(); } else setError(t('usageLoadFail', String(r?.status ?? 'network')));
+    if (r?.ok) { setError(null); setPeriod('trip'); got.refresh(); } else setError(String(r?.status ?? 'network'));
   };
 
   const shown = report?.provider === provider && report.period === period && (!profileChoice || report.profile === profileChoice) ? report : null;
@@ -404,7 +404,8 @@ export function UsageView({ active }: { active: boolean }) {
           <button type="button" onClick={() => setAsking(false)} className={ACTION}>{t('cancel')}</button>
         </div>
       )}
-      {error && <p role="alert" className="text-[0.8125rem] text-destructive">{t('usageLoadFail', error)}</p>}
+      {/* 409: the window's folder has no profile (issue 776), so no account to report on */}
+      {error && <p role="alert" className="text-[0.8125rem] text-destructive">{error === '409' ? t('usageProfileGone') : t('usageLoadFail', error)}</p>}
       {shown?.importing && <p role="status" className="text-[0.8125rem] text-warn">{t('usageImporting')}</p>}
       {!shown && !error && <p className="text-[0.8125rem] text-muted-foreground">{t('usageLoading')}</p>}
       {shown && (live(shown) ? <Report r={shown} view={spent} setView={setSpent} /> : <p className="text-[0.8125rem] text-muted-foreground">{t('usageEmpty')}</p>)}

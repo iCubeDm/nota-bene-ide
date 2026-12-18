@@ -30,7 +30,7 @@ const LITERAL = new RegExp(
  */
 const ALLOWED: Record<string, string[] | '*'> = {
   'core/shell/Favicon.ts': '*',
-  'core/components/ProfileMark.tsx': ['#7a7f87', 'text-white'], // the muted fallback, and a letter on the profile's own colour (issue 776)
+  'core/components/ProfileMark.tsx': ['text-white'], // a letter on the profile's own colour (issue 776)
   'plugins/media/markup/badges.ts': ['#ffffff', '#111111'],
   'plugins/media/markup/render.ts': ['#ffffff', '#000000'], // the frame's white under the source; mask.png's black and white (issue 447)
   'plugins/media/markup/overlay.tsx': ['rgba(', '#ffffff'],

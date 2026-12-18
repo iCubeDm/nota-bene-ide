@@ -172,18 +172,7 @@ class HostsList extends StatelessWidget {
       ),
     );
     if (l.state != LinkState.unpaired) {
-      if (l.windows.isEmpty && l.state == LinkState.connecting) {
-        group.add(const _SkeletonRow());
-        group.add(const _SkeletonRow());
-      }
-      if (l.windows.isEmpty && l.state == LinkState.online) {
-        group.add(
-          Padding(
-            padding: const EdgeInsets.fromLTRB(56, 0, 16, 12),
-            child: Text(t.noWindows, style: TextStyle(color: c.mutedFg)),
-          ),
-        );
-      }
+      group.addAll(_noWindows(t, c, l));
       for (final e in groupWindows(l.windows)) {
         group.add(_session(l, e.window, nested: e.nested));
       }
@@ -196,6 +185,28 @@ class HostsList extends StatelessWidget {
       child: Column(children: group),
     );
   }
+
+  /// What stands for a computer's windows while it has none: two skeleton rows while it connects, "No open windows" once
+  /// online, naming the [computer] where the list names computers.
+  List<Widget> _noWindows(
+    AppLocalizations t,
+    NbColors c,
+    HostLink l, {
+    String? computer,
+  }) => [
+    if (l.windows.isEmpty && l.state == LinkState.connecting) ...const [
+      _SkeletonRow(),
+      _SkeletonRow(),
+    ],
+    if (l.windows.isEmpty && l.state == LinkState.online)
+      Padding(
+        padding: const EdgeInsets.fromLTRB(56, 0, 16, 12),
+        child: Text(
+          computer == null ? t.noWindows : '${t.noWindows} · $computer',
+          style: TextStyle(color: c.mutedFg),
+        ),
+      ),
+  ];
 
   /// A slim line of the computers' states above the groups, where the groups no longer say them: only with two or more
   /// computers, or one that is not online (a lone computer online has nothing to say).
@@ -256,6 +267,17 @@ class HostsList extends StatelessWidget {
     final line = _computersLine(t, c, all);
     return [
       ?line,
+      // a computer with no windows has no rows in the groups: its placeholder stands above them, as in its own card
+      for (final l in all)
+        if (_noWindows(t, c, l, computer: many ? l.host.label : null)
+            case final none when none.isNotEmpty)
+          PaperCard(
+            key: ValueKey('host-empty-${l.host.id}'),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Column(children: none),
+            ),
+          ),
       for (final g in groupByProfile(
         entries,
         (e) => e.window?.profile ?? e.recent?.profile,

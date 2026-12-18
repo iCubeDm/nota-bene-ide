@@ -195,9 +195,12 @@ class _UsageScreenState extends State<UsageScreen> {
               ],
             ),
             const SizedBox(height: 16),
-            if (_error != null)
+            // 409: the window's folder has no profile (issue 776), so no account to report on
+            if (_error case final e?)
               Text(
-                usageTemplate(UsageKey.usageLoadFail, lang, [_error!]),
+                e == '409'
+                    ? usageString(UsageKey.usageProfileGone, lang)
+                    : usageTemplate(UsageKey.usageLoadFail, lang, [e]),
                 style: TextStyle(color: theme.colorScheme.error, fontSize: 13),
               ),
             if (shown?.importing ?? false)

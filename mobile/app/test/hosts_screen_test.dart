@@ -857,6 +857,30 @@ void main() {
       links.dispose();
     });
 
+    testWidgets(
+      'two profiles: a computer still connecting shows two skeleton rows, one with no windows says so',
+      (t) async {
+        final c = b64u(List.filled(32, 3));
+        await hosts.add(paired(a, 'laptop'));
+        await hosts.add(paired(b, 'desktop'));
+        await hosts.add(paired(c, 'studio'));
+        f.results
+          ..add(
+            FakeChannel([
+              window(4791, '/home/u/api', title: 'Api', profile: work),
+              window(4792, '/home/u/notes', title: 'Notes', profile: personal),
+            ]),
+          )
+          ..add(FakeChannel())
+          ..add(Completer<Channel>().future);
+        final links = await pump(t);
+        expect(find.byKey(const ValueKey('profile-group-work')), findsOne);
+        expect(find.byKey(const ValueKey('skeleton-row')), findsNWidgets(2));
+        expect(find.text('No open windows · desktop'), findsOne);
+        links.dispose();
+      },
+    );
+
     testWidgets('one profile: groups by host as before', (t) async {
       await hosts.add(paired(a, 'laptop'));
       await hosts.add(paired(b, 'desktop'));

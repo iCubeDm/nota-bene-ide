@@ -284,13 +284,19 @@ it('an empty period says so; a failure shows in the tab', async () => {
   expect((await screen.findByText(/Could not load the report/)).textContent).toBe('Could not load the report: 500');
 });
 
+it('a window whose profile is gone says so, not a bare 409 (issue 776)', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.startsWith('/usage') ? Response.json({ error: 'gone' }, { status: 409 }) : new Response('[]'))));
+  setup();
+  expect((await screen.findByRole('alert')).textContent).toBe("This folder's profile is gone");
+});
+
 it('a failed reset says so until the next report loads', async () => {
   setup();
   await screen.findByText('Review the parser');
   vi.mocked(fetch).mockImplementationOnce(async () => new Response('', { status: 500 }));
   fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
   fireEvent.click(within(screen.getByText(/Start counting from now/).parentElement!).getByRole('button', { name: 'Reset' }));
-  await screen.findByText(/Could not load the report/);
+  expect((await screen.findByText(/Could not load the report/)).textContent).toBe('Could not load the report: 500');
   fireEvent.click(screen.getByRole('button', { name: '7 days' }));
   await waitFor(() => expect(screen.queryByText(/Could not load the report/)).toBeNull());
 });

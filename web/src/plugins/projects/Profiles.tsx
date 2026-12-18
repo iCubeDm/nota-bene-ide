@@ -37,16 +37,12 @@ function ProfileDialog({ profile, main, taken, onClose }: { profile?: Profile; m
   const submit = async () => {
     if (!trimmed || busy) return;
     setBusy(true);
-    const why = await saveProfile({ ...(profile ? { id: profile.id } : {}), name: trimmed, colour, ...(!profile && copy ? { copyMain: true } : {}) });
-    if (why) {
-      setError(why === 'name taken' ? t('profNameTaken') : reasonText(why));
+    const saved = await saveProfile({ ...(profile ? { id: profile.id } : {}), name: trimmed, colour, ...(!profile && copy ? { copyMain: true } : {}) });
+    if (typeof saved === 'string') {
+      setError(saved === 'name taken' ? t('profNameTaken') : reasonText(saved));
       return setBusy(false);
     }
-    if (icon !== undefined) {
-      // a new profile's id is not in the answer: names are unique, so it is the one with this name
-      const id = profile?.id ?? (await reload())?.find((p) => p.name.toLowerCase() === trimmed.toLowerCase())?.id;
-      if (!id || await setProfileIcon(id, icon)) toast(t('profIconFailed'), trimmed);
-    }
+    if (icon !== undefined && await setProfileIcon(saved.id, icon)) toast(t('profIconFailed'), trimmed);
     await reload();
     onClose();
   };
@@ -58,7 +54,7 @@ function ProfileDialog({ profile, main, taken, onClose }: { profile?: Profile; m
         <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
           <label className="flex flex-col gap-1 text-[0.6875rem] text-muted-foreground">
             {t('profName')}
-            <input autoFocus value={name} onChange={(e) => { setName(e.target.value); setError(null); }} className={`${field} text-[0.8125rem]`} />
+            <input autoFocus maxLength={64} value={name} onChange={(e) => { setName(e.target.value); setError(null); }} className={`${field} text-[0.8125rem]`} />
           </label>
           <div className="flex flex-col gap-1 text-[0.6875rem] text-muted-foreground">
             {t('profIcon')}

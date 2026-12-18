@@ -129,7 +129,7 @@ export function useProjects(active: boolean): { data: ProjectsList | null; reloa
 const REASONS = {
   'no such window': 'whyNoWindow', 'window not answering': 'whyNotAnswering', 'not a folder': 'whyNotFolder', 'not readable': 'whyNotReadable',
   'not writable': 'whyNotWritable', 'git init failed': 'whyGitInit', 'bad request': 'whyBadRequest', 'bad answer': 'whyBadRequest',
-  exists: 'startExists', refused: 'whyRefused',
+  exists: 'startExists', refused: 'whyRefused', 'copy failed': 'whyCopyFailed',
   "This folder's profile is gone. Move the project to a profile from its Profile menu in the project list.": 'whyProfileGone',
 } as const;
 export const reasonText = (why: string): string => (why in REASONS ? t(REASONS[why as keyof typeof REASONS]) : why);
@@ -251,11 +251,11 @@ export async function moveProject(root: string, id: string): Promise<boolean> {
   }
 }
 
-/** Saves a profile (POST /system/profiles/save): a new one, or `id`'s name and colour; `copyMain` fills a new one from main's settings. The refusal's reason, or null. */
-export async function saveProfile(p: { id?: string; name: string; colour: string; copyMain?: boolean }): Promise<string | null> {
+/** Saves a profile (POST /system/profiles/save): a new one, or `id`'s name and colour; `copyMain` fills a new one from main's settings. The saved record, or the refusal's reason. */
+export async function saveProfile(p: { id?: string; name: string; colour: string; copyMain?: boolean }): Promise<Omit<Profile, 'folder'> | string> {
   try {
     const r = await send(routes.systemProfiles('save'), p);
-    return r.ok ? null : await reasonOf(r);
+    return r.ok ? ((await r.json()) as Omit<Profile, 'folder'>) : await reasonOf(r);
   } catch (e) {
     return e instanceof Error ? e.message : String(e);
   }

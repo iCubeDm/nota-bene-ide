@@ -121,6 +121,12 @@ it('a user message\'s parts come in today\'s order', () => {
   expect(() => buildRegistry([part('a'), part('b')])).toThrow('two user message parts at order 10');
 });
 
+it('an ask two plugins word fails the build (issue 776)', () => {
+  const ask = (id: string): Plugin => ({ id, asks: [{ toolName: 'nb_move_session', view: () => ({ title: id, allow: 'a', deny: 'd' }) }] });
+  expect(() => buildRegistry([ask('a'), ask('b')])).toThrow('the ask of "nb_move_session" is worded twice');
+  expect(buildRegistry(PLUGINS).asks.has('nb_move_session')).toBe(true);
+});
+
 it('a file view id two plugins declare fails the build', () => {
   const fv = (id: string): Plugin => ({ id, fileViews: [{ id: 'x', order: 10, media: true, match: () => true, render: () => null }] });
   expect(() => buildRegistry([fv('a'), fv('b')])).toThrow('the file view "x" is declared twice');

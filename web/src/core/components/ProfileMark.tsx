@@ -5,7 +5,7 @@ import { connection } from '../sdk/connections.ts';
 import { routes } from '../sdk/routes.ts';
 
 /** A colour the page may paint with: a hex the server's palette sends; anything else is the muted one. */
-export const colourOf = (c: string): string => (/^#[0-9a-f]{3,8}$/i.test(c) ? c : '#7a7f87');
+export const colourOf = (c: string): string => (/^#[0-9a-f]{3,8}$/i.test(c) ? c : 'var(--muted-fg)');
 
 export function ProfileMark({ tag, size = 16 }: { tag: ProfileTag; size?: number }) {
   return (

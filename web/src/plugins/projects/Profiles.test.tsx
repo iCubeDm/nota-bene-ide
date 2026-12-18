@@ -140,3 +140,38 @@ it('a name already taken is said in the dialog, which stays', async () => {
   fireEvent.click(dlg.getByRole('button', { name: t('save') }));
   expect(await dlg.findByRole('alert')).toHaveTextContent(t('profNameTaken'));
 });
+
+it('a copy of main that failed is said in the dialog, which stays (issue 776)', async () => {
+  vi.mocked(fetch).mockImplementation(async (u) => String(u) === '/system/profiles/save' ? new Response('copy failed', { status: 500 }) : String(u) === '/system/profiles' ? Response.json({ profiles }) : new Response('[]'));
+  await setup();
+  fireEvent.click(screen.getByRole('button', { name: t('profAdd') }));
+  const dlg = within(await screen.findByRole('dialog'));
+  fireEvent.change(dlg.getByLabelText(t('profName')), { target: { value: 'Studio' } });
+  fireEvent.click(dlg.getByRole('radio', { name: t('profCopy', 'Personal') }));
+  fireEvent.click(dlg.getByRole('button', { name: t('profCreate') }));
+  expect(await dlg.findByRole('alert')).toHaveTextContent(t('whyCopyFailed'));
+});
+
+it('the name takes at most 64 characters, as the server does', async () => {
+  await setup();
+  fireEvent.click(screen.getByRole('button', { name: t('profAdd') }));
+  expect(within(await screen.findByRole('dialog')).getByLabelText(t('profName'))).toHaveAttribute('maxlength', '64');
+});
+
+it('a new profile\'s icon goes to the id the save answers, not to a name found in the list', async () => {
+  const lagging = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (u, init) => {
+    if (String(u) !== '/system/profiles/save') return lagging(u, init);
+    calls.push({ url: String(u), method: 'POST', body: undefined });
+    return Response.json({ id: 'new002', name: 'Studio', colour: PALETTE[2], folder: null });
+  });
+  await setup();
+  fireEvent.click(screen.getByRole('button', { name: t('profAdd') }));
+  const dlg = within(await screen.findByRole('dialog'));
+  fireEvent.change(dlg.getByLabelText(t('profName')), { target: { value: 'Studio' } });
+  fireEvent.change(dlg.getByLabelText(t('profIcon'), { selector: 'input[type=file]' }), { target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] } });
+  fireEvent.click(dlg.getByRole('button', { name: t('profCreate') }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(calls.filter((c) => c.method === 'PUT').map((c) => c.url)).toEqual(['/system/profiles/icon?id=new002']);
+  expect(getToasts().some((x) => x.title === t('profIconFailed'))).toBe(false);
+});

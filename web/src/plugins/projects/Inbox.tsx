@@ -78,7 +78,7 @@ function Item({ r, group, onAnswer }: { r: RunningRow; group: Group; onAnswer(r:
       </button>
       {line && <p className="mt-1.5 line-clamp-2 pl-[42px] text-xs text-muted-foreground">{line}</p>}
       {group === 'waiting' && (r.asks?.length
-        ? <div className="pl-[42px]">{r.asks.map((a) => <PermissionCard key={a.id} ask={a} {...(asks.has(a.toolName) ? { view: asks.get(a.toolName)!.view } : {})} onAnswer={(allow, res) => void onAnswer(r, a.id, allow, res)} />)}</div>
+        ? <div className="pl-[42px]">{r.asks.map((a) => <PermissionCard key={a.id} ask={a} view={asks.get(a.toolName)?.view} onAnswer={(allow, res) => void onAnswer(r, a.id, allow, res)} />)}</div>
         : <div className="mt-2 pl-[42px]"><button type="button" onClick={() => void enterProject(r)} className={`${btn} border border-border text-foreground hover:bg-muted`}>{t('inboxOpen')}</button></div>)}
     </div>
   );
