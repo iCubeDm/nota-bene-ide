@@ -43,7 +43,12 @@ export { AGENT_ID, agentPath } from '@nota-bene/shared';
 
 /** An agent's id (epic 383): `<provider>-<6 base32>`, what `/a/<id>/` addresses. */
 export function newAgentId(provider: AgentProvider): string {
-  return `${provider}-${[...randomBytes(6)].map((b) => B32[b & 31]).join('')}`;
+  return `${provider}-${randomId()}`;
+}
+
+/** 6 base32 characters: an agent's id after its provider, a profile's id. */
+export function randomId(): string {
+  return [...randomBytes(6)].map((b) => B32[b & 31]).join('');
 }
 
 /** The context the launcher chose for this process through NOTA_BENE_AGENT; the only reader of that variable here. */

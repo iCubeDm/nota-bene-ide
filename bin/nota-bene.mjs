@@ -48,8 +48,8 @@ import { transcriptExists } from '../server/src/sessions.ts';
 import { agentPath, envAgentContext, lastSession, serverStateDir, stateBaseDir } from '../server/src/state.ts';
 import { defaultChoice, detectAgents, lastAgent, menu, parseChoice, rememberAgent } from '../server/src/agent/choice.ts';
 import { attachAgent, runningServer } from '../server/src/attach.ts';
-import { ProfileStore, envProfile } from '../server/src/profiles.ts';
-import { readRecent, recordRecent } from '../server/src/recent.ts';
+import { MAIN as MAIN_PROFILE, ProfileStore, envProfile } from '../server/src/profiles.ts';
+import { recordRecent } from '../server/src/recent.ts';
 import { hostNow, installShortcut } from '../server/src/shortcut.ts';
 import { parentPluginVersion, pluginInstallVersion } from '../server/src/pluginOrigin.ts';
 import { parseProvider } from '../server/src/agent/provider.ts';
@@ -1142,12 +1142,12 @@ export async function main(argv) {
       say(`refusing to open the whole ${o.dir} as a project — name a project folder.`);
       return 1;
     }
-    // issue 776: a shell under a profile's folder puts a folder with no profile yet in it (before Recent knows the folder)
+    // issue 776: a folder with no profile yet goes in main, or in the profile whose folder the shell is under
     const hint = envProfile(process.env);
     try {
-      if (hint) new ProfileStore().place(o.dir, hint.id, readRecent(stateBaseDir()).map((e) => e.root));
+      new ProfileStore().place(o.dir, hint?.id ?? MAIN_PROFILE);
     } catch (e) {
-      say(`the profile ${hint.id} of ${hint.vars.join(', ')} was not used: ${e.message}`);
+      say(hint ? `the profile ${hint.id} of ${hint.vars.join(', ')} was not used: ${e.message}` : `the folder has no profile: ${e.message}`);
     }
     rememberAgent(stateBaseDir(), o.dir, o.agent ?? 'claude');
     recordRecent(stateBaseDir(), o.dir, o.agent ?? 'claude');

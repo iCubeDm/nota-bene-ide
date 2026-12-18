@@ -125,6 +125,18 @@ describe('listSessionsView', () => {
     const view = await listSessionsView({ backend, current: null, root: '/nb-a', archived: new Set(['hidden', 'gone']) });
     expect(view.sessions.map((s) => [s.id, s.archived])).toEqual([['kept', undefined], ['hidden', true]]);
   });
+
+  it('lists only the sessions of folders of the window\'s profile (issue 776)', async () => {
+    const backend = {
+      listSessions: async () => [
+        { sessionId: 'mine', lastModified: 1, cwd: '/nb-a' },
+        { sessionId: 'theirs', lastModified: 2, cwd: '/nb-w' },
+      ],
+    };
+    const profiles = { sameAs: (root: string) => (dir: string) => dir === root };
+    const view = await listSessionsView({ backend, current: null, root: '/nb-a', profiles });
+    expect(view.sessions.map((s) => s.id)).toEqual(['mine']);
+  });
 });
 
 describe('POST /sessions/rename', () => {

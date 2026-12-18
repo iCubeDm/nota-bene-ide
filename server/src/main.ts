@@ -180,6 +180,11 @@ async function main(): Promise<void> {
   }
   const agent = agentContext(parseProvider(args.agent));
   const profiles = new ProfileStore();
+  try {
+    profiles.migrate(); // issue 776: the projects opened before are main's by record
+  } catch (e) {
+    console.error('[profiles] could not bring in the projects opened before:', e);
+  }
   // --fake (the launcher's tests): every agent plays the same script
   const script = args.fake ? JSON.parse(fs.readFileSync(args.fake, 'utf8')) : undefined;
   const backends = script ? () => fakeFromScript(script, args.dir) : backendFactory(profiles);

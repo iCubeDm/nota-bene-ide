@@ -614,11 +614,11 @@ describe('nota-bene launcher', () => {
   }, 40000);
 
   it('the launcher hint puts a new folder in the hinted profile, and a server it spawns has no CLAUDE_CONFIG_DIR from the hint', async () => {
-    const work = new ProfileStore(home).create({ name: 'Work', colour: PALETTE[1]! });
-    const hint = { CLAUDE_CONFIG_DIR: path.join(home, 'profiles', work.id, 'claude') };
     const known = path.join(tmp, 'known');
     fs.mkdirSync(known);
-    recordRecent(home, known, 'claude'); // opened before: main's, whatever the shell says
+    recordRecent(home, known, 'claude'); // opened before profiles: main's, whatever the shell says
+    const work = new ProfileStore(home).create({ name: 'Work', colour: PALETTE[1]! });
+    const hint = { CLAUDE_CONFIG_DIR: path.join(home, 'profiles', work.id, 'claude') };
     const a = launch(['--detach'], hint);
     expect(await a.exited, a.err()).toBe(0);
     const b = launch(['--detach'], hint, FAKE, known);

@@ -219,21 +219,24 @@ it('forget drops a folder from Recent and lists it as hidden; a bad root is refu
 });
 
 it('open with profile assigns the folder first; a folder with a profile keeps its own; create too', async () => {
+  const at = (d: string) => path.join(tree, d);
+  recordRecent(home, at('known'), 'claude'); // opened before profiles: main's by the store's first write
   const profiles = new ProfileStore();
   const work = profiles.create({ name: 'Work', colour: PALETTE[1]! });
   const seen: Record<string, string> = {};
   const s = await serve({ open: async (d) => { seen[d] = profiles.profileOf(d); return agentOn(d); } });
-  for (const d of ['new', 'known', 'mine']) fs.mkdirSync(path.join(tree, d));
-  const at = (d: string) => path.join(tree, d);
+  for (const d of ['new', 'known', 'mine', 'plain']) fs.mkdirSync(path.join(tree, d));
   expect((await s.post('/system/projects/open', { dir: at('new'), provider: 'claude', profile: work.id })).status).toBe(200);
   expect(seen[at('new')]).toBe(work.id);
-  // opened before and unassigned: main's; assigned: its own. Neither is moved by an open
-  recordRecent(home, at('known'), 'claude');
+  // opened before: main's; assigned: its own. Neither is moved by an open
   const other = profiles.create({ name: 'Other', colour: PALETTE[2]! });
   profiles.assign(at('mine'), other.id);
   expect((await s.post('/system/projects/open', { dir: at('known'), provider: 'claude', profile: work.id })).status).toBe(200);
   expect((await s.post('/system/projects/open', { dir: at('mine'), provider: 'claude', profile: work.id })).status).toBe(200);
   expect([seen[at('known')], seen[at('mine')]]).toEqual([MAIN, other.id]);
+  // no profile named: main's by record, so the Open dialog asks no more
+  expect((await s.post('/system/projects/open', { dir: at('plain'), provider: 'claude' })).status).toBe(200);
+  expect(profiles.fixed(at('plain'))).toBe(MAIN);
   expect((await s.post('/system/projects/create', { parent: tree, name: 'made', git: false, provider: 'claude', profile: work.id })).status).toBe(200);
   expect(seen[at('made')]).toBe(work.id);
   // a profile that is not there opens nothing
@@ -242,7 +245,8 @@ it('open with profile assigns the folder first; a folder with a profile keeps it
   expect(fs.existsSync(at('not made'))).toBe(false);
 });
 
-it('propose returns the siblings\' profile: theirs when they agree, else main; a known unassigned sibling is main\'s', async () => {
+it('propose returns the siblings\' profile: theirs when they agree, else main; a project opened before profiles is main\'s', async () => {
+  recordRecent(home, path.join(tree, 'p', 'c'), 'claude');
   const profiles = new ProfileStore();
   const work = profiles.create({ name: 'Work', colour: PALETTE[1]! });
   for (const d of ['p/a', 'p/b', 'q/a']) fs.mkdirSync(path.join(tree, d), { recursive: true });
@@ -250,11 +254,12 @@ it('propose returns the siblings\' profile: theirs when they agree, else main; a
   profiles.assign(path.join(tree, 'p', 'b'), work.id);
   const s = await serve();
   const propose = async (dir: string) => (await (await fetch(`${s.base}/system/profiles/propose?dir=${encodeURIComponent(dir)}`)).json()) as { id: string; fixed: boolean };
-  expect(await propose(path.join(tree, 'p', 'new'))).toEqual({ id: work.id, fixed: false });
   expect(await propose(path.join(tree, 'q', 'new'))).toEqual({ id: MAIN, fixed: false });
-  recordRecent(home, path.join(tree, 'p', 'c'), 'claude');
-  expect(await propose(path.join(tree, 'p', 'new'))).toEqual({ id: MAIN, fixed: false });
-  // a folder with a profile already: assigned (Recent or not) or opened before, unassigned; its own id, not the siblings'
+  expect(await propose(path.join(tree, 'p', 'new'))).toEqual({ id: MAIN, fixed: false }); // p/c is main's
+  profiles.assign(path.join(tree, 'p', 'c'), work.id);
+  expect(await propose(path.join(tree, 'p', 'new'))).toEqual({ id: work.id, fixed: false });
+  profiles.assign(path.join(tree, 'p', 'c'), MAIN);
+  // a folder with a profile already: its own id, not the siblings'
   expect(await propose(path.join(tree, 'p', 'a'))).toEqual({ id: work.id, fixed: true });
   expect(await propose(path.join(tree, 'p', 'c'))).toEqual({ id: MAIN, fixed: true });
   expect((await fetch(`${s.base}/system/profiles/propose?dir=rel`)).status).toBe(400);

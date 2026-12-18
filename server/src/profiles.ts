@@ -1,14 +1,15 @@
 // Profiles (issue 776): each project folder belongs to a profile, and each profile has its own Claude, Codex and omp folders
 // (so its own sign-ins and sessions). `main` is the server's own folders and needs no override. `<state>/profiles.json` holds
-// the profiles and which folder is in which: { profiles: Profile[], folders: { <real path>: <profile id> } }.
-import { randomBytes } from 'node:crypto';
+// the profiles and which folder is in which: { version, profiles: Profile[], folders: { <real path>: <profile id> } }. Every
+// project opened has a record, main's too, so a folder without one is new and its profile still to be chosen.
 import fs from 'node:fs';
 import path from 'node:path';
 import { PALETTE, type ProfileTag } from '@nota-bene/shared';
 import type { AgentProvider } from './agent/provider.ts';
 import { updateJson } from './atomicFile.ts';
 import { realpathNative } from './platform.ts';
-import { B32, ensureStateDir, stateBaseDir } from './state.ts';
+import { readRecent } from './recent.ts';
+import { ensureStateDir, randomId, stateBaseDir } from './state.ts';
 
 /** `main` or 6 base32 characters. */
 export type ProfileId = string;
@@ -23,16 +24,29 @@ export const OMP_DIR_VAR = 'PI_CODING_AGENT_DIR';
 const FILE = 'profiles.json';
 const MAIN_DEFAULT: Profile = { id: MAIN, name: 'Personal', colour: PALETTE[0] };
 
-type Data = { profiles: Profile[]; folders: Record<string, ProfileId> };
+/** 2: the projects opened before profiles (Recent) are main's by record */
+const VERSION = 2;
+type Data = { version?: number; profiles: Profile[]; folders: Record<string, ProfileId> };
 const isStr = (v: unknown): v is string => typeof v === 'string';
 
 /** `data` as the file's shape, or null when it is anything else. */
 function parse(data: unknown): Data | null {
   if (!data || typeof data !== 'object') return null;
-  const { profiles, folders } = data as Record<string, unknown>;
+  const { version, profiles, folders } = data as Record<string, unknown>;
   if (!Array.isArray(profiles) || !folders || typeof folders !== 'object' || Array.isArray(folders)) return null;
   const ok = profiles.every((p) => p && isStr(p.id) && isStr(p.name) && isStr(p.colour) && (p.icon === undefined || isStr(p.icon)));
-  return ok && Object.values(folders).every(isStr) ? { profiles, folders: folders as Record<string, ProfileId> } : null;
+  if (!ok || !Object.values(folders).every(isStr)) return null;
+  return { ...(typeof version === 'number' ? { version } : {}), profiles, folders: folders as Record<string, ProfileId> };
+}
+
+/** main first (its stored name and colour, else the defaults), then the others in creation order. */
+const listOf = (d: Data): Profile[] => [d.profiles.find((p) => p.id === MAIN) ?? MAIN_DEFAULT, ...d.profiles.filter((p) => p.id !== MAIN)];
+const has = (d: Data, id: ProfileId) => id === MAIN || d.profiles.some((p) => p.id === id);
+
+/** `main` when it has no record (a folder not opened yet); `'missing'` when its profile is gone. */
+function idOf(d: Data, root: string): ProfileId | 'missing' {
+  const id = d.folders[keyOf(root)] ?? MAIN;
+  return has(d, id) ? id : 'missing';
 }
 
 /**
@@ -64,9 +78,11 @@ export class ProfileMissingError extends Error {
  * and every write throws, leaving the file as it is, until the person fixes it. The other reads show an empty state.
  */
 export class ProfileStore {
+  private readonly base: string;
   private readonly file: string;
 
   constructor(base: string = stateBaseDir()) {
+    this.base = base;
     this.file = path.join(base, FILE);
   }
 
@@ -81,23 +97,30 @@ export class ProfileStore {
     try { return parse(JSON.parse(text)); } catch { return null; }
   }
 
-  /** Read-modify-write under the file's lock; throws, writing nothing, when the file is unreadable. */
+  /** Read-modify-write under the file's lock, migrated first; throws, writing nothing, when the file is unreadable. */
   private change<T>(fn: (d: Data) => T): T {
     ensureStateDir(path.dirname(this.file));
     let out!: T;
     updateJson(this.file, (raw) => {
       const d = raw === undefined && !fs.existsSync(this.file) ? { profiles: [], folders: {} } : parse(raw);
       if (!d) throw new Error(`${this.file} cannot be read; fix or remove it`);
+      if (d.version !== VERSION) {
+        for (const e of readRecent(this.base)) d.folders[keyOf(e.root)] ??= MAIN;
+        d.version = VERSION;
+      }
       out = fn(d);
       return d;
     }, { space: 2, newline: true, mode: 0o600 });
     return out;
   }
 
-  /** main first (its stored name and colour, else the defaults), then the others in creation order. */
+  /** Brings an older file to this version (at start, before anything reads it); a no-op once done. */
+  migrate(): void {
+    if (this.read()?.version !== VERSION) this.change(() => {});
+  }
+
   list(): Profile[] {
-    const { profiles } = this.read() ?? { profiles: [] };
-    return [profiles.find((p) => p.id === MAIN) ?? MAIN_DEFAULT, ...profiles.filter((p) => p.id !== MAIN)];
+    return listOf(this.read() ?? { profiles: [], folders: {} });
   }
 
   get(id: ProfileId): Profile | null {
@@ -107,7 +130,7 @@ export class ProfileStore {
   create(p: { name: string; colour: string }): Profile {
     return this.change((d) => {
       let id: ProfileId;
-      do id = [...randomBytes(6)].map((b) => B32[b & 31]).join(''); while (d.profiles.some((x) => x.id === id));
+      do id = randomId(); while (d.profiles.some((x) => x.id === id));
       const created = { id, name: p.name, colour: p.colour };
       d.profiles.push(created);
       return created;
@@ -133,16 +156,14 @@ export class ProfileStore {
     if (id === MAIN) throw new Error('the main profile cannot be removed');
     this.change((d) => {
       d.profiles = d.profiles.filter((p) => p.id !== id);
-      for (const f of released) if (d.folders[keyOf(f)] === id) delete d.folders[keyOf(f)];
+      for (const f of released) if (d.folders[keyOf(f)] === id) d.folders[keyOf(f)] = MAIN;
     });
   }
 
   /** `main` when unassigned; `'missing'` when assigned to a profile that is gone, or when the file is unreadable. */
   profileOf(root: string): ProfileId | 'missing' {
     const d = this.read();
-    if (!d) return 'missing';
-    const id = d.folders[keyOf(root)] ?? MAIN;
-    return id === MAIN || d.profiles.some((p) => p.id === id) ? id : 'missing';
+    return d ? idOf(d, root) : 'missing';
   }
 
   /** The profile `root`'s agents run under; throws ProfileMissingError when it cannot be resolved, never answering main. */
@@ -153,68 +174,67 @@ export class ProfileStore {
     return id;
   }
 
+  /** Whether `dir`'s agents run under `root`'s profile, for many folders from one read; never for a gone profile or an unreadable store. */
+  sameAs(root: string): (dir: string) => boolean {
+    const d = this.read();
+    const own = d && idOf(d, root);
+    return (dir) => !!d && own !== 'missing' && idOf(d, dir) === own;
+  }
+
   /** What shows of profile `id`; none when it is gone. */
   tag(id: ProfileId): ProfileTag | undefined {
-    const p = this.get(id);
-    return p ? { id: p.id, name: p.name, colour: p.colour, icon: p.icon ?? null } : undefined;
+    return tagIn(this.list(), id);
   }
 
   /** What a row of `root` shows of its profile; none when it cannot be resolved (a gone profile, an unreadable store). */
   tagOf(root: string): ProfileTag | undefined {
     try {
-      const id = this.profileOf(root);
-      return id === 'missing' ? undefined : this.tag(id);
+      const d = this.read();
+      const id = d ? idOf(d, root) : 'missing';
+      return id === 'missing' ? undefined : tagIn(listOf(d!), id);
     } catch { return undefined; }
   }
 
-  /** `main` takes the folder out of the file. */
   assign(root: string, id: ProfileId): void {
     this.change((d) => {
-      if (id !== MAIN && !d.profiles.some((p) => p.id === id)) throw new Error(`no profile ${id}`);
-      if (id === MAIN) delete d.folders[keyOf(root)]; else d.folders[keyOf(root)] = id;
+      if (!has(d, id)) throw new Error(`no profile ${id}`);
+      d.folders[keyOf(root)] = id;
     });
   }
 
-  /**
-   * `root` into `id` when it has no profile yet: not assigned and not among `known` (the projects opened before, main's
-   * while unassigned). Any other keeps its own: a move is Settings' (issue 776). Throws for a profile that is not there.
-   */
-  place(root: string, id: ProfileId, known: readonly string[] = []): void {
-    const key = keyOf(root), had = known.some((k) => keyOf(k) === key);
+  /** `root` into `id` when it has no record yet; any other keeps its own: a move is Settings' (issue 776). Throws for a profile that is not there. */
+  place(root: string, id: ProfileId): void {
     this.change((d) => {
-      if (id !== MAIN && !d.profiles.some((p) => p.id === id)) throw new Error(`no profile ${id}`);
-      if (id !== MAIN && !had && !(key in d.folders)) d.folders[key] = id;
+      if (!has(d, id)) throw new Error(`no profile ${id}`);
+      d.folders[keyOf(root)] ??= id;
     });
   }
 
-  /**
-   * The profile `root` already has, when `place` would leave it where it is: assigned, or among `known` (main's while
-   * unassigned); null for a folder that has none yet, where a choice counts.
-   */
-  fixed(root: string, known: readonly string[] = []): ProfileId | null {
-    const key = keyOf(root);
-    const id = this.read()?.folders[key];
-    if (id !== undefined) return this.get(id) ? id : MAIN;
-    return known.some((k) => keyOf(k) === key) ? MAIN : null;
+  /** The profile `root` has by record, where `place` leaves it (main for a gone one); null for a folder that has none yet, where a choice counts. */
+  fixed(root: string): ProfileId | null {
+    const d = this.read();
+    const id = d?.folders[keyOf(root)];
+    return id === undefined ? null : has(d!, id) ? id : MAIN;
   }
 
   foldersOf(id: ProfileId): string[] {
     return Object.entries(this.read()?.folders ?? {}).filter(([, p]) => p === id).map(([f]) => f);
   }
 
-  /**
-   * The profile every folder next to `root` (same parent) shares, else `main`: the assigned ones, and those of `known` (the
-   * projects opened before), which are main's while unassigned (main leaves no record).
-   */
-  propose(root: string, known: readonly string[] = []): ProfileId {
+  /** The profile every folder next to `root` (same parent) shares, else `main`. */
+  propose(root: string): ProfileId {
+    const d = this.read();
+    if (!d) return MAIN;
     const key = keyOf(root), parent = path.dirname(key);
-    const folders = this.read()?.folders ?? {};
-    const near = (f: string) => f !== key && path.dirname(f) === parent;
-    const ids = new Set(Object.entries(folders).filter(([f]) => near(f)).map(([, id]) => id));
-    for (const k of known.map(keyOf)) if (near(k) && !(k in folders)) ids.add(MAIN);
+    const ids = new Set(Object.entries(d.folders).filter(([f]) => f !== key && path.dirname(f) === parent).map(([, id]) => id));
     const only = ids.size === 1 ? [...ids][0] : undefined;
-    return only && this.get(only) ? only : MAIN; // a gone profile's folders propose nothing
+    return only && has(d, only) ? only : MAIN; // a gone profile's folders propose nothing
   }
+}
+
+function tagIn(list: Profile[], id: ProfileId): ProfileTag | undefined {
+  const p = list.find((x) => x.id === id);
+  return p ? { id: p.id, name: p.name, colour: p.colour, icon: p.icon ?? null } : undefined;
 }
 
 const PLAIN_ID = /^[\w-]+$/;

@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { agentEnv, OMP_DIR_VAR, PALETTE, profileDirs, ProfileStore } from './profiles.ts';
+import { agentEnv, MAIN, OMP_DIR_VAR, PALETTE, profileDirs, ProfileStore } from './profiles.ts';
+import { recordRecent } from './recent.ts';
 
 let home: string;
 let saved: string | undefined;
@@ -98,6 +99,54 @@ it('propose: siblings agree', () => {
   expect(s.propose('/tmp/x/new')).toBe(w.id);
   s.assign('/tmp/x/c', p.id);
   expect(s.propose('/tmp/x/new')).toBe('main');
+});
+
+it('migrate: every project opened before is main\'s by record, once; a folder opened later has none until placed', () => {
+  recordRecent(home, '/tmp/x/old', 'claude');
+  const s = new ProfileStore();
+  expect(s.fixed('/tmp/x/old')).toBeNull(); // not yet: reads never write
+  s.migrate();
+  expect(s.fixed('/tmp/x/old')).toBe(MAIN);
+  recordRecent(home, '/tmp/x/later', 'claude');
+  s.migrate();
+  expect(s.fixed('/tmp/x/later')).toBeNull();
+  s.place('/tmp/x/later', MAIN);
+  expect(s.fixed('/tmp/x/later')).toBe(MAIN);
+});
+
+it('the first write migrates before it changes anything: an old project keeps main', () => {
+  recordRecent(home, '/tmp/x/old', 'claude');
+  const s = new ProfileStore();
+  const w = s.create({ name: 'Work', colour: PALETTE[1] });
+  s.place('/tmp/x/old', w.id);
+  s.place('/tmp/x/new', w.id);
+  expect([s.profileOf('/tmp/x/old'), s.profileOf('/tmp/x/new')]).toEqual([MAIN, w.id]);
+});
+
+it('main keeps a record: assign and a remove that releases its folders', () => {
+  const s = new ProfileStore();
+  const w = s.create({ name: 'Work', colour: PALETTE[1] });
+  s.assign('/tmp/x/a', w.id);
+  s.assign('/tmp/x/b', w.id);
+  s.assign('/tmp/x/a', MAIN);
+  s.remove(w.id, ['/tmp/x/b']);
+  expect([s.fixed('/tmp/x/a'), s.fixed('/tmp/x/b')]).toEqual([MAIN, MAIN]);
+  expect(s.propose('/tmp/x/new')).toBe(MAIN);
+});
+
+it('sameAs: a folder of the same profile; never one of a gone profile or an unreadable store', () => {
+  const s = new ProfileStore();
+  const w = s.create({ name: 'Work', colour: PALETTE[1] });
+  s.assign('/tmp/x/a', w.id);
+  s.assign('/tmp/x/b', w.id);
+  s.assign('/tmp/x/c', MAIN);
+  const work = s.sameAs('/tmp/x/a');
+  expect([work('/tmp/x/b'), work('/tmp/x/c'), work('/tmp/x/new')]).toEqual([true, false, false]);
+  expect(s.sameAs('/tmp/x/c')('/tmp/x/new')).toBe(true);
+  s.remove(w.id);
+  expect(s.sameAs('/tmp/x/a')('/tmp/x/b')).toBe(false);
+  fs.writeFileSync(file(), '{');
+  expect(s.sameAs('/tmp/x/c')('/tmp/x/c')).toBe(false);
 });
 
 it('agentEnv', () => {

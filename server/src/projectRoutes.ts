@@ -14,7 +14,7 @@ import { isSessionId } from '@nota-bene/shared';
 import { reportError } from './errors.ts';
 import type { EventHub } from './hub.ts';
 import { HIDDEN, notAProject } from './platform.ts';
-import { ProfileStore } from './profiles.ts';
+import { MAIN, ProfileStore } from './profiles.ts';
 import { enterUrl, listProjects, remoteRows, sessionsOf, stopAt, stopOthers, type Computer, type Self } from './projects.ts';
 import { forgetRecent, readRecent, recordRecent } from './recent.ts';
 import { AGENT_ID, stateBaseDir } from './state.ts';
@@ -99,8 +99,6 @@ export function projectRoutes(o: {
 }): Record<string, RequestListener> {
   const agents = o.agents ?? defaultAgents();
   const profiles = o.profiles ?? new ProfileStore();
-  /** the projects opened before: main's while unassigned (profiles.ts place, propose) */
-  const known = () => readRecent(stateBaseDir()).map((e) => e.root);
   /** a profile the page names for the folder: absent, or one that is there */
   const profileOk = (p: unknown): p is string | undefined => p === undefined || (typeof p === 'string' && profiles.get(p) !== null);
   const warned = new Set<string>();
@@ -129,7 +127,7 @@ export function projectRoutes(o: {
       return text(res, 404, 'not a folder');
     }
     if (notAProject(dir, given)) return text(res, 400, 'not a project folder');
-    if (profile !== undefined) profiles.place(dir, profile, known());
+    profiles.place(dir, profile ?? MAIN);
     let url: string;
     try {
       url = (await o.self.open(dir, provider, fresh)).url();
@@ -262,8 +260,8 @@ export function projectRoutes(o: {
       const dir = new URL(req.url ?? '/', 'http://x').searchParams.get('dir');
       if (dir === null || !path.isAbsolute(dir)) return text(res, 400, 'bad request');
       try {
-        const own = profiles.fixed(dir, known());
-        json(res, 200, own === null ? { id: profiles.propose(dir, known()), fixed: false } : { id: own, fixed: true });
+        const own = profiles.fixed(dir);
+        json(res, 200, own === null ? { id: profiles.propose(dir), fixed: false } : { id: own, fixed: true });
       } catch (e) {
         fail(res, '/system/profiles/propose', e);
       }
