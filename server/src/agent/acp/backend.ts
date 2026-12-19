@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AgentMode, Capabilities, Interaction } from '@nota-bene/shared';
+import type { AgentCapabilities, AgentMode, Interaction } from '@nota-bene/shared';
 import type { ProviderBackend as AgentBackend } from '../types.ts';
 import { array, record, string } from '../json.ts';
 import { samePath } from '../../platform.ts';
@@ -14,7 +14,7 @@ export type ApprovalForm = { tool: string; title: string; details: string; prope
 /** Everything one ACP agent needs beyond the protocol: binary, flags, form wording, hidden commands, error texts. */
 export type AcpProfile = {
   name: string;
-  capabilities: Capabilities;
+  capabilities: AgentCapabilities;
   minVersion: string;
   command(): string;
   /** the launch flags of a mode (they go before the agent's own subcommand) */

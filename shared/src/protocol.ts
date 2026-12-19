@@ -256,6 +256,8 @@ export type ModelChoice = { model: string; effort?: AgentEffort };
  * What the agent behind the server can do (R-M7-15), announced in `hello`; the UI hides a control whose capability is
  * false and the server refuses the matching client message. `modes`: the permission modes it offers (empty: no mode pill).
  * `models`: it lists models and switches model and effort on a running session (the server refuses the `model` message otherwise).
+ * `provider`, `taskBackground`, `taskOutput`: every agent names them (`AgentCapabilities`); optional here for a phone ahead of
+ * its server, whose Claude named none of them and can do both.
  */
 export type Capabilities = {
   compact: boolean; clear: boolean; modes: AgentMode[]; usage: boolean; fileSuggestions: boolean; fork: boolean; idleCompact: boolean; models: boolean;
@@ -271,9 +273,12 @@ export type Capabilities = {
    * the server, not by the agent. */
   ffmpeg?: boolean;
 };
+/** What an agent declares, and what a page reads: a page comes from the server it talks to. */
+export type AgentCapabilities = Capabilities & Required<Pick<Capabilities, 'provider' | 'taskBackground' | 'taskOutput'>>;
 /** Claude Code's set; the web assumes it when `hello` carries none (a server older than protocol 5). */
-export const CLAUDE_CAPABILITIES: Capabilities = {
+export const CLAUDE_CAPABILITIES: AgentCapabilities = {
   provider: 'claude', compact: true, clear: true, modes: [...MODES], usage: true, fileSuggestions: true, fork: true, idleCompact: true, models: true,
+  taskBackground: true, taskOutput: true,
 };
 /** percent 0..100 */
 export type Limit = { utilization: number; resets_at: string | null };

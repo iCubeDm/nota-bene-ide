@@ -1,4 +1,4 @@
-import type { AgentEvent, AgentMode, AgentEffort, Interaction, InteractionAnswer, Capabilities, EffortLevel, ImageType, Mode, ModelOption, ServerEvent, SlashCommand, Stats, SubagentView } from '@nota-bene/shared';
+import type { AgentEvent, AgentMode, AgentEffort, Interaction, InteractionAnswer, AgentCapabilities, EffortLevel, ImageType, Mode, ModelOption, ServerEvent, SlashCommand, Stats, SubagentView } from '@nota-bene/shared';
 import type { AttachmentStore } from '../attachments.ts';
 
 export type SendImage = { mediaType: ImageType; data: string /* base64 */; label: string };
@@ -66,7 +66,7 @@ export type SessionInfo = { customTitle?: string; summary?: string; firstPrompt?
 
 export interface AgentBackend<M = Mode, E = EffortLevel> {
   /** what this agent can do; sent in `hello`, enforced by the server (R-M7-15) */
-  readonly capabilities: Capabilities;
+  readonly capabilities: AgentCapabilities;
   /** Native metadata must not fall back to Claude transcript files. */
   nativeSessions?: boolean;
   /** Claude's: the transcripts' folder, `<config folder>/projects`, of the agent's profile (issue 776); default the server's own. */
