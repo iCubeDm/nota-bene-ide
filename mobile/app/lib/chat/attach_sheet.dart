@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException, Uint8List;
 
 import '../l10n/app_localizations.dart';
+import '../comments/strings.g.dart';
 import '../media/gallery.dart';
 import '../media/picker.dart';
 import '../ui/nb_icon.dart';
@@ -301,7 +302,7 @@ class _AttachSheetState extends State<_AttachSheet>
                   child: FilledButton(
                     onPressed: () =>
                         Navigator.pop(context, AttachItems([..._chosen])),
-                    child: Text(t.send),
+                    child: Text(webString(WebKey.send, t.localeName)),
                   ),
                 ),
               ),

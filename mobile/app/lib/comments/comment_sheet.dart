@@ -225,15 +225,15 @@ class _SheetState extends State<_Sheet> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c),
-              child: Text(t.cancel),
+              child: Text(webString(WebKey.cancel, t.localeName)),
             ),
             TextButton(
               onPressed: () => Navigator.pop(c, 'delete'),
-              child: Text(t.voiceDelete),
+              child: Text(webString(WebKey.del, t.localeName)),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(c, 'send'),
-              child: Text(t.send),
+              child: Text(webString(WebKey.send, t.localeName)),
             ),
           ],
         ),
@@ -375,7 +375,7 @@ class _SheetState extends State<_Sheet> {
         ),
       ),
       IconButton(
-        tooltip: t.voiceDelete,
+        tooltip: webString(WebKey.del, t.localeName),
         icon: NbIcon(NbGlyph.trash, color: col.mutedFg),
         onPressed: () {
           setState(() => _clips.remove(c));

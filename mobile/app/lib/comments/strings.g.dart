@@ -67,6 +67,9 @@ enum BatchKey {
   shellFailed,
   shellStale,
   agentFailed,
+  profAskFrom,
+  profMoveTo,
+  profAskCopy,
   srcToolBare,
   srcAgentReplyBare,
   srcAgentToolBare,
@@ -131,6 +134,41 @@ enum WebKey {
   turnCut,
   turnCutContinue,
   turnCutMessage,
+  cancel,
+  save,
+  send,
+  remove,
+  del,
+  settings,
+  justNow,
+  connecting,
+  files,
+  chat,
+  comments,
+  themesDark,
+  themesLight,
+  remoteHostFp,
+  remoteForget,
+  modelTip,
+  markUp,
+  sourceView,
+  commentChangedElsewhere,
+  allow,
+  deny,
+  allowSession,
+  allowTurn,
+  allowAlways,
+  sendAnswers,
+  codexPermissions,
+  nativeMcpRequest,
+  answerSent,
+  profAskNew,
+  voicePlay,
+  voicePause,
+  voiceTranscribing,
+  voiceOff,
+  voiceEmpty,
+  voiceFailed,
 }
 
 /// The web's counted strings ([webCount]).
@@ -1515,6 +1553,286 @@ const _json = r'''
    "es": "El servidor se reinició durante tu último turno y lo cortó. Continúa, por favor, desde donde lo dejaste.",
    "pt": "O servidor reiniciou durante o seu último turno e o interrompeu. Por favor, continue de onde parou.",
    "de": "Der Server wurde während deiner letzten Runde neu gestartet und hat sie abgebrochen. Bitte mach dort weiter, wo du aufgehört hast."
+  },
+  "cancel": {
+   "en": "Cancel",
+   "ru": "Отменить",
+   "zh": "取消",
+   "es": "Cancelar",
+   "pt": "Cancelar",
+   "de": "Abbrechen"
+  },
+  "save": {
+   "en": "Save",
+   "ru": "Сохранить",
+   "zh": "保存",
+   "es": "Guardar",
+   "pt": "Salvar",
+   "de": "Speichern"
+  },
+  "send": {
+   "en": "Send",
+   "ru": "Отправить",
+   "zh": "发送",
+   "es": "Enviar",
+   "pt": "Enviar",
+   "de": "Senden"
+  },
+  "remove": {
+   "en": "Remove",
+   "ru": "Убрать",
+   "zh": "移除",
+   "es": "Quitar",
+   "pt": "Remover",
+   "de": "Entfernen"
+  },
+  "del": {
+   "en": "Delete",
+   "ru": "Удалить",
+   "zh": "删除",
+   "es": "Eliminar",
+   "pt": "Excluir",
+   "de": "Löschen"
+  },
+  "settings": {
+   "en": "Settings",
+   "ru": "Настройки",
+   "zh": "设置",
+   "es": "Ajustes",
+   "pt": "Configurações",
+   "de": "Einstellungen"
+  },
+  "justNow": {
+   "en": "just now",
+   "ru": "только что",
+   "zh": "刚刚",
+   "es": "ahora mismo",
+   "pt": "agora há pouco",
+   "de": "gerade eben"
+  },
+  "connecting": {
+   "en": "connecting…",
+   "ru": "подключение…",
+   "zh": "连接中…",
+   "es": "conectando…",
+   "pt": "conectando…",
+   "de": "verbinde…"
+  },
+  "files": {
+   "en": "Files",
+   "ru": "Файлы",
+   "zh": "文件",
+   "es": "Archivos",
+   "pt": "Arquivos",
+   "de": "Dateien"
+  },
+  "chat": {
+   "en": "Chat",
+   "ru": "Чат",
+   "zh": "对话",
+   "es": "Chat",
+   "pt": "Chat",
+   "de": "Chat"
+  },
+  "comments": {
+   "en": "Comments",
+   "ru": "Комментарии",
+   "zh": "评论",
+   "es": "Comentarios",
+   "pt": "Comentários",
+   "de": "Kommentare"
+  },
+  "themesDark": {
+   "en": "Dark themes",
+   "ru": "Тёмные темы",
+   "zh": "深色主题",
+   "es": "Temas oscuros",
+   "pt": "Temas escuros",
+   "de": "Dunkle Designs"
+  },
+  "themesLight": {
+   "en": "Light themes",
+   "ru": "Светлые темы",
+   "zh": "浅色主题",
+   "es": "Temas claros",
+   "pt": "Temas claros",
+   "de": "Helle Designs"
+  },
+  "remoteHostFp": {
+   "en": "Host fingerprint",
+   "ru": "Отпечаток хоста",
+   "zh": "主机指纹",
+   "es": "Huella del host",
+   "pt": "Impressão digital do host",
+   "de": "Host-Fingerabdruck"
+  },
+  "remoteForget": {
+   "en": "Forget",
+   "ru": "Забыть",
+   "zh": "忘记",
+   "es": "Olvidar",
+   "pt": "Esquecer",
+   "de": "Vergessen"
+  },
+  "modelTip": {
+   "en": "Model and effort",
+   "ru": "Модель и усилие",
+   "zh": "模型和强度",
+   "es": "Modelo y esfuerzo",
+   "pt": "Modelo e esforço",
+   "de": "Modell und Effort"
+  },
+  "markUp": {
+   "en": "Mark up",
+   "ru": "Разметить",
+   "zh": "标记",
+   "es": "Marcar",
+   "pt": "Marcar",
+   "de": "Markieren"
+  },
+  "sourceView": {
+   "en": "Source",
+   "ru": "Исходник",
+   "zh": "源码",
+   "es": "Código",
+   "pt": "Código",
+   "de": "Quelltext"
+  },
+  "commentChangedElsewhere": {
+   "en": "A comment was changed or deleted in another window, so your change was not applied",
+   "ru": "Комментарий изменили или удалили в другом окне — твоё изменение не применено",
+   "zh": "该评论已在另一个窗口中被修改或删除，你的更改未生效",
+   "es": "Un comentario se cambió o eliminó en otra ventana, así que tu cambio no se aplicó",
+   "pt": "Um comentário foi alterado ou excluído em outra janela, então sua alteração não foi aplicada",
+   "de": "Ein Kommentar wurde in einem anderen Fenster geändert oder gelöscht, deine Änderung wurde nicht übernommen"
+  },
+  "allow": {
+   "en": "Allow",
+   "ru": "Разрешить",
+   "zh": "允许",
+   "es": "Permitir",
+   "pt": "Permitir",
+   "de": "Erlauben"
+  },
+  "deny": {
+   "en": "Deny",
+   "ru": "Запретить",
+   "zh": "拒绝",
+   "es": "Denegar",
+   "pt": "Negar",
+   "de": "Ablehnen"
+  },
+  "allowSession": {
+   "en": "Allow for this session",
+   "ru": "Разрешить для сессии",
+   "zh": "本次会话允许",
+   "es": "Permitir en esta sesión",
+   "pt": "Permitir nesta sessão",
+   "de": "Für diese Sitzung erlauben"
+  },
+  "allowTurn": {
+   "en": "Allow for this turn",
+   "ru": "Разрешить для этого хода",
+   "zh": "本轮允许",
+   "es": "Permitir en este turno",
+   "pt": "Permitir neste turno",
+   "de": "Für diese Runde erlauben"
+  },
+  "allowAlways": {
+   "en": "Always allow",
+   "ru": "Всегда разрешать",
+   "zh": "始终允许",
+   "es": "Permitir siempre",
+   "pt": "Sempre permitir",
+   "de": "Immer erlauben"
+  },
+  "sendAnswers": {
+   "en": "Send answers",
+   "ru": "Отправить ответы",
+   "zh": "发送回答",
+   "es": "Enviar respuestas",
+   "pt": "Enviar respostas",
+   "de": "Antworten senden"
+  },
+  "codexPermissions": {
+   "en": "Additional Codex permissions",
+   "ru": "Дополнительные разрешения Codex",
+   "zh": "Codex 的额外权限",
+   "es": "Permisos adicionales de Codex",
+   "pt": "Permissões adicionais do Codex",
+   "de": "Zusätzliche Codex-Berechtigungen"
+  },
+  "nativeMcpRequest": {
+   "en": "MCP request",
+   "ru": "Запрос MCP",
+   "zh": "MCP 请求",
+   "es": "Solicitud MCP",
+   "pt": "Solicitação MCP",
+   "de": "MCP-Anfrage"
+  },
+  "answerSent": {
+   "en": "Answer sent",
+   "ru": "Ответ отправлен",
+   "zh": "回答已发送",
+   "es": "Respuesta enviada",
+   "pt": "Resposta enviada",
+   "de": "Antwort gesendet"
+  },
+  "profAskNew": {
+   "en": "New conversation",
+   "ru": "Новая беседа",
+   "zh": "新对话",
+   "es": "Nueva conversación",
+   "pt": "Nova conversa",
+   "de": "Neue Unterhaltung"
+  },
+  "voicePlay": {
+   "en": "Play",
+   "ru": "Воспроизвести",
+   "zh": "播放",
+   "es": "Reproducir",
+   "pt": "Reproduzir",
+   "de": "Abspielen"
+  },
+  "voicePause": {
+   "en": "Pause",
+   "ru": "Пауза",
+   "zh": "暂停",
+   "es": "Pausa",
+   "pt": "Pausar",
+   "de": "Pause"
+  },
+  "voiceTranscribing": {
+   "en": "Transcribing…",
+   "ru": "Расшифровка…",
+   "zh": "正在转写…",
+   "es": "Transcribiendo…",
+   "pt": "Transcrevendo…",
+   "de": "Wird transkribiert …"
+  },
+  "voiceOff": {
+   "en": "Whisper is off on the computer",
+   "ru": "Whisper выключен на компьютере",
+   "zh": "电脑上的 Whisper 已关闭",
+   "es": "Whisper está apagado en el ordenador",
+   "pt": "O Whisper está desligado no computador",
+   "de": "Whisper ist auf dem Computer ausgeschaltet"
+  },
+  "voiceEmpty": {
+   "en": "Nothing was recognised",
+   "ru": "Ничего не распознано",
+   "zh": "没有识别出任何内容",
+   "es": "No se reconoció nada",
+   "pt": "Nada foi reconhecido",
+   "de": "Nichts wurde erkannt"
+  },
+  "voiceFailed": {
+   "en": "Could not transcribe",
+   "ru": "Не удалось расшифровать",
+   "zh": "无法转写",
+   "es": "No se pudo transcribir",
+   "pt": "Não foi possível transcrever",
+   "de": "Transkription fehlgeschlagen"
   }
  },
  "counted": {
@@ -2015,6 +2333,30 @@ const _json = r'''
    "es": "No se pudo cargar el subagente: {0}",
    "pt": "Não foi possível carregar o subagente: {0}",
    "de": "Subagent konnte nicht geladen werden: {0}"
+  },
+  "profAskFrom": {
+   "en": "Conversation from “{0}”",
+   "ru": "Беседа из «{0}»",
+   "zh": "来自“{0}”的对话",
+   "es": "Conversación de «{0}»",
+   "pt": "Conversa de “{0}”",
+   "de": "Unterhaltung aus „{0}“"
+  },
+  "profMoveTo": {
+   "en": "Move to “{0}”",
+   "ru": "Перевести в «{0}»",
+   "zh": "移到“{0}”",
+   "es": "Mover a «{0}»",
+   "pt": "Mover para “{0}”",
+   "de": "Nach „{0}“ verschieben"
+  },
+  "profAskCopy": {
+   "en": "Copy to “{0}”",
+   "ru": "Скопировать в «{0}»",
+   "zh": "复制到“{0}”",
+   "es": "Copiar a «{0}»",
+   "pt": "Copiar para “{0}”",
+   "de": "Nach „{0}“ kopieren"
   },
   "srcToolBare": {
    "en": "{0} command",

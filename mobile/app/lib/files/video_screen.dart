@@ -13,6 +13,7 @@ import 'package:video_player/video_player.dart';
 import '../chat/window_tab.dart';
 import '../comments/comment_sheet.dart';
 import '../l10n/app_localizations.dart';
+import '../comments/strings.g.dart';
 import '../media/frame.dart';
 import '../media/markup.dart';
 import '../media/proxy.dart';
@@ -209,7 +210,7 @@ class _VideoScreenState extends State<VideoScreen> {
                 builder: (context, v, _) => v.hasError
                     ? const SizedBox.shrink()
                     : IconButton(
-                        tooltip: t.markUp,
+                        tooltip: webString(WebKey.markUp, t.localeName),
                         icon: const Icon(Icons.draw_outlined),
                         onPressed: _taking ? null : _markUp,
                       ),

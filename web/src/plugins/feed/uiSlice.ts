@@ -40,18 +40,18 @@ export const selectGroupOpen = (s: RootState, id: string): boolean => s.feedUi.o
  */
 export const scopedId = (agent: string | undefined, id: string): string => (agent ? `${agent}|${id}` : id);
 
-/** The first tool id of the run of consecutive actions holding `toolId`; null when it is alone (no group) or not in the feed. */
-export function groupOf(items: FeedItem[], toolId: string): string | null {
-  const i = items.findIndex((it) => it.kind === 'tool' && it.id === toolId);
-  if (i < 0) return null;
-  // a subagent's call is a card of its own (Feed): it is in no run and ends the runs beside it
-  const grouped = (it: FeedItem | undefined): boolean => it?.kind === 'tool' && !isAgentTool(it.name);
+/**
+ * The run of consecutive actions holding `items[i]`, as [first, end); null when it is alone (no group) or not an action.
+ * A subagent's call is a card of its own: it is in no run and ends the runs beside it.
+ */
+export function runOf(items: readonly FeedItem[], i: number): [first: number, end: number] | null {
+  const grouped = (it: FeedItem | undefined): boolean => it?.kind === 'tool' && !isAgentTool(it.name, it.toolKind);
   if (!grouped(items[i])) return null;
   let first = i;
   while (grouped(items[first - 1])) first--;
   let end = i + 1;
   while (grouped(items[end])) end++;
-  return end - first > 1 ? (items[first] as Extract<FeedItem, { kind: 'tool' }>).id : null;
+  return end - first > 1 ? [first, end] : null;
 }
 
 /**
@@ -60,9 +60,10 @@ export function groupOf(items: FeedItem[], toolId: string): string | null {
  */
 export const revealToolOf = (toolId: string, items: (s: RootState) => FeedItem[] | null, agent?: string): AppThunk => (d, getState) => {
   const all = items(getState()) ?? [];
-  if (!all.some((it) => it.kind === 'tool' && it.id === toolId)) return;
-  const group = groupOf(all, toolId);
-  d(revealTool({ tool: scopedId(agent, toolId), group: group && scopedId(agent, group) }));
+  const i = all.findIndex((it) => it.kind === 'tool' && it.id === toolId);
+  if (i < 0) return;
+  const run = runOf(all, i);
+  d(revealTool({ tool: scopedId(agent, toolId), group: run && scopedId(agent, (all[run[0]] as Extract<FeedItem, { kind: 'tool' }>).id) }));
 };
 
 /**

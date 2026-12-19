@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../comments/strings.g.dart';
 import '../theme.dart';
 import '../ui/nb_icon.dart';
 import '../voice/record_button.dart';
@@ -123,7 +124,9 @@ class _MessageFieldState extends State<MessageField> {
       );
       final Widget send = IconButton(
         key: const ValueKey('send'),
-        tooltip: widget.sending ? t.attachUploading : t.send,
+        tooltip: widget.sending
+            ? t.attachUploading
+            : webString(WebKey.send, t.localeName),
         icon: widget.sending
             ? const SizedBox.square(
                 dimension: 18,

@@ -9,6 +9,7 @@ import 'package:flutter/services.dart' show Uint8List;
 import 'package:nb_protocol/nb_protocol.dart';
 
 import '../l10n/app_localizations.dart';
+import '../comments/strings.g.dart';
 import '../dictation/whisper_sheet.dart';
 import '../media/intake.dart';
 import '../theme.dart';
@@ -60,7 +61,12 @@ class _ComposerState extends State<Composer> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(AppLocalizations.of(context).commentChangedElsewhere),
+          content: Text(
+            webString(
+              WebKey.commentChangedElsewhere,
+              Localizations.localeOf(context).languageCode,
+            ),
+          ),
         ),
       );
     });
@@ -169,14 +175,17 @@ class _ComposerState extends State<Composer> {
         title: Text(t.voiceLeaveTitle),
         content: Text(t.voiceLeaveBody),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: Text(t.cancel)),
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: Text(webString(WebKey.cancel, t.localeName)),
+          ),
           TextButton(
             onPressed: () => Navigator.pop(c, 'delete'),
-            child: Text(t.voiceDelete),
+            child: Text(webString(WebKey.del, t.localeName)),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(c, 'send'),
-            child: Text(t.send),
+            child: Text(webString(WebKey.send, t.localeName)),
           ),
         ],
       ),

@@ -272,7 +272,7 @@ class _CommentsPaneState extends State<CommentsPane>
                                   tab.comments.toSend > 0
                               ? () => sendPendingComments(context, tab)
                               : null,
-                          child: Text(t.send),
+                          child: Text(webString(WebKey.send, t.localeName)),
                         ),
                       ],
                     ),
