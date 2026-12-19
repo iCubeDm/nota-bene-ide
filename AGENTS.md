@@ -36,7 +36,7 @@ result does not need.
 - Prefer focused changes and composition; preserve persistence and session-generation invariants.
 - A control with a shortcut names it in its tooltip (`withKey` in `web/src/core/shell/keymap.ts`), new controls included.
 - Every feature merged into `main` supports every UI language: user-visible text goes through `web/src/core/i18n`, and each
-  new or changed string gets a real translation in all of `LANGS` in the same change. `i18n.test.ts` catches a missing key,
+  new or changed string gets a real translation in all of `LANGS` in the same change. `npx tsc -b` catches a missing key,
   not a string hard-coded in a component, so check that by hand.
 - `main` takes only squash-merged pull requests tied to an issue: [workflow](docs/agent-reference.md#workflow).
 - This repository is public: use neutral fixtures/examples. Keep personal paths, real session ids,

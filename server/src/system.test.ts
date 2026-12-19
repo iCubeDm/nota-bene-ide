@@ -176,6 +176,20 @@ describe('storage', () => {
     }
   });
 
+  it('a window of an agent that keeps its own sessions (Codex, omp) finds none of its archives stale', async () => {
+    fs.mkdirSync(path.join(home, 'history'));
+    const archive = path.join(home, 'history', 'thread-1.jsonl');
+    fs.writeFileSync(archive, 'aaaa');
+    const t = (Date.now() - CLEAN_MIN_AGE_MS - 60_000) / 1000;
+    fs.utimesSync(archive, t, t);
+    const s = await agentServer({ insecureNoAuth: true, cwd: proj, port: 0, backend: Object.assign(fakeBackend([]), { nativeSessions: true }), webDist: dist });
+    closers.push(s.close);
+    const st = await (await fetch(`${s.url}/system/storage`)).json() as Record<string, { bytes: number; files: number }>;
+    expect(st.unreferenced).toEqual({ bytes: 0, files: 0 });
+    expect(await (await post(`${s.url}/system/storage/clean`, {}, { origin: s.server })).json()).toMatchObject({ moved: 0 });
+    expect(fs.existsSync(archive)).toBe(true);
+  });
+
   it('GET /system/storage reports sizes, the project marks and the clean count; POST clean moves', async () => {
     attachment(`${id('b')}.png`, 20, CLEAN_MIN_AGE_MS + 60_000);
     fs.mkdirSync(path.join(proj, '.nota-bene', 'marks', 'm1'), { recursive: true });

@@ -128,6 +128,9 @@ enum WebKey {
   agentSignInTip,
   agentSignInCode,
   agentSignInSend,
+  turnCut,
+  turnCutContinue,
+  turnCutMessage,
 }
 
 /// The web's counted strings ([webCount]).
@@ -144,6 +147,7 @@ enum CountKey {
 /// The words of the web's Usage tab ([usageString], [usageTemplate]).
 enum UsageKey {
   usage,
+  usageBarExtra,
   usageBarLimit,
   usageBarTotal,
   usageByWeek,
@@ -421,6 +425,14 @@ const _json = r'''
    "es": "Uso",
    "pt": "Uso",
    "de": "Nutzung"
+  },
+  "usageBarExtra": {
+   "en": "extra usage",
+   "ru": "extra usage",
+   "zh": "extra usage",
+   "es": "extra usage",
+   "pt": "extra usage",
+   "de": "extra usage"
   },
   "usageBarLimit": {
    "en": "within limits",
@@ -1479,6 +1491,30 @@ const _json = r'''
    "es": "Entrar",
    "pt": "Entrar",
    "de": "Anmelden"
+  },
+  "turnCut": {
+   "en": "The server restarted during a turn",
+   "ru": "Сервер перезапустился во время хода",
+   "zh": "服务器在一个轮次进行中重启了",
+   "es": "El servidor se reinició durante un turno",
+   "pt": "O servidor reiniciou durante um turno",
+   "de": "Der Server wurde während einer Runde neu gestartet"
+  },
+  "turnCutContinue": {
+   "en": "Continue",
+   "ru": "Продолжить",
+   "zh": "继续",
+   "es": "Continuar",
+   "pt": "Continuar",
+   "de": "Fortsetzen"
+  },
+  "turnCutMessage": {
+   "en": "The server restarted during your last turn and cut it off. Please continue where you stopped.",
+   "ru": "Сервер перезапустился во время твоего последнего хода и прервал его. Продолжи, пожалуйста, с того места, где остановился.",
+   "zh": "服务器在你上一轮进行时重启并中断了它。请从中断的地方继续。",
+   "es": "El servidor se reinició durante tu último turno y lo cortó. Continúa, por favor, desde donde lo dejaste.",
+   "pt": "O servidor reiniciou durante o seu último turno e o interrompeu. Por favor, continue de onde parou.",
+   "de": "Der Server wurde während deiner letzten Runde neu gestartet und hat sie abgebrochen. Bitte mach dort weiter, wo du aufgehört hast."
   }
  },
  "counted": {

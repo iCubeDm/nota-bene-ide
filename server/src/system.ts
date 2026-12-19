@@ -138,13 +138,15 @@ const ARCHIVE_RE = /^([0-9a-zA-Z-]{1,100})\.jsonl$/;
  * (a disk not mounted): then no archive is stale. An archive written within CLEAN_MIN_AGE_MS is never stale either
  * (a window with another CLAUDE_CONFIG_DIR may be writing it). The trash is the safety net for the rest. A transcript in any
  * profile's Claude folder counts as well (issue 776): the archives of every profile's sessions share `stateDir`.
+ * `projectsDir` null: the agent keeps its sessions itself (Codex, omp), no transcript here speaks of them, none is stale.
  */
-export function staleArchives(stateDir: string, projectsDir = defaultProjectsDir(), now = Date.now()): { files: string[]; bytes: number } {
+export function staleArchives(stateDir: string, projectsDir: string | null = defaultProjectsDir(), now = Date.now()): { files: string[]; bytes: number } {
   const dir = path.join(stateDir, 'history');
   const files: string[] = [];
   let bytes = 0;
   let projects: string[];
   let names: string[];
+  if (projectsDir === null) return { files, bytes };
   try {
     const profiles = profilesOnDisk().map((id) => path.join(profileDirs(id)!.claude, 'projects')).filter((d) => fs.existsSync(d));
     projects = [projectsDir, ...profiles].flatMap((d) => fs.readdirSync(d).map((p) => path.join(d, p)));
@@ -166,7 +168,7 @@ export function staleArchives(stateDir: string, projectsDir = defaultProjectsDir
 }
 
 /** Moves the stale archives to `<stateDir>/trash/history/<stamp>/` (never deletes), as cleanAttachments does. */
-export function cleanStaleArchives(stateDir: string, projectsDir = defaultProjectsDir(), now = Date.now()): { moved: number; bytes: number; trash: string; errors: string[] } {
+export function cleanStaleArchives(stateDir: string, projectsDir: string | null = defaultProjectsDir(), now = Date.now()): { moved: number; bytes: number; trash: string; errors: string[] } {
   return moveToTrash(stateDir, 'history', staleArchives(stateDir, projectsDir, now).files, now);
 }
 
@@ -243,6 +245,8 @@ export function systemRoutes(o: {
   root: () => string;
   /** the agent's state folder (AgentContext): storage, clean, and About's state folder */
   stateDir: string;
+  /** the agent's AgentBackend.nativeSessions: its archives are not judged by Claude's transcripts */
+  nativeSessions?: boolean;
   /** this server's port (known after listen) */
   port: () => number;
   /** the checkout the server runs from, for the version */
@@ -385,7 +389,7 @@ export function systemRoutes(o: {
       try {
         const sd = o.stateDir;
         const c = cleanCandidates(sd);
-        const h = staleArchives(sd);
+        const h = staleArchives(sd, o.nativeSessions ? null : undefined);
         json(res, 200, {
           attachments: dirSize(path.join(sd, 'attachments')),
           comments: dirSize(path.join(sd, 'comments')),
@@ -404,7 +408,7 @@ export function systemRoutes(o: {
       if (!only('POST', req, res)) return;
       try {
         const a = cleanAttachments(o.stateDir);
-        const h = cleanStaleArchives(o.stateDir);
+        const h = cleanStaleArchives(o.stateDir, o.nativeSessions ? null : undefined);
         const trash = a.moved && h.moved ? path.join(o.stateDir, 'trash') : h.moved ? h.trash : a.trash;
         json(res, 200, { moved: a.moved + h.moved, bytes: a.bytes + h.bytes, trash, errors: [...a.errors, ...h.errors] });
       } catch (e) {

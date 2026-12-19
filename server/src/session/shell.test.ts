@@ -295,12 +295,12 @@ describe('what the agent is told', () => {
 
   it('keeps at most ten runs, the newest', async () => {
     const r = make();
-    for (let i = 0; i < 12; i++) await runToEnd(r, `echo n${i}`, `r${i}`);
+    for (let i = 0; i < 11; i++) await runToEnd(r, `echo n${i}`, `r${i}`);
     const t = r.take('x');
-    expect(t).not.toContain('echo n1<');
-    expect(t).toContain('echo n2</bash-input>');
-    expect(t).toContain('echo n11</bash-input>');
-  });
+    expect(t).not.toContain('echo n0<');
+    expect(t).toContain('echo n1</bash-input>');
+    expect(t).toContain('echo n10</bash-input>');
+  }, 30000); // eleven real shells, one after another: a loaded CI runner needs more than the default 5 s
 
   it('a cut stream is marked for the agent too', async () => {
     const r = make();

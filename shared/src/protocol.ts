@@ -279,7 +279,7 @@ export type Capabilities = {
 };
 /** Claude Code's set; the web assumes it when `hello` carries none (a server older than protocol 5). */
 export const CLAUDE_CAPABILITIES: Capabilities = {
-  compact: true, clear: true, modes: [...MODES], usage: true, fileSuggestions: true, fork: true, idleCompact: true, models: true,
+  provider: 'claude', compact: true, clear: true, modes: [...MODES], usage: true, fileSuggestions: true, fork: true, idleCompact: true, models: true,
 };
 /** percent 0..100 */
 export type Limit = { utilization: number; resets_at: string | null };

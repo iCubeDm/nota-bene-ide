@@ -33,8 +33,6 @@ function statFile(p: string): fs.Stats | null {
   }
 }
 
-const PREFIX_ROUTES = ['/attach/', '/marks/', '/control/', '/voice/'];
-
 export function isAllowedHost(host: string | undefined, allowed: readonly string[]): boolean {
   return host !== undefined && allowed.includes(host.toLowerCase());
 }
@@ -71,6 +69,8 @@ export function httpHandler(o: {
   authorize?: (req: Parameters<RequestListener>[0], needKey: boolean) => boolean;
 }): RequestListener {
   const root = path.resolve(o.webDist);
+  // a key ending in `/` is a dynamic route (/attach/<id>, /marks/<id>[/<name>]): it takes every path below it
+  const prefixes = Object.keys(o.extra ?? {}).filter((k) => k.endsWith('/'));
 
   function sendFile(req: Parameters<RequestListener>[0], res: ServerResponse, file: string, size: number): void {
     res.writeHead(200, {
@@ -113,8 +113,7 @@ export function httpHandler(o: {
         return;
       }
 
-      // /attach/<id> and /marks/<id>[/<name>] are dynamic: matched by prefix
-      const prefix = PREFIX_ROUTES.find((p) => rawPath.startsWith(p));
+      const prefix = prefixes.find((p) => rawPath.startsWith(p));
       const route = o.extra?.[prefix ?? rawPath];
       // data is behind the login; the static app shell below is public (it holds no secrets). /control/ has its own token
       if ((route || rawPath === '/info') && !control && o.authorize && !o.authorize(req, !cookieRoute(req.method, rawPath))) {

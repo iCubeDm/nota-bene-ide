@@ -9,22 +9,13 @@ import { zhCN } from './zh-CN.ts';
 
 afterEach(async () => { (await import('./index.ts')).resetUnsyncedLang(); setLang('ru'); });
 
-it('ru and en have the same keys', () => {
-  const r = Object.keys(ru);
-  const e = Object.keys(en);
-  expect(r.filter((k) => !(k in en))).toEqual([]);
-  expect(e.filter((k) => !(k in ru))).toEqual([]);
-});
-
 // every plain `${name}` of the English string must survive, in any order; plural logic differs by language
+// (each dictionary's keys and value types are its `Dict` type's to check)
 const slots = (s: string) => [...new Set([...s.matchAll(/\$\{(\w+)\}/g)].map((m) => m[1]))].sort();
 
-it.each(Object.entries({ 'zh-CN': zhCN, es, 'pt-BR': ptBR, de }))('%s has the keys and the parameters of en', (_, dict) => {
+it.each(Object.entries({ 'zh-CN': zhCN, es, 'pt-BR': ptBR, de }))('%s has the parameters of en', (_, dict) => {
   const d = dict as Record<string, unknown>;
-  expect(Object.keys(d).filter((k) => !(k in en))).toEqual([]);
-  expect(Object.keys(en).filter((k) => !(k in d))).toEqual([]);
   for (const [k, v] of Object.entries(en)) {
-    expect([k, typeof d[k]]).toEqual([k, typeof v]);
     if (typeof v === 'function') expect([k, slots(String(d[k]))]).toEqual([k, slots(String(v))]);
   }
 });
