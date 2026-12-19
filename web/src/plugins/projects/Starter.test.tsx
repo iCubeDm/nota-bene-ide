@@ -1,7 +1,8 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { setLang, t } from '@/core/i18n/index.ts';
-import { nav, openStarter, validName } from './api.ts';
+import { renderWith } from '@/core/testing';
+import { closeStarter, nav, openStarter } from './api.ts';
 import { Starter } from './Starter.tsx';
 
 const HOME = '/home/u';
@@ -42,9 +43,10 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+let store: ReturnType<typeof renderWith>['store'];
 async function start(mode: 'open' | 'new' = 'open') {
-  render(<Starter />);
-  act(() => openStarter(mode));
+  ({ store } = renderWith(<Starter />));
+  act(() => void store.dispatch(openStarter(mode)));
   await screen.findByRole('dialog');
   await screen.findByRole('option', { name: /alpha/ });
 }
@@ -126,7 +128,8 @@ it('show hidden re-requests with hidden: true; a reopen starts at the last folde
   await within(list()).findByRole('option', { name: /\.cfg/ });
   enter('Projects');
   await waitFor(() => expect(names()).toContain('site'));
-  act(() => openStarter('open'));
+  act(() => void store.dispatch(closeStarter()));
+  act(() => void store.dispatch(openStarter('open')));
   await waitFor(() => expect(calls.filter((c) => c.url === '/system/folders').at(-1)!.body).toEqual({ path: `${HOME}/Projects`, hidden: false }));
   expect(screen.getByRole('checkbox', { name: t('startHidden') })).not.toBeChecked();
 });
@@ -174,7 +177,7 @@ it('a server refusal is shown in the dialog', async () => {
 
 it("a folder whose profile is gone says so in the page's language, and where to move it", async () => {
   setLang('ru');
-  answer = (url) => (url === '/system/projects/open' ? new Response("This folder's profile is gone. Move the project to a profile from its Profile menu in the project list.", { status: 502 }) : null);
+  answer = (url) => (url === '/system/projects/open' ? new Response('profile gone', { status: 409 }) : null);
   await start();
   fireEvent.click(screen.getByRole('button', { name: t('startOpen') }));
   expect(await screen.findByText(t('startFailed', t('whyProfileGone')))).toBeInTheDocument();
@@ -185,11 +188,6 @@ it('a page restored by Back has the dialog closed', async () => {
   await start();
   act(() => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-});
-
-it('validName mirrors the server: no Windows-reserved names or characters', () => {
-  for (const n of ['a:b', 'a*', 'a?', 'a"b', 'a<b', 'a>b', 'a|b', 'CON', 'nul.txt', 'com1', 'name.', ' a', 'a/b', '']) expect(validName(n), n).toBe(false);
-  for (const n of ['console', 'a.b', 'my project', 'проект']) expect(validName(n), n).toBe(true);
 });
 
 const PROFILES = { profiles: [{ id: 'main', name: 'Personal', colour: '#4f7cff', folder: null }, { id: 'p-w1', name: 'Work', colour: '#d9822b', folder: '/s/profiles/p-w1/claude' }] };

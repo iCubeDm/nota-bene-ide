@@ -516,6 +516,15 @@ describe('issue 776: a folder whose profile is gone opens no agent, and only tha
     expect([r.status, await r.text()]).toEqual([400, "This folder's profile is gone. Move the project to a profile from its Profile menu in the project list."]);
     expect(await agents(s.url)).toEqual([]);
   });
+
+  it("the page's open answers a code for it, which the page says in its language", async () => {
+    orphan(path.join(tmp, 'b'));
+    const s = await startServer({ insecureNoAuth: true, cwd: tmp, home: true, port: 0, webDist: path.join(tmp, 'dist'), backends });
+    closers.push(s.close);
+    const r = await fetch(`${s.url}/system/projects/open`, { method: 'POST', headers: { 'content-type': 'application/json', origin: s.url }, body: JSON.stringify({ dir: path.join(tmp, 'b'), provider: 'claude' }) });
+    expect([r.status, await r.text()]).toEqual([409, 'profile gone']);
+    expect(await agents(s.url)).toEqual([]);
+  });
 });
 
 it("issue 776: a project's move waits for its agent's CLI to exit, so what it writes as it exits moves too", async () => {

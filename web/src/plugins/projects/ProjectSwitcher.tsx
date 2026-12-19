@@ -112,6 +112,7 @@ export function ProjectSwitcher({ project, windowTitle }: { project: string; win
  */
 export function ProjectsList({ onDone: close, allOpen = false }: { onDone: () => void; allOpen?: boolean }) {
   const t = useT();
+  const dispatch = useAppDispatch();
   const { data, reload } = useProjects(true);
   const profiles = useProfiles();
   const session = useAppSelector(selectSession);
@@ -199,7 +200,7 @@ export function ProjectsList({ onDone: close, allOpen = false }: { onDone: () =>
     await moveProject(root, id);
     reload();
   };
-  const starter = (mode: 'open' | 'new') => { close(); openStarter(mode); };
+  const starter = (mode: 'open' | 'new') => { close(); dispatch(openStarter(mode)); };
 
   const rowView = (r: ProjectRow) => {
     const top = r.windows[0]!;

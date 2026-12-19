@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { basename, dirname, isAbsPath, isInside, toSlash } from './paths.ts';
+import { basename, dirname, isAbsPath, isInside, toSlash, validName } from './paths.ts';
 
 describe('isAbsPath', () => {
   it.each(['/', '/a/b', 'C:\\', 'c:/x', 'Z:\\a b', '\\\\host\\share', '\\\\?\\C:\\a', '//host/share'])('%s is absolute', (p) => {
@@ -8,6 +8,11 @@ describe('isAbsPath', () => {
   it.each(['', 'a', 'a/b', 'src\\a.ts', 'C:', 'C:x', './a', '..\\a', '~/a', '1:/a'])('%s is not', (p) => {
     expect(isAbsPath(p)).toBe(false);
   });
+});
+
+it('validName refuses what Windows refuses, more than one segment and edge spaces', () => {
+  for (const n of ['a:b', 'a*', 'a?', 'a"b', 'a<b', 'a>b', 'a|b', 'CON', 'con.txt', 'NUL', 'com1', 'LPT9', 'name.', 'a\x01b', ' a', 'a/b', '', '..', 'x'.repeat(256), 42]) expect(validName(n), String(n)).toBe(false);
+  for (const n of ['console', 'a.b', 'my project', 'CONx', 'проект', 'x'.repeat(255)]) expect(validName(n), n).toBe(true);
 });
 
 describe('toSlash', () => {

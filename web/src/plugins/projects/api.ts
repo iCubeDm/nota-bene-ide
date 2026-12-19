@@ -26,18 +26,22 @@ export function onPageRestore(f: () => void): () => void {
   return () => window.removeEventListener('pageshow', h);
 }
 
-/** The switcher's menu, open or closed from anywhere (Alt+P); the home page's Projects panel (issue 651). */
+export type StarterMode = 'open' | 'new';
+/** The switcher's menu, open or closed from anywhere (Alt+P); the home page's Projects panel (issue 651); the starter, open on a mode. */
 export const projectsSlice = createSlice({
   name: 'projects',
-  initialState: { menu: false, panel: true },
+  initialState: { menu: false, panel: true, starter: null as StarterMode | null },
   reducers: {
     setProjectsMenu: (s, a: PayloadAction<boolean>) => void (s.menu = a.payload),
     setProjectsPanel: (s, a: PayloadAction<boolean>) => void (s.panel = a.payload),
+    openStarter: (s, a: PayloadAction<StarterMode>) => void (s.starter = a.payload),
+    closeStarter: (s) => void (s.starter = null),
   },
 });
-export const { setProjectsMenu, setProjectsPanel } = projectsSlice.actions;
+export const { setProjectsMenu, setProjectsPanel, openStarter, closeStarter } = projectsSlice.actions;
 export const selectProjectsMenu = (s: RootState): boolean => s.projects.menu;
 export const selectProjectsPanel = (s: RootState): boolean => s.projects.panel;
+export const selectStarter = (s: RootState): StarterMode | null => s.projects.starter;
 
 const isList = (v: unknown): v is ProjectsList =>
   !!v && typeof v === 'object' && Array.isArray((v as ProjectsList).running) && Array.isArray((v as ProjectsList).recent);
@@ -106,8 +110,7 @@ export function useProjects(active: boolean): { data: ProjectsList | null; reloa
 const REASONS = {
   'no such window': 'whyNoWindow', 'window not answering': 'whyNotAnswering', 'not a folder': 'whyNotFolder', 'not readable': 'whyNotReadable',
   'not writable': 'whyNotWritable', 'git init failed': 'whyGitInit', 'bad request': 'whyBadRequest', 'bad answer': 'whyBadRequest',
-  exists: 'startExists', refused: 'whyRefused', 'copy failed': 'whyCopyFailed',
-  "This folder's profile is gone. Move the project to a profile from its Profile menu in the project list.": 'whyProfileGone',
+  exists: 'startExists', refused: 'whyRefused', 'copy failed': 'whyCopyFailed', 'profile gone': 'whyProfileGone',
 } as const;
 export const reasonText = (why: string): string => (why in REASONS ? t(REASONS[why as keyof typeof REASONS]) : why);
 
@@ -261,11 +264,6 @@ export async function setProfileIcon(id: string, file: Blob | null): Promise<str
   }
 }
 
-/** The starter's open handle (Starter.tsx mounts the dialog and listens). */
-let starter: ((mode: 'open' | 'new') => void) | null = null;
-export const setStarter = (f: ((mode: 'open' | 'new') => void) | null): void => { starter = f; };
-export const openStarter = (mode: 'open' | 'new'): void => starter?.(mode);
-
 /**
  * Opens `dir` in a window of `provider` (started if none) and moves this tab there, to `session` when given (landing.ts);
  * resolves to the refusal's reason, or null.
@@ -286,11 +284,3 @@ export async function openFolder(dir: string, provider: Provider, create?: { nam
     return e instanceof Error ? e.message : String(e);
   }
 }
-
-/** The folder names the server's create accepts (server/src/projectRoutes.ts validName): one segment, nothing Windows refuses. */
-export const validName = (name: string): boolean =>
-  name !== '' && name !== '.' && name !== '..' && !/[/\\:*?"<>|\x00-\x1f]/.test(name)
-  && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name) && !name.endsWith('.')
-  && name.trim() === name && new TextEncoder().encode(name).length <= 255;
-
-export const isAbsolute = (p: string): boolean => p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\');

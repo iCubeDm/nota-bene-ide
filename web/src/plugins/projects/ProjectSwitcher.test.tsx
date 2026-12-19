@@ -7,7 +7,7 @@ import { getToasts } from '@/core/shell/toast.ts';
 import { makeStore } from '@/core/testing';
 import { page } from '@/core/net/local.ts';
 import type { ProjectsList, RunningRow } from './api.ts';
-import { enterFailure, nav, setProjectsMenu, setStarter } from './api.ts';
+import { enterFailure, nav, setProjectsMenu } from './api.ts';
 import userEvent from '@testing-library/user-event';
 import { ProjectSwitcher, ProjectTitle } from './ProjectSwitcher.tsx';
 
@@ -235,19 +235,12 @@ it('a restarting project is shown with its state and does not move', async () =>
 });
 
 it('Open folder and New project close the menu and open the starter in that mode', async () => {
-  const modes: string[] = [];
-  setStarter((m) => modes.push(m));
-  try {
-    await openMenu();
-    fireEvent.click(screen.getByRole('button', { name: t('projNew') }));
-    expect(modes).toEqual(['new']);
-    expect(current.getState().projects.menu).toBe(false);
-    act(() => void current.dispatch(setProjectsMenu(true)));
-    fireEvent.click(await screen.findByRole('button', { name: t('projOpenFolder') }));
-    expect(modes).toEqual(['new', 'open']);
-  } finally {
-    setStarter(null);
-  }
+  await openMenu();
+  fireEvent.click(screen.getByRole('button', { name: t('projNew') }));
+  expect(current.getState().projects).toMatchObject({ starter: 'new', menu: false });
+  act(() => void current.dispatch(setProjectsMenu(true)));
+  fireEvent.click(await screen.findByRole('button', { name: t('projOpenFolder') }));
+  expect(current.getState().projects.starter).toBe('open');
 });
 
 it('a session of this window asks first, then switches here', async () => {
