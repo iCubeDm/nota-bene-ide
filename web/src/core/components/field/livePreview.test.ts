@@ -2,10 +2,11 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { EditorSelection, EditorState } from '@codemirror/state';
 import hljs from 'highlight.js';
 import { expect, it, vi } from 'vitest';
+import { parsed } from '@/core/testing/editor.ts';
 import { previewRanges } from './livePreview.ts';
 
 const at = (doc: string, caret = doc.length) => {
-  const state = EditorState.create({ doc, selection: EditorSelection.cursor(caret), extensions: [markdown({ base: markdownLanguage })] });
+  const state = parsed(EditorState.create({ doc, selection: EditorSelection.cursor(caret), extensions: [markdown({ base: markdownLanguage })] }));
   return previewRanges(state, [{ from: 0, to: doc.length }]);
 };
 const cls = (r: ReturnType<typeof at>) => r.marks.map((m) => m.cls);
@@ -60,7 +61,7 @@ it('code with a known language is highlighted', () => {
 
 it('only the visible ranges are decorated', () => {
   const doc = Array.from({ length: 2000 }, (_, i) => `**${i}**`).join('\n');
-  const state = EditorState.create({ doc, extensions: [markdown({ base: markdownLanguage })] });
+  const state = parsed(EditorState.create({ doc, extensions: [markdown({ base: markdownLanguage })] }));
   const r = previewRanges(state, [{ from: 0, to: 100 }]);
   expect(r.hide.length).toBeGreaterThan(0);
   expect(r.hide.every(([from]) => from <= 100)).toBe(true);
