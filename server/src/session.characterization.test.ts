@@ -16,6 +16,7 @@ import { EventHub } from './hub.ts';
 import { createSessionManager, SwitchError } from './session.ts';
 import { lastSession, serverStateDir } from './state.ts';
 import { prefsKey, readPrefs } from './prefs.ts';
+import { quiet } from './quiet.ts';
 
 /** the task methods of a test double that has no tasks */
 const noTasks = { stopTask: async () => {}, backgroundTask: async () => false, taskOutput: async () => ({ output: '', totalBytes: 0, truncated: false }) };
@@ -234,6 +235,7 @@ describe('SessionManager characterization', () => {
 
   // 5. (commands.test.ts:177/:233/:244 pin a command's own result and the normal turn arming; a normal turn that compacted is new)
   it('5. a normal turn that contained a compaction (`compacted`) does not arm idle compaction; the next normal turn does', async () => {
+    const logged = quiet('log');
     const idle = { afterMs: 60, awayMs: 0, retryMs: 30, cacheMs: 5000, minTokens: 100 };
     const { backend, sends, push } = scripted();
     const { hub, events } = hubWithSocket();
@@ -251,6 +253,7 @@ describe('SessionManager characterization', () => {
     await until(() => sends.some((x) => x.text === '/compact'));
     expect(events.find((e) => e.kind === 'user' && e.idle)).toMatchObject({ text: '/compact' });
     s.close();
+    expect(logged()).toEqual(['[idle] started']);
   });
 
   // 6.
@@ -273,6 +276,7 @@ describe('SessionManager characterization', () => {
 
   // 7. (session.test.ts:234 has one send and no busy(); :432 has a throw, not a clean end)
   it('7. the agent loop ends without close: one error turn-end answers every send the agent had; busy() is false after it', async () => {
+    const printed = quiet();
     const { backend, sends, end } = scripted();
     const { hub, events } = hubWithSocket();
     const s = await createSessionManager({ hub, backend, cwd: '/proj' });
@@ -286,6 +290,7 @@ describe('SessionManager characterization', () => {
     expect(events.filter((e) => e.kind === 'server-error')).toEqual([{ kind: 'server-error', where: 'agent', message: 'agent session ended' }]);
     expect(s.busy()).toBe(false);
     s.close();
+    expect(printed()).toEqual(['[agent] agent session ended']);
   });
 
   // 8. pinned: session.test.ts describe('fork') (3 tests: no source id saved, a restart before init keeps forking, after init it resumes without fork)
@@ -460,6 +465,7 @@ describe('SessionManager characterization', () => {
   });
 
   it('16. an interrupt that fails after a switch is not reported; one that fails in its own generation is', async () => {
+    const printed = quiet();
     const inner = fakeBackend([{ text: 'x' }]);
     let fail!: (e: Error) => void;
     let n = 0;
@@ -481,5 +487,6 @@ describe('SessionManager characterization', () => {
     await until(() => events.some((e) => e.kind === 'server-error' && e.where === 'interrupt'));
     expect(events.filter((e) => e.kind === 'server-error' && e.where === 'interrupt')).toEqual([{ kind: 'server-error', where: 'interrupt', message: 'same gen' }]);
     s.close();
+    expect(printed()).toEqual(['[interrupt] same gen']);
   });
 });

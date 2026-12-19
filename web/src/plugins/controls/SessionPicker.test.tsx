@@ -9,7 +9,7 @@ import { Composer } from '@/plugins/composer/Composer.tsx';
 import { setDraft } from '@/plugins/composer/slice.ts';
 import { setLang } from '@/core/i18n/index.ts';
 import { Header } from '@/core/shell/Header.tsx';
-import { makeStore, valueOf } from '@/core/testing';
+import { makeStore, noPrompts, valueOf } from '@/core/testing';
 import { menuItems, SessionPicker } from './SessionPicker.tsx';
 import { ago } from '@/core/lib/format.ts';
 import { brief, type SessionsView } from '@/core/store/sessions.ts';
@@ -46,6 +46,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url === '/sessions') return new Response(JSON.stringify(view));
     if (url === '/sources') return new Response(JSON.stringify([]));
+    if (url.startsWith('/prompts')) return noPrompts();
     return new Response('nope', { status: 404 });
   }));
 });

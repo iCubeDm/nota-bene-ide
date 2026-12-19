@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AttachmentStore, attachmentRoutes } from './attachments.ts';
 import { EventHub } from './hub.ts';
 import { httpHandler } from './http.ts';
+import { quiet } from './quiet.ts';
 
 let dir: string;
 beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nb-att-')); });
@@ -112,17 +113,21 @@ describe('attachment routes', () => {
   });
 
   it('a read error gives 500 too: a folder where the file should be (EISDIR, any OS)', async () => {
+    const printed = quiet();
     fs.mkdirSync(path.join(dir, 'a', `${'0'.repeat(64)}.png`), { recursive: true });
     expect((await fetch(`${base}/attach/${'0'.repeat(64)}`)).status).toBe(500);
     expect((await post(Buffer.from('x'), 'image/heic')).status).toBe(415);
+    expect(printed()).toEqual([expect.stringContaining('[/attach/')]);
   });
 
   it('a disk error gives 500 and the server keeps serving', async () => {
+    const printed = quiet();
     fs.writeFileSync(path.join(dir, 'a'), 'a regular file where the store dir should be');
     expect((await post(Buffer.from('x'), 'image/png')).status).toBe(500);
     // the GET: Windows answers ENOENT, not ENOTDIR, for a path through a file (the EISDIR test above covers it there)
     if (process.platform !== 'win32') expect((await fetch(`${base}/attach/${'0'.repeat(64)}`)).status).toBe(500); // ENOTDIR, not ENOENT
     expect((await post(Buffer.from('x'), 'image/heic')).status).toBe(415);
+    expect(printed()).toEqual([expect.stringContaining('[/attach] EEXIST: file already exists, mkdir'), expect.stringContaining('[/attach/')]);
   });
 
   it('415 for image/heic', async () => {

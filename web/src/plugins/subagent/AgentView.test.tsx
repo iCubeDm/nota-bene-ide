@@ -8,7 +8,7 @@ import { whereOf } from '@/plugins/comments/send.ts';
 import { Feed } from '@/plugins/feed/Feed.tsx';
 import { setLang } from '@/core/i18n/index.ts';
 import { serverEvent } from '@/core/store/store.ts';
-import { makeStore } from '@/core/testing';
+import { makeStore, noPrompts } from '@/core/testing';
 import { activate, openAgent, tabsKey } from '@/core/tabs/slice.ts';
 import { AgentView, POLL_MS } from './AgentView.tsx';
 
@@ -37,7 +37,7 @@ beforeEach(() => {
   calls = [];
   answer = () => json(view());
   // only /subagent is under test; the root's other loads (/sources) get a plain 404
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.startsWith('/subagent') ? (calls.push(url), answer()) : new Response('', { status: 404 }))));
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.startsWith('/prompts') ? noPrompts() : url.startsWith('/subagent') ? (calls.push(url), answer()) : new Response('', { status: 404 }))));
   Range.prototype.getBoundingClientRect = () => rect(10, 20, 40, 16);
   Range.prototype.getClientRects = () => [rect(10, 20, 40, 16)] as unknown as DOMRectList;
   Element.prototype.scrollTo = () => {};

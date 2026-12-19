@@ -6,6 +6,7 @@ import WebSocket from 'ws';
 import { reduceTasks, type ServerEvent, type TaskOutputView } from '@nota-bene/shared';
 import { fakeBackend, type FakeShell, type FakeTurn } from './agent/fake.ts';
 import { agentServer } from './testing.ts';
+import { quiet } from './quiet.ts';
 
 let home: string;
 let dist: string;
@@ -79,6 +80,7 @@ describe('task-stop / task-background', () => {
   });
 
   it('a false answer (nothing in the foreground) and a throw come back as server-error with the reason', async () => {
+    const printed = quiet();
     const none = await boot({ background: false });
     none.ws.send(JSON.stringify({ type: 'task-background', toolUseId: 'toolu_sh' }));
     await until(() => errors(none.events).length === 1);
@@ -88,23 +90,28 @@ describe('task-stop / task-background', () => {
     off.ws.send(JSON.stringify({ type: 'task-background', toolUseId: 'toolu_sh' }));
     await until(() => errors(off.events).length === 1);
     expect(errors(off.events)[0]).toMatchObject({ where: 'task', message: 'background tasks are disabled' });
+    expect(printed()).toEqual(['[task] nothing to move to the background: the task is not running in the foreground', '[task] background tasks are disabled']);
   });
 
   it('a refused stop comes back as server-error where task, with the reason, and the task keeps running', async () => {
+    const printed = quiet();
     const { ws, events } = await boot({ refuseStop: ['sh1'] });
     ws.send(JSON.stringify({ type: 'task-stop', id: 'sh1' }));
     await until(() => errors(events).length === 1);
     expect(errors(events)[0]).toMatchObject({ where: 'task', message: 'cannot stop sh1: no such task' });
     expect(tasks(events).sh1?.status).toBe('running');
+    expect(printed()).toEqual(['[task] cannot stop sh1: no such task']);
   });
 
   it('a malformed one is an error event and reaches no backend', async () => {
+    const printed = quiet();
     const { ws, events, backend } = await boot();
     ws.send(JSON.stringify({ type: 'task-stop', id: '../x' }));
     ws.send(JSON.stringify({ type: 'task-background' }));
     await until(() => errors(events).length === 2);
     expect(backend.stops).toEqual([]);
     expect(backend.backgrounds).toEqual([]);
+    expect(printed()).toEqual(['[ws] task-stop needs a task id', '[ws] task-background needs a tool-use id']);
   });
 });
 

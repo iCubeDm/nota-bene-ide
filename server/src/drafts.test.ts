@@ -7,6 +7,7 @@ import { DRAFT_MAX, type ServerEvent } from '@nota-bene/shared';
 import { fakeBackend } from './agent/fake.ts';
 import { DraftStore } from './drafts.ts';
 import { agentServer } from './testing.ts';
+import { quiet } from './quiet.ts';
 
 let dir: string;
 beforeEach(() => { dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'nb-drafts-')), 'drafts'); });
@@ -239,6 +240,7 @@ describe('drafts on the socket', () => {
   });
 
   it('an invalid or oversized draft is refused and stores nothing', async () => {
+    const printed = quiet();
     const s = await boot({ resume: SA });
     const c = await connect(s.url);
     write(c, { id: 'w1', sessionId: SA, text: 'x'.repeat(DRAFT_MAX + 1) });
@@ -247,5 +249,6 @@ describe('drafts on the socket', () => {
     expect(drafts(c)).toHaveLength(1);
     await s.close();
     expect(fs.existsSync(path.join(home, 'drafts')) && fs.readdirSync(path.join(home, 'drafts'))).toBeFalsy();
+    expect(printed()).toEqual([expect.stringContaining('[ws] draft needs text: a string of at most'), '[draft] invalid session id: "../escape"']);
   });
 });

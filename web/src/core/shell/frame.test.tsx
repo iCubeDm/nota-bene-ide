@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { RemoteState } from '@nota-bene/shared';
 import { setLang } from '@/core/i18n/index.ts';
-import { events, renderWith, stubRoutes } from '@/core/testing';
+import { events, noPrompts, renderWith, stubRoutes } from '@/core/testing';
 import { openStarter } from '@/plugins/projects/api.ts';
 import { App } from '@/App.tsx';
 import { Slots } from './Slots.tsx';
@@ -25,6 +25,7 @@ beforeEach(() => {
     '/vcs-branches': [],
     '/sources': [{ id: 'here', kind: 'checkout', label: 'main', ref: 'main', dir: '/project' }],
     '/system/update': { current: '1.2.0', latest: '1.3.0', phase: 'available', canUpdate: false, auto: false, busy: false, log: '/state/update.log' },
+    '/prompts': noPrompts,
   }).restore;
 });
 afterEach(() => { cleanup(); restore(); });

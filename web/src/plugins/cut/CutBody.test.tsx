@@ -36,6 +36,7 @@ let observers: { cb: IntersectionObserverCallback; els: Element[] }[];
 const seeAll = () => act(() => {
   for (const o of observers) o.cb(o.els.map((target) => ({ target, isIntersecting: true }) as IntersectionObserverEntry), {} as IntersectionObserver);
 });
+let load: { mockRestore(): void };
 beforeEach(() => {
   setLang('en');
   viewW = 0;
@@ -53,6 +54,7 @@ beforeEach(() => {
   });
   missing = [];
   heads = [];
+  load = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {}); // jsdom has no media to load
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === 'HEAD') heads.push(url);
     const path = new URL(url, 'http://x').searchParams.get('path') ?? '';
@@ -60,7 +62,7 @@ beforeEach(() => {
     return new Response(null, { status: missing.includes(path) ? 404 : 200 });
   }));
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth; });
+afterEach(() => { cleanup(); load.mockRestore(); vi.unstubAllGlobals(); delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth; });
 
 function show(text: string, { path, active = true }: { path?: string; active?: boolean } = {}) {
   const store = makeStore({ url: 'ws://x', connect: () => ({ send: () => true, close() {} }) });
@@ -260,6 +262,7 @@ describe('the preview', () => {
     P.load = vi.fn();
   });
   afterEach(() => {
+    cleanup(); // the view lets its media go while the stubs are still in place
     vi.useRealTimers();
     for (const [k, d] of saved) if (d) Object.defineProperty(P, k, d);
   });
@@ -387,6 +390,7 @@ describe('the preview, scrolling and capture', () => {
     P.load = vi.fn();
   });
   afterEach(() => {
+    cleanup(); // the view lets its media go while the stubs are still in place
     vi.useRealTimers();
     for (const [k, d] of saved) if (d) Object.defineProperty(P, k, d);
   });

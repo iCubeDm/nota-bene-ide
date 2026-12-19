@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ServerEvent } from '@nota-bene/shared';
 import { setLang } from '@/core/i18n/index.ts';
 import { serverEvent } from '@/core/store/store.ts';
-import { makeStore } from '@/core/testing';
+import { makeStore, noPrompts } from '@/core/testing';
 import { Feed } from './Feed.tsx';
 
 beforeEach(() => setLang('en'));
@@ -18,7 +18,7 @@ const page = (events: ServerEvent[], segment: number, more: boolean) =>
 
 /** `/history` answers come from `answer`; every other route is a 404 */
 function setup(earlier: number, answer: (u: string) => Promise<Response> | Response) {
-  vi.stubGlobal('fetch', vi.fn((u: string) => (u.startsWith('/history') ? answer(u) : Promise.resolve(new Response('', { status: 404 })))));
+  vi.stubGlobal('fetch', vi.fn((u: string) => (u.startsWith('/prompts') ? Promise.resolve(noPrompts()) : u.startsWith('/history') ? answer(u) : Promise.resolve(new Response('', { status: 404 })))));
   const store = makeStore({ url: 'ws://x', connect: vi.fn(() => ({ send: () => true, close() {} })) });
   const view = render(
     <Provider store={store}>
