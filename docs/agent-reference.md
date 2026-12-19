@@ -156,7 +156,7 @@ refused.
 
 There are no release branches: `main` is always the next release. A large piece of work is an epic issue whose subtasks
 are checkboxes; each subtask is its own pull request titled `gh-<epic>: <message>` with `Part of #<epic>`, and the last
-one closes the epic.
+one closes the epic. Plans and design notes are working files: they are not kept in the tree after merge.
 
 ## Releasing
 

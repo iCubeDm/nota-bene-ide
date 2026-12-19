@@ -1,6 +1,6 @@
 # Nota Bene Android app: UX inventory as implemented
 
-Source: `mobile/app` (Flutter, Dart), read at the checked-out revision. Intent notes come from `docs/superpowers/specs/2026-11-09-phone-ux-design.md` and `docs/guide.md` ("Remote access", "The Android app"). References are `path:line`; paths without a prefix are under `mobile/app/lib/`. Descriptive except the last section. Android only (manifest: INTERNET, CAMERA, USE_BIOMETRIC, RECORD_AUDIO; no notification permission).
+Source: `mobile/app` (Flutter, Dart), read at the checked-out revision. Intent notes come from `docs/guide.md` ("Remote access", "The Android app"). References are `path:line`; paths without a prefix are under `mobile/app/lib/`. Descriptive except the last section. Android only (manifest: INTERNET, CAMERA, USE_BIOMETRIC, RECORD_AUDIO; no notification permission).
 
 ## 1. App structure and navigation
 
@@ -161,7 +161,7 @@ Source: `mobile/app` (Flutter, Dart), read at the checked-out revision. Intent n
 - Loading: centered `CircularProgressIndicator` for app start, files, images, file reads; no skeletons.
 - Empty states: no hosts (CTA), no windows, empty folder, no matches, no comments, no changes, no commits, no repo. The feed has no empty state for a session without messages.
 - Haptics: only message-menu open and the three recording events (`message_menu.dart:86`, `voice/record_session.dart:88,136,139`).
-- No push or local notifications (spec non-goal, `docs/superpowers/specs/2026-11-09-phone-ux-design.md`); background connections pause 10 minutes after hide (`home.dart:228-236`).
+- No push or local notifications (a design non-goal); background connections pause 10 minutes after hide (`home.dart:228-236`).
 
 ## 8. Accessibility
 
