@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Comment, ServerEvent } from '@nota-bene/shared';
 import { AttachmentStore } from './attachments.ts';
 import { imageSize, importInbox, InboxError, InboxIncomplete, readStop } from './inbox.ts';
@@ -225,6 +225,26 @@ describe('a window', () => {
       expect(items().map((c) => c.text)).toEqual(['the ramp hides the mine']);
     } finally {
       await s.close();
+    }
+  });
+
+  it('a closed window leaves its inbox alone', async () => {
+    process.env.NOTA_BENE_HOME = path.join(dir, 'home');
+    const dist = path.join(dir, 'dist');
+    fs.mkdirSync(dist);
+    fs.writeFileSync(path.join(dist, 'index.html'), '<h1>x</h1>');
+    const proj = path.join(dir, 'proj');
+    const inbox = path.join(proj, '.nota-bene', 'inbox');
+    fs.mkdirSync(inbox, { recursive: true });
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const s = await agentServer({ insecureNoAuth: true, cwd: proj, port: 0, backend: fakeBackend([{ text: 'hello' }]), webDist: dist });
+      await s.close();
+      fs.renameSync(stop(), path.join(inbox, 'run-1'));
+      vi.advanceTimersByTime(10_000);
+      expect(fs.readdirSync(inbox)).toEqual(['run-1']);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });
