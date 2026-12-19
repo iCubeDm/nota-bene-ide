@@ -8,6 +8,7 @@ import { copyMain, mainFolders } from './profileCopy.ts';
 import { profileIconRoute, profileRoutes } from './profileRoutes.ts';
 import { MAIN, PALETTE, ProfileStore, profileDirs } from './profiles.ts';
 import { ProjectIconStore } from './projectIcon.ts';
+import { quiet } from './quiet.ts';
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('body-a')]);
 
@@ -76,6 +77,7 @@ it('a copy of main answers what it left out', async () => {
 });
 
 it('a copy of main that fails refuses the create and leaves no profile: its partial folder goes to the trash', async () => {
+  const printed = quiet();
   const s = await serve((to) => {
     fs.mkdirSync(profileDirs(to, base)!.claude, { recursive: true });
     fs.writeFileSync(path.join(profileDirs(to, base)!.claude, 'CLAUDE.md'), 'half');
@@ -92,6 +94,7 @@ it('a copy of main that fails refuses the create and leaves no profile: its part
   expect(fs.readFileSync(path.join(trash, stamp!, id!, 'claude', 'CLAUDE.md'), 'utf8')).toBe('half');
   // the name is free again
   expect((await s.save({ name: 'Work', colour: PALETTE[1] })).status).toBe(200);
+  expect(printed()).toEqual(['[/system/profiles/save] EACCES: skills']);
 });
 
 it('a body that is not an object, or a name over 64 characters, is 400', async () => {

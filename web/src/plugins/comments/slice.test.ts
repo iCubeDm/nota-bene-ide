@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { CLAUDE_CAPABILITIES, PROTOCOL, type ClientMessage, type Comment, type ServerEvent } from '@nota-bene/shared';
 import { sendMessage } from '../../core/store/store.ts';
-import { makeStore } from '@/core/testing';
+import { makeStore, noPrompts, stubRoutes } from '@/core/testing';
 import {
   addComment, closeCommentCard, editComment, moveCutComment, openCommentCard, removeComment, selectComments, selectCommentsUi,
   selectPending, selectSentFor, setPanelOpen,
@@ -24,6 +24,7 @@ const anchor = { source: { kind: 'message' as const, id: 'm1' }, start: 0, end: 
 const draft = { anchor, text: 'note' };
 const mk = (id: string, over: Partial<Comment> = {}): Comment => ({ id, anchor, text: id, status: 'pending', createdAt: 1, ...over });
 
+beforeEach(() => onTestFinished(stubRoutes({ '/prompts': noPrompts }).restore));
 beforeEach(() => localStorage.clear());
 
 it('a set from the server replaces its part, under the queued changes; replay clears nothing', () => {

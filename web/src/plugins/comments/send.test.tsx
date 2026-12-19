@@ -1,14 +1,14 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { ClientMessage, Comment } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { Composer } from '@/plugins/composer/Composer.tsx';
 import { Feed } from '@/plugins/feed/Feed.tsx';
 import { setLang } from '@/core/i18n/index.ts';
 import { serverEvent, useAppDispatch } from '@/core/store/store.ts';
-import { makeStore, valueOf } from '@/core/testing';
+import { makeStore, noPrompts, stubRoutes, valueOf } from '@/core/testing';
 import { addImage, uploadFinished, uploadStarted } from '@/core/store/message.ts';
 import { openFile } from '@/core/tabs/slice.ts';
 import { setFileVersion } from '@/plugins/files/slice.ts';
@@ -22,6 +22,7 @@ function Panel() {
 }
 
 // the composer's Send is under test: the comments panel (open by default, with its own Send) is closed
+beforeEach(() => onTestFinished(stubRoutes({ '/prompts': noPrompts }).restore));
 beforeEach(() => { setLang('en'); localStorage.clear(); localStorage.setItem('panel:comments', '0'); });
 afterEach(cleanup);
 

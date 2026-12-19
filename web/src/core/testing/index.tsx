@@ -81,6 +81,12 @@ export function stubRoutes(routes: Record<string, Answer>): { calls: Request[]; 
   return { calls, restore: () => void (globalThis.fetch = prev) };
 }
 
+/**
+ * `/prompts` for a test with no prompt history: none stored, a prompt taken. A store loads the history at every session, so a
+ * test whose fetch answers nothing else would otherwise print the failed load.
+ */
+export const noPrompts = (): Response => Response.json({ session: null, prompts: [] });
+
 /** render inside the store's Provider and the TooltipProvider (also on rerender). */
 export function renderWith(ui: ReactElement, o: TestStoreOptions = {}) {
   const { store, conn } = testStore(o);

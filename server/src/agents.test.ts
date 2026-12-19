@@ -12,6 +12,7 @@ import { ProfileStore, profileDirs } from './profiles.ts';
 import { readKeptAgents } from './windows.ts';
 import { startServer } from './server.ts';
 import { launchServer } from './testing.ts';
+import { quiet } from './quiet.ts';
 
 // Several agents in one server (epic 383, step 2c): each its own folder, session, socket and one-tab rule, under /a/<id>/;
 // the top is the server's home (issue 639).
@@ -432,6 +433,7 @@ describe('kept agents (2c-2, issue 639): a relaunch of the same launch reopens e
   });
 
   it('a kept agent whose folder is gone is dropped, not kept for good', async () => {
+    const printed = quiet();
     const s = await start(0, N1, 111);
     const port = Number(new URL(s.url).port);
     const gone = path.join(tmp, 'gone');
@@ -444,6 +446,7 @@ describe('kept agents (2c-2, issue 639): a relaunch of the same launch reopens e
     closers.push(again.close);
     expect(await ids(again.url, b)).toBe(404);
     expect(readKeptAgents(port)?.agents.map((k) => k.id)).toEqual([first]);
+    expect(printed()).toEqual([expect.stringContaining('[agents] the folder of agent')]);
   });
 
   it('a relaunch of a launch whose agents were all closed opens none', async () => {
@@ -512,6 +515,15 @@ describe('issue 776: a folder whose profile is gone opens no agent, and only tha
     closers.push(s.close);
     const r = await fetch(`${s.url}/control/open`, { method: 'POST', headers: { [CONTROL_HEADER]: controlToken() }, body: JSON.stringify({ root: path.join(tmp, 'b') }) });
     expect([r.status, await r.text()]).toEqual([400, "This folder's profile is gone. Move the project to a profile from its Profile menu in the project list."]);
+    expect(await agents(s.url)).toEqual([]);
+  });
+
+  it("the page's open answers a code for it, which the page says in its language", async () => {
+    orphan(path.join(tmp, 'b'));
+    const s = await startServer({ insecureNoAuth: true, cwd: tmp, home: true, port: 0, webDist: path.join(tmp, 'dist'), backends });
+    closers.push(s.close);
+    const r = await fetch(`${s.url}/system/projects/open`, { method: 'POST', headers: { 'content-type': 'application/json', origin: s.url }, body: JSON.stringify({ dir: path.join(tmp, 'b'), provider: 'claude' }) });
+    expect([r.status, await r.text()]).toEqual([409, 'profile gone']);
     expect(await agents(s.url)).toEqual([]);
   });
 });

@@ -12,6 +12,7 @@ import { isUiLang, MODES, type AgentMode as Mode } from '@nota-bene/shared';
 import { stateSecret } from './auth.ts';
 import { reportError } from './errors.ts';
 import type { EventHub } from './hub.ts';
+import { json, only, text } from './http.ts';
 import { DEFAULT_SOUNDS, GLOBAL_PREFS, readPrefs, updateRawPrefs, type GlobalPref } from './prefs.ts';
 import { winShells } from './session/shell.ts';
 import { auditDir } from './audit.ts';
@@ -207,19 +208,6 @@ export function describeVersion(dir: string): Promise<string> {
 let version: Promise<string> | null = null;
 const gitDescribe = (dir: string): Promise<string> => (version ??= describeVersion(dir));
 
-function json(res: ServerResponse, status: number, body: unknown): void {
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
-  res.end(JSON.stringify(body));
-}
-function text(res: ServerResponse, status: number, body: string, headers: Record<string, string> = {}): void {
-  res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', ...headers });
-  res.end(body);
-}
-const only = (method: string, req: IncomingMessage, res: ServerResponse): boolean => {
-  if (req.method === method || (method === 'GET' && req.method === 'HEAD')) return true;
-  text(res, 405, 'method not allowed', { allow: method === 'GET' ? 'GET, HEAD' : method });
-  return false;
-};
 const MAX_BODY = 4096;
 export async function readJson(req: IncomingMessage): Promise<unknown> {
   let size = 0;

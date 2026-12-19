@@ -7,6 +7,16 @@
 export const isAbsPath = (p: string): boolean => /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(p);
 
 /**
+ * A folder name the starter may create: one path segment, no edge spaces, at most 255 bytes, and nothing Windows refuses
+ * (its reserved characters and device names, control characters, a trailing dot), on every system, so a project moves.
+ */
+export function validName(name: unknown): name is string {
+  return typeof name === 'string' && name !== '' && name !== '.' && name !== '..' && !/[/\\:*?"<>|\x00-\x1f]/.test(name)
+    && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name) && !name.endsWith('.')
+    && name.trim() === name && new TextEncoder().encode(name).length <= 255;
+}
+
+/**
  * `p` with forward slashes: backslashes become `/`, a drive letter is upper-cased (`c:\a` → `C:/a`, `\\?\c:\a` →
  * `//?/C:/a`), repeated slashes collapse except the leading `//` of a UNC path, and a trailing slash goes except on a
  * root (`/`, `C:/`). `.` and `..` are kept: this is a spelling change, not a resolution.

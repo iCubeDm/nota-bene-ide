@@ -10,6 +10,7 @@ import { CommentStore } from './comments.ts';
 import { AttachmentStore } from './attachments.ts';
 import { agentServer } from './testing.ts';
 import { serverStateDir } from './state.ts';
+import { quiet } from './quiet.ts';
 
 let home: string;
 let dist: string;
@@ -206,6 +207,7 @@ describe('comment sync', () => {
     });
 
     it('an unreadable comment store does not block the send', async () => {
+      const printed = quiet();
       const backend = fakeBackend([{ text: 'ok' }]);
       const { a } = await setup(backend);
       const file = path.join(home, 'comments', 'fake-session.v2.json');
@@ -215,6 +217,7 @@ describe('comment sync', () => {
       await until(() => a.events.some(isResult));
       expect(a.events.find((e) => e.kind === 'server-error')).toMatchObject({ where: 'comments' });
       expect(a.events.some((e) => e.kind === 'send-refused')).toBe(false);
+      expect(printed()).toEqual([expect.stringContaining('[comments] EACCES: permission denied, open'), expect.stringContaining('[comments] EACCES: permission denied, open')]);
     });
   });
 
@@ -253,6 +256,7 @@ describe('comment sync', () => {
     await until(() => lastComments(a)?.some((x) => x.id === 'o') === true);
   });
   it('a failing markSent still delivers the send', async () => {
+    const printed = quiet();
     store().set('sess-ro2', [c('a')]);
     const s = await boot({ resume: 'sess-ro2' });
     const a = await connect(s.url);
@@ -261,6 +265,7 @@ describe('comment sync', () => {
     a.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'hi', commentIds: ['a'] }));
     await until(() => a.events.some(isResult));
     expect(a.events.find((e) => e.kind === 'server-error')).toMatchObject({ where: 'comments' });
+    expect(printed()).toEqual([expect.stringContaining('[comments] EACCES: permission denied, open')]);
   });
 });
 
@@ -305,6 +310,7 @@ describe('mark files follow their comment', () => {
   });
 
   it('a failing removal of its folder is reported and the change still stands', async () => {
+    const printed = quiet();
     const proj = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nb-csync-proj-')));
     const out = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nb-csync-out-')));
     closers.push(async () => { fs.rmSync(proj, { recursive: true, force: true }); fs.rmSync(out, { recursive: true, force: true }); });
@@ -323,6 +329,7 @@ describe('mark files follow their comment', () => {
     await until(() => lastComments(cl)?.length === 0);
     await until(() => cl.events.some((e) => e.kind === 'server-error' && e.where === 'marks'));
     expect(fs.existsSync(path.join(out, 'marks', A))).toBe(true); // never followed the symlink
+    expect(printed()).toEqual([expect.stringContaining('[marks] not a directory (or a symlink)')]);
   });
 });
 
@@ -420,6 +427,7 @@ describe('comment ops', () => {
   });
 
   it('a refused op stores nothing and is told to the sender only; a malformed one never reaches the store', async () => {
+    const printed = quiet();
     const s = await boot();
     const a = await connect(s.url);
     const b = await connect(s.url);
@@ -438,6 +446,7 @@ describe('comment ops', () => {
     const refusals = a.events.filter((e) => e.kind === 'comment-refused').slice(1);
     expect(refusals).toEqual([{ kind: 'comment-refused', opId: 'm1', reason: 'invalid' }, { kind: 'comment-refused', opId: 'm2', reason: 'invalid' }]);
     expect(a.events.filter((e) => e.kind === 'server-error').map((e) => (e as { message: string }).message)).toContainEqual(expect.stringContaining('ops[0]'));
+    expect(printed()).toEqual(['[ws] comment-op needs opId: a short string', '[ws] comment-op needs ops: 1 to 50 valid CommentOp', expect.stringContaining('[ws] comment-op needs ops: 1 to 50 valid CommentOp; ops[0]')]);
   });
 
   it('issue 494: the phone\'s own comment on a whole picture (no marks) is applied', async () => {
@@ -452,6 +461,7 @@ describe('comment ops', () => {
   });
 
   it('a failing write answers failed, so the client keeps the op', async () => {
+    const printed = quiet();
     const s = await boot();
     const a = await connect(s.url);
     await until(() => lastComments(a) !== undefined);
@@ -463,5 +473,6 @@ describe('comment ops', () => {
     await until(() => a.events.some((e) => e.kind === 'comment-refused'));
     expect(a.events.find((e) => e.kind === 'comment-refused')).toEqual({ kind: 'comment-refused', opId: 'w1', reason: 'failed' });
     expect(a.events.find((e) => e.kind === 'server-error')).toMatchObject({ where: 'comments' });
+    expect(printed()).toEqual([expect.stringContaining('[comments] EACCES: permission denied, open')]);
   });
 });

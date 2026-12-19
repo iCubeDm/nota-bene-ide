@@ -7,6 +7,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream';
 import { isWindows, pathKey } from './platform.ts';
 import { wirePath } from './wirePath.ts';
+import { text } from './http.ts';
 import { underState } from './stateGuard.ts';
 
 export const TMP_IMAGE_MAX = 50 * 1024 * 1024;
@@ -103,14 +104,10 @@ export function serveTmpImage(
   res: import('node:http').ServerResponse,
   onError: (e: unknown) => void,
 ): void {
-  const plain = (status: number, body: string) => {
-    res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8' });
-    res.end(body);
-  };
   const p = new URL(req.url ?? '/', 'http://x').searchParams.get('path') ?? '';
   openTmpImage(p).then((img) => {
-    if (img === 'big') return plain(413, 'too large');
-    if (!img) return plain(404, 'not found');
+    if (img === 'big') return text(res, 413, 'too large');
+    if (!img) return text(res, 404, 'not found');
     res.writeHead(200, { 'content-type': img.type, 'content-length': img.size, etag: `W/"${img.size}-${img.mtimeMs}"`, ...SAFETY });
     if (req.method === 'HEAD') {
       img.handle.close().catch(() => {});

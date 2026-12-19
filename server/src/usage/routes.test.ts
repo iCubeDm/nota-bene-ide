@@ -9,6 +9,7 @@ import { ProfileStore, profileDirs } from '../profiles.ts';
 import type { UsageRecord } from './parse.ts';
 import { forgetUsage, hitRecorder, limitRecorder, usageRoutes, type UsageService } from './routes.ts';
 import type { UsageStore } from './store.ts';
+import { quiet } from '../quiet.ts';
 
 let server: http.Server | undefined;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nb-usage-routes-'));
@@ -110,8 +111,10 @@ describe('/usage', () => {
   });
 
   it('a failing report is a 500, not a hang', async () => {
+    const printed = quiet();
     const base = await serve({ report: () => Promise.reject(new Error('disk')) });
     expect((await fetch(`${base}/usage?provider=claude`)).status).toBe(500);
+    expect(printed()).toEqual(['[/usage?provider=claude] disk']);
   });
 });
 

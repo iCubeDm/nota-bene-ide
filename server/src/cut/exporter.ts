@@ -6,7 +6,7 @@ import { CUT_EXT, EXPORT_MODES, isCutPath, isPhotoSrc, validateCut, type Cut, ty
 import { resolveInRoot } from '../files.ts';
 import { renameRetry } from '../platform.ts';
 import { cutEnd, exportArgs, tooLongToReverse, type Sources } from './args.ts';
-import { CutError, Ffmpegs, findFfmpeg, isOldFfmpeg, probe as probeWith, readFfmpegVersion, type Probed } from './ffmpeg.ts';
+import { CutError, Ffmpegs, findFfmpeg, isOldFfmpeg, probe, readFfmpegVersion, type Probed } from './ffmpeg.ts';
 
 /** the folder of the project the exports go to */
 export const EXPORTS = 'exports';
@@ -17,6 +17,8 @@ const PROBES = 4;
 /** a temp file of ours (`.<name>.<ext>.<8 hex>.part`) older than this is left over from a crash, and swept */
 const STALE_MS = 3600_000;
 const TEMP = new RegExp(`^\\..+\\.(?:${EXPORT_MODES.join('|')})\\.[0-9a-f]{8}\\.part$`);
+
+const warn = (e: unknown) => console.error('[cut-export]', e);
 
 /** `f` over `items`, at most `n` at a time. */
 async function pooled<T>(items: readonly T[], n: number, f: (x: T) => Promise<void>): Promise<void> {
@@ -50,14 +52,6 @@ export type ExporterOptions = {
   /** read at each start: the root changes when the session switches to another project */
   root: () => string;
   ffmpeg?: () => string | null;
-  /** which streams a source has (tests stub it); default: ask ffmpeg */
-  probe?: (ffmpeg: string, file: string) => Promise<Probed>;
-  /** the release of an ffmpeg binary (tests stub it); default: `ffmpeg -version`, asked once per binary */
-  version?: (ffmpeg: string) => Promise<string | null>;
-  /** removes a temp file (tests stub it); default: fs.rm, retried while Windows still holds the file */
-  rm?: (file: string) => Promise<void> | void;
-  /** where a failed removal is told; default: the console */
-  warn?: (e: unknown) => void;
 };
 
 /** Whether the export can run here: ffmpeg is found, and new enough (4.4: `amix normalize`). */
@@ -88,11 +82,7 @@ export class CutExporter {
   private readonly swept = new Set<string>();
 
   constructor(o: ExporterOptions) {
-    this.o = {
-      root: o.root, ffmpeg: o.ffmpeg ?? (() => findFfmpeg()), probe: o.probe ?? probeWith, version: o.version ?? readFfmpegVersion,
-      rm: o.rm ?? ((f) => fs.promises.rm(f, { force: true, maxRetries: 5, retryDelay: 200 })),
-      warn: o.warn ?? ((e) => console.error('[cut-export]', e)),
-    };
+    this.o = { root: o.root, ffmpeg: o.ffmpeg ?? (() => findFfmpeg()) };
   }
 
   /**
@@ -118,7 +108,7 @@ export class CutExporter {
     } catch { /* a stub path: asked once */ }
     let entry = this.versions.get(ffmpeg);
     if (!entry || entry.stamp !== stamp) {
-      const asked = this.o.version(ffmpeg).catch(() => null);
+      const asked = readFfmpegVersion(ffmpeg).catch(() => null);
       const fresh: { stamp: string; asked: Promise<string | null>; known?: string | null } = { stamp, asked };
       void asked.then((v) => { fresh.known = v; });
       entry = fresh;
@@ -210,16 +200,16 @@ export class CutExporter {
       out.set(src, { file, video: isPhotoSrc(src), audio: false });
     }
     await pooled(srcs.filter((s) => !isPhotoSrc(s)), PROBES, async (src) => {
-      const p = await this.o.probe(ffmpeg, out.get(src)!.file);
+      const p = await probe(ffmpeg, out.get(src)!.file);
       if (!p.video && !p.audio) throw new CutError(422, 'unreadable-source', src);
       Object.assign(out.get(src)!, p);
     });
     return out;
   }
 
-  /** Removes a file without ever throwing (a close handler or the server's close calls it); a failure is told, not raised. */
+  /** Removes a file without ever throwing (a close handler or the server's close calls it), retried while Windows still holds it; a failure is told, not raised. */
   private remove(file: string): Promise<void> {
-    return Promise.resolve().then(() => this.o.rm(file)).catch((e: unknown) => this.o.warn(e));
+    return fs.promises.rm(file, { force: true, maxRetries: 5, retryDelay: 200 }).catch(warn);
   }
 
   /** Once per folder: the temp files of ours that a crash left there, older than STALE_MS, except a running export's. */
@@ -234,7 +224,7 @@ export class CutExporter {
         const st = await fs.promises.lstat(file).catch(() => null);
         if (st?.isFile() && Date.now() - st.mtimeMs > STALE_MS) void this.remove(file);
       }
-    })().catch((e: unknown) => this.o.warn(e));
+    })().catch(warn);
   }
 
   private run(r: Running, ffmpeg: string, args: string[], out: string, end: number): void {

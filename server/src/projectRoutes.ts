@@ -4,17 +4,19 @@
 // A folder opens as an agent of this server, which opens it itself (issue 691). The URL it answers carries the login: it
 // goes only into the answer to the page, never into a log or a report.
 import fs from 'node:fs';
-import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
+import type { RequestListener, ServerResponse } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { defaultChoice, detectAgents, rememberAgent } from './agent/choice.ts';
 import { PROVIDERS, type AgentProvider } from './agent/provider.ts';
 import { isSessionId } from '@nota-bene/shared';
+import { validName } from '@nota-bene/shared/paths';
 import { reportError } from './errors.ts';
 import { git } from './gitRun.ts';
 import type { EventHub } from './hub.ts';
+import { json, only, text } from './http.ts';
 import { notAProject } from './platform.ts';
-import { MAIN, ProfileStore } from './profiles.ts';
+import { MAIN, ProfileMissingError, ProfileStore } from './profiles.ts';
 import { enterUrl, listProjects, remoteRows, sessionsOf, stopAt, stopOthers, type Computer, type Self } from './projects.ts';
 import { forgetRecent, readRecent, recordRecent } from './recent.ts';
 import { AGENT_ID, stateBaseDir } from './state.ts';
@@ -23,16 +25,6 @@ import { readJson } from './system.ts';
 export type Agents = () => Promise<{ agents: AgentProvider[]; default: AgentProvider }>;
 
 const MAX_DIRS = 500;
-/**
- * A folder name the starter may create: one path segment, no edge spaces, at most 255 bytes, and nothing Windows refuses
- * (its reserved characters and device names, control characters, a trailing dot), on every system, so a project moves.
- */
-export function validName(name: unknown): name is string {
-  return typeof name === 'string' && name !== '' && name !== '.' && name !== '..' && !/[/\\:*?"<>|\x00-\x1f]/.test(name)
-    && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name) && !name.endsWith('.')
-    && name.trim() === name && Buffer.byteLength(name, 'utf8') <= 255;
-}
-
 const isProvider = (p: unknown): p is AgentProvider => (PROVIDERS as unknown[]).includes(p);
 
 function defaultAgents(): Agents {
@@ -67,20 +59,6 @@ function places(): { path: string; kind: 'home' | 'desktop' | 'recent' }[] {
   return out;
 }
 
-function json(res: ServerResponse, status: number, body: unknown): void {
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-  res.end(JSON.stringify(body));
-}
-function text(res: ServerResponse, status: number, body: string): void {
-  res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8' });
-  res.end(body);
-}
-const only = (method: string, req: IncomingMessage, res: ServerResponse): boolean => {
-  if (req.method === method || (method === 'GET' && req.method === 'HEAD')) return true;
-  res.writeHead(405, { 'content-type': 'text/plain; charset=utf-8', allow: method === 'GET' ? 'GET, HEAD' : method });
-  res.end('method not allowed');
-  return false;
-};
 const badBody = (e: unknown) => e instanceof SyntaxError || (e instanceof Error && e.message === 'body too large');
 
 export function projectRoutes(o: {
@@ -132,6 +110,8 @@ export function projectRoutes(o: {
     try {
       url = (await o.self.open(dir, provider, fresh)).url();
     } catch (e) {
+      // the page says it in its language
+      if (e instanceof ProfileMissingError) return text(res, 409, 'profile gone');
       return text(res, 502, e instanceof Error ? e.message : String(e));
     }
     // as a launch from a terminal: the folder's agent for next time, and the folder under Recent

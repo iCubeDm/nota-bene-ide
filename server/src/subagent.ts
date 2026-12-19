@@ -1,15 +1,11 @@
-import type { RequestListener, ServerResponse } from 'node:http';
+import type { RequestListener } from 'node:http';
 import { TOOL_USE_ID } from '@nota-bene/shared';
 import type { AttachmentStore } from './attachments.ts';
 import type { ProviderBackend as AgentBackend } from './agent/types.ts';
 import { SAFE_SESSION_ID } from './comments.ts';
 import { reportError } from './errors.ts';
 import type { EventHub } from './hub.ts';
-
-function text(res: ServerResponse, status: number, body: string, headers: Record<string, string> = {}): void {
-  res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', ...headers });
-  res.end(body);
-}
+import { only, text } from './http.ts';
 
 /**
  * `GET /subagent?session=<id>&tool=<toolUseId>` (protocol 7): the conversation of the subagent that the Agent call `tool`
@@ -23,7 +19,7 @@ export function subagentRoutes(o: {
 }): Record<string, RequestListener> {
   return {
     '/subagent': (req, res) => {
-      if (req.method !== 'GET' && req.method !== 'HEAD') return text(res, 405, 'method not allowed', { allow: 'GET, HEAD' });
+      if (!only('GET', req, res)) return;
       const q = new URL(req.url ?? '/', 'http://x').searchParams;
       const session = q.get('session') ?? '';
       const tool = q.get('tool') ?? '';

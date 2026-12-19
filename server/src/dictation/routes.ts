@@ -1,19 +1,15 @@
 // `GET /dictation`, `POST /dictation/{install,on,lang,remove,transcribe}`: Settings → Dictation's server side for the optional Whisper install.
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import type { EventHub } from '../hub.ts';
+import { json } from '../http.ts';
 import { isDictationLang, readPrefs, setPref } from '../prefs.ts';
 import { installWhisper, removeWhisper, whisperDir, whisperPhase, withdrawWhisper } from './install.ts';
 import { hostClient, WhisperBusy, WhisperOff, type HostClient } from './hostClient.ts';
-import { queued, resetTranscriber, spokenOf, transcribeWith as defaultTranscribe, type SpokenOrText } from './transcribe.ts';
+import { queued, resetTranscriber, transcribeWith as defaultTranscribe, type Spoken } from './transcribe.ts';
 import { pcmFromWav, WavError } from './wav.ts';
 import { MAX_AUDIO, WHISPER_DISK_MB, WHISPER_DOWNLOAD_MB, WHISPER_MODEL } from './whisper.ts';
 import { readCapped, readSmallJson, refuseTooLarge } from '../attachments.ts';
 import { reportError } from '../errors.ts';
-
-function json(res: ServerResponse, status: number, body: unknown): void {
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-  res.end(JSON.stringify(body));
-}
 
 /** An ISO 639 language code, as Whisper takes it (en, ru, yue). */
 export const LANG = /^[a-z]{2,3}$/;
@@ -24,7 +20,7 @@ export const whisperOn = (): boolean => readPrefs().whisper === true && whisperP
 /** What a page learns of the Whisper host: it is loaded (has the model in memory), how many jobs wait, whether one runs. */
 export type HostState = { loaded: boolean; queued: number; running: boolean };
 
-export function dictationRoutes(o: { hub: EventHub; install?: Parameters<typeof installWhisper>[0]; transcribe?: (pcm: Float32Array, lang: string, detect?: boolean, signal?: AbortSignal) => Promise<SpokenOrText>; host?: Pick<HostClient, 'status' | 'stopHost'> }): Record<string, RequestListener> {
+export function dictationRoutes(o: { hub: EventHub; install?: Parameters<typeof installWhisper>[0]; transcribe?: (pcm: Float32Array, lang: string, detect?: boolean, signal?: AbortSignal) => Promise<Spoken>; host?: Pick<HostClient, 'status' | 'stopHost'> }): Record<string, RequestListener> {
   /** What an async handler's failure becomes: a 400 for bad JSON, else it is reported and answered 500. */
   const failed = (req: IncomingMessage, res: ServerResponse) => (e: unknown): void => {
     if (e instanceof SyntaxError) return json(res, 400, { error: 'bad json' });
@@ -104,16 +100,16 @@ export function dictationRoutes(o: { hub: EventHub; install?: Parameters<typeof 
         if (e instanceof WavError) return json(res, 400, { error: e.message });
         throw e;
       }
-      let got: ReturnType<typeof spokenOf>;
+      let got: Spoken;
       try {
-        got = spokenOf(await queued(() => run(pcm, lang, detect, gone.signal), gone.signal));
+        got = await queued(() => run(pcm, lang, detect, gone.signal), gone.signal);
       } catch (e) {
         if (gone.signal.aborted) return;
         if (e instanceof WhisperBusy) return json(res, 503, { error: 'busy' });
         if (e instanceof WhisperOff) return json(res, 503, { error: 'dictation is off' });
         throw e;
       }
-      json(res, 200, { text: got.text, lang: got.lang ?? lang });
+      json(res, 200, { text: got.text, lang: got.lang });
     }),
   };
 }

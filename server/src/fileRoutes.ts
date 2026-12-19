@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream';
 import { fuzzyScore } from '@nota-bene/shared';
 import type { EventHub } from './hub.ts';
+import { only, text } from './http.ts';
 import { reportError } from './errors.ts';
 import { EDIT_MAX, readEditable, writeEditable, type EditAnswer } from './fileEdit.ts';
 import { listDir, listFiles, resolveInRoot } from './files.ts';
@@ -34,11 +35,6 @@ function typeOf(file: string): string {
   // known text files are shown as text, never executed/rendered by the browser
   if (TEXT_EXT.has(ext)) return 'text/plain; charset=utf-8';
   return MIME[ext] ?? 'application/octet-stream';
-}
-
-function plain(res: ServerResponse, status: number, body: string): void {
-  res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8' });
-  res.end(body);
 }
 
 function queryPath(req: IncomingMessage): string {
@@ -165,16 +161,9 @@ export function fileRoutes(o: {
   const working = o.working ?? (async () => []);
   const fail = (req: IncomingMessage, res: ServerResponse, e: unknown) => {
     reportError(o.hub, req.url ?? '', e);
-    if (!res.headersSent) plain(res, 500, e instanceof Error ? e.message : String(e));
+    if (!res.headersSent) text(res, 500, e instanceof Error ? e.message : String(e));
     else res.destroy();
   };
-  const getOnly = (req: IncomingMessage, res: ServerResponse): boolean => {
-    if (req.method === 'GET' || req.method === 'HEAD') return true;
-    res.writeHead(405, { allow: 'GET, HEAD', 'content-type': 'text/plain; charset=utf-8' });
-    res.end('method not allowed');
-    return false;
-  };
-
   const json = (req: IncomingMessage, res: ServerResponse, status: number, body: unknown) => {
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
     res.end(req.method === 'HEAD' ? undefined : JSON.stringify(body));
@@ -182,25 +171,25 @@ export function fileRoutes(o: {
   const query = (req: IncomingMessage) => new URL(req.url ?? '/', 'http://x').searchParams;
   /** A git view's answer. null: `refused`. A failed git is 503, so a view keeps what it shows instead of claiming there are no changes. */
   const vcsJson = (req: IncomingMessage, res: ServerResponse, p: Promise<unknown>, refused = 404) =>
-    p.then((v) => (v === null ? plain(res, refused, 'not available') : json(req, res, 200, v)), () => plain(res, 503, 'git did not answer'));
+    p.then((v) => (v === null ? text(res, refused, 'not available') : json(req, res, 200, v)), () => text(res, 503, 'git did not answer'));
   /** Runs `fn` with the request's source and the root as of the request; 400 for an unknown source. */
   const withSource = (req: IncomingMessage, res: ServerResponse, fn: (src: Source | 'here', root: string) => Promise<void> | void) => {
     const root = o.root();
     sourceOf(req, root).then(
-      (src) => (src === null ? plain(res, 400, 'unknown source') : fn(src, root)),
+      (src) => (src === null ? text(res, 400, 'unknown source') : fn(src, root)),
       (e) => fail(req, res, e),
     ).catch((e) => fail(req, res, e));
   };
   const sourceFail = (req: IncomingMessage, res: ServerResponse, e: unknown) =>
-    e instanceof SourceError ? plain(res, e.status, e.message) : fail(req, res, e);
+    e instanceof SourceError ? text(res, e.status, e.message) : fail(req, res, e);
 
   /** A file under `base` (this checkout or a worktree): resolveInRoot, Range, the safety headers, a streamed body. */
   const serveFs = (req: IncomingMessage, res: ServerResponse, base: string) => {
     const abs = resolveInRoot(base, queryPath(req));
-    if (abs === null) return plain(res, 403, 'outside project');
+    if (abs === null) return text(res, 403, 'outside project');
     fs.promises.stat(abs).then(
       (st) => {
-        if (!st.isFile()) return plain(res, 404, 'not found');
+        if (!st.isFile()) return text(res, 404, 'not found');
         // weak: size + mtime is a version, not a content hash (the media markup records it, R3)
         const head = { 'content-type': typeOf(abs), 'accept-ranges': 'bytes', etag: `W/"${st.size}-${st.mtimeMs}"`, ...SAFETY, ...disposition(req, abs) };
         const range = parseRange(req.headers.range, st.size);
@@ -230,7 +219,7 @@ export function fileRoutes(o: {
           }
         });
       },
-      () => plain(res, 404, 'not found'),
+      () => text(res, 404, 'not found'),
     ).catch((e) => fail(req, res, e));
   };
 
@@ -243,13 +232,13 @@ export function fileRoutes(o: {
     const head = { 'content-type': typeOf(rel), 'accept-ranges': 'bytes', ...SAFETY, ...disposition(req, rel) };
     if (req.method === 'HEAD') {
       const size = await blobSize(root, src, rel);
-      if (size === null) return plain(res, 404, 'not found');
+      if (size === null) return text(res, 404, 'not found');
       res.writeHead(200, { ...head, 'content-length': size });
       res.end();
       return;
     }
     const buf = await readFile(root, src, rel);
-    if (buf === null) return plain(res, 404, 'not found');
+    if (buf === null) return text(res, 404, 'not found');
     const range = parseRange(req.headers.range, buf.length);
     if (range === 'unsatisfiable') {
       res.writeHead(416, { 'content-range': `bytes */${buf.length}` });
@@ -267,23 +256,19 @@ export function fileRoutes(o: {
 
   return {
     '/sources': (req, res) => {
-      if (!getOnly(req, res)) return;
+      if (!only('GET', req, res)) return;
       listSources(o.root()).then((list) => json(req, res, 200, list), (e) => fail(req, res, e));
     },
 
     '/git-status': (req, res) => {
-      if (!getOnly(req, res)) return;
+      if (!only('GET', req, res)) return;
       // 503 = git did not answer in time: the header keeps what it shows
-      gitStatus(o.root()).then((st) => json(req, res, 200, st), () => plain(res, 503, 'git status timed out'));
+      gitStatus(o.root()).then((st) => json(req, res, 200, st), () => text(res, 503, 'git status timed out'));
     },
 
     // this checkout to another local branch, by the user's click (gitSwitch.ts): the key route, never the cookie's
     '/git-switch': (req, res) => {
-      if (req.method !== 'POST') {
-        res.writeHead(405, { allow: 'POST', 'content-type': 'text/plain; charset=utf-8' });
-        res.end('method not allowed');
-        return;
-      }
+      if (!only('POST', req, res)) return;
       const root = o.root();
       const refuse = (status: number, error: string, detail?: string) => json(req, res, status, { error, ...(detail !== undefined ? { detail } : {}) });
       jsonBody(req, 4096).then(async (b) => {
@@ -300,57 +285,57 @@ export function fileRoutes(o: {
     },
 
     '/vcs-diff': (req, res) => {
-      if (!getOnly(req, res)) return;
+      if (!only('GET', req, res)) return;
       withSource(req, res, (src, root) => vcsJson(req, res, diffOf(root, src, query(req).get('base'))));
     },
 
     '/vcs-file': (req, res) => {
-      if (!getOnly(req, res)) return;
+      if (!only('GET', req, res)) return;
       const q = query(req);
       withSource(req, res, (src, root) => vcsJson(req, res, fileOf(root, src, q.get('base'), q.get('path') ?? '', q.get('old')), 403));
     },
 
     '/vcs-branches': (req, res) => {
-      if (!getOnly(req, res)) return;
+      if (!only('GET', req, res)) return;
       const root = o.root();
       vcsJson(req, res, working().catch(() => []).then((w) => branchInfo(root, w)));
     },
 
     '/vcs-log': (req, res) => {
-      if (!getOnly(req, res)) return;
+      if (!only('GET', req, res)) return;
       withSource(req, res, (src, root) => vcsJson(req, res, logOf(root, src, query(req).get('all') !== '0')));
     },
 
     '/vcs-commit': (req, res) => {
-      if (!getOnly(req, res)) return;
+      if (!only('GET', req, res)) return;
       vcsJson(req, res, commitOf(o.root(), query(req).get('sha') ?? ''), 404);
     },
 
     '/vcs-commit-file': (req, res) => {
-      if (!getOnly(req, res)) return;
+      if (!only('GET', req, res)) return;
       const q = query(req);
       vcsJson(req, res, commitFileOf(o.root(), q.get('sha') ?? '', q.get('path') ?? '', q.get('old')), 403);
     },
 
     '/tree': (req, res) => {
-      if (!getOnly(req, res)) return;
+      if (!only('GET', req, res)) return;
       withSource(req, res, async (src, root) => {
         if (src === 'here') {
           const abs = resolveInRoot(root, queryPath(req));
-          if (abs === null) return plain(res, 403, 'outside project');
+          if (abs === null) return text(res, 403, 'outside project');
           return listDir(abs, root).then((list) => json(req, res, 200, list), () => json(req, res, 404, []));
         }
         try {
           json(req, res, 200, await readTree(root, src, queryPath(req)));
         } catch (e) {
-          if (e instanceof SourceError && e.status === 403) return plain(res, 403, e.message);
+          if (e instanceof SourceError && e.status === 403) return text(res, 403, e.message);
           json(req, res, 404, []); // a missing folder, like for this checkout
         }
       });
     },
 
     '/file': (req, res) => {
-      if (!getOnly(req, res)) return;
+      if (!only('GET', req, res)) return;
       withSource(req, res, async (src, root) => {
         if (src === 'here') return serveFs(req, res, root);
         if (src.kind === 'worktree' && src.dir) return serveFs(req, res, src.dir);
@@ -362,23 +347,23 @@ export function fileRoutes(o: {
     '/edit': (req, res) => {
       const answer = (a: EditAnswer) => json(req, res, a.status, a.body);
       if (req.method === 'GET') return void readEditable(o.root(), queryPath(req)).then(answer, (e) => fail(req, res, e));
-      if (req.method !== 'POST') return plain(res, 405, 'method not allowed');
+      if (req.method !== 'POST') return text(res, 405, 'method not allowed');
       editBody(req).then((b) => {
-        if (b === null) return plain(res, 413, 'too large');
-        const { path: rel, text, base } = b;
-        if (typeof rel !== 'string' || typeof text !== 'string' || (typeof base !== 'string' && base !== null)) return plain(res, 400, 'bad request');
-        return writeEditable(o.root(), rel, text, base).then(answer);
-      }).catch((e: unknown) => (e instanceof SyntaxError ? plain(res, 400, 'bad json') : fail(req, res, e)));
+        if (b === null) return text(res, 413, 'too large');
+        const { path: rel, text: content, base } = b;
+        if (typeof rel !== 'string' || typeof content !== 'string' || (typeof base !== 'string' && base !== null)) return text(res, 400, 'bad request');
+        return writeEditable(o.root(), rel, content, base).then(answer);
+      }).catch((e: unknown) => (e instanceof SyntaxError ? text(res, 400, 'bad json') : fail(req, res, e)));
     },
 
     // an image of a temp folder (the agent's screenshot). Not under /file: that is a cookie route and stays inside the project
     '/tmpimage': (req, res) => {
-      if (!getOnly(req, res)) return;
+      if (!only('GET', req, res)) return;
       serveTmpImage(req, res, (e) => fail(req, res, e));
     },
 
     '/complete': (req, res) => {
-      if (!getOnly(req, res)) return;
+      if (!only('GET', req, res)) return;
       const q = new URL(req.url ?? '/', 'http://x').searchParams.get('q') ?? '';
       withSource(req, res, (src, root) => {
         // another source: our own file search over it (the CLI only knows this checkout)

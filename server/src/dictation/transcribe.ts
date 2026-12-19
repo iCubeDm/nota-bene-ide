@@ -10,10 +10,6 @@ export type { Spoken };
 /** The transcriber the routes use, in the shape their injectable fakes have. */
 export const transcribeWith = (pcm: Float32Array, lang: string, detect?: boolean, signal?: AbortSignal): Promise<Spoken> => transcribe(pcm, lang, { detect, signal });
 
-/** What a transcriber may answer: the text alone is a fake's shorthand (no language known). */
-export type SpokenOrText = string | Spoken;
-export const spokenOf = (v: SpokenOrText): { text: string; lang?: string } => (typeof v === 'string' ? { text: v } : v);
-
 let cached: Promise<Pipe> | undefined;
 
 // one at a time across the routes that transcribe (dictation, voice messages and clips): the model is single-threaded

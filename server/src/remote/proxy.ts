@@ -13,6 +13,7 @@ import type { AddressInfo, Socket } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { AGENT_ID, agentPath, isUiLang, type UiLang } from '@nota-bene/shared';
 import { authenticated, cookieRoute, KEY_PROTOCOL, loginCredential, loginRoute, newNonce } from '../auth.ts';
+import { json, NO_STORE, text as plainText } from '../http.ts';
 import { FORWARDED, goodPath, MAX_BODY, unprefixed } from './device.ts';
 import { CLOSED, collect, TOO_LARGE, UNREACHABLE, type Stream } from './mux.ts';
 
@@ -60,12 +61,7 @@ const usedPorts = new Set<number>();
 
 function text(res: http.ServerResponse, status: number, body: string): void {
   if (res.headersSent) return void res.destroy();
-  res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
-  res.end(body);
-}
-function json(res: http.ServerResponse, body: unknown): void {
-  res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-  res.end(JSON.stringify(body));
+  plainText(res, status, body, NO_STORE);
 }
 /** A close code a WebSocket may send (the window's own pass through; 1005/1006 never come, the host maps them). */
 const sendable = (c: number): number => (c === 1000 || c === 1001 || (c >= 3000 && c <= 4999) ? c : 1011);
@@ -186,8 +182,8 @@ export class WindowProxy {
     if (path === '/system/remote/page' || path === '/system/projects') {
       if (!read) return text(res, 405, 'method not allowed');
       if (!this.#authed(req, true)) return text(res, 401, 'unauthorized');
-      if (path === '/system/remote/page') return json(res, this.#o.computer);
-      return void this.#o.projects().then((l) => json(res, l), () => text(res, 500, 'internal error'));
+      if (path === '/system/remote/page') return json(res, 200, this.#o.computer);
+      return void this.#o.projects().then((l) => json(res, 200, l), () => text(res, 500, 'internal error'));
     }
     if (path === '/system/remote/enter') return this.#enter(req, res, raw);
     // the rest of what a paired device may not reach (the other routes of the switcher, /os, /remote, /control)
