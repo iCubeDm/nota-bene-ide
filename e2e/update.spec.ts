@@ -45,7 +45,7 @@ test('ready with a draft: the server keeps the draft, so the update goes and the
   s.set({ ...base, phase: 'ready' });
   await page.evaluate(() => window.dispatchEvent(new Event('focus'))); // the page asks again on focus
   await expect(page.getByText(en.updateReady('1.99.0'))).toBeVisible();
-  // issue 174: a synced draft is no reason to wait (an unsynced one is: draftSync.test.ts)
+  // a synced draft is no reason to wait (an unsynced one is: draftSync.test.ts)
   await expect.poll(() => s.posts.includes('/system/update/restart')).toBe(true);
   await page.reload();
   await expect(composer(page)).toHaveText('half a thought');

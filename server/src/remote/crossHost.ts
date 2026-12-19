@@ -1,9 +1,9 @@
 // For tests in other languages (mobile/channel/test/cross_test.dart): a real relay, one window and the connector,
 // driven by JSON lines on stdin and reporting on stdout. Commands: {"op":"pair"}, {"op":"revoke","id"},
 // {"op":"devices"}, {"op":"restart-relay"}, {"op":"stop"}. Reports: {"t":"ready","relay","port","root","later"} (`later`: a recent
-// folder with no window, issue 750), {"t":"code","uri"},
+// folder with no window), {"t":"code","uri"},
 // {"t":"paired","id"}, {"t":"revoked"}, {"t":"devices","devices":[{id, name?}]}, {"t":"restarted"}, {"t":"error","message"}.
-// Also the other computer of hostLink.test.ts (issue 297). Needs NOTA_BENE_HOME set to a
+// Also the other computer of hostLink.test.ts. Needs NOTA_BENE_HOME set to a
 // temporary folder; it never touches the real one.
 import fs from 'node:fs';
 import os from 'node:os';

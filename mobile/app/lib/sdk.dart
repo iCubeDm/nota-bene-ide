@@ -1,4 +1,4 @@
-// What the app is built on (issue 511): its stores, the links to the paired hosts and what keeps them running, the
+// What the app is built on: its stores, the links to the paired hosts and what keeps them running, the
 // phone's key and the background check. Made once by main.dart's `_load` and passed down; no store is a singleton of its own, so a test builds its
 // own in memory.
 import 'comments/queue.dart';

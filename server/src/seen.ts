@@ -4,7 +4,7 @@ import { isSessionId } from '@nota-bene/shared';
 import { updateJson } from './atomicFile.ts';
 
 // When the person last saw each session: <stateDir>/seen-sessions.json, session id → time (ms). A window marks its session
-// while any client looks at it (issue 174: `looking`, agent.ts); the projects list and the host stream count the final
+// while any client looks at it (`looking`, agent.ts); the projects list and the host stream count the final
 // replies after that time as unseen. A time, not a count of replies: a compaction drops replies from the history, so a count would go wrong.
 export const SEEN_MAX = 2000;
 const fileIn = (dir: string) => path.join(dir, 'seen-sessions.json');
@@ -39,7 +39,7 @@ export function markSeen(id: string, at: number, dir: string): number {
   return mark;
 }
 
-/** The marks of sessions that are gone (a profile deleted with its projects, issue 776). */
+/** The marks of sessions that are gone (a profile deleted with its projects). */
 export function forgetSeen(ids: string[], dir: string): void {
   const gone = new Set(ids.map((id) => id.toLowerCase()));
   updateJson(fileIn(dir), (d) => {

@@ -1,4 +1,4 @@
-// A server restart (exit 75) that waits for a pause (gh-422), on the update's pause rule: `busy` in server.ts (a turn,
+// A server restart (exit 75) that waits for a pause, on the update's pause rule: `busy` in server.ts (a turn,
 // a waiting question or approval, a switch, a `! cmd` run, a task of the agent). With no page open the server
 // restarts by itself at the next pause; with one open the page asks (`/restart-server/pause`) once its own side is
 // quiet too, as it asks for the update's hand-over.

@@ -12,7 +12,7 @@ import { accessToken } from './auth.ts';
 import { agentServer } from './testing.ts';
 import { wirePath } from './wirePath.ts';
 
-// `! cmd` over the WebSocket: the one way in (protocol 11)
+// `! cmd` over the WebSocket: the one way in
 
 const SB = '22222222-2222-4222-8222-222222222222';
 

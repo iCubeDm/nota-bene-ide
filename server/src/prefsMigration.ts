@@ -1,4 +1,4 @@
-// Issue 706: prefs.json is the server's, in the state folder itself. A server started as Codex or omp kept its own in
+// prefs.json is the server's, in the state folder itself. A server started as Codex or omp kept its own in
 // `providers/<p>`, and `modes` and `idleCompact` were keyed by the folder alone. Run at the server's start; a second run
 // finds nothing. Tokens and registry entries are not moved: they belong to live processes and are made again.
 import fs from 'node:fs';
@@ -10,7 +10,7 @@ import { serverStateDir } from './state.ts';
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null);
 const keyed = (k: string) => PROVIDERS.some((p) => k.startsWith(`${p}:`));
-/** kept by the folder alone before: now an agent's (`models` was never read that way, issue 662) */
+/** kept by the folder alone before: now an agent's (`models` was never read that way) */
 const BY_FOLDER = ['modes', 'idleCompact'] as const;
 
 function readObj(file: string): Obj | null {

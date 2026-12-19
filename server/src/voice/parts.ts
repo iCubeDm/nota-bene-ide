@@ -1,5 +1,5 @@
 // A long recording cut into parts the window's Whisper takes one at a time: a part ends at the quietest moment between
-// 30 and 60 s into it, so a word is not split between two parts. The phone did this before the host kept recordings.
+// 30 and 60 s into it, so a word is not split between two parts.
 const RATE = 16000;
 const PART_MIN = 30 * RATE, PART_MAX = 60 * RATE;
 

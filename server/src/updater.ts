@@ -43,7 +43,7 @@ export function updater(o: {
   everyMs?: number;
   fromRuntime?: boolean;
   updatedFrom?: string;
-  /** issue 457: NOTA_BENE_PLUGIN_VERSION, the /nb plugin version whose launcher opened the window */
+  /** NOTA_BENE_PLUGIN_VERSION, the /nb plugin version whose launcher opened the window */
   pluginVersion?: string;
 }): Updater {
   const install = o.install ?? installRelease;

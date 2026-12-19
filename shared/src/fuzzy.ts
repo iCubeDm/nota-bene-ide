@@ -1,5 +1,5 @@
 /**
- * Fuzzy subsequence score of a project path against a query (the prototype's `fuzzy`).
+ * Fuzzy subsequence score of a project path against a query.
  * Consecutive characters, segment starts and file-name hits rank higher; -1 = no match. A long text loses `penalty`
  * (default 0.05) per character; prose (the prompt history) passes 0, or every long prompt would fall below the cut.
  */

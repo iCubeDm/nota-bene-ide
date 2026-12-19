@@ -1,4 +1,4 @@
-// The phone's page (issue 754): the desktop's own page code, bundled by `npm run mobile:assets` into
+// The phone's page: the desktop's own page code, bundled by `npm run mobile:assets` into
 // mobile/app/assets/page/page.js and run in the app's WebView (mobile/app/lib/files/page_engine.dart). It cleans the page
 // as the desktop does, shows it at the phone's width, finds the comments' places with the desktop's anchors and tells the
 // app what a tap means over the `NbPage` channel. It has no network and no key: the app reads every file.

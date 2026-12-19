@@ -11,7 +11,7 @@ export type LastMessage = {
   at?: number;
 };
 
-/** Issue 776: the profile a project folder belongs to, as a row shows it. `icon`: the version of its picture; null when it has none. */
+/** The profile a project folder belongs to, as a row shows it. `icon`: the version of its picture; null when it has none. */
 export type ProfileTag = { id: string; name: string; colour: string; icon: string | null };
 
 /** The colours a profile may have (the server refuses any other); the web's swatches are these. */
@@ -23,8 +23,8 @@ export const PALETTE: readonly string[] = ['#4f7cff', '#2fa37a', '#d9822b', '#c7
  */
 export type HostWindow = {
   /**
-   * The window's stable id (issue 511): `provider:sha1(root)[0..16]`, the same across restarts and port changes; for a
-   * second window of the same folder and agent, `<id>:<port>`. Opaque to clients. Absent from a host before it.
+   * The window's stable id: `provider:sha1(root)[0..16]`, the same across restarts and port changes; for a
+   * second window of the same folder and agent, `<id>:<port>`. Opaque to clients. Absent from an older host.
    */
   id?: string;
   /**
@@ -48,23 +48,22 @@ export type HostWindow = {
    */
   replies?: number;
   /**
-   * Issue 174: the final replies after the person last saw the session on any client (the window's /info.unseen).
-   * Absent from a host before protocol 41.
+   * The final replies after the person last saw the session on any client (the window's /info.unseen).
+   * Absent from an older host.
    * @asType integer
    */
   unseen?: number;
   /** the version (a hash) of the picture of the window's project folder; null when it has none */
   icon?: string | null;
   /**
-   * Epic 383: the agent, its streams under `/a/<agent>` (issue 639). Absent from an older host's rows (its one agent
-   * answered at the top).
+   * The agent, its streams under `/a/<agent>`. Absent from an older host's rows (its one agent answered at the top).
    */
   agent?: string;
-  /** issue 776: the profile of the window's folder; absent from a host before protocol 46, or when it cannot be resolved */
+  /** the profile of the window's folder; absent from an older host, or when it cannot be resolved */
   profile?: ProfileTag;
 };
 
-/** Issue 750: a folder of the project switcher's Recent that no window shows, as the host stream lists it. */
+/** A folder of the project switcher's Recent that no window shows, as the host stream lists it. */
 export type HostRecent = {
   root: string;
   /** the agent it was last opened with, which the `open` stream opens it with */
@@ -73,17 +72,17 @@ export type HostRecent = {
   at: number;
   /** the version (a hash) of the folder's picture; null when it has none */
   icon?: string | null;
-  /** issue 776: the profile of the folder; absent from a host before protocol 46, or when it cannot be resolved */
+  /** the profile of the folder; absent from an older host, or when it cannot be resolved */
   profile?: ProfileTag;
 };
 
 /**
- * What the host stream sends: the whole list on open and on every change, one row per agent of every server (protocol 38).
- * `recent` (issue 750): the recent folders with no window, newest first, one per folder; absent from a host before protocol 42.
+ * What the host stream sends: the whole list on open and on every change, one row per agent of every server.
+ * `recent`: the recent folders with no window, newest first, one per folder; absent from an older host.
  */
 export type HostStreamMessage = { t: 'windows'; windows: HostWindow[]; recent?: HostRecent[] };
 
-/** Issue 750: the answer of the `open` stream, the agent the folder opened as (its row of the host stream). */
+/** The answer of the `open` stream, the agent the folder opened as (its row of the host stream). */
 export type HostOpenAnswer = {
   /** @asType integer */
   port: number;

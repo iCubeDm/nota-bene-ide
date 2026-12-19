@@ -42,7 +42,7 @@ class ChatRoute extends StatefulWidget {
   final HostWindow window;
   final AppStores stores;
 
-  /// The app's links, for the profile chip (issue 776).
+  /// The app's links, for the profile chip.
   final Links? links;
 
   /// Whether the app is on screen: the window is told the person looks only while it is (none, as in tests: not told).
@@ -82,7 +82,7 @@ class _ChatRouteState extends State<ChatRoute> {
     _follow();
   }
 
-  /// The key the chat was last shown under (the window's key can change: issue 511, a duplicate's id).
+  /// The key the chat was last shown under (the window's key can change: a duplicate's id).
   late String _shown = _tab.connection.key;
 
   /// The chat in front keeps its window's current key.
@@ -157,7 +157,7 @@ class _ChatRouteState extends State<ChatRoute> {
     if (mounted) await _focus_.scrollTo(id);
   }
 
-  // listens to nothing: each part listens to what it shows, so a streamed reply rebuilds the feed alone (issue 565)
+  // listens to nothing: each part listens to what it shows, so a streamed reply rebuilds the feed alone
   @override
   Widget build(BuildContext context) => Scaffold(
     body: ChatPanes(

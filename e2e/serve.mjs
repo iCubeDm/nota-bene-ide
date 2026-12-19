@@ -42,7 +42,7 @@ function seedUsage(dir) {
   fs.writeFileSync(path.join(dir, 's1.jsonl'), lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
 }
 
-// A w x h grey PNG, generated (a few KB compressed): M6-04 checks that a large image is fitted to the pane.
+// A w x h grey PNG, generated (a few KB compressed), to check that a large image is fitted to the pane.
 function bigPng(w, h) {
   const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
   const crc = (b) => { let c = 0xffffffff; for (const x of b) c = crcTable[(c ^ x) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
@@ -73,7 +73,7 @@ function seedFiles(dir) {
   fs.writeFileSync(path.join(dir, 'docs/pic.png'), Buffer.from(png, 'base64'));
   fs.writeFileSync(path.join(dir, 'docs/big.png'), bigPng(3000, 2000));
   fs.writeFileSync(path.join(dir, 'edit-me.txt'), 'first line\r\nsecond line\r\n');
-  // a path long enough, without a space, to be wider than the comments panel (issue 367)
+  // a path long enough, without a space, to be wider than the comments panel
   const deep = path.join(dir, 'docs/a-folder-name-long-enough/another-folder-that-keeps-going');
   fs.mkdirSync(deep, { recursive: true });
   fs.writeFileSync(path.join(deep, 'a_file_name_without_any_spaces_in_it.md'), 'alpha bravo charlie delta\n');
@@ -91,7 +91,7 @@ function seedFiles(dir) {
   } else console.warn('e2e/serve.mjs: no ffmpeg, media fixtures skipped');
   fs.writeFileSync(path.join(dir, 'big.log'), 'x'.repeat(3 * 1024 * 1024));
   fs.symlinkSync(os.tmpdir(), path.join(dir, 'link-out'), process.platform === 'win32' ? 'junction' : 'dir'); // a junction needs no admin rights
-  // M3-16: the project is a git repo with one more worktree, on feature/x, outside the project (removed with tmp)
+  // the project is a git repo with one more worktree, on feature/x, outside the project (removed with tmp)
   // (GIT_CONFIG_GLOBAL is /dev/null on Windows too: Git for Windows maps it itself, and refuses os.devNull, \\.\nul)
   const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'e2e', GIT_AUTHOR_EMAIL: 'e2e@x', GIT_COMMITTER_NAME: 'e2e', GIT_COMMITTER_EMAIL: 'e2e@x' };
   const git = (...a) => execFileSync('git', a, { cwd: dir, env, stdio: 'pipe', windowsHide: true });

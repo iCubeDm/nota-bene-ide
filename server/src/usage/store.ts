@@ -1,4 +1,4 @@
-// `<NOTA_BENE_HOME>/usage/` (a profile's: `<NOTA_BENE_HOME>/profiles/<id>/usage/`, issue 776): one store for every project and window
+// `<NOTA_BENE_HOME>/usage/` (a profile's: `<NOTA_BENE_HOME>/profiles/<id>/usage/`): one store for every project and window
 // of an account. `<provider>.jsonl` is append-only normalized records,
 // `<provider>.state.json` how far each transcript was read, `<provider>.moved.json` how much of a transcript that moved in
 // another account's store counted, `trips.json` the reset points. It outlives the transcripts.
@@ -10,8 +10,7 @@ import { MAIN, profileDirs, type ProfileId } from '../profiles.ts';
 import { stateBaseDir } from '../state.ts';
 import type { CodexContext, UsageRecord } from './parse.ts';
 
-/** One transcript: bytes read, and what its parser must remember. */
-/** `v`: the `PARSE_VERSION` that read the file */
+/** One transcript: bytes read, and what its parser must remember; `v`: the `PARSE_VERSION` that read the file. */
 export type FileState = { offset: number; v?: number; context?: CodexContext };
 export type ImportState = Record<string, FileState>;
 
@@ -95,7 +94,7 @@ export class UsageStore {
     writeAtomic(this.path(`${this.provider}.state.json`), JSON.stringify(state), 0o600);
   }
 
-  /** The transcripts that came from another account's store (issue 776): the bytes of each it counted already. */
+  /** The transcripts that came from another account's store: the bytes of each it counted already. */
   readMoved(): Record<string, number> {
     return readJson<Record<string, number>>(this.path(`${this.provider}.moved.json`), {});
   }

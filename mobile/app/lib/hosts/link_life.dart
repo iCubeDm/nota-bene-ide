@@ -1,4 +1,4 @@
-// When the host links run (issue 565): while the app is on screen, and while something holds them (the background
+// When the host links run: while the app is on screen, and while something holds them (the background
 // service, a periodic check). A hidden app that nothing holds drops them after [LinkLife.hiddenPause]; the last hold
 // let go while hidden drops them at once. Made by the app root beside the links; the notifications only hold.
 import 'dart:async';

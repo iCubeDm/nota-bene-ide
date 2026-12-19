@@ -1,5 +1,4 @@
-// The project and profile pictures the app has fetched (issue 565: a store, apart from the avatar and the image work in
-// hosts/project_icon.dart).
+// The project and profile pictures the app has fetched.
 import 'dart:typed_data';
 
 import 'package:nb_channel/nb_channel.dart' show WindowHttp;
@@ -16,7 +15,7 @@ class ProjectIcons {
   Uint8List? cached(String version) => _bytes[version];
 
   /// The picture of [version] through [http] (null while the host is offline); null when the host has none by now. [path]:
-  /// the folder's picture, or the window's profile's (`/profile-icon`, issue 776).
+  /// the folder's picture, or the window's profile's (`/profile-icon`).
   Future<Uint8List?> load(
     String version,
     WindowHttp? http, {

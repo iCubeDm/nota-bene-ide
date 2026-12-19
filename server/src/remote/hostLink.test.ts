@@ -1,4 +1,4 @@
-// Issue 297: this computer as a device of another, end to end. B is crossHost.ts in its own process and home (a real
+// This computer as a device of another, end to end. B is crossHost.ts in its own process and home (a real
 // relay, a window, its connector); A is this process with another home and no relay of its own. A pairs with B's code,
 // B lists A, A's connector keeps the link and B's windows list, B revokes A, A forgets B.
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -74,7 +74,7 @@ describe('a computer as a device of another', () => {
       expect({ hostFingerprint: a.hostFingerprint, online: a.online }).toEqual({ hostFingerprint: null, online: false });
       expect(a.hosts()).toEqual([{ id: host.id, name: host.name, fingerprint: fingerprint(Buffer.from(host.pub, 'base64url')), state: 'online', pairedAt: host.addedAt }]);
       await until(() => a.hostWindows(host.id).some((w) => w.port === ready.port));
-      // the shared HostWindow, with its stable id (issue 511)
+      // the shared HostWindow, with its stable id
       expect(a.hostWindows(host.id)).toEqual([expect.objectContaining({ id: windowKey('claude', ready.root as string), port: ready.port, provider: 'claude', root: ready.root })]);
 
       ask({ op: 'revoke', id });

@@ -76,7 +76,7 @@ void main() {
   late Uri relay;
   late Uint8List hostPub;
   String? deviceId;
-  // the server's agent: its streams are under /a/<agent> (issue 639)
+  // the server's agent: its streams are under /a/<agent>
   late HostWindow win;
 
   setUpAll(() async {
@@ -116,7 +116,7 @@ void main() {
     expect(list.single.agent, isNotNull);
     win = list.single;
     expect(list.single.provider, AgentProvider.claude);
-    // issue 511: the stable id, the hash of the folder (server/src/windows.ts windowKey)
+    // the stable id, the hash of the folder (server/src/windows.ts windowKey)
     final hash = (await Sha1().hash(utf8.encode(root))).bytes
         .map((b) => b.toRadixString(16).padLeft(2, '0'))
         .join()

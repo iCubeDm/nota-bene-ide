@@ -337,7 +337,7 @@ const live = (r: UsageReport): boolean => r.total.calls > 0 || r.importing;
 /** The usage a window's agent opens on: omp has none of its own here. */
 const USAGE_OF: Record<AgentProvider, UsageProvider> = { claude: 'claude', codex: 'codex', omp: 'claude' };
 
-/** The Usage tab: exact token accounting from the transcripts of every project (the design note is in docs/superpowers/specs). */
+/** The Usage tab: exact token accounting from the transcripts of every project. */
 export function UsageView({ active }: { active: boolean }) {
   const t = useT();
   const windowProvider = useAppSelector((s) => s.controls.capabilities?.provider);

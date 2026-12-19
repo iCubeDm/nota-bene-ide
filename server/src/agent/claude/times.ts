@@ -70,9 +70,8 @@ async function* folders(projectsDir: string, cwd: string | undefined): AsyncGene
 }
 
 /**
- * Past V8's string limit (~512 MiB) the SDK's `getSessionMessages` stalls the event loop for minutes and takes gigabytes
- * (issue 669: 6 GB and 90 s+ on a 2.1 GB transcript), freezing every agent of the server. It gets only the part since
- * the last compaction (tail.ts); this caps that part.
+ * Caps the replayed tail (the part since the last compaction, tail.ts): past V8's ~512 MiB string limit the SDK's
+ * `getSessionMessages` stalls the event loop for minutes and takes gigabytes, freezing every agent of the server.
  */
 export const HISTORY_MAX_BYTES = 512 * 2 ** 20;
 

@@ -1,6 +1,6 @@
 // `GET /remote`, `POST /remote/{config,pair,pair/cancel,revoke,connect,forget}`: the Remote tab's and `nota-bene remote`'s
-// server side (keeper.ts does the work). `POST /system/remote/open`: the switcher's move to a paired computer's window (issue
-// 297; the page's question whether it is one, `GET /system/remote/page`, only a desktop proxy answers, proxy.ts). Key tier,
+// server side (keeper.ts does the work). `POST /system/remote/open`: the switcher's move to a paired computer's window (the
+// page's question whether it is one, `GET /system/remote/page`, only a desktop proxy answers, proxy.ts). Key tier,
 // as every route; a paired device never reaches them (device.ts goodPath).
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import type { EventHub } from '../hub.ts';
@@ -31,7 +31,7 @@ export function remoteRoutes(o: { hub: EventHub; keeper: RemoteKeeperApi | undef
   const failed = (req: IncomingMessage, res: ServerResponse) => (e: unknown): void => {
     if (res.headersSent) return;
     if (e instanceof SyntaxError) return json(res, 400, { error: 'bad json' });
-    // issue 507: a known refusal names its `code` (RemoteRefusalCode), the page says it in its language
+    // a known refusal names its `code` (RemoteRefusalCode), the page says it in its language
     if (e instanceof NotRunning) return json(res, 409, { error: e.message, code: 'notRunning' });
     if (e instanceof Refusal) return json(res, 400, { error: e.message, code: e.code, ...(e.detail ? { detail: e.detail } : {}) });
     reportError(o.hub, req.url ?? '/remote', e);

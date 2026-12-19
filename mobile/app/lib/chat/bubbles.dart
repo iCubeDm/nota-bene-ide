@@ -1,4 +1,4 @@
-// The feed's pieces (issue 565: apart from the chat screen): an item's default look, the agent's and the user's
+// The feed's pieces: an item's default look, the agent's and the user's
 // bubbles, a voice message still going out, a tool call's line.
 import 'package:flutter/material.dart';
 import 'package:markdown/markdown.dart' as md;

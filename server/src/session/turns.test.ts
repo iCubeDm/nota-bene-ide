@@ -199,7 +199,7 @@ describe('TurnLedger: store and arm', () => {
     t.reset();
     expect(t.waiting()).toBe(0);
     expect(t.turnEnd(end(['c']))).toEqual({ store: false, arm: false });
-    expect(t.running('c')).toBe(false); // T2
+    expect(t.running('c')).toBe(false);
     t.sent('a'); t.running('a');
     expect(t.turnEnd(end(['a']))).toEqual({ store: true, arm: true }); // only the one result after the reset
   });

@@ -1,4 +1,4 @@
-// A subagent's conversation (issue 573), as the desktop's subagent tab (web/src/plugins/subagent/AgentView.tsx): read
+// A subagent's conversation, as the desktop's subagent tab (web/src/plugins/subagent/AgentView.tsx): read
 // only, drawn from `/subagent`'s events by the chat's own feed. Read when it opens, then every 1.5 s while the
 // subagent works (the window says it runs, and a live task of its call or its call having no result says so too) and
 // the screen is up. A subagent not in this session, or a failed read, is said in a line and tried again with a backoff.

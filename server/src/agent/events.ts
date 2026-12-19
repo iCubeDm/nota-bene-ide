@@ -3,7 +3,7 @@ import type { ProviderSession } from './types.ts';
 
 type Send = Parameters<ProviderSession['send']>[0];
 
-/** The events a client may get (R-M7-14): `init`, `rate-limit`, `commands` and `signed-out` stay in the server. */
+/** The events a client may get: `init`, `rate-limit`, `commands` and `signed-out` stay in the server. */
 export const isWire = (e: AgentEvent): e is WireAgentEvent => e.t !== 'init' && e.t !== 'rate-limit' && e.t !== 'commands' && e.t !== 'signed-out';
 
 /** What a session says, for its one reader. Once ended the reader gets what is still queued, then the error of `fail`. */

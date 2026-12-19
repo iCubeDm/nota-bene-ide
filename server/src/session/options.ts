@@ -5,7 +5,6 @@ import type { AttachmentStore } from '../attachments.ts';
 import type { EventHub } from '../hub.ts';
 import type { IdleConfig } from '../idle.ts';
 
-/** createSessionManager's options. */
 export type SessionOptions = {
   /** the agent's state folder and provider (AgentContext); default: the one NOTA_BENE_AGENT chose (tests) */
   stateDir?: string;
@@ -14,10 +13,10 @@ export type SessionOptions = {
   onStats?: (s: Stats) => void;
   /** The SDK's rate_limit_info of every `rate-limit` event. */
   onLimit?: (info: unknown) => void;
-  /** The agent's login is gone (`signed-out`, issue 769). */
+  /** The agent's login is gone (`signed-out`). */
   onSignedOut?: () => void;
   hub: EventHub; backend: AgentBackend; cwd: string; resume?: string; fork?: boolean; attachments?: AttachmentStore;
-  /** the conversation before each compaction (R-M7-1); default `<stateDir>/history` */
+  /** the conversation before each compaction; default `<stateDir>/history` */
   archive?: HistoryArchive;
   /** how long a switch waits for the old agent's message loop to end (tests shorten it) */
   closeTimeoutMs?: number;
@@ -35,7 +34,7 @@ export type SessionOptions = {
   voices?: import('../voice/index.ts').VoiceIndex;
   /** a stored recording to text (tests stub it); default: the host's Whisper, VoiceFailure 'off' while it is off */
   speech?: (id: string, lang: string, alive: () => boolean, detect: boolean) => Promise<{ text: string; lang: string }>;
-  /** gh-422: the server stopped during a turn of `id` (a mark it left, read once); taken at every load, a note only at the start's */
+  /** the server stopped during a turn of `id` (a mark it left, read once); taken at every load, a note only at the start's */
   turnCut?: (id: string) => boolean;
   /** `"idleCompaction": false` in Claude Code's settings (tests stub it) */
   idleOffInSettings?: () => boolean;

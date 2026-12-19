@@ -1,4 +1,4 @@
-// Which servers run on this machine and which agents each has (issue 680): the one reading the switcher (projects.ts), the
+// Which servers run on this machine and which agents each has: the one reading the switcher (projects.ts), the
 // remote connector (remote/discover.ts, remote/device.ts) and the launcher's attach (attach.ts) share.
 //
 // One registry and one token, in the server's state folder. Registry entries are only hints: a caller proves the listener

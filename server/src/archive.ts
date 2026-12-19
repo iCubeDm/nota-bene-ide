@@ -10,11 +10,11 @@ import { only, text } from './http.ts';
 /** `cont`: a page that goes on from the segment before it (one compaction archives its history page by page) */
 type Line = { segment: number; events: ServerEvent[]; cont?: true };
 
-/** a replay never needs the streaming frames (the transcript replay has none either): R-M7-1 */
+/** a replay never needs the streaming frames (the transcript replay has none either) */
 const streamed = (ev: ServerEvent) => ev.kind === 'agent' && (ev.e.t === 'message-start' || ev.e.t === 'message-chunk');
 
 /**
- * The conversation before each compaction (R-M7-1): the SDK replays a session only from its last compaction, so the
+ * The conversation before each compaction: the SDK replays a session only from its last compaction, so the
  * server keeps the part it cut. `<dir>/<sessionId>.jsonl`, one line per segment, `{"segment":n,"events":[…]}`,
  * numbered from 1 in the order they were cut. Every line is fsync'd before append returns (and the directory, when
  * the file is new); an fsync failure after the full write is reported and the segment counts as written.
@@ -161,7 +161,7 @@ function parse(line: string): Line | null {
 }
 
 /**
- * `GET /history?session=<id>&before=<n>` (R-M7-4): one page per request, newest first: the pages of the history a
+ * `GET /history?session=<id>&before=<n>`: one page per request, newest first: the pages of the history a
  * paged socket's replay left out (`hub.page`), then the archived segments. 200 `{events, segment, more}` for the
  * newest one below `n` (`before: earlier + 1` starts at the newest), 404 when there is none, 409 when `session` is
  * not the current conversation (only its archive is served: a page from before a switch or a /clear must not page

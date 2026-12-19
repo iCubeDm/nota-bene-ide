@@ -22,9 +22,9 @@ export function claudeBinary(platform: string = process.platform, arch: string =
 }
 
 /**
- * `claude auth login` without a terminal (issue 769): it opens this computer's browser, whose page calls back on
+ * `claude auth login` without a terminal: it opens this computer's browser, whose page calls back on
  * localhost, and prints a link for anywhere else, whose page shows a code it reads from stdin. One sign-in at a time; a
- * new one ends the old. `done` runs once it is signed in, either way. `env`: a profile's folder (issue 776), so the sign-in is its own.
+ * new one ends the old. `done` runs once it is signed in, either way. `env`: a profile's folder, so the sign-in is its own.
  */
 export function claudeLogin(bin: () => string | null = claudeBinary, env?: Record<string, string>) {
   let run: { code: (code: string) => Promise<void>; stop: () => void } | null = null;

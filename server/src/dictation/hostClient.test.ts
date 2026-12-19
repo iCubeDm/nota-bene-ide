@@ -2,8 +2,8 @@
 // spawn path against real host processes (hostEntry.ts, with a stub in place of transformers.js). Unix sockets in a short /tmp
 // folder (sun_path is ~104 bytes), named pipes on Windows; every host a test starts is killed in afterEach, clients closed first.
 //
-// No test here may reach the real ~/.nota-bene (a host once ran there with the real model, started by a call that a test had
-// left running past its cleanup): NOTA_BENE_HOME is a folder of this file's own from the first line to the last, never unset
+// No test here may reach the real ~/.nota-bene (a call left running past its test would start a host there with the real
+// model): NOTA_BENE_HOME is a folder of this file's own from the first line to the last, never unset
 // between tests, calls that outlive a test are ended by closing their client (and every wait here has a bound).
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import fs from 'node:fs';

@@ -1,4 +1,4 @@
-// Single-range `Range: bytes=…` header, the semantics of the prototype's serveFile.
+// A single-range `Range: bytes=…` header.
 // null = serve 200 whole (no header, multi-range, garbage); 'unsatisfiable' = 416.
 export function parseRange(
   header: string | undefined,

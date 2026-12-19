@@ -6,7 +6,7 @@ import { MAX_ATTACHMENT_BYTES, type AttachmentStore } from './attachments.ts';
 import { projectDir, type MarkFiles } from './marks.ts';
 
 /**
- * Notes from a running game (issue 758). The game stops on a picture of its screen, the player marks it and comments
+ * Notes from a running game. The game stops on a picture of its screen, the player marks it and comments
  * each mark, and the game leaves the stop in `<root>/.nota-bene/inbox/<stop>/`:
  * `shot.png|jpg` (the clean picture), `<k>.jpg` and `<k>.png` for comment k (the picture with its marks, the marks
  * alone; both the shot's size), an optional `detail.md`, and `note.json`, written last. The game renders every

@@ -61,7 +61,7 @@ class DiskClipFiles implements ClipFiles {
       final f = File('$dir/clips/$name');
       await f.parent.create(recursive: true);
       // written aside, under a name of this read alone, and renamed: a half-written file is never taken for the sound,
-      // and two reads of one sound do not write into each other (issue 452)
+      // and two reads of one sound do not write into each other
       part = File('${f.path}.$pid-${++_seq}.part');
       final sink = part.openWrite();
       final end = Completer<FetchFail?>();
@@ -121,12 +121,12 @@ String _hash(String key) {
   return h.toRadixString(16).padLeft(8, '0');
 }
 
-/// [rel] of [tab]'s project read into a file of [files]: its path, or why there is none. Never throws. Once
-/// [abandoned] completes the read stops and gives nothing.
-/// A clip's identity: its host, its window (by key: two agents of one server share a port, epic 383) and its path.
+/// A clip's identity: its host, its window (by key: two agents of one server share a port) and its path.
 String clipKey(AgentConnection c, String rel) =>
     '${c.link.host.id}|${c.key}|$rel';
 
+/// [rel] of [tab]'s project read into a file of [files]: its path, or why there is none. Never throws. Once
+/// [abandoned] completes the read stops and gives nothing.
 Future<Written> fetchSound(
   WindowTab tab,
   String rel, {
@@ -200,7 +200,7 @@ class _AudioClipState extends State<AudioClip> {
       return got.path;
     }
 
-    // what the start says, and only that: a start left for another sound has nothing to say (issue 452)
+    // what the start says, and only that: a start left for another sound has nothing to say
     void ended(SoundStart s) {
       if (!mounted) return;
       final fail = switch (s) {

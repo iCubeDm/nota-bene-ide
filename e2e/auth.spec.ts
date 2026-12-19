@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { e2eCookie, e2eLogin, e2eToken, loggedIn } from './auth.ts';
 
-// The login (B1d): a window opened on `/#t=<token>` trades it for the cookie; a page with no login says how to reopen the
+// The login: a window opened on `/#t=<token>` trades it for the cookie; a page with no login says how to reopen the
 // window instead of reconnecting forever. Runs on the chat fixture (4791), in fresh contexts without the config's cookie.
 const PORT = 4791;
 const overlay = (p: import('@playwright/test').Page) => p.getByTestId('login-required');

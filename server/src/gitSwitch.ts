@@ -4,7 +4,7 @@ import { git, type GitError } from './gitRun.ts';
 import { holders } from './vcs.ts';
 
 /**
- * The window's one git write (#285): this checkout switches to another local branch when the user asks. The name must
+ * The window's one git write: this checkout switches to another local branch when the user asks. The name must
  * be one of git's own local branches (never a ref, `-` or `@{-1}` from the page); it goes after `--` with `--no-guess`
  * and nothing forces it, so git itself refuses local changes it would overwrite and a branch another worktree has.
  * Refused while an agent of a Nota Bene window works in this checkout: the switch would change files under its turn.
@@ -32,7 +32,7 @@ export function gitWords(stderr: string): string {
 }
 
 /**
- * Switches `root`'s checkout to the local branch `branch`. `working`: the roots of the busy Nota Bene windows;
+ * Switches `root`'s checkout to the local branch `branch`. `working`: the roots of the busy Nota Bene windows.
  * Answers the branch it left (null: detached) and the new one; SwitchRefused otherwise.
  */
 export async function switchBranch(

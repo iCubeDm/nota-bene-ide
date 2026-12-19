@@ -33,7 +33,6 @@ import type { PairOutcome, RemoteKeeper } from './remote/keeper.ts';
 import { remoteRoutes } from './remote/routes.ts';
 import { CHALLENGE_RE, accessToken, authenticated, isNonce, loginCredential, loginRoute, newNonce, proofFor } from './auth.ts';
 
-// Process-wide handlers are registered once.
 let handlersInstalled = false;
 
 function installProcessHandlers(): void {
@@ -69,8 +68,8 @@ export type ServerOptions = {
   /** idle compaction timing and the settings.json check (tests shorten / stub them) */
   idle?: IdleConfig;
   idleOffInSettings?: () => boolean;
-  /** what records an agent's stats updates and limit hits, by its provider (issue 675: every agent, not the first alone) and
-   *  its folder's profile (issue 776: its account's); main.ts gives Claude's, tests leave the real store alone */
+  /** what records an agent's stats updates and limit hits, by its provider and its folder's
+   *  profile (its account's); main.ts gives Claude's, tests leave the real store alone */
   usage?: (provider: AgentProvider, cwd: string) => { onStats?: (s: Stats) => void; onLimit?: (info: unknown) => void };
   /** the `! cmd` runner's timing and environment (tests shorten the timeout and the kill delay) */
   shell?: { timeoutMs?: number; killMs?: number; env?: () => NodeJS.ProcessEnv };
@@ -81,22 +80,22 @@ export type ServerOptions = {
   insecureNoAuth?: boolean;
   /** this launch's nonce (public; auth.ts): the launcher makes it so a relaunch keeps it. Default: a fresh one */
   nonce?: string;
-  /** issue 457: the /nb plugin version whose launcher started this server (main.ts takePluginVersion) */
+  /** the /nb plugin version whose launcher started this server (main.ts takePluginVersion) */
   pluginVersion?: string;
   /** the audit log of system events (audit.ts); absent = none (tests). `dir` / `enabled`: tests */
   audit?: { dir?: string; enabled?: () => boolean };
-  /** tests shorten the heartbeat: a socket that answers no ping is ended (R-M7-7) */
+  /** tests shorten the heartbeat: a socket that answers no ping is ended */
   heartbeatMs?: number;
-  /** tests shorten how often a pending restart looks for a pause with no page open (restartGate, gh-422) */
+  /** tests shorten how often a pending restart looks for a pause with no page open (restartGate) */
   restartEveryMs?: number;
   /** keeps the remote-access connector running and serves /remote (main.ts); absent = none (tests), /remote answers 503 */
   remote?: RemoteKeeper;
   /** which agent this is and where its data lives (main.ts); default: the one NOTA_BENE_AGENT chose */
   agent?: AgentContext;
   /** a backend for an agent of `provider` in `cwd`, under that folder's profile (main.ts; tests pass fakes); throws
-   *  ProfileMissingError for a folder whose profile is gone (issue 776): no agent opens */
+   *  ProfileMissingError for a folder whose profile is gone: no agent opens */
   backends: (provider: AgentProvider, cwd: string) => AgentBackend;
-  /** the profiles the agents' `/info` tags their folders with (issue 776); default: the state folder's own (main.ts passes the one `backends` uses) */
+  /** the profiles the agents' `/info` tags their folders with; default: the state folder's own (main.ts passes the one `backends` uses) */
   profiles?: ProfileStore;
   /**
    * The launcher's server (main.ts): its agents are kept beside its registry entry (`<port>.agents.json`), and a
@@ -106,7 +105,7 @@ export type ServerOptions = {
 };
 
 /**
- * The server: one listener, login and process for its agents (epic 383), each under `/a/<id>/`. It starts with the agent
+ * The server: one listener, login and process for its agents, each under `/a/<id>/`. It starts with the agent
  * of `o.cwd`, or (`o.home`) with none; `open` adds another.
  */
 export async function startServer(o: ServerOptions): Promise<{ url: string; close(): Promise<void>; open(x: { provider: AgentProvider; cwd: string; backend: AgentBackend; resume?: string; fork?: boolean }): Promise<string> }> {
@@ -130,7 +129,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
     const agent = o.agent ?? envAgentContext();
     // a picture per project folder, shared by every agent on it: the state folder, never the project
     const projectIcons = new ProjectIconStore({ dir: path.join(stateBaseDir(), 'project-icons') });
-    // the profiles' pictures, keyed by profile id (issue 776)
+    // the profiles' pictures, keyed by profile id
     const profileIcons = new ProjectIconStore({ dir: path.join(stateBaseDir(), 'profile-icons'), plain: true });
     const profiles = o.profiles ?? new ProfileStore();
     // supervised = our launcher is still our parent: an orphan (launcher killed) must not offer a restart nobody catches.
@@ -177,7 +176,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       updatedFrom: process.env.NOTA_BENE_UPDATED_FROM,
       pluginVersion: o.pluginVersion,
     });
-    // gh-422: "Restart the server" while the agent works waits for the next pause (exit 75 then)
+    // "Restart the server" while the agent works waits for the next pause (exit 75 then)
     const restart = restartGate({
       busy: notPaused,
       // only a page that will ask in its pause holds the server's own rule back: the phone and an older bundle never ask
@@ -225,7 +224,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       close: () => void s.closeAgent(x.id),
     });
     const homeInfo = () => ({ root: folder, agents: s.agents(), supervised: supervised(), codeChanged: codeChanged(), busy: notPaused(), restartPending: restart.pending(), clients: sum((a) => a.hub.clients()) });
-    // issue 639: the server's project folder, which its home answers with (the registry's root, the launcher's "already
+    // the server's project folder, which its home answers with (the registry's root, the launcher's "already
     // open"): the launch's, then wherever the agent it came from switches while no other agent is left on it
     let folder = o.cwd;
     const roots = new Map<string, string>(); // each agent's folder at its last look, for that move
@@ -252,14 +251,14 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       a.onSessionId(keep); // its own session comes back with it (two agents may share a folder)
     };
     // a relaunch of the same launch reopens the agents it had (below), each resuming its own session; a fresh one starts with
-    // the launch's agent, an ordinary one under /a/<id>/ (issue 639)
+    // the launch's agent, an ordinary one under /a/<id>/
     const kept = o.keep && o.port ? readKeptAgents(o.port) : null;
-    // a launch whose agents were all closed comes back with none (its home, issue 639)
+    // a launch whose agents were all closed comes back with none (its home)
     const same = !!kept && ((o.keep!.launcherPid !== undefined && kept.launcherPid === o.keep!.launcherPid) || kept.nonce === nonce);
     const reopen = same ? kept!.agents : [];
     let closing: Promise<void> | null = null;
     /**
-     * issue 776: the profile a Claude session to resume is in when that is not its folder's (`/nb fork` from a terminal of
+     * The profile a Claude session to resume is in when that is not its folder's (`/nb fork` from a terminal of
      * another profile): its transcript under main's or another profile's folder. null: the folder's own, or none has it.
      * The folder's own may be the copy of an earlier fork whose terminal went on: then the terminal's is held, unless the
      * folder's own copy went its own way
@@ -292,7 +291,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       }
       await a.switch({ id: session, dir: root, ...(fork ? { fork } : {}) }); // at once: nothing can make it busy in between
     };
-    /** an agent (epic 383): its own id, minted unless one is kept, under `/a/<id>/` */
+    /** an agent: its own id, minted unless one is kept, under `/a/<id>/` */
     const openAgent = async (x: { provider: AgentProvider; cwd: string; backend: AgentBackend; resume?: string; fork?: boolean; id?: string }): Promise<string> => {
       if (closing || exiting) throw new Error('the server is stopping');
       if (x.id !== undefined && agents.has(x.id)) throw new Error(`agent ${x.id} is open already`);
@@ -311,7 +310,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       if (held) void hold(added, x.cwd, x.resume!, held, x.fork === true);
       return id;
     };
-    // a launch folder whose profile is gone opens no agent (issue 776): the server starts all the same, with its home and
+    // a launch folder whose profile is gone opens no agent: the server starts all the same, with its home and
     // whatever agents it keeps, and says why
     const launchAgent = async () => {
       let backend: AgentBackend;
@@ -335,7 +334,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
     let opened: Promise<unknown> = Promise.resolve();
     /** the folders a profile change has stopped, until it is over: an open of one waits for it (openOne) */
     const changing = new Map<string, Promise<void>>();
-    // issue 776: a project's move or its profile's delete stops the folder's agents first (each keeps the env it started
+    // a project's move or its profile's delete stops the folder's agents first (each keeps the env it started
     // with); a tab asking for one meanwhile waits, as for a kept agent a relaunch reopens, and so does an open of the folder
     const folderAgents: FolderAgents = {
       working: (root) => [...agents.values()].some((a) => samePath(realpathOr(a.root()), realpathOr(root)) && a.working()),
@@ -375,16 +374,16 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
         };
       },
     };
-    // Settings → Profiles (issue 776): one set for the home page and every agent's, so one queue of changes
+    // Settings → Profiles: one set for the home page and every agent's, so one queue of changes
     s.profileRoutes = profileRoutes({ profiles, icons: profileIcons, agents: folderAgents });
     if (!same && !o.home) await launchAgent();
-    // issue 639: what has no agent prefix is the server's own: the app shell, the login, its folder and agents, /control/*
+    // what has no agent prefix is the server's own: the app shell, the login, its folder and agents, /control/*
     const homeHub = new EventHub();
     const home = httpHandler({
       hub: homeHub, open: s.open, ...(authorize ? { authorize } : {}), allowedHosts, allowedOrigins, webDist: o.webDist, controlToken: () => control,
       info: homeInfo,
       extra: {
-        // the switcher's, the starter's: the home page lists the projects and opens them (issue 639)
+        // the switcher's, the starter's: the home page lists the projects and opens them
         ...projectRoutes({ hub: homeHub, port: () => s.port(), self: s.self, profiles, ...(o.remote ? { computers: () => o.remote!.computers() } : {}) }),
         ...remoteRoutes({ hub: homeHub, keeper: o.remote }), // `nota-bene remote` (remote/cli.ts)
         ...s.profileRoutes(homeHub),
@@ -516,7 +515,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       if (!fs.statSync(root).isDirectory()) return { status: 400, body: 'not a folder' };
       if (b.mode !== undefined && b.mode !== 'resume' && b.mode !== 'new') return { status: 400, body: 'bad mode' };
       if (b.session !== undefined && !isSessionId(b.session)) return { status: 400, body: 'bad session' };
-      // a folder a profile change has stopped (issue 776): asked again once the change is over, out of the line meanwhile
+      // a folder a profile change has stopped: asked again once the change is over, out of the line meanwhile
       const over = changing.get(root);
       if (over) return { after: over };
       // the folder's agent, or (a named session) the one that has that session: a retry opens no second one. Not
@@ -550,7 +549,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       return { shown: true };
     };
     // an agent closes alone (the switcher's Close project, its tab's ✕); its session stays, its folder under Recent. The
-    // server's last one too: its home lists the projects to open one again (issue 639)
+    // server's last one too: its home lists the projects to open one again
     s.closeAgent = (id) => {
       const a = agents.get(id);
       if (!a) return 409;

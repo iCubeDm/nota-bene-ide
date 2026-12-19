@@ -203,7 +203,7 @@ describe('UsageService', () => {
   });
 });
 
-// issue 776: usage is per signed-in account, and a profile is one account per agent
+// usage is per signed-in account, and a profile is one account per agent
 describe('usage per profile', () => {
   it("a work profile's transcripts count only in its own report", async () => {
     vi.stubEnv('NOTA_BENE_HOME', tmp);

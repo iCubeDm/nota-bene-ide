@@ -9,7 +9,7 @@ type Cut = {
 };
 
 /**
- * The archive side of a compaction (R-M7-1…3). `cut` runs in the pump right after the `compacted` event reached
+ * The archive side of a compaction. `cut` runs in the pump right after the `compacted` event reached
  * the hub, in the same synchronous step that checked the agent's generation, so the id it reads is the one current
  * when the boundary arrived (after a /clear: the new id; a switch's old agent never gets this far). No id of its own
  * yet (a new session before its init, a fork before its new id): nothing is cut, the history stays whole. A failed

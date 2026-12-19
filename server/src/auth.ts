@@ -33,15 +33,7 @@ const TOKEN_RE = /^[0-9a-f]{64}$/;
 /** how long a browser keeps its login (a year); deleting the token file rotates it at the next server start */
 export const COOKIE_MAX_AGE_S = 365 * 24 * 3600;
 
-/**
- * Reads a state secret with the ssh rule: only a missing file (ENOENT) means "none yet, make one". A symlink, a FIFO or other
- * non-regular file, a file of another user, a file readable by group or other, and unreadable or garbage content all throw, naming
- * the file and the fix. Nothing is ever replaced silently: a rotation under a live window would log everything out, and a
- * rotation race could hand two processes two tokens.
- * Windows: `stat` reports 666 for every file and there is no uid, so the owner and mode checks are skipped and the user
- * profile's ACL is trusted (`stateDir` refuses a state folder outside the profile). A symlink or a junction is still
- * refused, with `lstat` (O_NOFOLLOW does not exist there).
- */
+/** A state secret: a token file (64 hex characters), read with readPrivateFile's checks. */
 export function readSecret(file: string): string | null {
   return readPrivateFile(file, TOKEN_RE, 'a token (64 hex characters)', 'delete it to make a new token (every open window then has to be reopened)');
 }
@@ -51,8 +43,14 @@ const WIN = process.platform === 'win32';
 const NOFOLLOW_NONBLOCK = WIN ? 0 : fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK;
 
 /**
- * `readSecret`'s checks for any private file: `valid` is what its trimmed content must match, `what` names that content,
- * `remedy` says what deleting it does.
+ * A private file, read with the ssh rule: only a missing file (ENOENT) means "none yet, make one". A symlink, a FIFO or other
+ * non-regular file, a file of another user, a file readable by group or other, and unreadable content or content that does
+ * not match `valid` all throw, naming the file and the fix. Nothing is ever replaced silently: a rotation under a live window
+ * would log everything out, and a rotation race could hand two processes two tokens. `what` names the content, `remedy`
+ * says what deleting it does.
+ * Windows: `stat` reports 666 for every file and there is no uid, so the owner and mode checks are skipped and the user
+ * profile's ACL is trusted (`stateDir` refuses a state folder outside the profile). A symlink or a junction is still
+ * refused, with `lstat` (O_NOFOLLOW does not exist there).
  */
 export function readPrivateFile(file: string, valid: RegExp, what: string, remedy: string): string | null {
   const fix = WIN ? remedy : `fix it with \`chmod 600 ${file}\`, or ${remedy}`;
@@ -111,7 +109,6 @@ export function stateSecret(name: string): string {
   throw new SecretError(`${file} vanished while it was being created; try again`);
 }
 
-/** The access token of this state dir. */
 export const accessToken = (): string => stateSecret('token');
 
 export const cookieName = (port: number): string => `nb_${port}`;

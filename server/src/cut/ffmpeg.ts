@@ -1,4 +1,4 @@
-// Finding ffmpeg for the video editor (epic 406), asking it what a source holds, and running it.
+// Finding ffmpeg for the video editor, asking it what a source holds, and running it.
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -75,7 +75,7 @@ export function findFfmpeg({ env = process.env, platform = process.platform, exi
   return ffmpegPlaces(env, platform).find(exists) ?? null;
 }
 
-/** What a source holds, as far as the export needs to know; the picture's size and rate when ffmpeg names them (issue 492). */
+/** What a source holds, as far as the export needs to know; the picture's size and rate when ffmpeg names them. */
 export type Probed = { video: boolean; audio: boolean; width?: number; height?: number; fps?: number };
 
 /** The streams `ffmpeg -i <file>` names on stderr (it exits 1: no output was given). ffprobe is not needed. */

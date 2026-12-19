@@ -130,11 +130,11 @@ export function cleanAttachments(stateDir: string, now = Date.now()): { moved: n
 const ARCHIVE_RE = /^([0-9a-zA-Z-]{1,100})\.jsonl$/;
 
 /**
- * Archives (`<stateDir>/history/<id>.jsonl`, R-M7-1) whose session transcript is gone from every project: nothing
+ * Archives (`<stateDir>/history/<id>.jsonl`) whose session transcript is gone from every project: nothing
  * can resume that session, so nothing can page its archive in. A projects dir that cannot be read proves nothing
  * (a disk not mounted): then no archive is stale. An archive written within CLEAN_MIN_AGE_MS is never stale either
  * (a window with another CLAUDE_CONFIG_DIR may be writing it). The trash is the safety net for the rest. A transcript in any
- * profile's Claude folder counts as well (issue 776): the archives of every profile's sessions share `stateDir`.
+ * profile's Claude folder counts as well: the archives of every profile's sessions share `stateDir`.
  * `projectsDir` null: the agent keeps its sessions itself (Codex, omp), no transcript here speaks of them, none is stale.
  */
 export function staleArchives(stateDir: string, projectsDir: string | null = defaultProjectsDir(), now = Date.now()): { files: string[]; bytes: number } {
@@ -302,7 +302,7 @@ export function systemRoutes(o: {
         json(res, 200, { text: latest ? await changes(current, latest) : null });
       }).catch((e: unknown) => fail(res, '/system/update/changes', e));
     },
-    // the tab's "Add Nota Bene to your apps" (epic 383): shown while this computer can have the icon and has none
+    // the tab's "Add Nota Bene to your apps": shown while this computer can have the icon and has none
     '/system/shortcut': (req, res) => {
       if (!only('GET', req, res)) return;
       const can = shortcut.path() !== null;
@@ -400,9 +400,9 @@ export type Control = {
   exiting(): boolean;
   /** POST /control/stop (home's): the server exits with 0, which its launcher takes for "stop" */
   stop?(): void;
-  /** POST /control/open (home's, epic 383): the server's agent for a folder, opened if needed; the answer's status and body */
+  /** POST /control/open (home's): the server's agent for a folder, opened if needed; the answer's status and body */
   open?(body: unknown): Promise<{ status: number; body: unknown }>;
-  /** POST /a/<id>/control/close (an agent's, epic 383): this agent closes, the server and its other agents go on; the answer's status */
+  /** POST /a/<id>/control/close (an agent's): this agent closes, the server and its other agents go on; the answer's status */
   close?(): number;
 };
 

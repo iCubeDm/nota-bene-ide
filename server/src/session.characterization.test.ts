@@ -1,8 +1,7 @@
 /**
- * Characterization of SessionManager (M7-10): what `server/src/session.ts` does today, pinned through its public API,
- * the hub's events, sessions.json and the backend's recorded calls, so the M7-11 restructuring cannot change it
- * silently. Scenarios already pinned by session.test.ts, switch.test.ts or commands.test.ts are not repeated (the
- * M7-10 report maps each scenario to its test).
+ * Characterization of SessionManager: what `server/src/session.ts` does, pinned through its public API, the hub's
+ * events, sessions.json and the backend's recorded calls, so a restructuring cannot change it silently. Scenarios
+ * already pinned by session.test.ts, switch.test.ts or commands.test.ts are not repeated.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -152,7 +151,6 @@ function over(a: AgentSession, patch: Partial<AgentSession>): AgentSession {
 const longTurn = { text: 'x'.repeat(4000), chunk: 1, delayMs: 5 };
 
 describe('SessionManager characterization', () => {
-  // 1. (session.test.ts has 'a send during a switch is refused' but never looks at the agents or at busy)
   it('1. a send during a switch returns "switching": nothing is emitted, no agent is sent to, the switch stays busy', async () => {
     const log: string[] = [];
     const g = gated(fakeBackend([{ text: 'x' }], { sessions: [{ id: SID, cwd: dirB }] }));
@@ -174,7 +172,6 @@ describe('SessionManager characterization', () => {
     s.close();
   });
 
-  // 2. (switch.test.ts:187 and :281 pin both over a socket, but not the agent calls)
   it('2a. a switch while a send waits is refused with SwitchError("switch"): nothing is torn down', async () => {
     const log: string[] = [];
     const inner = fakeBackend([longTurn], { sessions: [{ id: SID, cwd: dirB }] });
@@ -208,7 +205,6 @@ describe('SessionManager characterization', () => {
 
   // 3. pinned: session.test.ts 'a late message from the old agent after the reset is not emitted' (allowed false, no permission event)
 
-  // 4. (commands.test.ts:96 and session.test.ts:863 pin the replay and the live-only result; the id listeners' (new, old) are new)
   it('4. /clear: the reset empties the hub, the following turn-end is not stored, the new id is saved, id listeners hear (new, old)', async () => {
     const backend = fakeBackend([{ text: 'x' }]);
     const { hub, events } = hubWithSocket();
@@ -233,7 +229,6 @@ describe('SessionManager characterization', () => {
     s.close();
   });
 
-  // 5. (commands.test.ts:177/:233/:244 pin a command's own result and the normal turn arming; a normal turn that compacted is new)
   it('5. a normal turn that contained a compaction (`compacted`) does not arm idle compaction; the next normal turn does', async () => {
     const logged = quiet('log');
     const idle = { afterMs: 60, awayMs: 0, retryMs: 30, cacheMs: 5000, minTokens: 100 };
@@ -256,7 +251,6 @@ describe('SessionManager characterization', () => {
     expect(logged()).toEqual(['[idle] started']);
   });
 
-  // 6.
   it('6. a `cancelled` event drops that id from waiting: the next turn-end can end busy', async () => {
     const { backend, sends, push } = scripted();
     const { hub, events } = hubWithSocket();
@@ -274,7 +268,6 @@ describe('SessionManager characterization', () => {
     s.close();
   });
 
-  // 7. (session.test.ts:234 has one send and no busy(); :432 has a throw, not a clean end)
   it('7. the agent loop ends without close: one error turn-end answers every send the agent had; busy() is false after it', async () => {
     const printed = quiet();
     const { backend, sends, end } = scripted();
@@ -295,7 +288,6 @@ describe('SessionManager characterization', () => {
 
   // 8. pinned: session.test.ts describe('fork') (3 tests: no source id saved, a restart before init keeps forking, after init it resumes without fork)
 
-  // 9.
   it('9. setMode during a switch answers with the current mode and its ack; it is not applied', async () => {
     const inner = fakeBackend([{ text: 'x' }], { sessions: [{ id: SID, cwd: dirB }] });
     const g = gated(inner);
@@ -317,7 +309,6 @@ describe('SessionManager characterization', () => {
     s.close();
   });
 
-  // 10.
   it('10. close() during a switch: no agent is started afterwards', async () => {
     const inner = fakeBackend([{ text: 'x' }], { sessions: [{ id: SID, cwd: dirB }] });
     const g = gated(inner);
@@ -329,15 +320,13 @@ describe('SessionManager characterization', () => {
     s.close();
     expect(s.busy()).toBe(true); // the switch is still finishing
     g.release();
-    // The requirement is "no agent starts after close". That the switch promise resolves (rather than rejects) is
-    // today's incidental behaviour, which M7-11 may change on purpose.
+    // the requirement is "no agent starts after close"; that the switch promise resolves rather than rejects is incidental
     await p;
     await tick(30);
     expect(s.switching()).toBe(false);
     expect(inner.starts).toHaveLength(1);
   });
 
-  // 11. (session.test.ts:96 and :207 pin interrupt-then-'now'; the order of the sends themselves is new)
   it('11. a forced send interrupts first, then sends with priority "now"; the sends reach the agent in the order they were made', async () => {
     const log: string[] = [];
     const inner = fakeBackend([{ text: 'x'.repeat(300), chunk: 1, delayMs: 2 }]);
@@ -353,7 +342,6 @@ describe('SessionManager characterization', () => {
     s.close();
   });
 
-  // 12.
   it('12. a title lookup that answers after a switch is dropped', async () => {
     let calls = 0;
     let release!: (i: SessionInfo) => void;
@@ -376,7 +364,7 @@ describe('SessionManager characterization', () => {
     s.close();
   });
 
-  // 13-16: parked from M7-11; they pin today's behaviour across a generation change (a restart is a switch to the same id)
+  // 13-16: behaviour across a generation change (a restart is a switch to the same id)
 
   it('13. a switch denies the open permission asks before it closes the old agent', async () => {
     const inner = fakeBackend([{ text: 'x' }]);

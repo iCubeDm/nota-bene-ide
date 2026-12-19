@@ -1,4 +1,4 @@
-// A project moves to another profile with its conversations (issue 776): its Claude transcripts go from one profile's
+// A project moves to another profile with its conversations: its Claude transcripts go from one profile's
 // folder into the other's. Moves, never copies; a name the target already has stays where it is, reported.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -100,7 +100,7 @@ function transcripts(pairs: readonly Pair[]): Pair[] {
 
 /**
  * Transcripts and their sizes, by where they land, into the usage store of profile `to` before they go: its account reads
- * only what is written after, as the other account counted the rest (issue 776). Answers the undo for those that did not
+ * only what is written after, as the other account counted the rest. Answers the undo for those that did not
  * land (`landed`, given each file and its marked size): their marks go back to what they were.
  */
 function markMoved(files: readonly Pair[], to: ProfileId, o: Where): (landed: (file: Pair, size: number) => boolean) => void {
@@ -163,7 +163,6 @@ function clashes(src: string, dst: string, out: string[], replace: Replace = nev
   else if (!replace(src, dst)) out.push(src);
 }
 
-/** The first `n` bytes of `file`. */
 function head(file: string, n: number): Buffer {
   const fd = fs.openSync(file, 'r');
   try {
@@ -249,7 +248,7 @@ export function moveCounted(root: string, from: ProfileId, to: ProfileId, o: Whe
   const went = ([src]: Pair) => !fs.existsSync(src);
   undo(went);
   new UsageStore('claude', usageDir(from, o.base)).dropMoved(marked.filter(went).map(([src]) => src));
-  // Codex lists its threads from its own database, which a moved rollout is not in; omp's layout is unverified (issue 781)
+  // Codex lists its threads from its own database, which a moved rollout is not in; omp's layout is unverified
   return { claude, codex: 0, codexKept: session === undefined ? codexRollouts(root, a.codex).length : 0, kept };
 }
 

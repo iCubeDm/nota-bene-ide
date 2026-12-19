@@ -8,7 +8,7 @@ import 'package:nb_protocol/nb_protocol.dart';
 import 'comments_test.dart' show c;
 import 'support/rig.dart';
 
-// The header, the tabs and the message field float over the feed on a blur (gh-206): the feed runs from the screen's top
+// The header, the tabs and the message field float over the feed on a blur: the feed runs from the screen's top
 // to its bottom and keeps the bands clear with its own paddings.
 void main() {
   late Rig r;

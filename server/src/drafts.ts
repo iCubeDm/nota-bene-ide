@@ -1,4 +1,4 @@
-// The composer's draft of each session (issue 174): every client of a window shows it, the last write wins. One file per
+// The composer's draft of each session: every client of a window shows it, the last write wins. One file per
 // session, as comments: the servers of a provider share its folder, so one file of all drafts would need a merge on
 // every write.
 import fs from 'node:fs';

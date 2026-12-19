@@ -1,4 +1,4 @@
-// ⇤ and ⇥ for the message field (issue 738): what Shift+Tab and Tab do on the web, for a phone keyboard has no Tab.
+// ⇤ and ⇥ for the message field: what Shift+Tab and Tab do on the web, for a phone keyboard has no Tab.
 // The page places them where they cover nothing: the chat floats them above its bottom band, the comment sheet puts
 // them in its row under the field.
 import 'package:flutter/material.dart';

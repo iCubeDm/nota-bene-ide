@@ -95,7 +95,7 @@ const msvcrtQuote = (arg: string): string => `"${arg.replace(/(\\*)"/g, '$1$1\\"
  *   percent, reopen), since percent expansion ignores quotes.
  * - an arg with a newline, CR or NUL throws: cmd ends the command there.
  * - delayed expansion (`!x!`) is off in a /c shell unless the registry enables it; then a `!` arg is not safe.
- * Other files (`.exe`, `.com`, no extension) are spawned directly; Node quotes their args. POSIX: unchanged.
+ * Other files (`.exe`, `.com`, no extension) are spawned directly; Node quotes their args. POSIX: as given.
  */
 export function spawnSpec(file: string, args: readonly string[], platform: Platform = process.platform): SpawnSpec {
   const ext = path.win32.extname(file).toLowerCase();
@@ -109,7 +109,7 @@ export function spawnSpec(file: string, args: readonly string[], platform: Platf
 }
 
 /** Windows: `node <cli.js>` for npm's bundled CLI next to `execPath`, else the shim from PATH through `spawnSpec`.
- *  POSIX: the bare name, spawned as before (npm/npx from PATH are plain executables there). */
+ *  POSIX: the bare name (npm/npx from PATH are plain executables there). */
 function npmCliSpec(cli: string, bin: string, args: readonly string[], execPath: string, env: Env, platform: Platform): SpawnSpec {
   if (!isWindows(platform)) return { command: bin, args: [...args] };
   // the Windows installer: node.exe and node_modules\npm side by side

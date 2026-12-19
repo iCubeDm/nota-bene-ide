@@ -54,7 +54,7 @@ it('lists the servers\' agents with their state, whichever provider a server sta
   const states: Record<number, Partial<ProbedInfo>> = { [pa]: {}, [pb]: { busy: true }, [pc]: { busy: true, pending: true } };
   const roots: Record<number, string> = { [pa]: a, [pb]: b, [pc]: b };
   const seenTokens = new Set<string>();
-  // issue 639: a server's home lists its agents, each answering as itself
+  // a server's home lists its agents, each answering as itself
   const list = await listProjects({ port: pa, agent: 'claude-aaaaaa' }, async (port, token) => {
     seenTokens.add(token);
     const provider = port === pb ? 'codex' as const : 'claude' as const;
@@ -64,7 +64,7 @@ it('lists the servers\' agents with their state, whichever provider a server sta
     ['claude', pa, 'idle', true], ['codex', pb, 'working', false], ['claude', pc, 'waiting', false],
   ]));
   expect(list.running).toHaveLength(3);
-  expect(seenTokens.size).toBe(1); // issue 706: one token, whichever provider a server started as
+  expect(seenTokens.size).toBe(1); // one token, whichever provider a server started as
   expect(fs.existsSync(path.join(home, 'providers', 'codex', 'windows'))).toBe(false);
 });
 
@@ -308,7 +308,7 @@ it('issue 680: a session open in an agent of another server is not deleted', asy
   expect(deleted).toEqual([]);
 });
 
-/** A claude window on `a` with a codex agent opened in it on `b` (epic 383): the port, the agent's id and the first one's. */
+/** A claude window on `a` with a codex agent opened in it on `b`: the port, the agent's id and the first one's. */
 async function windowWithAgent(a: string, b: string) {
   const s = await agentServer({ cwd: a, port: 0, backend: fakeBackend([{ text: 'hi' }]), webDist: dist, exit: () => {} });
   closers.push(s.close);
@@ -322,7 +322,7 @@ it('epic 383: an agent the server opened is a row of its own, in its folder, wit
   const a = mk('nb-proj-a-'), b = mk('nb-proj-b-');
   const { port, id, first } = await windowWithAgent(a, b);
   const pick = (l: Awaited<ReturnType<typeof listProjects>>) => l.running.map((r) => [r.provider, r.port, r.root, r.agent, r.state, r.current]);
-  // issue 639: the first agent's row carries its id too
+  // the first agent's row carries its id too
   expect(pick(await listProjects({ port, agent: first }))).toEqual(expect.arrayContaining([
     ['claude', port, a, first, 'idle', true], ['codex', port, b, id, 'idle', false],
   ]));
@@ -341,7 +341,7 @@ it('epic 383: a restarting server lists the agents its launcher keeps as restart
   registerWindow(4793, '/x/c', DEAD, process.pid);
   writeKeptAgents(4793, { launcherPid: DEAD, nonce: 'old', agents: [{ id: 'codex-ghostq', provider: 'codex', root: '/x/d' }] });
   const list = await listProjects({ port: 0 }, async () => null);
-  // issue 639: every one by its id; the server itself only where nothing comes back (4793)
+  // every one by its id; the server itself only where nothing comes back (4793)
   expect(list.running.map((r) => [r.provider, r.root, r.agent, r.state])).toEqual(expect.arrayContaining([
     ['claude', '/x/a', 'claude-abcdef', 'restarting'], ['codex', '/x/b', 'codex-abcdef', 'restarting'], ['claude', '/x/c', undefined, 'restarting'],
   ]));

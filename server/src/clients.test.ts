@@ -60,7 +60,7 @@ const kinds = (c: Client) => c.events.map((e) => e.kind);
 const ends = (c: Client) => c.events.filter((e) => e.kind === 'agent' && e.e.t === 'turn-end').length;
 const info = async (url: string) => (await fetch(`${url}/info`)).json() as Promise<{ clients: number; busy: boolean; unseen: number }>;
 
-// issue 174: every socket of a window is attached and live (browser tabs, the phone, another computer's tab)
+// every socket of a window is attached and live (browser tabs, the phone, another computer's tab)
 describe('every client', () => {
   it('a new socket gets the replay, the state frames in their order, and hello last', async () => {
     const s = await boot();
@@ -128,7 +128,7 @@ describe('every client', () => {
   });
 });
 
-// issue 174: the read state is the server's; a reply read on one client is read on all of them
+// the read state is the server's; a reply read on one client is read on all of them
 describe('read state', () => {
   const SESSION = '33333333-3333-4333-8333-333333333333';
   const turns = [{ text: 'one' }, { text: 'two' }, { text: 'three' }];

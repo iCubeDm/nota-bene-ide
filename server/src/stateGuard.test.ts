@@ -8,7 +8,7 @@ import { accessToken } from './auth.ts';
 import { clearSourceCache } from './git.ts';
 import { agentServer } from './testing.ts';
 
-// B1: a window whose root contains the state folder must not serve, list or search the access token, by any route or source.
+// A window whose root contains the state folder must not serve, list or search the access token, by any route or source.
 
 let tmp: string;
 const prevHome = process.env.NOTA_BENE_HOME;
@@ -100,7 +100,7 @@ describe('a root that contains the state folder', () => {
     expect(((await (await get(url, `/tree?src=${src}&path=`)).json()) as { name: string }[]).map((e) => e.name)).toEqual(['a.txt']);
     expect((await get(url, `/tree?src=${src}&path=${q('.my-state')}`)).status).toBe(403);
     expect(JSON.stringify(await (await get(url, `/complete?src=${src}&q=token`)).json())).not.toContain('my-state');
-    // the same branch, now live in a linked worktree that CONTAINS the state folder (the review's case)
+    // the same branch, now live in a linked worktree that CONTAINS the state folder
     const wt = path.join(tmp, 'wt');
     git(proj, 'worktree', 'add', '-q', wt, 'feature');
     process.env.NOTA_BENE_HOME = path.join(wt, '.wt-state');

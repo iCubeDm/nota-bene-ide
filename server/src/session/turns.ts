@@ -8,12 +8,11 @@ type Entry = { state: SendState; /** a /compact or /clear whose first result has
 const waits = (s: SendState) => s === 'queued' || s === 'running';
 
 /**
- * Every send of the current session (R-M7-17), each `queued → running → settled`, plus the
+ * Every send of the current session, each `queued → running → settled`, plus the
  * turn-level facts the results depend on (a /clear's reset, a compaction inside the turn).
  *
  * Strict where the server itself drives the step: registering a known id, running an id it never registered, or
- * running a send twice throws. Tolerant where the CLI drives it, because a real CLI does all of these (see the
- * M7-11 report, T1–T4): a turn-end, `cancelled` or failure naming an unknown id or an already settled send is
+ * running a send twice throws. Tolerant where the CLI drives it, because a real CLI does all of these: a turn-end, `cancelled` or failure naming an unknown id or an already settled send is
  * ignored (the first settlement stands), and running a send that was settled while it waited behind another one
  * (an error result or a reset answered all) returns false. A crash does not settle queued sends: they are still
  * waiting in the SendQueue and run on the next agent.
@@ -45,8 +44,8 @@ export class TurnLedger {
 
   /**
    * queued → running (handed to the agent). Throws for an id never registered and for a running send. A send
-   * already settled while it waited (an error result answered all, a reset; not a crash, M7-18) returns false and
-   * stays settled (T3); the caller still hands it over, as before M7-11.
+   * already settled while it waited (an error result answered all, a reset; not a crash) returns false and
+   * stays settled; the caller still hands it over.
    */
   running(id: string): boolean {
     const s = this.sends.get(id);
@@ -57,7 +56,7 @@ export class TurnLedger {
     return true;
   }
 
-  /** a send or a command still waiting for its result: a compaction's cut keeps its event (R-M7-12) */
+  /** a send or a command still waiting for its result: a compaction's cut keeps its event */
   inFlight(id: string): boolean {
     const s = this.sends.get(id);
     return !!s && waits(s.state);
@@ -167,7 +166,7 @@ export class TurnLedger {
 
 export type Activity = 'idle' | 'turn' | 'asking';
 
-/** The global activity, derived, never stored (R-M7-17): sends and asks overlap, so only their counts are the truth. */
+/** The global activity, derived, never stored: sends and asks overlap, so only their counts are the truth. */
 export function activity(turns: TurnLedger, permissions: { pending(): number }): Activity {
   if (permissions.pending() > 0) return 'asking';
   return turns.working() ? 'turn' : 'idle';

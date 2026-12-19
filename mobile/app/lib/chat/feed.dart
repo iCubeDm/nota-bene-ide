@@ -27,7 +27,7 @@ class UserItem extends FeedItem {
   String? voiceText;
   VoiceError? voiceError;
 
-  /// The language the host transcribed it in (protocol 18).
+  /// The language the host transcribed it in.
   String? voiceLang;
 
   /// What the message says: the typed text, or a voice message's transcript.
@@ -123,7 +123,7 @@ String feedKey(FeedItem i) => switch (i) {
 
 /// One row of the chat: a single item, or a run of two or more consecutive actions drawn as one folded group
 /// (web/src/plugins/feed/Feed.tsx). Anything but an action ends a run. Unlike the web, which draws a subagent's call as a card
-/// of its own, the phone has no such card: the call and the subagent's lines fold into the run (design 5.1).
+/// of its own, the phone has no such card: the call and the subagent's lines fold into the run.
 class FeedRow {
   FeedRow(this.start, this.items);
 

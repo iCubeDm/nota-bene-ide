@@ -144,7 +144,7 @@ export class PromptStore {
 }
 
 /**
- * `/prompts`, key tier like every route (HTTP only, no protocol bump).
+ * `/prompts`, key tier like every route (HTTP only).
  * `current` is the id the session event shows, `own` the conversation's own id: null while a fork or an id-less /clear has
  * none yet, though `current` still names the source (the page posts under it). Those prompts wait in memory for `adopt`.
  * GET `?session=<id>`: `{session, prompts}` of the current conversation (a fork: the source's plus the waiting ones), 409 when

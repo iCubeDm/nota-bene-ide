@@ -1,4 +1,4 @@
-// Profiles (issue 776): each project folder belongs to a profile, and each profile has its own Claude, Codex and omp folders
+// Profiles: each project folder belongs to a profile, and each profile has its own Claude, Codex and omp folders
 // (so its own sign-ins and sessions). `main` is the server's own folders and needs no override. `<state>/profiles.json` holds
 // the profiles and which folder is in which: { version, profiles: Profile[], folders: { <real path>: <profile id> } }. Every
 // project opened has a record, main's too, so a folder without one is new and its profile still to be chosen.
@@ -18,7 +18,7 @@ export type Profile = { id: ProfileId; name: string; colour: string; icon?: stri
 
 export const MAIN: ProfileId = 'main';
 export { PALETTE };
-/** omp's config folder variable; unverified (issue 781), so it lives here alone. */
+/** omp's config folder variable; unverified, so it lives here alone. */
 export const OMP_DIR_VAR = 'PI_CODING_AGENT_DIR';
 
 const FILE = 'profiles.json';
@@ -65,7 +65,7 @@ function keyOf(root: string): string {
   return path.join(realpathNative(head), ...rest);
 }
 
-/** A folder whose profile cannot be resolved: its agent does not start, and this says why (issue 776). */
+/** A folder whose profile cannot be resolved: its agent does not start, and this says why. */
 export class ProfileMissingError extends Error {
   constructor() {
     super("This folder's profile is gone. Move the project to a profile from its Profile menu in the project list.");
@@ -151,7 +151,7 @@ export class ProfileStore {
   }
 
   /**
-   * Folders still assigned to it become `'missing'`: the caller moves them first (and never erases, issue 776), or names
+   * Folders still assigned to it become `'missing'`: the caller moves them first (and never erases), or names
    * them in `released`, which lose their record in the same write (a delete that forgets its projects): they reopen as
    * new, their profile chosen again, never fixed to main unasked.
    */
@@ -203,7 +203,7 @@ export class ProfileStore {
     });
   }
 
-  /** `root` into `id` when it has no record yet; any other keeps its own: a move is Settings' (issue 776). Throws for a profile that is not there. */
+  /** `root` into `id` when it has no record yet; any other keeps its own: a move is Settings'. Throws for a profile that is not there. */
   place(root: string, id: ProfileId): void {
     this.change((d) => {
       if (!has(d, id)) throw new Error(`no profile ${id}`);
@@ -261,7 +261,7 @@ export function profilesOnDisk(base: string = stateBaseDir()): ProfileId[] {
 const ENV_VAR: Record<AgentProvider, string> = { claude: 'CLAUDE_CONFIG_DIR', codex: 'CODEX_HOME', omp: OMP_DIR_VAR };
 
 /**
- * The profile a launching shell names (issue 776): its folder variables that lie under `<base>/profiles/<id>/`, and that
+ * The profile a launching shell names: its folder variables that lie under `<base>/profiles/<id>/`, and that
  * `id` (the first one's). A server the launcher starts goes without them, so main stays main.
  */
 export function envProfile(env: NodeJS.ProcessEnv, base: string = stateBaseDir()): { id: ProfileId; vars: string[] } | null {

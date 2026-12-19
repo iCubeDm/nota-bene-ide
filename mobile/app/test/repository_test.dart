@@ -1,4 +1,4 @@
-// The window's data over its connection (issue 547): one load path, as the web's repository.
+// The window's data over its connection: one load path, as the web's repository.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';

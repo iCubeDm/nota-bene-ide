@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fieldText } from './field.ts';
 
-// `! cmd` in the composer (protocol 11): the server runs it, the feed shows the block. On the chat fixture's shared server,
+// `! cmd` in the composer: the server runs it, the feed shows the block. On the chat fixture's shared server,
 // so every test looks for its own command text.
 
 const composer = (page: Page) => page.getByRole('textbox', { name: /Message the agent|Сообщение агенту/ });

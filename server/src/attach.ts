@@ -1,4 +1,4 @@
-// The launcher's way into a running server (epic 383, step 2c): a folder opens as an agent of a server that is already up,
+// The launcher's way into a running server: a folder opens as an agent of a server that is already up,
 // through its POST /control/open, instead of as a server of its own.
 //
 // Each live entry of the registry is proved with the token before the control token is sent, as the switcher does

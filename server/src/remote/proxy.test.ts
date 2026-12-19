@@ -1,4 +1,4 @@
-// Issue 297, phase 2: another computer's window on a loopback listener of this one, end to end. B is crossHost.ts in its
+// Another computer's window on a loopback listener of this one, end to end. B is crossHost.ts in its
 // own process and home (a real relay, a window, its connector); A is this process with another home: one window of its
 // own, whose server runs the connector (a pure client), paired with B. A's switcher lists B's window and opens it; the proxy
 // serves B's page with its own auth, its socket reaches B's window, and a page there never gets a credential for A's windows.
@@ -86,7 +86,7 @@ describe('another computer\'s window through this one', () => {
     const aw = await launchServer({ cwd: aRoot, port: 0, backend: fakeBackend([{ text: 'a' }]), webDist: path.join(tmp, 'a-dist'), exit: () => {}, remote: keeper, nonce: aNonce, id: 'claude-aaaaaa' });
     closers.push(() => aw.close());
     const aPort = Number(new URL(aw.url).port);
-    const aAt = '/a/claude-aaaaaa'; // A's page is its agent's (issue 639)
+    const aAt = '/a/claude-aaaaaa'; // A's page is its agent's
     registerWindow(aPort, aRoot, process.pid);
 
     ask({ op: 'pair' });
@@ -107,7 +107,7 @@ describe('another computer\'s window through this one', () => {
     const list = JSON.parse((await req(aPort, `${aAt}/system/projects`, { host: `127.0.0.1:${aPort}`, headers: aPage })).body) as { running: Msg[] };
     expect(list.running).toContainEqual(expect.objectContaining({ port: aPort, current: true }));
     const row = list.running.find((r) => r.remote)!;
-    const bAt = `/a/${String(row.agent)}`; // B's agent, under its prefix there too (issue 639)
+    const bAt = `/a/${String(row.agent)}`; // B's agent, under its prefix there too
     expect(row).toMatchObject({ port: ready.port, root: ready.root, provider: 'claude', state: 'idle', current: false, remote: { host: host.id, name: host.name } });
     // A's own window has no such route: its page gets the app shell there, which is no `{host, name}`
     expect((await req(aPort, `${aAt}/system/remote/page`, { host: `127.0.0.1:${aPort}`, headers: aPage })).body).toBe('<h1>a</h1>');

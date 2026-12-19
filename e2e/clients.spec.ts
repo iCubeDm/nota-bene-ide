@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fieldText } from './field.ts';
 
-// issue 174: every client of a window is live at once (no owner, no Work here). Runs on the chat fixture (4791).
+// Every client of a window is live at once (no owner, no Work here). Runs on the chat fixture (4791).
 const composer = (page: Page) => page.locator('#composer-input');
 let seq = 0;
 const uniq = (label: string) => `${label} ${Date.now().toString(36)}-${process.pid}-${seq++}`;

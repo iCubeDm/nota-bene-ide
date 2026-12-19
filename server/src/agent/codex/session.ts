@@ -48,7 +48,7 @@ export class CodexSession implements AgentSession {
     this.ready = this.open(o.resume, o.fork).then(() => {
       if (this.out.ended) return;
       this.out.push({ t: 'init', sessionId: this.tid, ...(this.model ? { model: this.model } : {}), mode: this.mode });
-      // issue 471: a terminal starts only in a turn and outlives it, so the list is asked once now (a resumed thread may
+      // a terminal starts only in a turn and outlives it, so the list is asked once now (a resumed thread may
       // have some), then only during a turn or while one is known; a turn's end asks once more (settle)
       void this.pollTerminals();
       this.timer = setInterval(() => { if (this.active || this.terminals.size) void this.pollTerminals(); }, 3000); this.timer.unref();

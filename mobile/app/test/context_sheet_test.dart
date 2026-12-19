@@ -198,7 +198,7 @@ void main() {
     expect(find.byType(ContextSheet), findsNothing);
   });
 
-  // issue 499: a Compact while the agent works is ordered for its next pause
+  // a Compact while the agent works is ordered for its next pause
   testWidgets(
     'Compact while the agent works is ordered; once pending it is off',
     (t) async {

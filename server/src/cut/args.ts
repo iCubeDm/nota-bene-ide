@@ -1,4 +1,4 @@
-// The ffmpeg command of an export (epic 406): a pure function of the edit, its resolved sources and the output.
+// The ffmpeg command of an export: a pure function of the edit, its resolved sources and the output.
 import { audible, clipLength, cutDuration, isPhotoSrc, type Cut, type ExportMode } from '@nota-bene/shared/cut';
 
 /** A clip's `src` resolved: the absolute file, and whether it has a picture and a sound stream (asked of ffmpeg before the export; a photo is a picture). */
@@ -18,7 +18,7 @@ const num = (n: number): number => Math.round(n * 1e6) / 1e6;
 const s = (n: number): string => String(num(n));
 
 /**
- * What a reversed part may hold in memory (issue 492): `reverse` keeps every decoded frame of the part, `areverse` every
+ * What a reversed part may hold in memory: `reverse` keeps every decoded frame of the part, `areverse` every
  * sample, until the part ends. 2 GB stays clear of what a machine that edits video has free, and is still about 48 s of
  * 720p at 30 fps (or 12 s of 1080p at 60), more than a loop needs. The export and the preview's copy refuse more.
  */
@@ -73,20 +73,11 @@ const FORMATS: Record<ExportMode, { video: boolean; codec: (fps: string) => stri
 };
 
 /**
- * The ffmpeg arguments that render `cut` into `output` (no shell ever sees them: paths are arguments, the filter graph
- * holds only numbers). One input per clip that is seen or heard, trimmed at the input (`-ss in -t len`; a photo loops for
- * its `dur`). The picture: a black frame of the edit's size and rate for the whole length, then every clip of a shown video
- * track overlaid, the tracks in their order in `tracks` (a later one covers an earlier one) and a track's clips by time,
- * a source without a picture adds only its sound; each picture scaled to fit its `place` (or the whole frame) keeping its aspect ratio, centred there, at its opacity, from its `at`,
- * fading with the clip's fades (issue 431): `fade` to black on the lowest video track (the first in `tracks`), the alpha
- * (`alpha=1`) on an upper one, so it fades to what is under it. Over the black frame both are the preview's layer opacity.
- * The sound: silence of the whole length mixed (summed, not averaged) with every audible clip's sound, a video clip's own
- * included when its source has one: clip gain + track gain in dB, the fades, delayed to its `at`. A clip is audible unless
- * it or its track is muted, or another track has solo and its own has not. A reversed clip (issue 492) runs its trimmed
- * part backwards: `reverse` right after the scale to its box (it holds every frame: the fewer bytes the better) and
- * `areverse` first in the sound's chain, so its fades stay at its ends on the timeline. Gaps are
- * black and silent.
- * `-progress pipe:1` reports on stdout; errors go to stderr.
+ * The ffmpeg arguments that render `cut` into `output`. No shell ever sees them: paths are arguments, the filter graph holds
+ * only numbers. A clip on the lowest video track fades to black, one above it fades its alpha to what is under it (over the
+ * black frame both match the preview's layer opacity). The sound is summed, not averaged. A reversed clip is reversed right
+ * after its scale (`reverse` holds every frame: the fewer bytes the better) and first in its sound's chain (`areverse`), so
+ * its fades stay at its ends on the timeline. `-progress pipe:1` reports on stdout; errors go to stderr.
  */
 export function exportArgs(cut: Cut, sources: Sources, output: string, mode: ExportMode): string[] {
   const W = even(cut.width);
@@ -96,7 +87,7 @@ export function exportArgs(cut: Cut, sources: Sources, output: string, mode: Exp
   const format = FORMATS[mode];
   const tracks = new Map(cut.tracks.map((t) => [t.id, t]));
   const order = new Map(cut.tracks.map((t, i) => [t.id, i]));
-  // the lowest video track's fades go to black; an upper one's fade its alpha over the tracks under it (issue 431)
+  // the lowest video track's fades go to black; an upper one's fade its alpha over the tracks under it
   const lowest = cut.tracks.find((t) => t.kind === 'video')?.id;
   // the stacking order: tracks as listed, a track's clips by time
   const clips = cut.clips

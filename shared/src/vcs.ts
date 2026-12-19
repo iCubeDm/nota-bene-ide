@@ -1,7 +1,7 @@
 /** The read-only git views' answers (`/vcs-*`). */
 export type VcsFile = { path: string; old?: string; status: 'A' | 'M' | 'D' | 'R'; add: number | null; del: number | null; binary: boolean };
 export type VcsBaseHow = 'reflog' | 'default' | 'none';
-// the variants are named so the Dart generator gives them those names (issue 511)
+// the variants are named so the Dart generator gives them those names
 export type VcsNoRepo = { repo: false };
 export type VcsRepoDiff = {
   repo: true;

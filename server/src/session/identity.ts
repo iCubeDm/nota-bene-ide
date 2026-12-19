@@ -58,7 +58,7 @@ export class SessionIdentity {
     if (e.sessionId) {
       this.forkPending = this.cleared = false;
       this.sid = e.sessionId;
-      // not caught: a registry that cannot be written fails the agent, as before M7-11
+      // not caught: a registry that cannot be written fails the agent
       if (this.saved !== e.sessionId) { this.saved = e.sessionId; saveSession(this.o.stateDir, this.dir, e.sessionId); }
     }
     if (e.model) this.mdl = e.model;
