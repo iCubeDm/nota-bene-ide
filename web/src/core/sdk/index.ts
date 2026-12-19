@@ -21,7 +21,6 @@ export { editable } from '../lib/editable.ts';
 export { insertPaths, AT_RE } from '../lib/insertText.ts';
 export { fieldFor, type Field } from '../components/field/field.ts';
 export { ComposerFieldContext, useComposerField } from './composerField.ts';
-export { placeListFor, revealSelected } from '../lib/placeList.ts';
 export { useNote, REFUSED } from '../lib/useNote.ts';
 export { PATHS_MIME, draggedPaths, hasFiles, downloadUrl } from '../lib/drag.ts';
 export { prepareImage, uploadImage, encodeImage, mediaTypeOf } from '../lib/image.ts';

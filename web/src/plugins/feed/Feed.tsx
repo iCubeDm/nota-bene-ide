@@ -1,6 +1,7 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { useT, refClick, selectFeed, useAppDispatch, useAppSelector, useRegistry, feedRenderer, retriedVoice, isAgentTool, type FeedState, selectHeld, selectRestartPending } from '@/sdk';
+import { useT, refClick, selectFeed, useAppDispatch, useAppSelector, useRegistry, feedRenderer, retriedVoice, type FeedState, selectHeld, selectRestartPending } from '@/sdk';
 import { FeedScope } from './scope.ts';
+import { runOf } from './uiSlice.ts';
 import { CompactingLine } from './DoneLine.tsx';
 import { EarlierButton } from './EarlierButton.tsx';
 import { ToolGroup } from './ToolGroup.tsx';
@@ -143,14 +144,10 @@ export function Feed({ feed, agent, running }: { feed?: FeedState; agent?: strin
   function item(it: FeedState['items'][number], i: number): ReactElement | null {
     if (it.kind === 'tool') {
       // a run of consecutive actions is drawn once, by its first item; one action alone stays a plain line
-      // a subagent's call is a card of its own: it never folds into a run of actions
-      if (isAgentTool(it.name, it.toolKind)) return <ToolLine key={`tool:${it.id}`} item={it} />;
-      if (items[i - 1]?.kind === 'tool' && !isAgentCall(items[i - 1]!)) return null;
-      let end = i + 1;
-      while (items[end]?.kind === 'tool' && !isAgentCall(items[end]!)) end++;
-      if (end - i === 1) return <ToolLine key={`tool:${it.id}`} item={it} />;
-      const run = items.slice(i, end) as Extract<typeof it, { kind: 'tool' }>[];
-      return <ToolGroup key={`group:${it.id}`} items={run} live={busy && end === items.length} />;
+      const run = runOf(items, i);
+      if (!run) return <ToolLine key={`tool:${it.id}`} item={it} />;
+      if (run[0] !== i) return null;
+      return <ToolGroup key={`group:${it.id}`} items={items.slice(i, run[1]) as (typeof it)[]} live={busy && run[1] === items.length} />;
     }
     if (it.kind === 'user' && hidden.has(it.id)) return null; // a failed voice message the user has sent again
     const Item = feedRenderer(registry, it.kind)?.render;
@@ -196,8 +193,6 @@ export function Feed({ feed, agent, running }: { feed?: FeedState; agent?: strin
     </FeedScope.Provider>
   );
 }
-
-const isAgentCall = (it: FeedState['items'][number]): boolean => it.kind === 'tool' && isAgentTool(it.name, it.toolKind);
 
 /** The chat pane's feed. */
 export function ChatFeed() {

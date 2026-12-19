@@ -33,6 +33,22 @@ it('agent requests reach the handler; without one the agent hears Method not fou
   await rpc.close();
 });
 
+it('every frame it sends carries jsonrpc 2.0, and it sends no initialized', async () => {
+  const rpc = agent(`if (r.method === 'initialized') globalThis.init = true;
+  if (r.method === 'go') out({ id: 'q', method: 'session/request_permission', params: {} });
+  else if (r.id === 'q') out({ method: 'answered', params: { v: r.jsonrpc } });
+  if (r.method === 'echo') out({ id: r.id, result: { request: r.jsonrpc, note: globalThis.note, init: !!globalThis.init } });
+  if (r.method === 'note') globalThis.note = r.jsonrpc;`);
+  rpc.onRequest(async () => ({}));
+  await rpc.ready;
+  const answered = new Promise((resolve) => rpc.onNotification((m, p) => { if (m === 'answered') resolve(p); }));
+  rpc.notify('go');
+  expect(await answered).toEqual({ v: '2.0' });
+  rpc.notify('note');
+  expect(await rpc.request('echo')).toEqual({ request: '2.0', note: '2.0', init: false });
+  await rpc.close();
+});
+
 it('errors keep code and data; timeoutMs 0 outlives the default timeout', async () => {
   const rpc = agent(`if (r.method === 'bad') out({ id: r.id, error: { code: -32603, message: 'Internal error', data: { details: 'ACP session not found: x' } } });
   if (r.method === 'slow') setTimeout(() => out({ id: r.id, result: 'late' }), 400);`);

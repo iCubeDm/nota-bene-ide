@@ -2,7 +2,7 @@ import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 // the fake backend speaks SDK frames through this mapper (R-M7-13); it takes the frame type from here, not the SDK
 export type { SDKMessage };
 import { MODES, TASK_ID, TOOL_USE_ID, taskKind } from '@nota-bene/shared';
-import type { AgentEvent, Mode, SlashCommand, WireAgentEvent } from '@nota-bene/shared';
+import type { AgentEvent, Mode, SlashCommand } from '@nota-bene/shared';
 import { toSlash } from './commands.ts';
 import { auditNote, type Fields } from '../../audit.ts';
 
@@ -277,9 +277,6 @@ export async function* mapFrames(frames: AsyncIterable<SDKMessage>, readModel?: 
     }
   }
 }
-
-/** The events a client may get (R-M7-14): `init`, `rate-limit`, `commands` and `signed-out` stay in the server. */
-export const isWire = (e: AgentEvent): e is WireAgentEvent => e.t !== 'init' && e.t !== 'rate-limit' && e.t !== 'commands' && e.t !== 'signed-out';
 
 /** The safe part of a system message nobody shows: its kind and plain numbers or names, never content or output. */
 function systemFields(m: Frame): Fields {
