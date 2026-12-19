@@ -512,17 +512,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
         ...systemRoutes({
           updater: win, newer,
           hub, root, stateDir: agent.stateDir, nativeSessions: a.backend.nativeSessions, modes: a.backend.capabilities.modes, port: () => s.port(), repoDir,
-          control: {
-            supervised,
-            exiting: s.exiting,
-            restartAgent: () => void manager.restart().catch(switchFailed),
-            restartServer: () => { if (requestRestart()) exitWith(RESTART); },
-            restartServerNow: () => exitWith(RESTART),
-            cancelRestart: () => void restart.cancel(),
-            stop: () => exitWith(0), // the launcher treats 0 as "stop" and unregisters the window
-            open: (b) => s.controlOpen(b),
-            close: () => s.closeAgent(a.id),
-          },
+          control: { exiting: s.exiting, close: () => s.closeAgent(a.id) },
         }),
       },
       webDist: o.webDist,

@@ -1,11 +1,7 @@
-// The Settings tab's server side (M6-15): windows, storage, defaults, about. Plus the control routes another window's
-// server uses to restart or stop this one.
-//
-// Cross-window control: a page may only talk to its own server (Origin check), so window A's page asks A's server,
-// and A's server relays to B's `/control/<action>` with the per-user control token (`<stateDir>/control-token`,
-// mode 600). A browser page never sees the token, so no web page can drive /control; any process of the same user
-// could read the file, which is the same trust the state dir already has. A relay goes only to a registered window
-// whose pid is alive and whose /info answers with the registered root (a reused port gets nothing, not the token).
+// The Settings tab's server side: storage, defaults, about, the update. Plus /control/<action>, which only another local
+// process reaches (the launcher, another server's project switcher): it sends the per-user control token
+// (`<stateDir>/control-token`, mode 600) and no Origin. A browser page never sees the token, so no web page can drive
+// /control; any process of the same user could read the file, which is the same trust the state dir already has.
 import { execFile } from 'node:child_process';
 import { timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
@@ -28,9 +24,6 @@ import type { Updater } from './updater.ts';
 import { readVersion } from './version.ts';
 
 export const CONTROL_HEADER = 'x-nota-bene-control';
-/** gh-422: `restart-server` waits for the agent's pause; `-now` cuts the turn, `-cancel` drops a pending one */
-export const CONTROL_ACTIONS = ['restart-agent', 'restart-server', 'restart-server-now', 'restart-server-cancel', 'stop'] as const;
-export type ControlAction = (typeof CONTROL_ACTIONS)[number];
 /** What POST /system/prefs sets: every server-wide pref but dictation's, which its own routes gate (dictation/routes.ts). */
 const POSTED = (Object.keys(GLOBAL_PREFS) as GlobalPref[]).filter((k) => k !== 'whisper' && k !== 'dictationLang');
 /** An attachment younger than this is kept by "clean": an open draft may hold it (the server cannot see drafts). */
@@ -415,13 +408,12 @@ export function systemRoutes(o: {
 }
 
 export type Control = {
-  /** run after the reply is out; `supervised` says whether restart-server can be caught by a launcher */
-  supervised(): boolean; exiting(): boolean; restartServer(): void; restartServerNow?(): void; cancelRestart?(): void; stop(): void;
-  /** an agent's (home has none: issue 639) */
-  restartAgent?(): void;
-  /** POST /control/open (epic 383): the server's agent for a folder, opened if needed; the answer's status and body */
+  exiting(): boolean;
+  /** POST /control/stop (home's): the server exits with 0, which its launcher takes for "stop" */
+  stop?(): void;
+  /** POST /control/open (home's, epic 383): the server's agent for a folder, opened if needed; the answer's status and body */
   open?(body: unknown): Promise<{ status: number; body: unknown }>;
-  /** POST /control/close (epic 383): this agent closes, the server and its other agents go on; the answer's status */
+  /** POST /a/<id>/control/close (an agent's, epic 383): this agent closes, the server and its other agents go on; the answer's status */
   close?(): number;
 };
 
@@ -433,10 +425,11 @@ export function controlRoute(o: { hub: EventHub; control: Control }): RequestLis
   };
   return (req, res) => {
     if (!only('POST', req, res)) return;
-    const action = (req.url ?? '').split('?')[0]!.slice('/control/'.length) as ControlAction;
-    const open = action === ('open' as string) ? o.control.open : undefined;
-    const close = action === ('close' as string) ? o.control.close : undefined;
-    if (!(CONTROL_ACTIONS.includes(action) && (action !== 'restart-agent' || o.control.restartAgent)) && !open && !close) return text(res, 404, 'not found');
+    const action = (req.url ?? '').split('?')[0]!.slice('/control/'.length);
+    const stop = action === 'stop' ? o.control.stop : undefined;
+    const open = action === 'open' ? o.control.open : undefined;
+    const close = action === 'close' ? o.control.close : undefined;
+    if (!stop && !open && !close) return text(res, 404, 'not found');
     if (o.control.exiting()) return text(res, 409, 'exiting'); // a stop or restart is already under way
     if (close) {
       const status = close();
@@ -448,15 +441,8 @@ export function controlRoute(o: { hub: EventHub; control: Control }): RequestLis
         (e: unknown) => (e instanceof SyntaxError || (e instanceof Error && e.message === 'body too large') ? text(res, 400, 'bad request') : fail(res, '/control/open', e)),
       );
     }
-    if ((action === 'restart-server' || action === 'restart-server-now') && !o.control.supervised()) return text(res, 409, 'not supervised');
-    // answer first: a restart or stop must not cut the reply
+    // answer first: a stop must not cut the reply
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
-    res.end('{"ok":true}', () => {
-      if (action === 'restart-agent') o.control.restartAgent?.();
-      else if (action === 'restart-server') o.control.restartServer();
-      else if (action === 'restart-server-now') (o.control.restartServerNow ?? o.control.restartServer)();
-      else if (action === 'restart-server-cancel') o.control.cancelRestart?.();
-      else o.control.stop();
-    });
+    res.end('{"ok":true}', () => stop!());
   };
 }
