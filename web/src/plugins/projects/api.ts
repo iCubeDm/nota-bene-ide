@@ -47,7 +47,6 @@ const EMPTY: ProjectsList = { running: [], recent: [], hidden: [] };
 // while any of them is `active` (the menu is open, the rail shows) and the window has the focus, every 10 s otherwise;
 // never while the page is hidden. A request that does not answer in 8 s, or by the next poll, is given up.
 export const projectsResource = defineResource<void, ProjectsList>({
-  id: 'projects.list',
   key: () => '',
   route: () => routes.systemProjects(),
   timeout: 8000,
@@ -57,7 +56,6 @@ export const projectsResource = defineResource<void, ProjectsList>({
 
 /** GET /system/agents: the agents installed on this computer, and the one a new project starts with. Read when asked, no poll. */
 export const installedResource = defineResource<void, { agents: Provider[]; default?: Provider }>({
-  id: 'projects.installed',
   key: () => '',
   route: () => routes.systemAgents(),
   parse: (text) => {
@@ -70,7 +68,6 @@ export const installedResource = defineResource<void, { agents: Provider[]; defa
 /** GET /system/profiles (issue 776): this computer's profiles; `folder` is where a non-main one keeps its Claude login. Read when asked, no poll. */
 export type Profile = { id: string; name: string; colour: string; icon?: string; folder: string | null };
 export const profilesResource = defineResource<void, Profile[]>({
-  id: 'projects.profiles',
   key: () => '',
   route: () => routes.systemProfiles(),
   // a malformed answer is no profiles

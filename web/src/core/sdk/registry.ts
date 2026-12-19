@@ -7,7 +7,6 @@ import type { FeedItem } from '../store/feed.ts';
 import type { FileKind } from '../refs/kinds.ts';
 import type { DataKind, Tab, TabKinds } from '../tabs/slice.ts';
 import type { Plugin } from './plugin.ts';
-import type { Resource } from './repository.ts';
 
 /**
  * How a tab of one kind looks and what it shows (issue 511): the tab host (`tabs/`) renders every tab through these.
@@ -288,7 +287,7 @@ export interface Services {
 }
 /** What a plugin contributes besides its services: every other key of a plugin is a service. */
 const CONTRIBUTIONS = new Set(['id', 'slices', 'middleware', 'listeners', 'pause', 'tabs', 'slots', 'commands', 'feed', 'tools', 'asks', 'userParts',
-  'fileViews', 'anchorViews', 'sendParts', 'settings', 'resources', 'codeBlocks', 'treeActions']);
+  'fileViews', 'anchorViews', 'sendParts', 'settings', 'codeBlocks', 'treeActions']);
 
 /**
  * How a send ended (`chat.send`). 'building': a part is being made ready (a combined image); the send finishes by
@@ -369,8 +368,6 @@ export interface Registry extends Partial<Services> {
   sendParts: readonly SendPart[];
   /** sections and rows, by ascending order */
   settings: readonly SettingsSection[];
-  /** the server data the plugins read, by id (a test answers one by its id) */
-  resources: ReadonlyMap<string, Resource<never, unknown>>;
   /** the fenced code blocks the plugins draw, by language */
   codeBlocks: ReadonlyMap<string, CodeBlock>;
   /** the parts of a file row in the Files tree, by ascending order */
@@ -438,12 +435,6 @@ export function buildRegistry(plugins: readonly Plugin[], core: readonly Command
     if (settings.some((y) => y.in === x.in && y.order === x.order)) throw new Error(`registry: two settings parts ${x.in ? `in "${x.in}" ` : ''}at order ${x.order}`);
     settings.push(x);
   }
-  const resources = new Map<string, Resource<never, unknown>>();
-  for (const r of plugins.flatMap((p) => p.resources ?? [])) {
-    if (!r.id) throw new Error('registry: a registered resource needs an id');
-    if (resources.has(r.id)) throw new Error(`registry: the resource "${r.id}" is declared twice`);
-    resources.set(r.id, r);
-  }
   const codeBlocks = new Map<string, CodeBlock>();
   for (const b of plugins.flatMap((p) => p.codeBlocks ?? [])) {
     if (codeBlocks.has(b.lang)) throw new Error(`registry: the code block "${b.lang}" is drawn twice`);
@@ -468,7 +459,7 @@ export function buildRegistry(plugins: readonly Plugin[], core: readonly Command
     feed, tools: Object.freeze(plugins.flatMap((p) => p.tools ?? [])), asks, userParts: Object.freeze(userParts.sort((a, b) => a.order - b.order)),
     fileViews: Object.freeze(fileViews.sort((a, b) => a.order - b.order)), anchorViews,
     sendParts: Object.freeze(sendParts.sort((a, b) => a.order - b.order)),
-    settings: Object.freeze(settings.sort((a, b) => a.order - b.order)), resources,
+    settings: Object.freeze(settings.sort((a, b) => a.order - b.order)),
     codeBlocks, treeActions: Object.freeze(treeActions.sort((a, b) => a.order - b.order)), ...services,
   });
 }

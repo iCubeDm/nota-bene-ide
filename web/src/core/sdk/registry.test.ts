@@ -128,12 +128,6 @@ it('a settings part\'s id twice, or one order twice in a section, fails the buil
   expect(() => buildRegistry([part('a', 1), part('b', 1, 'x')])).not.toThrow();
 });
 
-it('a registered resource needs an id, and one id twice fails the build', () => {
-  const res = (id: string | undefined) => ({ ...(id ? { id } : {}), key: () => '', route: () => '/x' });
-  expect(() => buildRegistry([{ id: 'a', resources: [res(undefined)] }])).toThrow('a registered resource needs an id');
-  expect(() => buildRegistry([{ id: 'a', resources: [res('r')] }, { id: 'b', resources: [res('r')] }])).toThrow('the resource "r" is declared twice');
-});
-
 // a send takes the composer's draft first, then the comments that ride along (issue 511, step 10d)
 it('a send\'s parts come in today\'s order; one id or one order twice fails the build', () => {
   expect(buildRegistry(PLUGINS).sendParts.map((p) => `${p.order} ${p.id}`)).toEqual(['10 draft', '30 comments', '40 voice']);

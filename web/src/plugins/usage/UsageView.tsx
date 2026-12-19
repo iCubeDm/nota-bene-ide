@@ -4,8 +4,7 @@ import { useAppDispatch, useAppSelector, getLang, openView, useT, defineResource
 import { DropdownMenuItem, ICONS, MENU_ROW, ProfileMark, Svg, ViewPane } from '@/sdk/ui';
 
 const POLL_MS = 2000;
-export const usageResource = defineResource<{ provider: UsageProvider; period: UsagePeriod; profile?: string }, UsageReport>({
-  id: 'usage.report',
+const usageResource = defineResource<{ provider: UsageProvider; period: UsagePeriod; profile?: string }, UsageReport>({
   key: (a) => `${a.provider}\0${a.period}\0${a.profile ?? ''}`,
   route: (a) => routes.usage(a.provider, a.period, a.profile),
 });
