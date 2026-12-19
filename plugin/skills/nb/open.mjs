@@ -38,21 +38,25 @@ const WIN = process.platform === 'win32';
 const PKG = 'nota-bene-ide';
 
 class Exit {
+  /** @param {number} code */
   constructor(code) { this.code = code; }
 }
-const say = (line) => process.stdout.write(`${line}\n`);
+const say = (/** @type {string} */ line) => process.stdout.write(`${line}\n`);
+/** @type {(code: number) => never} */
 const exit = (code) => { throw new Exit(code); };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
-const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
-const read = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
-const secs = (v, dflt) => (/^[0-9]+$/.test(v ?? '') ? Number(v) : dflt);
+const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
+const isFile = (/** @type {string} */ p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
+const read = (/** @type {string} */ p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
+const secs = (/** @type {string | undefined} */ v, /** @type {number} */ dflt) => (/^[0-9]+$/.test(v ?? '') ? Number(v) : dflt);
 // what is printed and passed on: Windows paths with forward slashes and an upper-case drive (C:/Users/x), POSIX ones as they are
-const shown = (p) => (WIN ? p.replace(/\\/g, '/').replace(/^([a-z]):/, (_m, d) => `${d.toUpperCase()}:`) : p);
-const real = (p) => { try { return fs.realpathSync.native(p); } catch { return null; } };
-const envGet = (name) => (WIN ? Object.entries(process.env).find(([k]) => k.toUpperCase() === name)?.[1] : process.env[name]);
+const shown = (/** @type {string} */ p) => (WIN ? p.replace(/\\/g, '/').replace(/^([a-z]):/, (_m, /** @type {string} */ d) => `${d.toUpperCase()}:`) : p);
+const real = (/** @type {string} */ p) => { try { return fs.realpathSync.native(p); } catch { return null; } };
+const envGet = (/** @type {string} */ name) => (WIN ? Object.entries(process.env).find(([k]) => k.toUpperCase() === name)?.[1] : process.env[name]);
 
-/** The file a bare command name would run (`command -v`): PATH, and on Windows PATHEXT (`npm` is `npm.cmd`). */
+/**
+ * The file a bare command name would run (`command -v`): PATH, and on Windows PATHEXT (`npm` is `npm.cmd`).
+ * @param {string} name
+ */
 function which(name) {
   const exts = WIN ? (envGet('PATHEXT') || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean) : [''];
   for (const dir of (envGet('PATH') ?? '').split(path.delimiter)) {
@@ -69,7 +73,11 @@ function which(name) {
 
 /** How to spawn npm with `args`. POSIX: `npm` from PATH, as a shell would. Windows: the npm-cli.js beside the npm.cmd found on
  *  PATH, run with this node; else the .cmd through cmd.exe, quoted as server/src/platform.ts `spawnSpec` does (Node refuses a
- *  .cmd without a shell, and `shell: true` would not quote). */
+ *  .cmd without a shell, and `shell: true` would not quote).
+ * @param {string} npm
+ * @param {string[]} args
+ * @returns {{ command: string, args: string[], windowsVerbatimArguments?: boolean }}
+ */
 function npmSpawn(npm, args) {
   if (!WIN) return { command: 'npm', args };
   const ext = path.extname(npm).toLowerCase();
@@ -77,13 +85,13 @@ function npmSpawn(npm, args) {
   const cli = path.join(path.dirname(npm), 'node_modules', 'npm', 'bin', 'npm-cli.js');
   if (isFile(cli)) return { command: process.execPath, args: [cli, ...args] };
   const META = /([()%!^"<>&|])/g;
-  const quote = (a) => `"${a.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, '$1$1')}"`.replace(META, '^$1').replace(META, '^$1');
+  const quote = (/** @type {string} */ a) => `"${a.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, '$1$1')}"`.replace(META, '^$1').replace(META, '^$1');
   const line = [`"${npm.replace(/%/g, '"^%"')}"`, ...args.map(quote)].join(' ');
   return { command: 'cmd.exe', args: ['/d', '/s', '/c', `"${line}"`], windowsVerbatimArguments: true };
 }
 
 /** A process with this pid runs (`kill -0`: a pid owned by someone else counts as gone, as in the shell version). */
-const alive = (pid) => {
+const alive = (/** @type {string} */ pid) => {
   if (!/^[0-9]+$/.test(pid ?? '') || Number(pid) <= 0) return false;
   try { process.kill(Number(pid), 0); return true; } catch { return false; }
 };
@@ -93,9 +101,11 @@ const alive = (pid) => {
  * characters as they are, anything else (spaces, parentheses, quotes, $, non-ASCII) in '...' with ' as '\'' (it refuses
  * backslash-escaped spaces and $'\320...' escapes). Control characters have no such form and get bash's $'...' (printf %q in
  * the C locale: every byte that is not printable ASCII as an octal escape).
+ * @param {string} s
  */
 export function q(s) {
   if (/[\x00-\x1f\x7f]/.test(s)) {
+    /** @type {Record<number, string>} */
     const named = { 7: 'a', 8: 'b', 9: 't', 10: 'n', 11: 'v', 12: 'f', 13: 'r', 27: 'E', 39: "'", 92: '\\' };
     let o = "$'";
     for (const b of Buffer.from(s, 'utf8')) {
@@ -114,6 +124,7 @@ const SKDIR = real(path.dirname(SELF_PHYS)) ?? path.dirname(SELF_PHYS); // physi
 // this script as it was called (through the ~/.claude/skills/nb link), so NB-RUN matches the skill's allowed-tools
 const SELF = path.resolve(process.argv[1] ?? SELF_PHYS);
 
+/** @param {string[]} argv */
 async function main(argv) {
   let DATA = '';
   if (argv[0] === '--data' && argv.length >= 2) { DATA = argv[1]; argv = argv.slice(2); }
@@ -121,22 +132,23 @@ async function main(argv) {
   // --plan runs in the skill's `!` preprocessing: a non-zero exit there fails the whole skill with no model turn, so an error
   // or refusal is printed and exits 0 (the model relays the NB: line). Every other mode keeps exit 1 for failures.
   const PLAN = argv[0] === '--plan';
+  /** @type {(line: string) => never} */
   const bail = (line) => { say(line); exit(PLAN ? 0 : 1); };
   // the launcher's `--find` exits 3 when a secret file (the access token) is refused; its stderr says which and how to fix it
-  const relayErr = (text) => {
+  const relayErr = (/** @type {string} */ text) => {
     const lines = text.replace(/#t=[0-9a-fA-F]*/g, '').split('\n');
     lines[0] = `NB: ${lines[0].replace(/^nota-bene: /, '')}`;
     process.stdout.write(lines.join('\n'));
   };
 
-  let SRC, BIN, VER = '', PREFIX = '', MIN = [23, 6], FIRST_RUN = false;
+  let SRC, BIN = '', VER = '', PREFIX = '', MIN = [23, 6], FIRST_RUN = false;
   if (isFile(path.join(SKDIR, '../../../bin/nota-bene.mjs'))) {
     SRC = 'checkout';
-    BIN = path.join(real(path.join(SKDIR, '../../..')), 'bin', 'nota-bene.mjs');
+    BIN = path.join(/** @type {string} */ (real(path.join(SKDIR, '../../..'))), 'bin', 'nota-bene.mjs');
   } else if (DATA) {
     SRC = 'package';
     MIN = [22, 0];
-    try { VER = String(JSON.parse(read(path.join(SKDIR, '../../.claude-plugin/plugin.json'))).version ?? ''); } catch { VER = ''; }
+    try { VER = String(JSON.parse(read(path.join(SKDIR, '../../.claude-plugin/plugin.json')) ?? '').version ?? ''); } catch { VER = ''; }
     if (!/^[0-9A-Za-z][0-9A-Za-z.+-]*$/.test(VER)) bail('NB: cannot read the plugin version (.claude-plugin/plugin.json beside skills/): reinstall the plugin.');
     // one install per version: DATA/<version>/ (about 330 MB each). A plugin update installs beside the old one, so a session
     // still on the old version (or a window running from it) is never touched. Old version dirs are not pruned yet.
@@ -162,7 +174,7 @@ async function main(argv) {
   const NPM_MISSING = `NB: npm not found on PATH; the first run installs ${PKG}@${VER} with it. Install Node.js with npm (nodejs.org), or run \`npm install -g ${PKG}\` and open it with \`nota-bene\`.`;
   const lock = path.join(PREFIX, '.nb-install.lock');
   const STALE_SECS = secs(process.env.NB_LOCK_STALE_SECS, 3600); // a live slow install must not be robbed; a recycled pid costs one waiter timeout
-  const olderThan = (p, ms) => { try { return Date.now() - fs.statSync(p).mtimeMs > ms; } catch { return false; } };
+  const olderThan = (/** @type {string} */ p, /** @type {number} */ ms) => { try { return Date.now() - fs.statSync(p).mtimeMs > ms; } catch { return false; } };
   // seconds since the lock was taken; huge when it carries no timestamp and is over a minute old; 0 when just taken
   const lockAge = () => {
     const ts = (read(path.join(lock, 'ts')) ?? '').trim();
@@ -174,9 +186,9 @@ async function main(argv) {
     const age = lockAge();
     return (holder !== '' && !alive(holder) && age > 3) || age > STALE_SECS;
   };
-  const mkdir = (p) => { try { fs.mkdirSync(p); return true; } catch { return false; } };
-  const rmdir = (p) => { try { fs.rmdirSync(p); } catch { /* gone, or not empty */ } };
-  const rmrf = (p) => { try { fs.rmSync(p, { recursive: true, force: true }); } catch { /* best effort */ } };
+  const mkdir = (/** @type {string} */ p) => { try { fs.mkdirSync(p); return true; } catch { return false; } };
+  const rmdir = (/** @type {string} */ p) => { try { fs.rmdirSync(p); } catch { /* gone, or not empty */ } };
+  const rmrf = (/** @type {string} */ p) => { try { fs.rmSync(p, { recursive: true, force: true }); } catch { /* best effort */ } };
   // test only: the first process to reach the reclaim mutex stops there until <gate>.go exists (a deterministic replay of a race)
   const GATE = process.env.NB_TEST_RECLAIM_GATE;
   let gated = false;
@@ -185,7 +197,7 @@ async function main(argv) {
   async function installPkg() {
     const log = path.join(PREFIX, '.nb-install.log');
     try { fs.mkdirSync(PREFIX, { recursive: true }); } catch { say(`NB: cannot create the plugin data dir ${shown(PREFIX)}.`); return false; }
-    const tee = (text) => process.stdout.write(text);
+    const tee = (/** @type {string} */ text) => process.stdout.write(text);
     const npm = which('npm');
     if (!npm) { tee(`${NPM_MISSING}\n`); return false; }
     const started = Date.now();
@@ -245,7 +257,7 @@ async function main(argv) {
     let logText = '';
     const rc = await new Promise((resolve) => {
       const c = spawn(spec.command, spec.args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, windowsVerbatimArguments: spec.windowsVerbatimArguments });
-      const take = (d) => { process.stdout.write(d); logText += d.toString(); };
+      const take = (/** @type {Buffer} */ d) => { process.stdout.write(d); logText += d.toString(); };
       c.stdout.on('data', take);
       c.stderr.on('data', take);
       c.on('error', () => resolve(127));
@@ -264,7 +276,7 @@ async function main(argv) {
     return true;
   }
 
-  const find = (dir, extra = []) => {
+  const find = (/** @type {string} */ dir, /** @type {string[]} */ extra = []) => {
     const r = spawnSync(process.execPath, [BIN, '--find', dir, ...extra], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     return { rc: r.status ?? 1, port: (r.stdout ?? '').trim(), err: r.stderr ?? '' };
   };
@@ -273,6 +285,7 @@ async function main(argv) {
 
   const ARG = (argv[0] ?? '').toLowerCase().trim();
   const SID = argv[1] ?? '';
+  /** @type {'last' | 'new' | 'fork'} */
   let MODE;
   if (ARG === '') MODE = 'last';
   else if (['new', 'новая', 'новую', 'заново'].includes(ARG)) MODE = 'new';
@@ -283,7 +296,7 @@ async function main(argv) {
   if (process.env.NOTA_BENE_SUPERVISED) { say('NB: already running inside Nota Bene — nothing to open.'); exit(0); }
   const DIR = real(process.cwd()) ?? process.cwd();
   const HOME = process.env.HOME || os.homedir();
-  const same = (a, b) => (WIN ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : a === b);
+  const same = (/** @type {string} */ a, /** @type {string} */ b) => (WIN ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : a === b);
   if (same(DIR, HOME) || same(DIR, real(HOME) ?? HOME) || path.parse(DIR).root === DIR) {
     say(`NB: refusing to open the whole ${shown(DIR)} as a project — cd into a project first.`);
     exit(0);
@@ -293,9 +306,9 @@ async function main(argv) {
   // script opens nothing itself. A launch that printed its line opened the browser, if there is an opener to open it with
   const OPENER = WIN || process.platform === 'darwin' || !!which('xdg-open');
   let FRONTED = false; // set once a browser was really pointed at the window
-  const frontNote = (url) => (FRONTED ? 'brought to front'
+  const frontNote = (/** @type {string} */ url) => (FRONTED ? 'brought to front'
     : `no browser could be opened from here: run \`nota-bene --url ${new URL(url).port}\` in a terminal for a login link`);
-  const already = (url) => {
+  const already = (/** @type {string} */ url) => {
     if (MODE === 'fork') say(`NB: a window is already open on this folder at ${url} (${frontNote(url)}). It was NOT switched to this conversation: switching restarts it and may cut a running turn. To move this conversation there, quit the terminal claude and pick it in Sessions ▾.`);
     else say(`NB: already open at ${url} (${frontNote(url)}).`);
     exit(0);

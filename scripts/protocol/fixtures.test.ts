@@ -1,5 +1,5 @@
 import { parseClientMessage } from '@nota-bene/shared';
-import Ajv from 'ajv';
+import { Ajv } from 'ajv';
 import fs from 'node:fs';
 import { expect, it } from 'vitest';
 import { ANSWERS, SCHEMA_PATH } from './schema.ts';
