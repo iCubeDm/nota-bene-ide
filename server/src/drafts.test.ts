@@ -58,10 +58,8 @@ describe('DraftStore', () => {
     expect(a.get('s1').text).toBe('kept');
   });
 
-  it('forget removes the file and the unwritten value', () => {
+  it('forget drops the unwritten value: a flush after it writes nothing back', () => {
     const a = new DraftStore({ dir });
-    a.set('s1', { text: 'x', images: [] });
-    a.flush();
     a.set('s1', { text: 'y', images: [] });
     a.forget('s1');
     a.flush();

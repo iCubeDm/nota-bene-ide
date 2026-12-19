@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MediaShape } from '@nota-bene/shared';
+import { shapePath } from './geometry';
 import { drawMask, drawShapes, renderMarks } from './render';
 
 function fakeCtx() {
@@ -12,10 +13,10 @@ function fakeCtx() {
 const W = 1920, H = 1080;
 
 describe('drawShapes', () => {
-  it('rect → strokeRect in px, colour and width set', () => {
+  it('rect → its closed outline in px, colour and width set', () => {
     const { ctx, raw, calls } = fakeCtx();
-    drawShapes(ctx, [{ kind: 'rect', x: 0.42, y: 0.4, w: 0.16, h: 0.24, color: '#ff3b30' } satisfies MediaShape], W, H);
-    expect(calls).toContainEqual(['strokeRect', 806.4, 432, 307.2, 259.2]);
+    drawShapes(ctx, [{ kind: 'rect', x: 0.5, y: 0.25, w: 0.25, h: 0.5, color: '#ff3b30' } satisfies MediaShape], W, H);
+    expect(calls.slice(1, 6)).toEqual([['moveTo', 960, 270], ['lineTo', 1440, 270], ['lineTo', 1440, 810], ['lineTo', 960, 810], ['closePath']]);
     expect(raw.strokeStyle).toBe('#ff3b30');
     expect(raw.lineWidth).toBe(4);
     expect(raw.lineCap).toBe('round');
@@ -40,6 +41,37 @@ describe('drawShapes', () => {
     expect(calls.filter((c) => c[0] === 'moveTo')).toEqual([['moveTo', 0, 0]]);
     expect(calls.filter((c) => c[0] === 'lineTo')).toEqual([['lineTo', 960, 540], ['lineTo', 1920, 1080]]);
   });
+});
+
+it('the picture sent to the agent and the overlay draw the same outline, for every kind of shape', () => {
+  // one shape of each kind: a kind added to MediaShape does not compile here until it is listed
+  const shapes: { [K in MediaShape['kind']]: MediaShape & { kind: K } } = {
+    rect: { kind: 'rect', color: '#ff3b30', x: 0.1, y: 0.2, w: 0.3, h: 0.4 },
+    ellipse: { kind: 'ellipse', color: '#ff3b30', x: 0.15, y: 0.3, w: 0.5, h: 0.2 },
+    arrow: { kind: 'arrow', color: '#ff3b30', x1: 0.8, y1: 0.1, x2: 0.3, y2: 0.7 },
+    pen: { kind: 'pen', color: '#ff3b30', points: [0.1, 0.1, 0.4, 0.35, 0.6, 0.2] },
+    polygon: { kind: 'polygon', color: '#ff3b30', points: [0.2, 0.2, 0.7, 0.25, 0.4, 0.8] },
+  };
+  for (const s of Object.values(shapes)) {
+    // what the canvas is told, written as SVG path data in the 0..1 viewBox (a whole ellipse as shapePath's two arcs)
+    let d = '';
+    const at = (x: number, y: number) => `${x / W} ${y / H}`;
+    const ctx = {
+      beginPath() {}, stroke() {}, fill() {},
+      moveTo: (x: number, y: number) => void (d += `M${at(x, y)}`),
+      lineTo: (x: number, y: number) => void (d += `L${at(x, y)}`),
+      closePath: () => void (d += 'Z'),
+      ellipse: (cx: number, cy: number, rx: number, ry: number) => {
+        const arc = `A${rx / W} ${ry / H} 0 1 0 `;
+        d += `M${at(cx - rx, cy)}${arc}${at(cx + rx, cy)}${arc}${at(cx - rx, cy)}Z`;
+      },
+    } as unknown as CanvasRenderingContext2D;
+    drawShapes(ctx, [s], W, H);
+    const svg = shapePath(s, W, H);
+    const nums = (p: string) => p.match(/-?[\d.]+(e-?\d+)?/g)!.map(Number);
+    expect(d.replace(/[^MLAZ]/g, ''), s.kind).toBe(svg.replace(/[^MLAZ]/g, ''));
+    nums(d).forEach((v, i) => expect(v, s.kind).toBeCloseTo(nums(svg)[i]!, 4));
+  }
 });
 
 describe('polygons (issue 447)', () => {
@@ -123,7 +155,7 @@ describe('renderMarks', () => {
         const ctx: Record<string, unknown> = { lineWidth: 0, strokeStyle: '' };
         let fillStyle: unknown = '#000000';
         Object.defineProperty(ctx, 'fillStyle', { get: () => fillStyle, set: (v) => void (fillStyle = v) });
-        for (const m of ['beginPath', 'moveTo', 'lineTo', 'stroke', 'strokeRect', 'ellipse', 'drawImage', 'fillRect', 'save', 'restore'])
+        for (const m of ['beginPath', 'moveTo', 'lineTo', 'closePath', 'stroke', 'ellipse', 'drawImage', 'fillRect', 'save', 'restore'])
           ctx[m] = (...a: unknown[]) => {
             rec.calls.push([m, ...a.filter((x) => typeof x === 'number')]);
             if (m === 'fillRect') rec.fill.push(fillStyle);

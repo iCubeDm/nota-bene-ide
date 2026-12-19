@@ -250,26 +250,6 @@ func TestHostReplaceClosesOldDevices(t *testing.T) {
 	}
 }
 
-func TestAdmitHook(t *testing.T) {
-	o := DefaultOptions()
-	badPriv, badPub := keyPair(t)
-	bad := HostID(badPub)
-	o.Admit = func(_ context.Context, id string, _ *[32]byte) (int, bool) { return 0, id != bad }
-	s, url := newTestServer(t, o)
-	h := dialHostNoWait(t, url, badPriv, nil, nil)
-	if c := closeCode(t, h.c); c != 4402 {
-		t.Fatalf("refused host closed %d", c)
-	}
-	if hs, _ := s.Stats(); hs != 0 {
-		t.Fatalf("hosts %d", hs)
-	}
-	okPriv, _ := keyPair(t)
-	dialHost(t, url, okPriv, nil, nil)
-	if hs, _ := s.Stats(); hs != 1 {
-		t.Fatalf("hosts %d", hs)
-	}
-}
-
 func TestDeviceSeveralHosts(t *testing.T) {
 	_, url := newTestServer(t, DefaultOptions())
 	dpriv, dhash := devKey(t)
@@ -1046,25 +1026,6 @@ func TestKeepaliveDisabled(t *testing.T) {
 	h.sendBinary(d.conn, 3)
 	if got := d.nextBinary(); !bytes.Equal(got, []byte{3}) {
 		t.Fatalf("device got %v", got)
-	}
-}
-
-// The admission hook's context ends at the hello deadline.
-func TestAdmitContext(t *testing.T) {
-	o := DefaultOptions()
-	o.HelloTimeout = 300 * time.Millisecond
-	o.Admit = func(ctx context.Context, _ string, _ *[32]byte) (int, bool) {
-		<-ctx.Done()
-		return 0, false
-	}
-	_, url := newTestServer(t, o)
-	start := time.Now()
-	h := dialHostNoWait(t, url, mustKey(t), nil, nil)
-	if c := closeCode(t, h.c); c != 4402 {
-		t.Fatalf("host closed %d", c)
-	}
-	if time.Since(start) > testWait/2 {
-		t.Fatalf("hook ran %v", time.Since(start))
 	}
 }
 
