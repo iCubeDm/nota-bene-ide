@@ -7,6 +7,7 @@ import type { ProviderBackend as AgentBackend } from '../agent/types.ts';
 import { HistoryArchive } from '../archive.ts';
 import { EventHub } from '../hub.ts';
 import { createSessionManager } from '../session.ts';
+import { quiet } from '../quiet.ts';
 
 // R-M7-1…3: the server cuts its history at each compaction and archives the part before it, per session id
 
@@ -253,6 +254,7 @@ describe('archive cut at a compaction', () => {
   });
 
   it('an archive that cannot be written is reported, the history stays whole, and the pump goes on', async () => {
+    const printed = quiet();
     fs.writeFileSync(path.join(home, 'history'), 'not a dir'); // every write fails with ENOTDIR / EEXIST
     const { backend, push } = pushed();
     const { hub, live, replay } = hubWithLog();
@@ -264,5 +266,6 @@ describe('archive cut at a compaction', () => {
     expect(r.earlier).toBeUndefined();
     expect(has(r.events, 'message', 'm1')).toBe(true);
     s.close();
+    expect(printed()).toEqual([expect.stringContaining('[archive] ENOTDIR: not a directory, open')]);
   });
 });

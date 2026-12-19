@@ -1,12 +1,12 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { Provider } from 'react-redux';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { ClientMessage, Comment, MediaShape } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { Composer } from '@/plugins/composer/Composer.tsx';
 import { setLang } from '@/core/i18n/index.ts';
 import { serverEvent } from '@/core/store/store.ts';
-import { makeStore } from '@/core/testing';
+import { makeStore, noPrompts, stubRoutes } from '@/core/testing';
 import { setDraft } from '@/plugins/composer/slice.ts';
 import { addImage } from '@/core/store/message.ts';
 import { editComment, removeComment } from './slice.ts';
@@ -33,6 +33,7 @@ const mc = (id: string, o: { path?: string; time?: number; w?: number; img?: str
   };
 };
 
+beforeEach(() => onTestFinished(stubRoutes({ '/prompts': noPrompts }).restore));
 beforeEach(() => { setLang('en'); localStorage.clear(); localStorage.setItem('panel:comments', '0'); build.mockReset(); resetToasts(); });
 afterEach(cleanup);
 

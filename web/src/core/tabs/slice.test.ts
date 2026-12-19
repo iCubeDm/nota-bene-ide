@@ -1,6 +1,6 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { ClientMessage, ServerEvent } from '@nota-bene/shared';
-import { makeStore, stubRoutes } from '@/core/testing';
+import { makeStore, noPrompts, stubRoutes } from '@/core/testing';
 import { clearRefCache, openRef } from '../refs/refs.ts';
 import { MediaController } from '../store/mediaController.ts';
 import { setFileLoad } from '../../plugins/files/slice.ts';
@@ -193,6 +193,7 @@ it('a re-root resets the tree to the new root\'s saved folders in this folder\'s
 });
 
 it('a re-root in the real order (replay [], then session) leaves tabs:/r2 and tree:/r2 exactly as saved', () => {
+  onTestFinished(stubRoutes({ '/prompts': noPrompts }).restore);
   const tabs2 = JSON.stringify({ tabs: [{ file: { path: 'x.md' } }, { file: { path: 'y.md', src: 'ref:f', ref: 'f' } }], active: 'file:x.md' });
   const tree2 = JSON.stringify(['docs', 'docs/a']);
   localStorage.setItem('tabs:/r2', tabs2);

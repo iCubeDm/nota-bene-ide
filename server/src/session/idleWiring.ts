@@ -6,7 +6,7 @@ import { prefsKey, readPrefs } from '../prefs.ts';
 export function idleCompaction(o: {
   config?: IdleConfig; offInSettings: () => boolean; provider: AgentProvider; root: () => string; capabilities: Capabilities;
   busy: () => boolean; contextUsed: () => number | null; compact: () => void;
-}): { idle: IdleCompactor; state: () => IdleCompact; enabled: () => boolean } {
+}): { idle: IdleCompactor; state: () => IdleCompact } {
   const config = o.config ?? idleConfig();
   const state = (): IdleCompact => ({
     on: readPrefs().idleCompact[prefsKey(o.provider, o.root())] ?? true,
@@ -20,5 +20,5 @@ export function idleCompaction(o: {
     config, enabled, busy: o.busy, contextUsed: o.contextUsed, compact: o.compact,
     onFire: (why) => { if (why !== 'active' && why !== 'off') console.log(`[idle] ${why}`); }, // the retries would flood the log
   });
-  return { idle, state, enabled };
+  return { idle, state };
 }

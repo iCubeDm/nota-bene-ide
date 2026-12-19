@@ -15,6 +15,7 @@ import { markSeen, readSeen } from './seen.ts';
 import { lastSession, saveSession } from './state.ts';
 import { claudeSource, importUsage } from './usage/importer.ts';
 import { UsageStore } from './usage/store.ts';
+import { quiet } from './quiet.ts';
 
 // the SDK's own `claude`, as sign-in finds it (a script here)
 const bundled = vi.hoisted(() => ({ path: '' }));
@@ -214,6 +215,7 @@ it('a move with a file the target already has moves nothing and says what', asyn
 });
 
 it('delete with remove trashes the profile folder (under the trash of the test\'s state folder) and forgets the folders', async () => {
+  const printed = quiet();
   const s = await serve({ signOut: async (p) => { if (p === 'codex') throw new Error('codex: not found'); } });
   const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
   s.profiles.assign(root, work.id);
@@ -242,6 +244,7 @@ it('delete with remove trashes the profile folder (under the trash of the test\'
   expect(s.profiles.profileOf(root)).toBe(MAIN);
   expect(s.profiles.foldersOf(work.id)).toEqual([]);
   expect(s.calls).toEqual([`stop ${root}`]); // nothing to reopen: its sessions are in the trash
+  expect(printed()).toEqual(['[/system/profiles/delete] codex: not found']);
 });
 
 it("delete with remove takes every record of the projects' sessions, and none of another session's", async () => {

@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ServerEvent } from '@nota-bene/shared';
 import { serverEvent } from '@/core/store/store.ts';
-import { makeStore } from '@/core/testing';
+import { makeStore, noPrompts } from '@/core/testing';
 import { loadEarlier } from './history.ts';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -18,7 +18,7 @@ function setup(earlier = 2) {
 const texts = (store: ReturnType<typeof setup>) => store.getState().feed.items.flatMap((i) => (i.kind === 'user' ? [i.text] : []));
 /** `fetch` answering `/history` with `history`; every other route (the sources list a session event asks for) is a 404 */
 const stubHistory = (history: (u: string) => Promise<Response> | Response) =>
-  vi.stubGlobal('fetch', vi.fn((u: string) => (u.startsWith('/history') ? history(u) : Promise.resolve(new Response('', { status: 404 })))));
+  vi.stubGlobal('fetch', vi.fn((u: string) => (u.startsWith('/prompts') ? Promise.resolve(noPrompts()) : u.startsWith('/history') ? history(u) : Promise.resolve(new Response('', { status: 404 })))));
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 it('pages one segment per call, newest first, until more is false', async () => {

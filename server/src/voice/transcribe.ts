@@ -2,12 +2,12 @@
 import type { VoiceError } from '@nota-bene/shared';
 import type { AttachmentStore } from '../attachments.ts';
 import { ClientClosed, HostLost, WhisperBusy, WhisperOff } from '../dictation/hostClient.ts';
-import { queued, spokenOf, transcribeWith as defaultTranscribe, type Spoken, type SpokenOrText } from '../dictation/transcribe.ts';
+import { queued, transcribeWith as defaultTranscribe, type Spoken } from '../dictation/transcribe.ts';
 import { samplesOf } from '../dictation/wav.ts';
 import { splitPcm } from './parts.ts';
 
-/** `detect`: `lang` is only the hint. Answers the text, or the text and the language it was made in. `signal`: aborts when nobody waits for the part any more. */
-export type Transcribe = (pcm: Float32Array, lang: string, detect?: boolean, signal?: AbortSignal) => Promise<SpokenOrText>;
+/** `detect`: `lang` is only the hint. Answers the text and the language it was made in. `signal`: aborts when nobody waits for the part any more. */
+export type Transcribe = (pcm: Float32Array, lang: string, detect?: boolean, signal?: AbortSignal) => Promise<Spoken>;
 
 /** How often `alive` is asked while a part waits for the model. */
 export const ALIVE_POLL_MS = 250;
@@ -54,12 +54,12 @@ export async function transcribeVoice(store: AttachmentStore, id: string, lang: 
       for (let i = 0; i < p.length; i++) pcm[i] = p[i]! / 32768;
       return run(pcm, using, detect && first, dropped.signal);
     }, dropped.signal);
-    let got: ReturnType<typeof spokenOf>;
+    let got: Spoken;
     try {
       // a part is tried once more, except when the host is busy or off (nothing changes at once), when a host was lost under it
       // (the client retried it once already, and it never runs in this process: the part may be what took the host down), when
       // the window is closing (a retry would connect or start a host again) or when nobody waits any more
-      got = spokenOf(await once().catch((e: unknown) => (e instanceof WhisperBusy || e instanceof WhisperOff || e instanceof HostLost || e instanceof ClientClosed || dropped.signal.aborted ? Promise.reject(e) : once())));
+      got = await once().catch((e: unknown) => (e instanceof WhisperBusy || e instanceof WhisperOff || e instanceof HostLost || e instanceof ClientClosed || dropped.signal.aborted ? Promise.reject(e) : once()));
     } catch (e) {
       if (dropped.signal.aborted) throw new VoiceFailure('failed', 'dropped');
       if (e instanceof WhisperBusy) throw new VoiceBusy();
@@ -68,7 +68,7 @@ export async function transcribeVoice(store: AttachmentStore, id: string, lang: 
     } finally {
       clearInterval(watch);
     }
-    if (first && got.lang) using = got.lang;
+    if (first) using = got.lang;
     first = false;
     texts.push(got.text.trim());
   }

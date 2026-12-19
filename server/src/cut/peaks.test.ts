@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CUT_PEAKS_RATE } from '@nota-bene/shared/cut';
 import { CutError, findFfmpeg } from './ffmpeg.ts';
 import { CutPeaks, peakSink } from './peaks.ts';
@@ -11,6 +11,7 @@ let root: string;
 const made: CutPeaks[] = [];
 beforeEach(() => { root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nb-cut-peaks-'))); });
 afterEach(() => {
+  vi.useRealTimers();
   while (made.length) made.pop()!.dispose();
   fs.rmSync(root, { recursive: true, force: true });
 });
@@ -53,29 +54,19 @@ describe('CutPeaks', () => {
   });
 
   const real = findFfmpeg();
-  it.skipIf(!real)('reads a sound through ffmpeg: CUT_PEAKS_RATE peaks a second, once per file version; no sound is 422', async () => {
+  it.skipIf(!real)('reads a sound through ffmpeg: CUT_PEAKS_RATE peaks a second; no sound is 422', async () => {
     const ff = (...args: string[]) => execFileSync(real!, ['-hide_banner', '-loglevel', 'error', '-y', ...args]);
     // 1 s quiet, 1 s loud
     ff('-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1',
       '-filter_complex', '[0]volume=0.1[a];[1]volume=7[b];[a][b]concat=n=2:v=0:a=1', path.join(root, 'tone.wav'));
     ff('-f', 'lavfi', '-i', 'color=c=blue:size=32x32:rate=10:duration=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', path.join(root, 'mute.mp4'));
-    let spawned = 0;
-    const p = make({ spawned: () => void spawned++ });
-    const [a, b] = await Promise.all([p.get('tone.wav'), p.get('tone.wav')]);
-    expect(a).toBe(b);
-    expect(spawned).toBe(1);
+    const p = make();
+    const a = await p.get('tone.wav');
     expect(Math.abs(a.length - 2 * CUT_PEAKS_RATE)).toBeLessThanOrEqual(2);
     const quiet = Math.max(...a.subarray(10, 90));
     const loud = Math.max(...a.subarray(110, 190));
     expect(quiet).toBeLessThan(40);
     expect(loud).toBeGreaterThan(200);
-    await p.get('tone.wav');
-    expect(spawned).toBe(1);
-    // a new version of the file is read again
-    const t = new Date(Date.now() + 5000);
-    fs.utimesSync(path.join(root, 'tone.wav'), t, t);
-    await p.get('tone.wav');
-    expect(spawned).toBe(2);
     expect(await refused(p.get('mute.mp4'))).toEqual([422, 'no-audio']);
   }, 30_000);
 });
@@ -109,6 +100,20 @@ describe('CutPeaks with a stand-in ffmpeg', () => {
     fs.writeFileSync(bin, FAKE, { mode: 0o755 });
   });
 
+  it('decodes once per file version, however many ask at once', async () => {
+    media('a.wav', 'PCM 8000');
+    const p = make({ ffmpeg: () => bin });
+    const [a, b] = await Promise.all([p.get('a.wav'), p.get('a.wav')]);
+    expect(a).toEqual(b);
+    await p.get('a.wav');
+    expect(pids()).toHaveLength(1);
+    // a new version of the file is read again
+    const t = new Date(Date.now() + 5000);
+    fs.utimesSync(path.join(root, 'a.wav'), t, t);
+    await p.get('a.wav');
+    expect(pids()).toHaveLength(2);
+  });
+
   it('decodes two at a time, the rest wait their turn; dispose() kills the running ones and refuses the waiting', async () => {
     for (const n of ['a', 'b', 'c']) media(`${n}.wav`, 'HANG');
     const p = make({ ffmpeg: () => bin });
@@ -126,8 +131,12 @@ describe('CutPeaks with a stand-in ffmpeg', () => {
   it('a decode that takes too long is stopped and answers timeout, remembered for that file version as no sound is', async () => {
     media('slow.wav', 'HANG');
     media('mute.mp4', 'MUTE');
-    const p = make({ ffmpeg: () => bin, timeoutMs: 200 });
-    expect(await refused(p.get('slow.wav'))).toEqual([504, 'timeout']);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    const p = make({ ffmpeg: () => bin });
+    const slow = refused(p.get('slow.wav'));
+    await until(() => pids().length === 1);
+    await vi.advanceTimersByTimeAsync(5 * 60_000); // a decode's time is up
+    expect(await slow).toEqual([504, 'timeout']);
     await until(() => !alive(pids()[0]!));
     expect(await refused(p.get('slow.wav'))).toEqual([504, 'timeout']);
     expect(await refused(p.get('mute.mp4'))).toEqual([422, 'no-audio']);

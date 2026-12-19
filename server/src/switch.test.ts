@@ -13,6 +13,7 @@ import { agentServer } from './testing.ts';
 import { lastSession, saveSession, serverStateDir } from './state.ts';
 import { CONTROL_HEADER, controlToken } from './system.ts';
 import { wirePath } from './wirePath.ts';
+import { quiet } from './quiet.ts';
 
 const SA = '11111111-1111-4111-8111-111111111111';
 const SB = '22222222-2222-4222-8222-222222222222';
@@ -273,6 +274,7 @@ describe('switch', () => {
   });
 
   it('is rejected while the agent is busy', async () => {
+    const printed = quiet();
     const s = await boot({ backend: backendFor([{ text: 'x'.repeat(100), chunk: 1, delayMs: 10 }]) });
     const c = await connect(s.url);
     c.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'long' }));
@@ -282,9 +284,11 @@ describe('switch', () => {
     expect(errors(c)[0]).toMatchObject({ where: 'switch' });
     expect(await (await get(s.url, '/info')).json()).toMatchObject({ root: A });
     expect(s.backend.starts).toHaveLength(1);
+    expect(printed()).toEqual(['[switch] the agent is busy']);
   });
 
   it('two switches at once: exactly one runs, the other is rejected (as a switch error)', async () => {
+    const printed = quiet();
     const s = await boot({ resume: SA });
     const c = await connect(s.url);
     await until(() => lastOf(c, 'comments') !== undefined);
@@ -294,9 +298,11 @@ describe('switch', () => {
     expect(errors(c)).toHaveLength(1);
     expect(errors(c)[0]).toMatchObject({ where: 'switch' });
     expect(s.backend.starts.map((x) => x.resume)).toEqual([SA, SB]);
+    expect(printed()).toEqual(['[switch] a switch is already in progress']);
   });
 
   it('refuses a dir that is not an existing directory, or that is not the session\'s own', async () => {
+    const printed = quiet();
     const s = await boot({ resume: SA });
     const c = await connect(s.url);
     await until(() => lastOf(c, 'comments') !== undefined);
@@ -313,6 +319,7 @@ describe('switch', () => {
     expect(errors(c).map((e) => e.where)).toEqual(['switch', 'switch', 'switch', 'switch']);
     expect(s.backend.starts).toHaveLength(1);
     expect(await (await get(s.url, '/info')).json()).toMatchObject({ root: A, session: SA });
+    expect(printed()).toEqual([expect.stringContaining('[switch] not an existing, readable directory'), expect.stringContaining('[switch] not an existing, readable directory'), expect.stringContaining('[switch] session'), expect.stringContaining('[switch] session')]);
   });
 
   it('a pending permission of the old session is denied and never resurfaces', async () => {
@@ -367,6 +374,7 @@ describe('restart', () => {
 
 describe('restart while busy', () => {
   it('interrupts the stuck turn, ends busy and emits the new session; switch stays busy-gated', async () => {
+    const printed = quiet();
     const s = await boot({ backend: backendFor([{ text: 'x'.repeat(2000), chunk: 1, delayMs: 10 }]) });
     const c = await connect(s.url);
     c.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'long' }));
@@ -386,11 +394,13 @@ describe('restart while busy', () => {
     c.ws.send(JSON.stringify({ type: 'switch', id: SB, dir: B }));
     await until(() => switched(c, SB));
     expect(errors(c)).toHaveLength(1);
+    expect(printed()).toEqual(['[switch] the agent is busy']);
   });
 });
 
 describe('fix round 1', () => {
   it('a new session may only open here or where a session lives: / is refused and the root stays', async () => {
+    const printed = quiet();
     const s = await boot({ resume: SA });
     const c = await connect(s.url);
     await until(() => lastOf(c, 'comments') !== undefined);
@@ -407,6 +417,7 @@ describe('fix round 1', () => {
     c.ws.send(JSON.stringify({ type: 'switch', id: null, dir: A }));
     await until(() => switched(c, null));
     expect(errors(c)).toHaveLength(2);
+    expect(printed()).toEqual(['[switch] no session lives in /', expect.stringContaining('[switch] no session lives in')]);
   });
 
   it('a restart before the first init keeps the unsent comments', async () => {
@@ -465,6 +476,7 @@ describe('fix round 1', () => {
   });
 
   it('a restart racing a switch: exactly one runs, the other is refused as a switch error', async () => {
+    const printed = quiet();
     const s = await boot({ resume: SA });
     const c = await connect(s.url);
     await until(() => lastOf(c, 'comments') !== undefined);
@@ -475,6 +487,7 @@ describe('fix round 1', () => {
     expect(s.backend.starts).toHaveLength(2);
     expect(s.backend.starts[1]).toMatchObject({ resume: SA, cwd: A });
     expect(errors(c)).toEqual([expect.objectContaining({ where: 'switch' })]);
+    expect(printed()).toEqual(['[switch] a switch is already in progress']);
   });
 });
 

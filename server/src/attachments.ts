@@ -6,6 +6,7 @@ import { reportError } from './errors.ts';
 import { writeAtomic } from './atomicFile.ts';
 import { renameRetry } from './platform.ts';
 import type { EventHub } from './hub.ts';
+import { only, text } from './http.ts';
 import { IMAGE_TYPES } from '@nota-bene/shared';
 import type { ImageType } from '@nota-bene/shared';
 
@@ -107,11 +108,6 @@ export class AttachmentStore {
   }
 }
 
-function plain(res: ServerResponse, status: number, body: string, headers: Record<string, string> = {}): void {
-  res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', ...headers });
-  res.end(body);
-}
-
 /** Reads the body, stopping as soon as more than `max` bytes have arrived (null = too large). */
 export function readCapped(req: IncomingMessage, max: number): Promise<Buffer | null> {
   return new Promise((resolve, reject) => {
@@ -153,7 +149,7 @@ export async function readSmallJson(req: IncomingMessage, max = 4096): Promise<R
 export function refuseTooLarge(req: IncomingMessage, res: ServerResponse, body: string | { error: string }): void {
   req.resume();
   setTimeout(() => { if (!req.complete) req.destroy(); }, 2000).unref();
-  if (typeof body === 'string') return plain(res, 413, body);
+  if (typeof body === 'string') return text(res, 413, body);
   res.writeHead(413, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
   res.end(JSON.stringify(body));
 }
@@ -161,15 +157,15 @@ export function refuseTooLarge(req: IncomingMessage, res: ServerResponse, body: 
 export function attachmentRoutes(store: AttachmentStore, hub?: EventHub): Record<string, RequestListener> {
   const fail = (req: IncomingMessage, res: ServerResponse, e: unknown) => {
     if (hub) reportError(hub, req.url ?? '/attach', e);
-    if (!res.headersSent) plain(res, 500, e instanceof Error ? e.message : String(e));
+    if (!res.headersSent) text(res, 500, e instanceof Error ? e.message : String(e));
     else res.destroy();
   };
   return {
     // POST /attach: raw image bytes, content-type = the image type
     '/attach': (req, res) => {
-      if (req.method !== 'POST') return plain(res, 405, 'method not allowed', { allow: 'POST' });
+      if (!only('POST', req, res)) return;
       const type = (req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
-      if (!isImageType(type)) return plain(res, 415, 'unsupported media type');
+      if (!isImageType(type)) return text(res, 415, 'unsupported media type');
       void (async () => {
         try {
           const bytes = await readCapped(req, MAX_ATTACHMENT_BYTES);
@@ -184,7 +180,7 @@ export function attachmentRoutes(store: AttachmentStore, hub?: EventHub): Record
     },
     // GET /attach/<id>: http.ts matches this key by prefix
     '/attach/': (req, res) => {
-      if (req.method !== 'GET' && req.method !== 'HEAD') return plain(res, 405, 'method not allowed', { allow: 'GET, HEAD' });
+      if (!only('GET', req, res)) return;
       const id = (req.url ?? '').split('?')[0]!.slice('/attach/'.length);
       let found: ReturnType<AttachmentStore['get']> = null;
       try {
@@ -193,7 +189,7 @@ export function attachmentRoutes(store: AttachmentStore, hub?: EventHub): Record
         return fail(req, res, e);
       }
       // a recording is served by /voice/<id>, with ranges
-      if (!found || !isImageType(found.mediaType)) return plain(res, 404, 'not found');
+      if (!found || !isImageType(found.mediaType)) return text(res, 404, 'not found');
       res.writeHead(200, {
         'content-type': found.mediaType,
         'content-length': found.bytes.length,

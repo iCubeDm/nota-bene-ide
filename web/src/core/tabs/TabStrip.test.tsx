@@ -1,13 +1,14 @@
 import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
 import { Provider } from 'react-redux';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { setLang } from '@/core/i18n/index.ts';
 import { serverEvent } from '@/core/store/store.ts';
-import { makeStore } from '@/core/testing';
+import { makeStore, noPrompts, stubRoutes } from '@/core/testing';
 import { dismissToast, getToasts } from '@/core/shell/toast.ts';
 import { App } from '@/App.tsx';
 import { closeTab, openFile, selectTabs } from './slice.ts';
 
+beforeEach(() => onTestFinished(stubRoutes({ '/prompts': noPrompts }).restore));
 beforeEach(() => { localStorage.clear(); setLang('en'); });
 afterEach(cleanup);
 
@@ -50,6 +51,7 @@ describe('renaming the session from the chat tab', () => {
     const posts: unknown[] = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       if (String(url).endsWith('/sessions/rename')) { posts.push(JSON.parse(String(init?.body))); return new Response(rejected ?? 'ok', { status: rejected ? 500 : 200 }); }
+      if (String(url).startsWith('/prompts')) return noPrompts();
       throw new Error('offline');
     }));
     const s = setup();

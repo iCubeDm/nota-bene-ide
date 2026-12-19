@@ -29,7 +29,6 @@ import { envAgentContext } from './state.ts';
 import { StatsService } from './stats.ts';
 import { whisperOn } from './dictation/routes.ts';
 import { VoiceIndex } from './voice/index.ts';
-import { spokenOf } from './dictation/transcribe.ts';
 import { transcribeVoice, VoiceFailure } from './voice/transcribe.ts';
 
 export { SwitchError };
@@ -264,9 +263,9 @@ export async function createSessionManager(o: SessionOptions): Promise<SessionMa
     const g = slot.gen;
     return async () => {
       try {
-        const got = spokenOf(await speech(voiceId, lang, () => g === slot.gen, detect));
+        const got = await speech(voiceId, lang, () => g === slot.gen, detect);
         const text = got.text.trim();
-        const spoken = got.lang ?? lang; // a speech that names no language was asked for `lang`
+        const spoken = got.lang;
         if (!text) throw new VoiceFailure('empty');
         try { voices.putText(id, text, spoken); } catch (e) { report('voice', e); } // a replay with new ids shows text only
         if (g === slot.gen) hub.emit({ kind: 'voice-text', id, text, lang: spoken });
@@ -415,7 +414,7 @@ export async function createSessionManager(o: SessionOptions): Promise<SessionMa
         const said = transcript(id, voice.id, lang ?? 'en', detect === true);
         // the feed shows the voice (the comments are in their own list); the agent hears it, then the comments' batch
         const heard = text ? async () => `${await said()}\n\n${text}` : said;
-        queue.push({ id, text: heard, force, images: payload, lead: (t) => shell.takeFor(t) });
+        queue.push({ id, text: heard, force, images: payload, lead: (t) => shell.take(t) });
         return null;
       }
       turns.userTurn(); // a real turn follows: its result is a normal one
@@ -427,7 +426,7 @@ export async function createSessionManager(o: SessionOptions): Promise<SessionMa
       if (command === 'clear') shell.dropQueue(); // a message right behind it must not carry the old runs into the new conversation (the reset event comes later)
       turns.sent(id, command ? { command } : {});
       hub.emit({ kind: 'user', id, text, ...(force ? { force: true } : {}), ...(refs.length ? { images: refs } : {}) });
-      queue.push({ id, text, force, images: payload, lead: (t) => shell.takeFor(t) }); // the feed shows `text`; the agent also hears of the `! cmd` runs since its last message, taken as it is handed over // handed over in order, after a forced send's interrupt
+      queue.push({ id, text, force, images: payload, lead: (t) => shell.take(t) }); // the feed shows `text`; the agent also hears of the `! cmd` runs since its last message, taken as it is handed over // handed over in order, after a forced send's interrupt
       return null;
     },
     refusal: refused,
