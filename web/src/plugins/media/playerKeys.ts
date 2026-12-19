@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
-import { keysInScope, useT, useAppDispatch, type AppDispatch, applyPlayerKey, inPlayerScope, ONCE, type Flash, useFeature } from '@/sdk';
+import { keysInScope, useT, useAppDispatch, type AppDispatch, applyPlayerKey, inPlayerScope, ONCE, type Flash } from '@/sdk';
 import { setMode } from './markup/slice.ts';
 
 /** N and the bar's ✎: one still frame, then the markup mode. */
@@ -20,7 +20,6 @@ export function usePlayerKeys({ tabId, active, marking, media, image, box }: {
 }): Flash | null {
   const t = useT();
   const dispatch = useAppDispatch();
-  const offered = useFeature('mediaAnchors');
   const [flash, setFlash] = useState<Flash | null>(null);
   const n = useRef(0);
   const unit = t('unitSec');
@@ -34,7 +33,7 @@ export function usePlayerKeys({ tabId, active, marking, media, image, box }: {
       if (!el || !keysInScope(e, el, inPlayerScope)) return;
       if (code === 'KeyN') {
         const m = media.current ?? image;
-        if (!offered || !(m instanceof HTMLVideoElement || m instanceof HTMLImageElement)) return;
+        if (!(m instanceof HTMLVideoElement || m instanceof HTMLImageElement)) return;
         e.preventDefault();
         e.stopPropagation();
         if (e.repeat) return;
@@ -58,6 +57,6 @@ export function usePlayerKeys({ tabId, active, marking, media, image, box }: {
       document.removeEventListener('keydown', onKey, true);
       document.removeEventListener('keyup', onUp, true);
     };
-  }, [active, marking, media, image, box, offered, dispatch, tabId, unit]);
+  }, [active, marking, media, image, box, dispatch, tabId, unit]);
   return flash;
 }

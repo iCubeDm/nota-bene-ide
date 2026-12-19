@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
 import { isAttachmentAnchor } from '@nota-bene/shared';
-import { useT, useAppDispatch, useAppSelector, useService, markAttachment, removeImage, selectImages, selectMarking, useFeature } from '@/sdk';
+import { useT, useAppDispatch, useAppSelector, useService, markAttachment, removeImage, selectImages, selectMarking } from '@/sdk';
 import type { PendingThumb } from './useImageIntake.ts';
 import { ConfirmDialog } from '@/sdk/ui';
 import { Attachments } from './Attachments.tsx';
 
 
 /**
- * The composer's thumbnail strip: remove, and (protocol 17) a pen with the count of pending comments on each image, which
+ * The composer's thumbnail strip: remove, and a pen with the count of pending comments on each image, which
  * opens the markup overlay. Removing an image that has pending comments asks first and takes them along.
  */
 export function ComposerAttachments({ pending, onCancel }: { pending: PendingThumb[]; onCancel?: (key: string) => void }) {
@@ -18,7 +18,6 @@ export function ComposerAttachments({ pending, onCancel }: { pending: PendingThu
   const dispatch = useAppDispatch();
   const images = useAppSelector(selectImages);
   const all = useAppSelector(selectComments);
-  const offered = useFeature('attachmentAnchors');
   const marking = useAppSelector(selectMarking);
   const [asking, setAsking] = useState<string | null>(null);
   // pending only: a comment already sent belongs to the message it went with
@@ -50,7 +49,7 @@ export function ComposerAttachments({ pending, onCancel }: { pending: PendingThu
         pending={pending}
         onCancel={onCancel}
         onRemove={(id) => (onImage[id]?.length ? setAsking(id) : void dispatch(removeImage(id)))}
-        onMark={offered ? (id) => void dispatch(markAttachment(id)) : undefined}
+        onMark={(id) => void dispatch(markAttachment(id))}
         counts={counts}
       />
       {open && <AttachmentMarkup key={open} id={open} onClose={() => closeMarkup(open)} />}

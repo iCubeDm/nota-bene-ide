@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { DRAFT_MAX, type ClientMessage, type ServerEvent } from '@nota-bene/shared';
-import { testStore, type FakeConnection } from '@/core/testing';
+import { events, testStore, type FakeConnection } from '@/core/testing';
 import { addImage, chat, markAttachment } from '@/sdk';
 import { composerPlugin } from './plugin.ts';
 import { flushDraft, setDraft } from './slice.ts';
@@ -12,10 +12,10 @@ const img = { id: 'a'.repeat(64), mediaType: 'image/png' as const };
 const draft = (sessionId: string | null, text: string, o: { ack?: string; images?: typeof img[] } = {}): ServerEvent => ({ kind: 'draft', sessionId, text, ...o });
 const writes = (conn: FakeConnection) => conn.sent.filter((m): m is Draft => m.type === 'draft');
 /** a store attached to session `s1` (its draft before hello, as the server sends it) */
-function attached(sessionId: string | null = 's1', protocol?: number) {
+function attached(sessionId: string | null = 's1') {
   const { store, conn } = testStore();
   conn.emit(draft(sessionId, ''));
-  conn.emit({ kind: 'hello', protocol: protocol ?? 40 });
+  conn.emit(events.hello());
   return { store, conn, text: () => store.getState().composer.draft };
 }
 
@@ -83,7 +83,7 @@ it('reconcile at hello: a text typed before the attach draft wins, and so does o
   store.dispatch(setDraft('typed early'));
   conn.emit(draft('s1', 'stored'));
   expect(store.getState().composer.draft).toBe('typed early');
-  conn.emit({ kind: 'hello', protocol: 40 });
+  conn.emit(events.hello());
   expect(writes(conn)).toEqual([expect.objectContaining({ sessionId: 's1', text: 'typed early' })]);
 
   vi.useFakeTimers();
@@ -94,7 +94,7 @@ it('reconcile at hello: a text typed before the attach draft wins, and so does o
   conn.emit(draft('s1', 'typed early'));
   expect(store.getState().composer.draft).toBe('offline words');
   vi.advanceTimersByTime(400);
-  conn.emit({ kind: 'hello', protocol: 40 });
+  conn.emit(events.hello());
   expect(writes(conn).slice(before).at(-1)).toMatchObject({ sessionId: 's1', text: 'offline words' });
 });
 
@@ -106,11 +106,7 @@ it('a send flushes the emptied draft at once', () => {
   expect(writes(conn).at(-1)).toMatchObject({ text: '' });
 });
 
-it('no write below protocol 40; an oversized draft stays local', () => {
-  const old = attached('s1', 39);
-  old.store.dispatch(setDraft('x'));
-  old.store.dispatch(flushDraft());
-  expect(writes(old.conn)).toEqual([]);
+it('an oversized draft stays local', () => {
   const { store, conn } = attached();
   store.dispatch(setDraft('x'.repeat(DRAFT_MAX + 1)));
   expect(writes(conn)).toEqual([]);
@@ -134,9 +130,6 @@ it('the update pause counts the draft only while it is unsynced', () => {
   expect(pause()).toBe(false);
   conn.emit(draft('s1', 'words', { ack: writes(conn)[0]!.id }));
   expect(pause()).toBe(true);
-  const old = attached('s1', 39);
-  old.store.dispatch(setDraft('words'));
-  expect(composerPlugin.pause!(old.store.getState(), { draft: true })).toBe(false);
 });
 
 it('a restart holds no typing for a new session: once it ends, the edits go to the same one', () => {

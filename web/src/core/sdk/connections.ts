@@ -1,7 +1,6 @@
 // The page's connection to its agent (issue 661: a page shows one): one socket with its state, its `hello` and its HTTP
 // base. Socket semantics stay in net/socket.ts.
-import { useSelector } from 'react-redux';
-import { has, type ClientMessage, type Feature, type ServerEvent } from '@nota-bene/shared';
+import { supportedServer, type ClientMessage, type ServerEvent } from '@nota-bene/shared';
 import { apiFetch, refusedForAuth, socketProtocols } from '../net/auth.ts';
 import { agentGone } from '../net/home.ts';
 import { isLocalPage } from '../net/local.ts';
@@ -10,7 +9,7 @@ import { coalesceChunks } from '../store/chunks.ts';
 import type { Route } from './routes.ts';
 
 // unauthorized = the server refused the page's login (the access token, net/auth.ts)
-// connecting = never open yet (or an older server's `occupied`: issue 174); closed = dropped after an open
+// connecting = never open yet; closed = dropped after an open
 /** `stopped`: this tab stopped its own window (the header's Stop Nota Bene); nothing reconnects after it */
 export type ConnState = 'connecting' | 'open' | 'closed' | 'unauthorized' | 'stopped';
 
@@ -73,7 +72,8 @@ export function agentConnection(o: {
     for (const fn of [...watchers]) fn();
   };
   let sock: Connection | null = null;
-  const send = (m: ClientMessage): boolean => sock?.send(m) ?? false;
+  // a server below the page's floor is sent nothing (store.ts asks for its restart)
+  const send = (m: ClientMessage): boolean => (!hello || supportedServer(hello.protocol)) && (sock?.send(m) ?? false);
   const conn: AgentConnection & { open(): void } = {
     base: o.base,
     state: () => state,
@@ -133,8 +133,3 @@ export const connection: AgentConnection = {
 
 /** The connection of a store made by makeStore. */
 export const connectionOf = (store: object): AgentConnection => bound.get(store)!;
-
-// The one check of a server capability (issue 564): the protocol the store keeps from the current connection's `hello`
-// (the controls slice: 0 until a hello, and after a drop). `selectFeature` outside a component, `useFeature` in one.
-export const selectFeature = (s: { controls: { protocol: number } }, f: Feature): boolean => has(s.controls.protocol, f);
-export const useFeature = (f: Feature): boolean => useSelector((s: { controls: { protocol: number } }) => selectFeature(s, f));

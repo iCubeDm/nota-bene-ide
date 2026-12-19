@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { shortModel } from '@nota-bene/shared';
-import { compact, useT, useAppDispatch, useAppSelector, openAgent, openTab, useFeature, selectCapabilities } from '@/sdk';
+import { compact, useT, useAppDispatch, useAppSelector, openAgent, openTab, selectCapabilities } from '@/sdk';
 import { shellTabOf } from './ShellView.tsx';
-import { selectDrawerOpen, selectRunningCount, selectTaskControls, selectTaskRows, setDrawer, type Task } from './slice.ts';
+import { selectDrawerOpen, selectRunningCount, selectTaskRows, setDrawer, type Task } from './slice.ts';
 import { BackgroundButton, BTN, StopButton } from './TaskButtons.tsx';
 import { fmtElapsed, useNow } from './time.ts';
 
@@ -28,9 +28,6 @@ export function TasksDrawer() {
   const { taskOutput } = useAppSelector(selectCapabilities);
   const rows = useAppSelector(selectTaskRows);
   const running = useAppSelector(selectRunningCount);
-  const agentsOk = useFeature('subagentAnchors');
-  const shellsOk = useFeature('taskControl');
-  const controls = useAppSelector(selectTaskControls);
   const now = useNow(open && running > 0);
   const box = useRef<HTMLDivElement>(null);
 
@@ -94,13 +91,13 @@ export function TasksDrawer() {
                   <span className="min-w-0 flex-1 truncate text-[0.6875rem] text-muted-foreground" data-task-summary>
                     {[t('taskGroupDone', group.done, group.total), ...ended].join(', ')}
                   </span>
-                  {controls && group.live.length > 0 && <StopButton id={id} members={group.live} />}
+                  {group.live.length > 0 && <StopButton id={id} members={group.live} />}
                 </li>
               );
             }
             const icon = ICON[task.status];
             const meta = [task.workflow ? t('taskWorkflow', task.workflow) : task.type, task.model ? shortModel(task.model) : '', fmtElapsed((task.end ?? now) - task.start), task.tokens ? t('taskTokens', compact(task.tokens)) : '', task.tool].filter(Boolean).join(' · ');
-            const canOpen = (task.kind === 'agent' && task.type !== 'remote_agent' && !!task.call && agentsOk) || (task.kind === 'shell' && shellsOk && taskOutput);
+            const canOpen = (task.kind === 'agent' && task.type !== 'remote_agent' && !!task.call) || (task.kind === 'shell' && taskOutput);
             return (
               <li
                 key={id}
@@ -128,7 +125,7 @@ export function TasksDrawer() {
                     {t('taskOpen')}
                   </button>
                 )}
-                {controls && task.status === 'running' && !task.inner && <StopButton id={id} />}
+                {task.status === 'running' && !task.inner && <StopButton id={id} />}
                 {task.status === 'running' && <BackgroundButton id={id} task={task} />}
               </li>
             );

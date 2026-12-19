@@ -68,7 +68,6 @@ function keyOf(root: string): string {
 /** A folder whose profile cannot be resolved: its agent does not start, and this says why (issue 776). */
 export class ProfileMissingError extends Error {
   constructor() {
-    // the web shows it in the page's language (web/src/plugins/projects/api.ts REASONS): change both together
     super("This folder's profile is gone. Move the project to a profile from its Profile menu in the project list.");
     this.name = 'ProfileMissingError';
   }

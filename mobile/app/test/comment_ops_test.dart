@@ -94,7 +94,6 @@ void main() {
         expect(w.shown, ['a', 'n']);
         w.cs.apply([c('a')], ack: [op.opId]);
         expect(w.shown, ['a']);
-        expect(w.sent.whereType<ClientMessageComments>(), isEmpty);
       },
     );
 

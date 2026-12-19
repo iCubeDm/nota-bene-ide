@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { MARK_COLORS, PEN_MAX_VALUES, POLYGON_MAX_POINTS, type MediaShape } from '@nota-bene/shared';
-import { useT, useAppDispatch, useAppSelector, keysInScope, useFeature } from '@/sdk';
+import { useT, useAppDispatch, useAppSelector, keysInScope } from '@/sdk';
 import { ConfirmDialog } from '@/sdk/ui';
 import { box as rectBox, gripsOf, hitGrip, hitShape, moveShape, outline, rectFrom, reshape, shapePath, shapesBounds, simplify, toRel, type Grip } from './geometry.ts';
 import { MarkupToolbar } from './MarkupToolbar.tsx';
@@ -65,9 +65,6 @@ export function MarkupLayer({ tabId, media, fit, onAdd, held = false, saving = f
 }) {
   const t = useT();
   const dispatch = useAppDispatch();
-  const offered = useFeature('mediaAnchors');
-  // polygons (issue 447): an older server would refuse the comment
-  const mask = useFeature('polygons');
   const draft = useAppSelector((s) => selectDraft(s, tabId));
   const [asking, setAsking] = useState(false);
   // the point of the picked polygon clicked with the Select tool (issue 729; Delete removes it), while those shapes stand
@@ -84,7 +81,6 @@ export function MarkupLayer({ tabId, media, fit, onAdd, held = false, saving = f
   const livePolyDots = useRef<SVGPathElement>(null);
   const [nat, syncNat] = useNatSize(media);
 
-  // once on, the mode stays through a reconnect (protocol is 0 until the next hello): a drawing never vanishes
   const on = draft.on;
   const box = useOverlayPlacement(svg, media, fit, on);
 
@@ -405,7 +401,7 @@ export function MarkupLayer({ tabId, media, fit, onAdd, held = false, saving = f
         if ((e.target as Element | null)?.closest?.('button') || !shapes.length) return; // a focused button takes its own Enter
         e.preventDefault();
         comment();
-      } else if (!e.shiftKey && TOOL_KEYS[e.code] && (mask || TOOL_KEYS[e.code] !== 'polygon')) {
+      } else if (!e.shiftKey && TOOL_KEYS[e.code]) {
         e.preventDefault();
         dispatch(setTool(tabId, TOOL_KEYS[e.code]));
       } else if (!e.shiftKey && /^(Digit|Numpad)[1-5]$/.test(e.code)) {
@@ -415,7 +411,7 @@ export function MarkupLayer({ tabId, media, fit, onAdd, held = false, saving = f
     };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
-  }, [on, asking, held, saving, media, dispatch, tabId, leave, comment, shapes, point, mask, dropInProgress]);
+  }, [on, asking, held, saving, media, dispatch, tabId, leave, comment, shapes, point, dropInProgress]);
 
   const drawn = useMemo(() => shapeEls(shapes, nat[0], nat[1]), [shapes, nat]);
   // the shape picked with the Select tool: a dashed box around it, a white dot at each grip, the picked point bigger
@@ -438,7 +434,6 @@ export function MarkupLayer({ tabId, media, fit, onAdd, held = false, saving = f
     );
   }, [picked, point]);
 
-  if (!offered && !on) return null;
   return (
     <>
       {/* spans the pane (left-3 too): a narrow pane wraps the toolbar's rows instead of pushing it off the left edge */}
@@ -446,7 +441,6 @@ export function MarkupLayer({ tabId, media, fit, onAdd, held = false, saving = f
         <MarkupToolbar
           draft={draft}
           disabled={saving}
-          mask={mask}
           onEnter={enter}
           onTool={(tool) => dispatch(setTool(tabId, tool))}
           onColor={(c) => dispatch(setColor(tabId, c))}

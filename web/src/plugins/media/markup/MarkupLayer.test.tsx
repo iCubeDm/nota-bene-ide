@@ -1,10 +1,10 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { MediaShape, ServerEvent } from '@nota-bene/shared';
+import type { MediaShape } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { setLang } from '@/core/i18n/index.ts';
-import { connState, serverEvent } from '@/core/store/store.ts';
+import { connState } from '@/core/store/store.ts';
 import { makeStore } from '@/core/testing';
 import { MarkupLayer } from './MarkupLayer.tsx';
 import { shapePath } from './geometry.ts';
@@ -35,9 +35,8 @@ function image() {
   return img;
 }
 
-function setup(media: HTMLImageElement | HTMLVideoElement = image(), protocol = 4, held = false) {
+function setup(media: HTMLImageElement | HTMLVideoElement = image(), held = false) {
   const store = makeStore({ url: 'ws://x', connect: () => ({ send: () => true, close() {} }) });
-  store.dispatch(serverEvent({ kind: 'hello', protocol } as ServerEvent));
   const onAdd = vi.fn();
   const ui = () => (
     <Provider store={store}>
@@ -60,14 +59,6 @@ const drag = (pts: [number, number][]) => {
   fireEvent.pointerUp(layer(), { clientX: last[0], clientY: last[1], pointerId: 1 });
 };
 const key = (k: Partial<KeyboardEventInit>) => fireEvent.keyDown(document.body, k);
-
-it('the mode is not offered to a server below protocol 4', () => {
-  setup(image(), 3);
-  expect(screen.queryByRole('button', { name: /mark up/i })).toBeNull();
-  cleanup();
-  setup(image(), 4);
-  expect(toggle()).toBeInTheDocument();
-});
 
 it('entering the mode pauses a playing video', () => {
   const v = document.createElement('video');
@@ -235,7 +226,7 @@ it('a dropped connection does not hide a drawing in progress', () => {
   const { store } = setup();
   fireEvent.click(toggle());
   drag([[100, 300], [200, 400]]);
-  act(() => { store.dispatch(connState('closed')); }); // protocol is 0 until the next hello
+  act(() => { store.dispatch(connState('closed')); });
   expect(layer().querySelectorAll('path[data-shape]')).toHaveLength(1);
   expect(screen.getByRole('button', { name: /leave/i })).toBeInTheDocument();
 });
@@ -333,7 +324,7 @@ it('shapes scrolled out of sight: the rect is the toolbar\'s', () => {
 });
 
 it('held (the comment popup is open): the mode keys are off', () => {
-  const { draft, onAdd, store } = setup(image(), 4, true);
+  const { draft, onAdd, store } = setup(image(), true);
   fireEvent.click(toggle());
   act(() => { store.dispatch(addShape(TAB, { kind: 'rect', color: '#ff3b30', x: 0.1, y: 0.1, w: 0.1, h: 0.1 })); });
   key({ key: 'Enter', code: 'Enter' });
@@ -387,20 +378,14 @@ const click = (x: number, y: number) => {
   fireEvent.pointerUp(layer(), { clientX: x, clientY: y, pointerId: 1 });
 };
 const maskOn = () => {
-  const s = setup(image(), 24);
+  const s = setup(image());
   fireEvent.click(toggle());
   key({ key: 'g', code: 'KeyG' });
   return s;
 };
 const tri = { kind: 'polygon', color: '#ff3b30', points: [0.1, 0.2, 0.5, 0.2, 0.3, 0.8] };
 
-it('the Mask tool is offered from protocol 24, with its key in the tooltip', () => {
-  const { draft } = setup(image(), 23);
-  fireEvent.click(toggle());
-  expect(screen.queryByRole('button', { name: /mask/i })).toBeNull();
-  key({ key: 'g', code: 'KeyG' });
-  expect(draft().tool).toBe('rect');
-  cleanup();
+it('the Mask tool names its key in the tooltip', () => {
   maskOn();
   expect(screen.getByRole('button', { name: 'Mask (G)' })).toHaveAttribute('aria-pressed', 'true');
 });

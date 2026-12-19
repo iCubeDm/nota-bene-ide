@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { toSlash } from '@nota-bene/shared/paths';
-import { loginCredential, proofFor } from '../server/src/auth.ts';
+import { proofFor } from '../server/src/auth.ts';
 import { killTree, resolveBin } from '../server/src/platform.ts';
 import { q } from '../plugin/skills/nb/open.mjs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -217,17 +217,6 @@ const opened = (): string[] => [...logLines('opened.log'), ...logLines('fronted.
 
 /** The access token of the test's state dir (the launcher creates it on first use). */
 const tokenOf = (): string => fs.readFileSync(path.join(nbHome, 'token'), 'utf8').trim();
-/** The login URL the launcher builds for a window on `port` (the fake windows' launch nonce): in the redirect pages, never in the skill's output. */
-const tokUrl = (port: number): string => `http://127.0.0.1:${port}/#t=${loginCredential(tokenOf(), port, 'f0'.repeat(16))}`;
-/** The URL the skill prints: plain, the transcript and the API never see the token. */
-const plainUrl = (port: number): string => `http://127.0.0.1:${port}`;
-/** What the browser was asked to open: pages in the state dir (never a URL, so never a token in argv); the URL each redirects to.
- *  Windows: the login URL of each port the stub --front was asked to bring to front. */
-const openedUrls = (): string[] => (WIN ? logLines('fronted.log').map((p) => tokUrl(Number(p))) : logLines('opened.log').map((f) => {
-  expect(f).not.toMatch(/^https?:/);
-  expect(fs.statSync(f).mode & 0o777).toBe(0o600);
-  return /location\.replace\("([^"]+)"\)/.exec(fs.readFileSync(f, 'utf8'))![1]!;
-}));
 
 /** A directory holding executables: [name, script] are written, [name, path] of an existing file are symlinked (POSIX only). */
 function binDir(name: string, tools: [string, string][]): string {
@@ -485,10 +474,9 @@ describe.skipIf(WIN)('two /nb calls on one folder at the same moment', () => {
 
 // --plan: what the /nb skill runs. It launches nothing; the skill runs NB-RUN in the foreground.
 describe('--plan', () => {
-  const stubBin = () => path.join(tmp, 'app/bin/nota-bene.mjs');
   const plan = (args: string, o: RunOpts & { sid?: string } = {}) => {
     fs.rmSync(path.join(tmp, 'argv.log'), { force: true });
-    return sh([o.script ?? stubApp, '--plan', args, o.sid ?? SID], o);
+    return sh([stubApp, '--plan', args, o.sid ?? SID], o);
   };
   const lines = (r: Result) => Object.fromEntries(r.out.trimEnd().split('\n').map((l) => {
     const m = /^(NB-RUN|NB-NOTE): (.*)$/.exec(l);

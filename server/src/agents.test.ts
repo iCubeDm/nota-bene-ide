@@ -88,8 +88,6 @@ it('a second agent has its own folder, socket, session and tab', async () => {
   // one tab per agent: a socket on each is the owner of its own
   const sa = await socket(top.url);
   const sb = await socket(`${s.url}/a/${b}`);
-  expect(sa.events.map((e) => e.kind)).not.toContain('occupied');
-  expect(sb.events.map((e) => e.kind)).not.toContain('occupied');
   sb.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'to b' }));
   await until(() => two.prompts.includes('to b'));
   await until(() => sb.events.some((e) => e.kind === 'user' && e.id === 'u1'));
@@ -514,6 +512,15 @@ describe('issue 776: a folder whose profile is gone opens no agent, and only tha
     closers.push(s.close);
     const r = await fetch(`${s.url}/control/open`, { method: 'POST', headers: { [CONTROL_HEADER]: controlToken() }, body: JSON.stringify({ root: path.join(tmp, 'b') }) });
     expect([r.status, await r.text()]).toEqual([400, "This folder's profile is gone. Move the project to a profile from its Profile menu in the project list."]);
+    expect(await agents(s.url)).toEqual([]);
+  });
+
+  it("the page's open answers a code for it, which the page says in its language", async () => {
+    orphan(path.join(tmp, 'b'));
+    const s = await startServer({ insecureNoAuth: true, cwd: tmp, home: true, port: 0, webDist: path.join(tmp, 'dist'), backends });
+    closers.push(s.close);
+    const r = await fetch(`${s.url}/system/projects/open`, { method: 'POST', headers: { 'content-type': 'application/json', origin: s.url }, body: JSON.stringify({ dir: path.join(tmp, 'b'), provider: 'claude' }) });
+    expect([r.status, await r.text()]).toEqual([409, 'profile gone']);
     expect(await agents(s.url)).toEqual([]);
   });
 });

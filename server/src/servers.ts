@@ -17,8 +17,7 @@ export function serverToken(): string | null {
 }
 
 /**
- * What a server's own row names as its agent. A server has none: the row is a server that does not answer, or an older one
- * whose top is its only agent.
+ * What a server's own row names as its agent. A server has none: the row is a server that does not answer.
  */
 export const SERVER_PROVIDER: AgentProvider = 'claude';
 
@@ -60,11 +59,11 @@ export function agentsOf(info: Record<string, unknown> | null): { id: string; pr
 }
 
 /**
- * A proved server's own /info (`top`) and each of its agents with that agent's /info, read under its prefix; an older
- * server's top is its first agent's. `info` is null for an agent that went between the two reads.
+ * A proved server's own /info (`top`) and each of its agents with that agent's /info, read under its prefix. `info` is
+ * null for an agent that went between the two reads.
  */
 export async function serverAgents(port: number, bearer: string, fetchFn: typeof fetch = fetch, ms?: number): Promise<{ top: Record<string, unknown> | null; agents: { id: string; provider: AgentProvider; info: Record<string, unknown> | null }[] }> {
   const top = await infoAt(port, '', bearer, fetchFn, ms);
-  const agents = await Promise.all(agentsOf(top).map(async (a) => ({ ...a, info: a.id === top?.agent ? top : await infoAt(port, agentPath(a.id), bearer, fetchFn, ms) })));
+  const agents = await Promise.all(agentsOf(top).map(async (a) => ({ ...a, info: await infoAt(port, agentPath(a.id), bearer, fetchFn, ms) })));
   return { top, agents };
 }
