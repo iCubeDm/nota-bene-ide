@@ -85,7 +85,7 @@ it('an error shows its text; Retry sends the same voice as a new message and hid
   const m = sent[0] as Extract<ClientMessage, { type: 'send' }>;
   expect(m).toMatchObject({ type: 'send', text: '', lang: 'en', voice: voice(V1) });
   expect(m.id).not.toBe('m1');
-  expect(m.force).toBeUndefined();
+  expect(m.force).toBe(false);
   expect(m.commentIds).toBeUndefined();
   expect(m.images).toBeUndefined();
   // the host echoes the new message: the failed one is gone, the new one shows

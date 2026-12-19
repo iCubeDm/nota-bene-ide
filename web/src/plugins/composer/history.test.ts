@@ -6,6 +6,7 @@ import { makeStore } from '@/core/testing';
 import { setDraft } from './slice.ts';
 import { sendBatch } from '@/plugins/comments/send.ts';
 import { selectPromptItems } from './history.ts';
+import { composerPlugin } from './plugin.ts';
 
 const posts: { url: string; body: PromptEntry & { session: string | null } }[] = [];
 let served: { session: string | null; prompts: PromptEntry[] } = { session: null, prompts: [] };
@@ -70,6 +71,23 @@ it('a refused send is not recorded', async () => {
   expect(posts).toHaveLength(0);
 });
 
+it('a refusal of an earlier send leaves the later one waiting: an update still waits for it, and its echo is recorded', async () => {
+  const { store, feed, sent } = setup();
+  feed(session('s1'));
+  const say = (text: string) => {
+    act(() => void store.dispatch(setDraft(text)));
+    act(() => void store.dispatch(sendBatch(false)));
+    return (sent.filter((m) => m.type === 'send').at(-1) as { id: string }).id;
+  };
+  const a = say('first'), b = say('second');
+  feed({ kind: 'send-refused', id: a, reason: 'busy' } as ServerEvent);
+  expect(composerPlugin.pause!(store.getState(), { draft: false })).toBe(false);
+  feed({ kind: 'user', id: b, text: 'second', ts: 5 });
+  await flush();
+  expect(items(store)).toEqual([b]);
+  expect(composerPlugin.pause!(store.getState(), { draft: false })).toBe(true);
+});
+
 it('a held send (protocol 27) is taken: recorded on `send-held`, and nothing is left to restore', async () => {
   const { store, feed, sent } = setup();
   feed(session('s1'));
@@ -104,6 +122,22 @@ it('a `! cmd` is recorded on shell-start, src shell, and not when refused', asyn
   await flush();
   expect(selectPromptItems(store.getState())[0]).toMatchObject({ id, text: '! git status', src: 'shell' });
   expect(posts[0]!.body).toMatchObject({ id, src: 'shell' });
+});
+
+it('a refusal of an earlier `! cmd` leaves the later one waiting: an update still waits for it, and its start is recorded', async () => {
+  const { store, feed, sent } = setup();
+  feed(session('s1'));
+  const run = (draft: string) => {
+    act(() => void store.dispatch(setDraft(draft)));
+    act(() => void store.dispatch(sendBatch(false)));
+    return (sent.filter((m) => m.type === 'shell-run').at(-1) as { id: string }).id;
+  };
+  const a = run('! ls'), b = run('! pwd');
+  feed({ kind: 'shell-refused', id: a, reason: 'switching' });
+  expect(composerPlugin.pause!(store.getState(), { draft: false })).toBe(false);
+  feed({ kind: 'shell-start', id: b, cmd: 'pwd', ts: 1 });
+  await flush();
+  expect(items(store)).toEqual([b]);
 });
 
 it('a live voice transcript is recorded as voice; an empty one or a replayed one is not', async () => {

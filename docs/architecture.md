@@ -329,7 +329,7 @@ import anything. The table names each folder under its part.
 | `i18n/` | core | Six languages (`LANGS` in `index.ts`), no library. The choice is saved on the server (`prefs.json`) so all windows share it. |
 | `components/`, `lib/`, `theme/` | core | UI primitives (Radix wrappers, icons, dialogs, `Markdown`, whose fenced blocks and media players come from the `codeBlocks` registry and the `media` service); small pure helpers (paths, formatting); theme tests. |
 | `feed/` | plugin | Rendering of the feed over the `feed`, `tools` and `userParts` registries: its own kinds, tool lines, permission and plan cards; "Show before compaction" (`GET /history`). |
-| `composer/` | plugin | The input field, `@` mentions, the `/` menu, the `!` shell mode and its feed block, the draft's send part (`send.ts`), rollback of a refused send (`refused.ts`), the prompt history (Alt+H), keys and recall. |
+| `composer/` | plugin | The input field, `@` mentions, the `/` menu, the `!` shell mode and its feed block, the draft's send part (`send.ts`, which gives a refused draft back), rollback of a refused `! cmd` (`refused.ts`), the prompt history (Alt+H), keys and recall. |
 | `comments/` | plugin | Selection to popup to card, the panel, `HighlightLayer`, the comments' send part and batch assembly (`send.ts`, `compose.ts`), emoji. |
 | `attachments/`, `voice/` | plugin | Composer images and their card; recording and playing voice, the voice part of a user message, the dictation settings. |
 | `controls/` | plugin | Mode, session switcher, compact/clear, restart and stop, idle compaction, model and effort, the chat tab, the connection note. |
@@ -391,7 +391,7 @@ Principles:
   took, given back on a refusal). `MediaController` (which holds DOM elements) lives in a `WeakMap` and is fetched by
   the hook `useMedia`.
 - **Side effects live in middleware and listeners, not in reducers**: toasts, tracking of PiP and pauses (`media`, last,
-  so it sees every tab change once), rollback of the draft on `send-refused` (composer's `refused`).
+  so it sees every tab change once), rollback of a `! cmd` draft on `shell-refused` (composer's `refused`).
 - **Listener order is registration order.** One listener middleware; the core's listeners first: the root-change
   listener (`store/persist.ts`) sees a new `feed.session.root` and dispatches `enterRoot({ root, first, tabs })` with
   the core tabs' saved state in the action (one tab change for the media middleware), then the tabs' save, then the
@@ -473,7 +473,7 @@ what each is for.
 | `userParts` | `UserPart` | A part of a user message (voice, text, images, comments), by order. |
 | `fileViews` | `TextFileView` or `MediaFileView` | How a file tab shows a file, first match by order. The tab keeps the header, the one load, the ‹View \| Source› switch and the editor; a view gets the text or the loaded media. Text is the tab's own (every unmatched file, and a text view's ‹Source›). |
 | `anchorViews` | `AnchorView` | How a comment on one anchor kind shows in the UI: its card, reveal, orphan check, outline, and a frame's combined picture (media). A kind without one shows the core's `anchorLine`. What the agent reads of a comment is not here (`anchors/quote.ts` and the comments plugin's `compose.ts`): the batch is a contract the phone mirrors. Whatever answers by kind (the quote, the batch's place and tail, the generated images) goes through the shared `byKind`, one entry per kind: a kind left out does not compile. |
-| `sendParts` | `SendPart` | A part of a message: the draft (composer), the comments. See below. |
+| `sendParts` | `SendPart` | A part of a message: the draft (composer), the comments, a recording (voice). See below. |
 | `settings` | `SettingsSection` | A section of the Settings tab, or with `in` a row of another section; the tab is the host (`SettingsContext`: one `post()`, one status line, one confirm). |
 | `resources` | `Resource` | The server data a plugin reads, by id, so a test answers it by id (`stubResources`). |
 | `codeBlocks` | `CodeBlock` | A fenced block Markdown hands to a plugin once final (diagram: `mermaid`, `svg`); a language is drawn by one plugin. |
@@ -491,9 +491,9 @@ taken in order (`take` marks its items, so a second click or a later change does
 return a result that ends the send (a `! cmd` runs, a held /clear, nothing to send). A `Taken` may be `ready` later (a
 combined frame image): the send waits up to `COMPOSITE_MS` with Send off. Then, if the session and every part are
 `unchanged`, the parts `compose` in order, each seeing the images before its own, and the message goes; each part's
-`sent(id)` follows. Any other end, and a later `send-refused`, calls each part's `released` (the core keeps send id →
-taken parts), which gives the comments back. The draft is given back by the composer's own `refused` middleware, from
-what it kept until the echo, and a recording by the voice plugin. A recording is `chat.send` with its `voice`.
+`sent(id)` follows. Any other end, and a later `send-refused`, calls `released` (the core keeps send id → taken parts),
+so a refusal gives back the draft, its images, the comments and a recording (the voice plugin's part, taken only for
+`chat.send` with a `voice`) without any plugin knowing another.
 
 **Connection** (`sdk/connections.ts`). `AgentConnection` over `net/socket.ts`: the socket's state, the hello, sends,
 fetches and URLs under the agent's base. A page shows one agent, so `makeStore` makes one connection. `onEvent` delivers each event after the store applied it. `connection` is the page's, for a plugin and code outside React; a thunk takes its own from `extra`. A server capability is
