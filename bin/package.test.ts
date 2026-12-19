@@ -88,7 +88,7 @@ function loggedHostPids(base: string): number[] {
   return pids;
 }
 function endStarted(): void {
-  for (const c of clients.splice(0)) { c.close(); started.push(...c.children); }
+  for (const c of clients.splice(0)) c.close();
   for (const base of hostHomes) hostPids.push(...loggedHostPids(base));
   for (const pid of hostPids.splice(0)) if (alive(pid) && isPackagedHost(pid)) process.kill(pid, 'SIGKILL'); // only after its command line is checked
   for (const child of started.splice(0)) if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
@@ -307,8 +307,9 @@ describe.skipIf(process.platform === 'win32')('the Whisper host in the package',
     const c = new HostClient({ entry: hostJs(), report: (_where, e) => { told.push(e); } });
     clients.push(c); // closed, and its host ended, after the test whatever happened in it
     expect(await c.transcribe(new Float32Array(160).fill(0.25), 'en', false)).toEqual({ text: 'heard 160', lang: 'en' });
-    expect(c.spawned).toBe(1);
-    expect(await c.status()).toMatchObject({ loaded: true, running: false });
+    const status = await c.status();
+    expect(status).toMatchObject({ loaded: true, running: false });
+    expect(loggedHostPids(base)).toEqual([status!.pid]); // one host started: the one that answers
     expect(told).toEqual([]);
   });
 
