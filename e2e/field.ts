@@ -1,7 +1,7 @@
 import type { Locator } from '@playwright/test';
 
 /**
- * A message field's text as it shows (issue 724): its lines, without the placeholder. Marks the field hides away from the
+ * A message field's text as it shows: its lines, without the placeholder. Marks the field hides away from the
  * caret (`**`, a fence) are not in it; read what was sent to check those.
  */
 export const fieldText = (field: Locator): Promise<string> => field.evaluate((el) =>

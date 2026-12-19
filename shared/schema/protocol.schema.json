@@ -102,7 +102,7 @@
       "description": "`ref`: the branch a file comes from when it is not this window's checkout (a branch, or a worktree's branch)."
     },
     "AttachmentAnchor": {
-      "description": "Marks on an image attached to the unsent message (protocol 17): `image` is the composer's ImageRef id. Coordinates as in MediaAnchor. Sent only in the message that carries that image.",
+      "description": "Marks on an image attached to the unsent message: `image` is the composer's ImageRef id. Coordinates as in MediaAnchor. Sent only in the message that carries that image.",
       "properties": {
         "height": {
           "type": "number"
@@ -137,7 +137,7 @@
       "type": "object"
     },
     "Capabilities": {
-      "description": "What the agent behind the server can do (R-M7-15), announced in `hello`; the UI hides a control whose capability is false and the server refuses the matching client message. `modes`: the permission modes it offers (empty: no mode pill). `models`: it lists models and switches model and effort on a running session (the server refuses the `model` message otherwise). `provider`, `taskBackground`, `taskOutput`: every agent names them (`AgentCapabilities`); optional here for a phone ahead of its server, whose Claude named none of them and can do both.",
+      "description": "What the agent behind the server can do, announced in `hello`; the UI hides a control whose capability is false and the server refuses the matching client message. `modes`: the permission modes it offers (empty: no mode pill). `models`: it lists models and switches model and effort on a running session (the server refuses the `model` message otherwise). `provider`, `taskBackground`, `taskOutput`: every agent names them (`AgentCapabilities`); optional here for a phone ahead of its server, whose Claude named none of them and can do both.",
       "properties": {
         "clear": {
           "type": "boolean"
@@ -577,7 +577,7 @@
           "type": "number"
         },
         "genImages": {
-          "description": "media comments: how many leading `images` the app generated (the frame, plus the transparent layer in old comments); the rest were pasted. Absent = 2 (old comments). An attachment comment (protocol 17) generates 1 (the marked image).",
+          "description": "media comments: how many leading `images` the app generated (the frame, plus the transparent layer in old comments); the rest were pasted. Absent = 2 (old comments). An attachment comment generates 1 (the marked image).",
           "type": "number"
         },
         "id": {
@@ -608,7 +608,7 @@
           "type": "string"
         },
         "voice": {
-          "description": "protocol 14: recordings with their transcripts, at most VOICE_MAX_CLIPS; the batch carries their texts after `text`",
+          "description": "recordings with their transcripts, at most VOICE_MAX_CLIPS; the batch carries their texts after `text`",
           "items": {
             "$ref": "#/definitions/VoiceClip"
           },
@@ -682,7 +682,7 @@
           "type": "object"
         }
       ],
-      "description": "One change to a session's comments (protocol 19). `add` of a stored id changes nothing (a resent op); it goes before the comment `before` names (appended when absent or not stored), and `restore` (the Undo of a deletion) may bring back a deleted id. `edit` carries the comment as edited, of which the server takes the text, label, images, recordings and generated-image count; `remove` leaves the id deleted, so no later add brings it back except a `restore`."
+      "description": "One change to a session's comments. `add` of a stored id changes nothing (a resent op); it goes before the comment `before` names (appended when absent or not stored), and `restore` (the Undo of a deletion) may bring back a deleted id. `edit` carries the comment as edited, of which the server takes the text, label, images, recordings and generated-image count; `remove` leaves the id deleted, so no later add brings it back except a `restore`."
     },
     "CommentRefusal": {
       "description": "gone: the comment was deleted, or is missing for an edit; sent: a sent comment cannot change (the client drops the op); failed: the server could not store it (the client keeps the op and sends it again)",
@@ -702,7 +702,7 @@
       "type": "array"
     },
     "CutAnchor": {
-      "description": "A place on a video edit's timeline (`*.nbcut.json`, protocol 23): a clip at a moment of it, or (no `clip`) a moment of the timeline. `time`: seconds on the timeline, ms precision. The editor keeps a pending comment on its clip by id: after a move or a trim it updates `time` (and the track and src) through an `edit` op, `srcTime` staying.",
+      "description": "A place on a video edit's timeline (`*.nbcut.json`): a clip at a moment of it, or (no `clip`) a moment of the timeline. `time`: seconds on the timeline, ms precision. The editor keeps a pending comment on its clip by id: after a move or a trim it updates `time` (and the track and src) through an `edit` op, `srcTime` staying.",
       "properties": {
         "clip": {
           "$ref": "#/definitions/CutAnchorClip"
@@ -726,7 +726,7 @@
       "type": "object"
     },
     "CutAnchorClip": {
-      "description": "The clip a cut comment is pinned to (protocol 23), as it stood when last seen in the editor: its id, its track's id and name, its `src`, and `srcTime`, the comment's moment in the source in seconds (`in` + the offset into the clip; a photo: the offset into its showing).",
+      "description": "The clip a cut comment is pinned to, as it stood when last seen in the editor: its id, its track's id and name, its `src`, and `srcTime`, the comment's moment in the source in seconds (`in` + the offset into the clip; a photo: the offset into its showing).",
       "properties": {
         "id": {
           "type": "string"
@@ -753,7 +753,7 @@
       "type": "object"
     },
     "DraftImage": {
-      "description": "issue 174: an uploaded image of the composer's draft (as the web's `ImageEntry`)",
+      "description": "An uploaded image of the composer's draft (as the web's `ImageEntry`)",
       "properties": {
         "id": {
           "type": "string"
@@ -835,7 +835,7 @@
       "type": "object"
     },
     "HeldSend": {
-      "description": "protocol 27: a send the server holds behind a pending restart or compaction (issue 499), as the feed shows it",
+      "description": "A send the server holds behind a pending restart or compaction, as the feed shows it.",
       "properties": {
         "id": {
           "type": "string"
@@ -864,7 +864,7 @@
       "type": "object"
     },
     "HostOpenAnswer": {
-      "description": "Issue 750: the answer of the `open` stream, the agent the folder opened as (its row of the host stream).",
+      "description": "The answer of the `open` stream, the agent the folder opened as (its row of the host stream).",
       "properties": {
         "agent": {
           "type": "string"
@@ -880,7 +880,7 @@
       "type": "object"
     },
     "HostRecent": {
-      "description": "Issue 750: a folder of the project switcher's Recent that no window shows, as the host stream lists it.",
+      "description": "A folder of the project switcher's Recent that no window shows, as the host stream lists it.",
       "properties": {
         "at": {
           "description": "ms since the epoch of its last launch; 0 for a folder known from before the list",
@@ -895,7 +895,7 @@
         },
         "profile": {
           "$ref": "#/definitions/ProfileTag",
-          "description": "issue 776: the profile of the folder; absent from a host before protocol 46, or when it cannot be resolved"
+          "description": "the profile of the folder; absent from an older host, or when it cannot be resolved"
         },
         "provider": {
           "$ref": "#/definitions/AgentProvider",
@@ -913,7 +913,7 @@
       "type": "object"
     },
     "HostStreamMessage": {
-      "description": "What the host stream sends: the whole list on open and on every change, one row per agent of every server (protocol 38). `recent` (issue 750): the recent folders with no window, newest first, one per folder; absent from a host before protocol 42.",
+      "description": "What the host stream sends: the whole list on open and on every change, one row per agent of every server. `recent`: the recent folders with no window, newest first, one per folder; absent from an older host.",
       "properties": {
         "recent": {
           "items": {
@@ -942,7 +942,7 @@
       "description": "One agent (once: one window) as the host stream lists it. `port`, `provider` and `root` are always there; every other field may be missing (the host could not read the window's /info that time, or an older host).",
       "properties": {
         "agent": {
-          "description": "Epic 383: the agent, its streams under `/a/<agent>` (issue 639). Absent from an older host's rows (its one agent answered at the top).",
+          "description": "The agent, its streams under `/a/<agent>`. Absent from an older host's rows (its one agent answered at the top).",
           "type": "string"
         },
         "busy": {
@@ -956,7 +956,7 @@
           ]
         },
         "id": {
-          "description": "The window's stable id (issue 511): `provider:sha1(root)[0..16]`, the same across restarts and port changes; for a second window of the same folder and agent, `<id>:<port>`. Opaque to clients. Absent from a host before it.",
+          "description": "The window's stable id: `provider:sha1(root)[0..16]`, the same across restarts and port changes; for a second window of the same folder and agent, `<id>:<port>`. Opaque to clients. Absent from an older host.",
           "type": "string"
         },
         "last": {
@@ -985,7 +985,7 @@
         },
         "profile": {
           "$ref": "#/definitions/ProfileTag",
-          "description": "issue 776: the profile of the window's folder; absent from a host before protocol 46, or when it cannot be resolved"
+          "description": "the profile of the window's folder; absent from an older host, or when it cannot be resolved"
         },
         "provider": {
           "$ref": "#/definitions/AgentProvider"
@@ -1013,7 +1013,7 @@
           ]
         },
         "unseen": {
-          "description": "Issue 174: the final replies after the person last saw the session on any client (the window's /info.unseen). Absent from a host before protocol 41.",
+          "description": "The final replies after the person last saw the session on any client (the window's /info.unseen). Absent from an older host.",
           "type": "integer"
         }
       },
@@ -1025,7 +1025,7 @@
       "type": "object"
     },
     "IdleCompact": {
-      "description": "`minutes` after the last turn, if the window saw no activity for `awayMinutes`",
+      "description": "Idle compaction of this window's project: `minutes` after the last turn, if the window saw no activity for `awayMinutes`. `on` is the project's setting; `blocked`: `\"idleCompaction\": false` in the user's Claude Code settings.json keeps it off whatever `on` says.",
       "properties": {
         "awayMinutes": {
           "type": "number"
@@ -1245,14 +1245,14 @@
         },
         "page": {
           "$ref": "#/definitions/MediaPage",
-          "description": "the picture is an `<img>` of this page (protocol 43, issue 754)"
+          "description": "the picture is an `<img>` of this page"
         },
         "scale": {
           "description": "set only when the frame and layer files were downscaled to fit MARK_MAX_BYTES (0 < scale < 1; both files)",
           "type": "number"
         },
         "shapes": {
-          "description": "empty (protocol 25, issue 494): a comment on the whole picture, as the phone makes one",
+          "description": "empty: a comment on the whole picture, as the phone makes one",
           "items": {
             "$ref": "#/definitions/MediaShape"
           },
@@ -1283,7 +1283,7 @@
       "type": "object"
     },
     "MediaPage": {
-      "description": "The page a marked picture stands on and the `<img>`'s place there, as a PageAnchor names an element. A snapshot of the page (protocol 44, issue 764) is the page itself: `selector` `body`, and `near` what its marks cover.",
+      "description": "The page a marked picture stands on and the `<img>`'s place there, as a PageAnchor names an element. A snapshot of the page is the page itself: `selector` `body`, and `near` what its marks cover.",
       "properties": {
         "near": {
           "items": {
@@ -1427,7 +1427,7 @@
           "type": "object"
         }
       ],
-      "description": "All coordinates are relative to the media's natural size, 0..1. `polygon` (protocol 24, issue 447): a closed shape, `points` x, y pairs; a media comment with polygons also has `mask.png` beside its frame (white inside any polygon, nonzero rule, black outside)."
+      "description": "All coordinates are relative to the media's natural size, 0..1. `polygon`: a closed shape, `points` x, y pairs; a media comment with polygons also has `mask.png` beside its frame (white inside any polygon, nonzero rule, black outside)."
     },
     "ModelOption": {
       "description": "A model the agent offers. `value` is what is sent back to pick it (an alias such as `sonnet`); `resolved` the full id the agent reports for it once running (`claude-…`), to match the two; `efforts` only for a model that has effort levels.",
@@ -1462,6 +1462,7 @@
       "type": "object"
     },
     "PageAnchor": {
+      "description": "A place on a rendered HTML page: an element, or an area of an inline SVG. `selector`: the element by its child positions from `body` (an area: its `svg`). `trail`: how it reads, outermost first, the element itself last; also how it is found again when the page changed. `box`: the area in the SVG's own user units (its viewBox). `near`: what an area covers or lies next to.",
       "properties": {
         "box": {
           "properties": {
@@ -1518,7 +1519,7 @@
       "type": "object"
     },
     "ProfileTag": {
-      "description": "Issue 776: the profile a project folder belongs to, as a row shows it. `icon`: the version of its picture; null when it has none.",
+      "description": "The profile a project folder belongs to, as a row shows it. `icon`: the version of its picture; null when it has none.",
       "properties": {
         "colour": {
           "type": "string"
@@ -1573,7 +1574,7 @@
       "type": "string"
     },
     "RemoteDevice": {
-      "description": "A paired device (a phone or another computer) as the Remote tab lists it (protocol 20).",
+      "description": "A paired device (a phone or another computer) as the Remote tab lists it.",
       "properties": {
         "fingerprint": {
           "type": "string"
@@ -1600,7 +1601,7 @@
       "type": "object"
     },
     "RemoteHost": {
-      "description": "A computer this one is paired with as a device (protocol 28); `fingerprint` is its host key's.",
+      "description": "A computer this one is paired with as a device; `fingerprint` is its host key's.",
       "properties": {
         "fingerprint": {
           "type": "string"
@@ -1649,7 +1650,7 @@
       "description": "What a server knows of remote access: one server of the user runs the connector (server/src/remote/keeper.ts).",
       "properties": {
         "accessKey": {
-          "description": "protocol 21: an access key for the relay is saved (the key itself never leaves the server)",
+          "description": "an access key for the relay is saved (the key itself never leaves the server)",
           "type": "boolean"
         },
         "configured": {
@@ -1680,7 +1681,7 @@
           ]
         },
         "hosts": {
-          "description": "protocol 28: the computers this one connects to as a device (an older server sends none)",
+          "description": "the computers this one connects to as a device (an older server sends none)",
           "items": {
             "$ref": "#/definitions/RemoteHost"
           },
@@ -2729,7 +2730,7 @@
       "type": "object"
     },
     "StopReason": {
-      "description": "What an agent backend says to the server, whatever agent is behind it (R-M7-13, R-M7-14). Named after ACP's session updates so an ACP adapter is a thin mapping. The Claude mapping lives in server/src/agent/claude/map.ts.",
+      "description": "What an agent backend says to the server, whatever agent is behind it. Named after ACP's session updates so an ACP adapter is a thin mapping. The Claude mapping lives in server/src/agent/claude/map.ts.",
       "enum": [
         "done",
         "interrupted",
@@ -3085,7 +3086,7 @@
           "$ref": "#/definitions/UsagePeriod"
         },
         "profile": {
-          "description": "the profile reported (issue 776: usage is per signed-in account), and every profile of this computer, main first; none from a computer older than protocol 46",
+          "description": "the profile reported (usage is per signed-in account), and every profile of this computer, main first; none from an older computer",
           "type": "string"
         },
         "profiles": {
@@ -4147,7 +4148,7 @@
           "type": "object"
         }
       ],
-      "description": "What reaches the clients (R-M7-14): every AgentEvent but the server-internal `init`, `rate-limit` and `commands`."
+      "description": "What reaches the clients: every AgentEvent but the server-internal `init`, `rate-limit`, `commands` and `signed-out`."
     }
   },
   "x-constants": {

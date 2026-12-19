@@ -67,7 +67,7 @@ class FakeChannel implements Channel {
       .last
       .stream;
 
-  /// A list, with the recent folders it names when given (issue 750).
+  /// A list, with the recent folders it names when given.
   void push(List<HostWindow> l, {List<HostRecent>? recent}) {
     if (recent != null) this.recent = recent;
     _last = l;

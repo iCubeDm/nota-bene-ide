@@ -415,7 +415,6 @@ void main() {
     late Comments cs;
     setUp(() {
       out = [];
-      // a window older than protocol 19: the whole set
       cs = Comments((m) {
         out.add(m);
         return true;
@@ -622,7 +621,7 @@ void main() {
       'items': [json(c('a', 'x', 'only this'))],
     });
     await t.pumpAndSettle();
-    // issue 655: the chat's field offers Send beside the mic too
+    // the chat's field offers Send beside the mic too
     expect(find.byTooltip('Send'), findsOneWidget);
     await sendFromPane(t);
     final send = r.sent.lastWhere((m) => m['type'] == 'send');

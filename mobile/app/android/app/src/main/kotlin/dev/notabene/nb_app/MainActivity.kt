@@ -62,7 +62,7 @@ class MainActivity : FlutterFragmentActivity() {
     // a reply's mp3/m4a/ogg/wav). `dir` answers the folder of the cached files; `play {path, from}` starts the file (a
     // paused one of the same path resumes) at `from` ms and answers once it plays, with its length in ms (null when the
     // player cannot tell); `music` (a reply's sound) plays it as music rather than speech. The file is prepared off the
-    // main thread (prepareAsync: a reply's sound can be large, issue 452); a `stop` or another `play` meanwhile drops it
+    // main thread (prepareAsync: a reply's sound can be large); a `stop` or another `play` meanwhile drops it
     // and answers the waiting `play` with an error.
     // `pause`, `seek {ms}` and `stop` do what they say. The phone calls back `position {ms}` about every 100 ms while
     // playing, `done` at the end, and `paused` when the app leaves the screen.
@@ -317,9 +317,8 @@ class MainActivity : FlutterFragmentActivity() {
     // Images from the system (`nb/pick`): `camera`, `gallery` and `file` each start one system activity and answer a
     // list of {path, mime, name} (empty when cancelled; {skipped: name} for an image over MAX_PICK_BYTES). Each image
     // is a file in cache/pick, copied there as a stream (nothing is held in the heap); Dart reads it when it prepares
-    // the image and deletes it after. No
-    // permission of ours but CAMERA, which the manifest declares for the QR scanner and which the camera intent then
-    // requires us to hold. The camera writes a full-size photo to a file of ours in cache/pick, shared through
+    // the image and deletes it after. No permission of ours but CAMERA, which the manifest declares for the QR scanner
+    // and which the camera intent then requires us to hold. The camera writes a full-size photo to a file of ours in cache/pick, shared through
     // androidx.core's FileProvider. One pick at a time; reading runs off the main thread.
     private var pickResult: MethodChannel.Result? = null
     private var pickCamera: File? = null

@@ -1,4 +1,4 @@
-// Live markdown in the message field (issue 726, the web's livePreview.ts and blockKeys.ts): the field's text stays the
+// Live markdown in the message field (the web's livePreview.ts and blockKeys.ts): the field's text stays the
 // markdown that is sent; it is only drawn styled, its marks hidden while the caret is away from them. The span it draws
 // has the text's characters at the same offsets (a hidden mark is drawn at zero size, a bullet's `-` as `•`), so the
 // caret, the selection and the keyboard see the text as it is.
@@ -571,7 +571,7 @@ bool _blank(String line) => line.trim().isEmpty;
 /// ⇥ and ⇤ apply at [v]'s caret: it is on a list item or a line in a code block.
 bool nestable(TextEditingValue v) => _nestLine(v) != null;
 
-/// ⇥ ([dir] 1) and ⇤ (-1) on the caret's line, the web's Tab and Shift+Tab (issue 738, `indent` in blockKeys.ts): a
+/// ⇥ ([dir] 1) and ⇤ (-1) on the caret's line, the web's Tab and Shift+Tab (`indent` in blockKeys.ts): a
 /// list item nests under the item above, at that item's text (so `1. ` nests by three), or goes back to its parent's
 /// level, its children and its continued lines with it, the numbered lists around it numbered again; a line in a code
 /// block gains or loses an indent. [v] itself when there is nowhere to go.

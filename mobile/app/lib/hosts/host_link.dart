@@ -66,12 +66,12 @@ class HostLink extends ChangeNotifier {
   /// The windows the host listed last; kept while offline.
   List<HostWindow> get windows => _windows;
 
-  /// The recent folders with no window the host listed last (issue 750); kept while offline.
+  /// The recent folders with no window the host listed last; kept while offline.
   List<HostRecent> get recent => _recent;
 
   bool starting(HostRecent r) => _starting.contains(r.root);
 
-  /// Asks the host to open [r]'s window and completes with it once the host lists it (issue 750). Fails when the host is
+  /// Asks the host to open [r]'s window and completes with it once the host lists it. Fails when the host is
   /// or goes offline, refuses it or could not open it, or has not listed it within [wait] of the ask: longer than the
   /// host's own bound on an open (CHANNEL.md).
   Future<HostWindow> open(

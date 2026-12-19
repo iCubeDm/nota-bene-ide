@@ -1,4 +1,4 @@
-// Agent profiles on the phone (issue 776): which of them the app sees and how rows group by them. The phone only shows
+// Agent profiles on the phone: which of them the app sees and how rows group by them. The phone only shows
 // them (no moving, no settings). Profile ids are per computer (only `main` is the same everywhere), so a profile is its
 // name, compared without case; an older host sends none.
 import 'package:flutter/painting.dart';

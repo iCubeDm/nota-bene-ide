@@ -34,6 +34,9 @@ result does not need.
   omp runs on the generic ACP adapter (`server/src/agent/acp/`), so another ACP agent is a profile there.
 - Keep provider SDK shapes inside their adapters. Use the shared event contract and explicit capabilities.
 - Prefer focused changes and composition; preserve persistence and session-generation invariants.
+- Comments say only what the code cannot: the reason, an invariant, a trap, an external fact — one or two lines at the
+  line they explain. Issue, protocol and version numbers, requirement ids and history ("used to", "before …", "now …")
+  go in the commit and the changelog. Change code, change or delete its comment in the same diff.
 - A control with a shortcut names it in its tooltip (`withKey` in `web/src/core/shell/keymap.ts`), new controls included.
 - Every feature merged into `main` supports every UI language: user-visible text goes through `web/src/core/i18n`, and each
   new or changed string gets a real translation in all of `LANGS` in the same change. `npx tsc -b` catches a missing key,

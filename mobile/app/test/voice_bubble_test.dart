@@ -315,7 +315,7 @@ void main() {
     expect(m.containsKey('detect'), isFalse);
   });
 
-  // issue 499: the socket dropped before the `send-held` of a voice message: the new one replays, then says what it holds
+  // the socket dropped before the `send-held` of a voice message: the new one replays, then says what it holds
   for (final heldIt in [true, false]) {
     testWidgets(
       'protocol 27: a voice message lost from sight in a drop is ${heldIt ? 'kept when the window holds it' : 'failed when it does not'}',

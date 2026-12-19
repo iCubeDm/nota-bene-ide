@@ -1,4 +1,4 @@
-// A read repeated while its screen is up and the app is on screen (issue 573): a subagent's conversation and a shell's
+// A read repeated while its screen is up and the app is on screen: a subagent's conversation and a shell's
 // output are polled, not streamed, as on the desktop.
 import 'dart:async';
 

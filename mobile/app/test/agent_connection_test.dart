@@ -1,4 +1,4 @@
-// The window's socket on its own (issue 511): reconnects and what it hands on, without a tab.
+// The window's socket on its own: reconnects and what it hands on, without a tab.
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';

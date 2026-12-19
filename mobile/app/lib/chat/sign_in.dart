@@ -1,4 +1,4 @@
-// Issue 771: the agent's login is gone (the window's `sign-in`). The chip under the feed says so; its sheet gets the
+// The agent's login is gone (the window's `sign-in`). The chip under the feed says so; its sheet gets the
 // computer's sign-in link, opens claude.ai in the phone's browser and takes the code that page shows, as the desktop's
 // control does. The texts are the web's own.
 import 'dart:convert';

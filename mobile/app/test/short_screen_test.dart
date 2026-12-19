@@ -7,7 +7,7 @@ import 'package:nb_app/ui/folder_tabs.dart';
 
 import 'support/rig.dart';
 
-// A phone on its side (#747): the chrome gives its height to the feed. A portrait phone keeps its layout.
+// A phone on its side: the chrome gives its height to the feed. A portrait phone keeps its layout.
 void main() {
   const side = Size(830, 380), upright = Size(384, 830);
   late Rig r;

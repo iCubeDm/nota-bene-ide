@@ -3,7 +3,7 @@
 // Plain Node ESM, no dependencies; imports the server's .ts helpers directly (Node >= 23.6 strips the types). The published
 // package bundles this file and the server to plain JS (scripts/build-package.mjs).
 //
-//   nota-bene [dir] [--port N] [--resume ID [--fork]] [--new] [--detach] [--no-open]
+//   nota-bene [dir] [--agent claude|codex|omp] [--port N] [--resume ID [--fork]] [--new] [--detach] [--no-open]
 //   nota-bene --find DIR [--scan]   prints the port of a live server serving DIR (exit 0), or exits 1 (3: a secret file is refused,
 //                          the message says which); --scan also asks the other ports of the range (a lost registry write)
 //   nota-bene --last DIR   prints DIR's saved session id if its transcript still exists (exit 0), or exits 1
@@ -92,7 +92,7 @@ const STOP_MESSAGE = 'nota-bene:stop'; // server/src/main.ts STOP_MESSAGE
 const MAX_CRASHES = 5;
 const MAX_RESTARTS = 10;
 const GUARD_WINDOW_MS = 60_000;
-// the pause before a crashed server is relaunched; TEST-ONLY: NOTA_BENE_TEST_CRASH_PAUSE_MS shortens it (issue 472).
+// the pause before a crashed server is relaunched; TEST-ONLY: NOTA_BENE_TEST_CRASH_PAUSE_MS shortens it.
 // Never set it otherwise.
 const CRASH_PAUSE_MS = Number(process.env.NOTA_BENE_TEST_CRASH_PAUSE_MS) || 1000;
 // test only: NOTA_BENE_DETACH_WAIT_MS shortens the wait, to reach the timeout path
@@ -217,7 +217,7 @@ export function serverEnv(base, launcherPid, { handover = false, updatedFrom } =
   // the server's permission to exit 77 and the version it was updated from: ours to give, never inherited
   delete env.NOTA_BENE_HANDOVER;
   delete env.NOTA_BENE_UPDATED_FROM;
-  // issue 776: a profile's folder in the launching shell named the folder's profile (main below); the server is main's
+  // a profile's folder in the launching shell named the folder's profile (main below); the server is main's
   for (const k of envProfile(base)?.vars ?? []) delete env[k];
   if (handover) env.NOTA_BENE_HANDOVER = '1';
   if (updatedFrom) env.NOTA_BENE_UPDATED_FROM = updatedFrom;
@@ -236,7 +236,7 @@ export function serverEnv(base, launcherPid, { handover = false, updatedFrom } =
 }
 
 /**
- * Issue 457: NOTA_BENE_PLUGIN_VERSION, the /nb plugin version that started this launch (server/src/pluginOrigin.ts). An outer
+ * NOTA_BENE_PLUGIN_VERSION, the /nb plugin version that started this launch (server/src/pluginOrigin.ts). An outer
  * launcher sets it from its own install (`own`: a plugin's install, or null), over one it inherited: '' says "not a plugin's", so
  * an inner launcher (a handover) keeps what its outer part passed on and asks `parent` only when that outer part is too old to
  * pass anything. The server's updater ignores ''.
@@ -285,7 +285,7 @@ function canBind(port, host) {
 }
 
 /**
- * A real bind test (not a connect probe like the prototype's nc) on 127.0.0.1, 0.0.0.0 and ::1. The loopback test
+ * A real bind test (not a connect probe) on 127.0.0.1, 0.0.0.0 and ::1. The loopback test
  * alone is not enough: with SO_REUSEADDR, macOS lets 127.0.0.1:P bind while another app holds the wildcard *:P.
  * @param {number} port
  */
@@ -488,8 +488,8 @@ export function ensureBuildAsync(repo, env = process.env, stdio = 'inherit', loc
 // --- one server -------------------------------------------------------------------------------------------------
 
 /**
- * The launch lock: the file <base state dir>/locks/server (tryLock), one for every folder and provider (epic
- * 383: one server). Held from before the port pick until the server answers /info and is registered, so a second launch
+ * The launch lock: the file <base state dir>/locks/server (tryLock), one for every folder and provider (one server).
+ * Held from before the port pick until the server answers /info and is registered, so a second launch
  * waits, then finds that server and opens the folder there instead of starting another (two launchers' bind tests can
  * overlap, so the port alone is no arbiter).
  * A lock whose owner is dead, or older than LOCK_STALE_MS, is broken; after LOCK_WAIT_MS we go on unguarded.
@@ -555,7 +555,7 @@ const serverFor = (/** @type {string} */ root) => acrossRestart(
 
 /**
  * The launch re-check: the registry, else any port of the range whose /info serves root. The scan covers a server
- * whose registry write failed (the lock is released after /info answers either way) and prototype servers.
+ * whose registry write failed (the lock is released after /info answers either way).
  * @param {string} root
  */
 async function servingPort(root) {
@@ -609,7 +609,7 @@ export async function loginTarget(base, dir) {
   const n = await proveListener({ dial: bound, timeoutMs: 1500 });
   if (n === null) return null;
   if (dev && (await proveListener({ dial: port, bound, host: 'localhost', timeoutMs: 1500 })) === null) return null;
-  // `dir`: the folder's page, its agent's (issue 639: the server's top is its home page)
+  // `dir`: the folder's page, its agent's (the server's top is its home page)
   const agent = dir === undefined || dev ? undefined : (await probeInfo(port, 1500))?.agents.find((a) => samePath(a.root, dir))?.id;
   return `${base}${agent ? agentPath(agent) : ''}/#t=${loginCredential(accessToken(), bound, n)}`;
 }
@@ -1161,7 +1161,7 @@ export async function main(argv) {
     o = parseArgs(argv);
   }
   // a bare launch in a terminal asks which agent when more than one can start; anything else (a script, a skill, the detached
-  // or inner launcher this one starts) gets Claude unless --agent says otherwise, as before
+  // or inner launcher this one starts) gets Claude unless --agent says otherwise
   if (!o.home && o.find === undefined && o.last === undefined && o.url === undefined && o.front === undefined && o.agent === undefined && !INNER && process.env.NOTA_BENE_LOCKED !== '1' && process.stdin.isTTY && process.stderr.isTTY) {
     const chosen = await chooseAgent(o.dir);
     if (chosen === null) return 130;
@@ -1206,7 +1206,7 @@ export async function main(argv) {
       say(`refusing to open the whole ${o.dir} as a project — name a project folder.`);
       return 1;
     }
-    // issue 776: a folder with no profile yet goes in the profile whose folder the shell is under, else in the one its
+    // a folder with no profile yet goes in the profile whose folder the shell is under, else in the one its
     // neighbours share (main when they do not)
     const hint = envProfile(process.env);
     try {
@@ -1247,7 +1247,7 @@ export async function main(argv) {
     } else if (!locked) {
       const port = await servingPort(o.dir);
       // a running server opens the folder as one of its agents: the one it has, or a new one. The server serving the folder
-      // is asked too: its agent there may have been closed (issue 642). An explicit --port asks for a server of its own.
+      // is asked too: its agent there may have been closed. An explicit --port asks for a server of its own.
       if (port !== undefined || o.port === undefined) {
         const open = () => attachAgent({ root: /** @type {string} */ (o.dir), provider: o.agent ?? 'claude', mode: o.new ? 'new' : 'resume', ...(port === undefined ? {} : { port }), ...(o.open ? {} : { show: false }), ...(o.resume ? { session: o.resume, fork: o.fork } : {}) });
         let hit;

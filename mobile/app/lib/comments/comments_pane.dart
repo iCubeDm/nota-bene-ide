@@ -58,7 +58,7 @@ class _CommentsPaneState extends State<CommentsPane>
         openFile(context, tab, source.path);
       case MediaAnchor(:final source, :final time):
         openFile(context, tab, source.path, at: time?.toDouble());
-      // an edit opens as its file: the phone has no timeline (issue 430)
+      // an edit opens as its file: the phone has no timeline
       case CutAnchor(:final source):
         openFile(context, tab, source.path);
       case TextAnchor(source: AnchorSourceUnknown()) ||

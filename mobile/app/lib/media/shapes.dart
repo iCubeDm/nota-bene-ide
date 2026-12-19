@@ -146,7 +146,7 @@ String _pen(List<num> p, int natW, int natH) {
   return 'pen ${p.length ~/ 2} pts, bbox x=${_n(minX)} y=${_n(minY)} w=${_n(w)} h=${_n(h)} (px ${_px(minX, natW)},${_px(minY, natH)} ${_px(w, natW)}×${_px(h, natH)})';
 }
 
-// a polygon (issue 447): every point in px, so the agent can rebuild the mask
+// a polygon: every point in px, so the agent can rebuild the mask
 String _polygon(List<num> p, int natW, int natH) {
   final pts = [
     for (var i = 0; i + 1 < p.length; i += 2)
@@ -225,7 +225,7 @@ void paintShapes(
         // a dot (a tap) is a zero-length line: round caps draw it, as the desktop's canvas does
         c.drawPath(path, paint);
       case MediaShapePolygon(:final points):
-        // issue 447: filled semi-transparent in its colour, then its closed outline (the desktop's nonzero fill)
+        // filled semi-transparent in its colour, then its closed outline (the desktop's nonzero fill)
         if (points.length < 6) break;
         final path = Path()..moveTo(points[0] * w, points[1] * h);
         for (var i = 2; i + 1 < points.length; i += 2) {

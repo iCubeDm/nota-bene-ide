@@ -1,4 +1,4 @@
-// What one window says of itself over its socket (issue 511): the feed, the agent's models, mode and effort, the held
+// What one window says of itself over its socket: the feed, the agent's models, mode and effort, the held
 // messages, a pending compaction or restart, the stats. [WindowState.apply] takes each event; the socket itself is
 // [AgentConnection]'s.
 import 'dart:async';
@@ -50,16 +50,16 @@ class WindowState extends ChangeNotifier {
   /// The server's idle-compaction state of this project (`idle-compact` event); null until it says.
   IdleCompact? idleCompact;
 
-  /// Protocol 27 (issue 499): a compaction waits for the agent's next pause (`compact-pending`).
+  /// A compaction waits for the agent's next pause (`compact-pending`).
   bool compactPending = false;
 
   /// The messages the window holds behind a pending restart or compaction, oldest first; they go after it.
   List<HeldSend> held = const [];
 
-  /// A server restart waits for the agent's next pause (`restart-pending`, protocol 22): the held messages wait for it first.
+  /// A server restart waits for the agent's next pause (`restart-pending`): the held messages wait for it first.
   bool restartPending = false;
 
-  /// The agent's login is gone and a sign-in from here brings it back (`sign-in`, protocol 45, issue 771).
+  /// The agent's login is gone and a sign-in from here brings it back (`sign-in`).
   bool signIn = false;
 
   /// A compaction is pending or messages are held: a /clear would run ahead of them, so it waits like one while busy.

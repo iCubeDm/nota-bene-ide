@@ -3,7 +3,7 @@ import { fieldText } from './field.ts';
 import type { Mode } from '@nota-bene/shared';
 import { en } from '../web/src/core/i18n/en.ts';
 
-// M4-16: session and agent controls against server/test/fixtures/controls.json. A turn is picked by a tag in the prompt
+// Session and agent controls against server/test/fixtures/controls.json. A turn is picked by a tag in the prompt
 // ([plan], [hot], ...), so these tests do not depend on how many turns the shared server has already run. The tests
 // that change the server's session (clear, switch) leave it on an idle session of the project root.
 const composer = (page: Page) => page.locator('#composer-input'); // its placeholder changes with a suggestion
@@ -124,7 +124,7 @@ test('model pill: pick another model and an effort; a reload keeps them @control
   await page.getByRole('menuitem', { name: /^Opus 5/ }).click();
   await expect(modelPill).toHaveText('Opus 5');
   await modelPill.click();
-  await page.getByRole('slider', { name: en.effortLabel }).focus(); // the effort is a slider since #305: End is the last level
+  await page.getByRole('slider', { name: en.effortLabel }).focus(); // End is the slider's last level
   await page.keyboard.press('End');
   await page.keyboard.press('Escape'); // the slider keeps the menu open; the pill is hidden from the page while it is
   // the pill shows the name and a mini effort bar; the effort's name is in its accessible name
@@ -207,7 +207,7 @@ test('prompt suggestion: ghost text in the idle empty composer, Tab fills it @co
   await expect(composer(page)).not.toHaveAttribute('aria-placeholder', 'now write the tests');
 });
 
-// M7-13 (R-M7-4): the server archives what a compaction cuts; a reloaded page gets the button, a live one keeps its feed
+// The server archives what a compaction cuts; a reloaded page gets the button, a live one keeps its feed
 test('after a compaction and a reload, "Show before compaction" brings the earlier turn back @controls', async ({ page }) => {
   await open(page);
   const text = await turn(page, '', 'archived');
@@ -296,7 +296,7 @@ test('switching sessions: only this project\'s are offered, sends wait, the draf
   const rootWas = (await root(page).textContent()) ?? '';
 
   // a file tab of this root
-  // the tree starts open (R-M6-3) unless an earlier test closed it
+  // the tree starts open unless an earlier test closed it
   if (await page.locator('#tree-sheet').isHidden()) await page.locator('#toggleTree').click();
   await page.locator('button[data-path="notes.md"]').click();
   await expect(page.locator('[data-tab="file:notes.md"]')).toBeVisible();
@@ -406,7 +406,7 @@ test('issue 174: each session shows its own draft, kept by the server @controls'
   await type('');
 });
 
-// B1b: the `/` menu and typed commands. The fixture's command list has a user command with a hint, three builtins on the
+// The `/` menu and typed commands. The fixture's command list has a user command with a hint, three builtins on the
 // allowlist, one off it (`model`) and one the CLI tags as terminal-only (`doctor`): the last two are never offered.
 test('the / menu offers the session\'s commands, picks with Tab and runs a skill typed from it @controls', async ({ page }) => {
   await open(page);

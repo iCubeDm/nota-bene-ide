@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Writes THIRD-PARTY-NOTICES.md from the lockfile and node_modules (issue 468): the license texts of everything the web
+// Writes THIRD-PARTY-NOTICES.md from the lockfile and node_modules: the license texts of everything the web
 // build may bundle (web's production dependencies, transitively) and the list of the runtime dependencies npm installs
 // beside the package. `npm test` fails while the file differs from what this generates.
 //

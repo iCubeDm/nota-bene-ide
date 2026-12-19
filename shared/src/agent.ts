@@ -1,7 +1,7 @@
 import type { AgentMode as Mode, SlashCommand } from './protocol.ts';
 
 /**
- * What an agent backend says to the server, whatever agent is behind it (R-M7-13, R-M7-14). Named after ACP's
+ * What an agent backend says to the server, whatever agent is behind it. Named after ACP's
  * session updates so an ACP adapter is a thin mapping. The Claude mapping lives in server/src/agent/claude/map.ts.
  */
 export type StopReason = 'done' | 'interrupted' | 'failed';
@@ -25,7 +25,7 @@ export type AgentEvent =
   | { t: 'commands'; commands: SlashCommand[] }              // server-internal: the agent's command list changed (the server sends the `commands` event)
   | { t: 'signed-out' };                                     // server-internal: the agent's login is gone (the server sends `sign-in`)
 
-/** What reaches the clients (R-M7-14): every AgentEvent but the server-internal `init`, `rate-limit` and `commands`. */
+/** What reaches the clients: every AgentEvent but the server-internal `init`, `rate-limit`, `commands` and `signed-out`. */
 export type WireAgentEvent = Exclude<AgentEvent, { t: 'init' } | { t: 'rate-limit' } | { t: 'commands' } | { t: 'signed-out' }>;
 
 /** The agents a window can run. */

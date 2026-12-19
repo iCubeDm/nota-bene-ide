@@ -1,4 +1,4 @@
-// The phone's tasks (issue 573) against the desktop's: web/src/plugins/tasks/mobileParity.test.ts writes the fixtures.
+// The phone's tasks against the desktop's: web/src/plugins/tasks/mobileParity.test.ts writes the fixtures.
 import 'dart:convert';
 import 'dart:io';
 

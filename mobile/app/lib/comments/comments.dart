@@ -1,5 +1,5 @@
 // The window's comments, as the desktop keeps them: the server holds the set of the session (the `comments` event, on
-// connect and after every change). A change made here is queued as an op (protocol 19: `comment-op`, answered by the
+// connect and after every change). A change made here is queued as an op (`comment-op`, answered by the
 // set's `ack`, `comment-ack` or `comment-refused`) and shown at once, folded over the server's set; the queue is on disk,
 // so a change made offline outlives the app. A send with `commentIds` makes the server mark them sent. The batch text is the desktop's (web/src/plugins/comments/compose.ts).
 import 'dart:async';
@@ -159,7 +159,7 @@ class Comments extends ChangeNotifier {
         c,
   ];
 
-  /// The comments on the HTML page [path] (issue 754): its places, the desktop's text comments on it (its rendered
+  /// The comments on the HTML page [path]: its places, the desktop's text comments on it (its rendered
   /// text), and the pictures marked on it.
   List<Comment> forPage(String path) => [
     for (final c in all)
@@ -222,7 +222,7 @@ class Comments extends ChangeNotifier {
     _wired.clear();
   }
 
-  /// A new socket said hello, after its replay and set (issue 494): the queue goes now.
+  /// A new socket said hello, after its replay and set: the queue goes now.
   void hello() {
     _hello = true;
     _wired.clear();
@@ -245,7 +245,7 @@ class Comments extends ChangeNotifier {
   }
 
   /// The window refused op [opId]: gone or sent, it is dropped (the comment changed elsewhere), and so is one it cannot
-  /// parse (invalid, issue 494: it would be refused forever); failed (the window could not store it), it stays queued
+  /// parse (invalid: it would be refused forever); failed (the window could not store it), it stays queued
   /// and goes on the next socket, not at once, which would be refused again.
   void refused(String opId, CommentRefusal reason) {
     if (reason == CommentRefusal.failed) return;
@@ -437,7 +437,7 @@ String quoteOf(Comment c, [String lang = 'en']) => switch (c.anchor) {
   AnchorUnknown() => '',
 };
 
-/// The page and the picture's place on it, as the desktop's batchQuote writes it for a marked page picture (issue 754).
+/// The page and the picture's place on it, as the desktop's batchQuote writes it for a marked page picture.
 String onPageLine(MediaPage p, String lang) =>
     batchTemplate(BatchKey.onPage, lang, [p.source.path, p.trail.join(' › ')]);
 
@@ -550,7 +550,7 @@ int generatedImages(Comment c) => switch (c.anchor) {
             tail +=
                 '\n${batchTemplate(BatchKey.imgRefMedia, lang, [refs.first])}${refs.skip(1).map((k) => ', $k').join()}';
           }
-          // a drawing with polygons has a mask beside its frame (issue 447)
+          // a drawing with polygons has a mask beside its frame
           final masked = a.shapes.any((s) => s is MediaShapePolygon);
           final mask = masked ? ', $dir/mask.png$sfx' : '';
           tail +=
@@ -580,11 +580,11 @@ int generatedImages(Comment c) => switch (c.anchor) {
             .where((l) => l.id == c.label)
             .firstOrNull
             ?.instruction;
-        // no words at all (images alone, issue 497): the first line of the tail takes the arrow (compose.ts)
+        // no words at all (images alone): the first line of the tail takes the arrow (compose.ts)
         final body = lines.isEmpty
             ? tail.replaceFirst('\n', '')
             : '${lines.first}$more${instr != null ? '\n   $instr' : ''}$tail';
-        // no quote (a comment on the whole picture, issue 494): no line for it
+        // no quote (a comment on the whole picture): no line for it
         return '${i + 1}. [${whereOf(c, feed, lang)}]\n${quote.isEmpty ? '' : '$quote\n'}→ $body';
       }(),
   ];

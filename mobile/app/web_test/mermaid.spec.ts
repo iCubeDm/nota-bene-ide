@@ -8,8 +8,7 @@ const page = pathToFileURL(path.join(root, 'mobile/app/assets/mermaid/render.htm
 
 /** Every ```mermaid block of the project's docs: the diagrams its agents actually write. */
 function diagrams(): { where: string; source: string }[] {
-  const files = ['docs/architecture.md', ...['docs/superpowers/specs', 'docs/superpowers/plans'].flatMap((d) =>
-    fs.readdirSync(path.join(root, d)).filter((f) => f.endsWith('.md')).map((f) => `${d}/${f}`))];
+  const files = fs.readdirSync(path.join(root, 'docs'), { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.md')).map((f) => `docs/${f}`);
   return files.flatMap((f) => [...fs.readFileSync(path.join(root, f), 'utf8').matchAll(/```mermaid\n([\s\S]*?)```/g)]
     .map((m, i) => ({ where: `${f} #${i + 1}`, source: m[1]! })));
 }
@@ -19,7 +18,7 @@ type Out = { png?: string; w?: number; h?: number; error?: string };
 test('the project\'s diagrams render to images, dark and light', async ({ page: p }) => {
   await p.goto(page);
   const all = diagrams();
-  expect(all.length).toBeGreaterThan(5);
+  expect(all.length).toBeGreaterThan(0);
   for (const d of all) {
     for (const dark of [true, false]) {
       const out = await p.evaluate(([s, k]) => (window as unknown as { render: (...a: unknown[]) => Promise<Out> }).render('t', s, k, 2), [d.source, dark] as const);

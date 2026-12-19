@@ -1,4 +1,4 @@
-// The chat's background tasks (issue 573): the header's count, the sheet of tasks, Stop and To background, and the
+// The chat's background tasks: the header's count, the sheet of tasks, Stop and To background, and the
 // views a task opens (a subagent's conversation, a shell's output).
 import 'dart:convert';
 
