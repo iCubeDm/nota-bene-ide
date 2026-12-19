@@ -1,6 +1,5 @@
-// The import rule of issue 511 (docs/superpowers/specs/2026-11-20-core-plugins-design.md, "The import rule"):
-// plugins import only the SDK, core imports no plugin, `@/testing` is test-only, plus three text rules. Issue 545 emptied
-// the baseline the rule started with (step 1 of issue 511), so the tree has no violation and none may come back.
+// The import rule: plugins import only the SDK, core imports no plugin, `@/testing` is test-only, plus three text rules.
+// There is no baseline: the tree has no violation and none may come back.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

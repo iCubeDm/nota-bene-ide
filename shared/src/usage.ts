@@ -1,4 +1,4 @@
-// The usage report: exact token accounting from the agents' transcripts (docs/superpowers/specs/2026-11-01-usage-analytics-design.md).
+// The usage report: exact token accounting from the agents' transcripts.
 
 import type { ProfileTag } from './host.ts';
 
