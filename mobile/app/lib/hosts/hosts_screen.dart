@@ -4,6 +4,7 @@ import 'package:nb_channel/nb_channel.dart';
 import 'package:nb_protocol/nb_protocol.dart' show ProfileTag;
 
 import '../l10n/app_localizations.dart';
+import '../comments/strings.g.dart';
 import '../chat/chat_header.dart' show providerLetter;
 import '../store/project_icons.dart';
 import '../store/unread.dart';
@@ -167,7 +168,10 @@ class HostsList extends StatelessWidget {
         ),
         subtitle: status == null ? null : Text(status),
         trailing: l.state == LinkState.unpaired
-            ? TextButton(onPressed: () => onForget(l), child: Text(t.forget))
+            ? TextButton(
+                onPressed: () => onForget(l),
+                child: Text(webString(WebKey.remoteForget, t.localeName)),
+              )
             : null,
       ),
     );
@@ -238,7 +242,7 @@ class HostsList extends StatelessWidget {
                   if (l.state == LinkState.unpaired)
                     TextButton(
                       onPressed: () => onForget(l),
-                      child: Text(t.forget),
+                      child: Text(webString(WebKey.remoteForget, t.localeName)),
                     ),
                 ],
               ),

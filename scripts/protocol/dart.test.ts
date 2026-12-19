@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { schemaToDart } from './dart.ts';
 import { buildSchema, type ProtocolSchema } from './schema.ts';
 
-const schema = (definitions: Record<string, JSONSchema7Definition>): ProtocolSchema => ({ $schema: 'http://json-schema.org/draft-07/schema#', 'x-protocol': 7, 'x-features': { a: 1 }, definitions });
+const schema = (definitions: Record<string, JSONSchema7Definition>): ProtocolSchema => ({ $schema: 'http://json-schema.org/draft-07/schema#', 'x-protocol': 7, 'x-features': { a: 1 }, 'x-constants': {}, definitions });
 const lit = (value: string): JSONSchema7Definition => ({ type: 'string', const: value });
 const obj = (properties: Record<string, JSONSchema7Definition>, required: string[]): JSONSchema7Definition => ({ type: 'object', properties, required });
 
@@ -177,6 +177,11 @@ it('the real schema converts', () => {
   expect(dart).toContain('typedef CompleteAnswer = List<String>;');
   expect(schemaToDart(buildSchema())).toBe(dart);
 }, 60_000);
+
+it('the limits as constants under their TypeScript names', () => {
+  const dart = schemaToDart({ ...schema({}), 'x-constants': { PEN_MAX_VALUES: 20000, DRAFT_MAX: 262144 } });
+  expect(dart).toContain('const int protocolVersion = 7;\n\n/// `DRAFT_MAX`\nconst int draftMax = 262144;\n\n/// `PEN_MAX_VALUES`\nconst int penMaxValues = 20000;\n\n');
+});
 
 it('the feature table as an enum, numbers shared', () => {
   const dart = schemaToDart({ ...schema({}), 'x-features': { held: 27, voice: 14, compactOrder: 27 } });

@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../comments/strings.g.dart';
 import '../theme.dart';
 import '../ui/nb_icon.dart';
 import 'player.dart';
@@ -90,7 +91,9 @@ class VoiceView extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             IconButton(
-              tooltip: playing ? t.voicePause : t.voicePlay,
+              tooltip: playing
+                  ? webString(WebKey.voicePause, t.localeName)
+                  : webString(WebKey.voicePlay, t.localeName),
               onPressed: () => p.toggle(id, load),
               style: IconButton.styleFrom(
                 fixedSize: const Size.square(40),

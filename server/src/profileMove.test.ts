@@ -19,6 +19,8 @@ import { UsageStore } from './usage/store.ts';
 // the SDK's own `claude`, as sign-in finds it (a script here)
 const bundled = vi.hoisted(() => ({ path: '' }));
 vi.mock('./agent/claude/login.ts', async (orig) => ({ ...await orig<typeof import('./agent/claude/login.ts')>(), claudeBinary: () => bundled.path || null }));
+const usageForgotten = vi.hoisted(() => [] as string[]);
+vi.mock('./usage/routes.ts', async (orig) => ({ ...await orig<typeof import('./usage/routes.ts')>(), forgetUsage: (id: string) => void usageForgotten.push(id) }));
 
 const S1 = '11111111-1111-4111-8111-111111111111';
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('body-a')]);
@@ -226,6 +228,7 @@ it('delete with remove trashes the profile folder (under the trash of the test\'
   const r = await s.post('/system/profiles/delete', { id: work.id, projects: 'remove' });
   expect(r.status).toBe(200); // the failed sign-out is reported, the delete goes on
   expect(s.profiles.get(work.id)).toBeNull();
+  expect(usageForgotten).toContain(work.id);
   expect(fs.existsSync(path.join(base, 'profiles', work.id))).toBe(false);
   expect(trashed('profiles', path.join(work.id, 'claude', '.credentials.json'))).toBe(true);
   expect(trashed('history', `${S1}.jsonl`)).toBe(true);
@@ -274,6 +277,22 @@ it("delete with remove takes every record of the projects' sessions, and none of
   // moved, not erased
   for (const [kind, ext] of files) expect(trashed(kind, `${S1}${ext}`)).toBe(true);
   expect(fs.readdirSync(path.join(codex, 'trash')).sort()).toEqual([...new Set(files.map(([kind]) => kind))].sort());
+});
+
+it('delete with remove spares the records of a session whose copy (a /nb fork) lives on in another profile', async () => {
+  const s = await serve();
+  const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+  s.profiles.assign(root, work.id);
+  const S2 = '22222222-2222-4222-8222-222222222222';
+  for (const id of [S1, S2]) put(path.join(profileDirs(work.id, base)!.claude, 'projects', projectFolder(root), `${id}.jsonl`), 'transcript');
+  put(path.join(main.claude, 'projects', projectFolder(root), `${S1}.jsonl`), 'transcript');
+  for (const id of [S1, S2]) {
+    put(path.join(base, 'drafts', `${id}.json`), '{}');
+    setArchived(id, true, base);
+  }
+  expect((await s.post('/system/profiles/delete', { id: work.id, projects: 'remove' })).status).toBe(200);
+  expect([S1, S2].map((id) => fs.existsSync(path.join(base, 'drafts', `${id}.json`)))).toEqual([true, false]);
+  expect([S1, S2].map((id) => readArchived(base).has(id))).toEqual([true, false]);
 });
 
 it('delete with remove that fails part-way leaves the folders in the profile: their agents never come back under main', async () => {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GitSwitchAnswer, Source, VcsBranch } from '@nota-bene/shared';
-import { useT, selectSession, selectTurnSeq, useAppDispatch, useAppSelector, routes, defineResource, useResource, loadSources, useSources, connection, useService, send } from '@/sdk';
+import { useT, selectCapabilities, selectSession, selectTurnSeq, useAppDispatch, useAppSelector, routes, defineResource, useResource, loadSources, useSources, connection, useService, send } from '@/sdk';
 import { Popover, PopoverContent, PopoverTrigger, ICONS, Svg } from '@/sdk/ui';
 import { setHasRepo } from './store.ts';
 
@@ -106,7 +106,7 @@ export function GitBranch() {
   const [going, setGoing] = useState(false);
   const [err, setErr] = useState<Refusal | null>(null);
   const [openErr, setOpenErr] = useState<string | null>(null);
-  const provider = useAppSelector((x) => x.controls.capabilities?.provider) ?? 'claude';
+  const { provider } = useAppSelector(selectCapabilities);
   const viewing = src !== 'here';
   // the branch list of this project (an id of another project may mean another branch here): while the menu is open,
   // else only for the mark of the source shown

@@ -3,7 +3,6 @@ import path from 'node:path';
 import type { ProviderBackend as AgentBackend } from '../agent/types.ts';
 import { samePath } from '../platform.ts';
 import { ProfileStore } from '../profiles.ts';
-import { cwdOf } from '../sessions.ts';
 import { SwitchError } from './phase.ts';
 
 export const SESSION_ID = /^[0-9a-f-]{36}$/i;
@@ -21,7 +20,7 @@ export function realOr(p: string): string {
  * profile, so it stays in that profile (issue 776): a folder of another one, or one whose profile is gone, is refused.
  */
 export async function checkTarget(o: {
-  backend: Pick<AgentBackend, 'listSessions' | 'sessionInfo' | 'nativeSessions' | 'projectsDir'>; root: string; id: string | null; dir: string; ownSession: boolean;
+  backend: Pick<AgentBackend, 'listSessions' | 'sessionInfo'>; root: string; id: string | null; dir: string; ownSession: boolean;
   /** default: the state's (tests pass their own) */ profiles?: Pick<ProfileStore, 'resolve'>;
 }): Promise<string> {
   const { backend, id, dir } = o;
@@ -54,10 +53,7 @@ export async function checkTarget(o: {
       throw new SwitchError('switch', `cannot list sessions: ${e instanceof Error ? e.message : String(e)}`);
     }
     const known = new Set<string>();
-    for (const x of list) {
-      const cwd = x.cwd || (backend.nativeSessions ? null : cwdOf(x.sessionId, backend.projectsDir));
-      if (cwd && !known.has(cwd)) known.add(cwd);
-    }
+    for (const x of list) if (x.cwd) known.add(x.cwd);
     for (const cwd of known) if (samePath(realOr(cwd), real)) return real;
     throw new SwitchError('switch', `no session lives in ${real}`);
   }
@@ -69,7 +65,6 @@ export async function checkTarget(o: {
   } catch (e) {
     throw new SwitchError('switch', `cannot read session ${id.slice(0, 8)}: ${e instanceof Error ? e.message : String(e)}`);
   }
-  const cwd = info ? info.cwd ?? (backend.nativeSessions ? null : cwdOf(id, backend.projectsDir)) : null;
-  if (!info || (cwd !== null && !samePath(realOr(cwd), real))) throw new SwitchError('switch', `session ${id.slice(0, 8)} does not belong to ${real}`);
+  if (!info || (info.cwd !== undefined && !samePath(realOr(info.cwd), real))) throw new SwitchError('switch', `session ${id.slice(0, 8)} does not belong to ${real}`);
   return real;
 }

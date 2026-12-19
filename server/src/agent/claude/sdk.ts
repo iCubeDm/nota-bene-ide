@@ -12,10 +12,10 @@ import { claudeLogin } from './login.ts';
 import { claudeSessions } from './profileSdk.ts';
 import { mapFrames } from './map.ts';
 import { transcriptToEvents } from './transcript.ts';
-import { fileTimes, HISTORY_MAX_BYTES, transcriptFile, transcriptTimes } from './times.ts';
+import { cwdOf, defaultProjectsDir, fileTimes, HISTORY_MAX_BYTES, transcriptExists, transcriptFile, transcriptTimes } from './times.ts';
 import { replayStart, tailStore } from './tail.ts';
 import { agentOfCall, findSubagentMeta, hitFresh, hitGet, hitSet, isRunning, noMetaAdd, noMetaHas, subagentModel } from './subagents.ts';
-import { defaultProjectsDir } from '../../sessions.ts';
+import { offInClaudeSettings } from '../../idle.ts';
 import { UsageUnavailableError, mapContextUsage, mapUsage } from '../../stats.ts';
 
 const APPEND = `
@@ -231,16 +231,23 @@ export function sdkBackend(o: { env?: Record<string, string> } = {}): AgentBacke
   const projectsDir = configDir === null ? defaultProjectsDir() : path.join(configDir, 'projects');
   const { listSessions, getSessionInfo, renameSession, deleteSession, getSessionMessages: messages, getSubagentMessages, listSubagents } = claudeSessions(configDir);
   const login = claudeLogin(undefined, o.env);
+  // the SDK names no folder for some sessions: the head of the transcript does
+  const cwd = (id: string) => cwdOf(id, projectsDir) ?? undefined;
   return {
     capabilities: { ...CLAUDE_CAPABILITIES, deleteSession: true },
-    projectsDir,
     ...(o.env ? { env: o.env } : {}),
+    idleCompactOff: () => offInClaudeSettings({ ...process.env, ...o.env }),
     warning: () => warning,
     login: (done) => login.start(done),
     loginCode: (code) => login.code(code),
     start: (s) => new SdkSession(s, projectsDir, o.env),
-    listSessions: () => listSessions({ limit: 300 }),
-    sessionInfo: async (id, dir) => (await getSessionInfo(id, { dir })) ?? null,
+    listSessions: async () => (await listSessions({ limit: 300 })).map((x) => ({ ...x, cwd: x.cwd || cwd(x.sessionId) })),
+    sessionInfo: async (id, dir) => {
+      const info = await getSessionInfo(id, { dir });
+      return info ? { ...info, cwd: info.cwd ?? cwd(id) } : null;
+    },
+    // the transcript may be gone (deleted in the CLI)
+    resumable: async (id) => transcriptExists(id, projectsDir),
     renameSession: (id, title) => renameSession(id, title),
     // the transcript and its subagents' folder; throws when no project has it
     deleteSession: (id) => deleteSession(id).catch((e: unknown) => {

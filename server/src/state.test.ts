@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { forgetSession, lastSession, saveSession, SecretError, serverStateDir, sharedHomeRefusal } from './state.ts';
+import { forgetLastSessions, lastSession, saveSession, SecretError, serverStateDir, sharedHomeRefusal } from './state.ts';
 
 let home: string;
 const prevHome = process.env.NOTA_BENE_HOME;
@@ -20,13 +20,14 @@ describe('state', () => {
     saveSession(serverStateDir(), '/p', 'abc');
     expect(lastSession(serverStateDir(), '/p')).toBe('abc');
   });
-  it('forgetSession drops every project whose last session it was, and only those', () => {
+  it('forgetLastSessions drops every project whose last session is one of them, in any case, and only those', () => {
     saveSession(serverStateDir(), '/p', 'gone');
-    saveSession(serverStateDir(), '/q', 'gone');
+    saveSession(serverStateDir(), '/q', 'GONE');
     saveSession(serverStateDir(), '/r', 'kept');
-    expect(forgetSession(serverStateDir(), 'gone')).toBe(2);
-    expect([lastSession(serverStateDir(), '/p'), lastSession(serverStateDir(), '/q'), lastSession(serverStateDir(), '/r')]).toEqual([undefined, undefined, 'kept']);
-    expect(forgetSession(serverStateDir(), 'gone')).toBe(0);
+    saveSession(serverStateDir(), '/s', 'also');
+    expect(forgetLastSessions(serverStateDir(), ['Gone', 'also'])).toBe(3);
+    expect(['/p', '/q', '/r', '/s'].map((p) => lastSession(serverStateDir(), p))).toEqual([undefined, undefined, 'kept', undefined]);
+    expect(forgetLastSessions(serverStateDir(), ['gone'])).toBe(0);
   });
   it('null deletes the entry', () => {
     saveSession(serverStateDir(), '/p', 'abc');

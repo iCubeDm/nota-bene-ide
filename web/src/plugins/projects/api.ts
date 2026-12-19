@@ -2,11 +2,11 @@
 // types (mirrored: the web does not import from server/), the polled list, and the move of this tab to another window.
 import { useEffect, useRef, useState } from 'react';
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
-import type { Interaction, InteractionAnswer, ProfileTag } from '@nota-bene/shared';
+import type { AgentProvider, Interaction, InteractionAnswer, ProfileTag } from '@nota-bene/shared';
 import { t, defineResource, repository, routes, toast, useResource, remotePage, type RootState, send } from '@/sdk';
 
 export type { ProfileTag };
-export type Provider = 'claude' | 'codex' | 'omp';
+export type Provider = AgentProvider;
 export type ProjectState = 'working' | 'waiting' | 'idle' | 'restarting' | 'silent';
 export type LastMessage = { role: 'user' | 'assistant'; text: string; at?: number };
 /** An agent's open ask, its input clipped (server/src/session/permissions.ts) */

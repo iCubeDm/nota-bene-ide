@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useT, useAppDispatch, useAppSelector, selectCapabilitiesKnown } from '@/sdk';
+import { useT, useAppDispatch, useAppSelector, selectCapabilities } from '@/sdk';
 import { backgroundTask, selectForeground, selectTaskControls, stopTask, type Task } from './slice.ts';
 
 /** How long the Stop button stays on "Stop?" before it goes back. */
@@ -64,7 +64,7 @@ export function BackgroundButton({ id, task, className = BTN, after }: { id: str
   const d = useAppDispatch();
   const controls = useAppSelector(selectTaskControls);
   const foreground = useForeground(id);
-  const background = useAppSelector(selectCapabilitiesKnown)?.taskBackground !== false;
+  const background = useAppSelector(selectCapabilities).taskBackground;
   if (!background || !controls || !foreground || !task.call) return null;
   const call = task.call;
   return (
