@@ -398,7 +398,11 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
           control: {
             exiting: () => exiting,
             stop: () => exitWith(0), // the launcher treats 0 as "stop" and unregisters the server
-            open: (b) => s.controlOpen(b),
+            // the launcher says why instead of starting a server for it (attach.ts OpenRefused)
+            open: (b) => s.controlOpen(b).catch((e: unknown) => {
+              if (e instanceof ProfileMissingError) return { status: 400, body: e.message };
+              throw e;
+            }),
           },
         }),
       },
@@ -530,14 +534,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
           && (b.session === undefined || a.session()?.toLowerCase() === String(b.session).toLowerCase()));
         if (have) return { status: 200, body: { agent: have.id, opened: false, ...shown(have) } };
       }
-      let backend: AgentBackend;
-      try {
-        backend = o.backends(provider, root);
-      } catch (e) {
-        // the launcher says why instead of starting a server for it (attach.ts OpenRefused)
-        if (e instanceof ProfileMissingError) return { status: 400, body: e.message };
-        throw e;
-      }
+      const backend = o.backends(provider, root); // ProfileMissingError: no agent for a folder whose profile is gone
       const target = await launchTarget({ dir: root, resume: b.session as string | undefined, fork: b.fork === true, new: b.mode === 'new' }, agentContext(provider).stateDir, backend);
       const id = await openAgent({ provider, cwd: root, backend, ...target });
       return { status: 200, body: { agent: id, opened: true, ...shown(agents.get(id)!) } };

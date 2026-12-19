@@ -3,7 +3,7 @@
 // open asks, oldest first, answered here (answerAsk); one of another server or computer has none and offers to open it.
 import { useState } from 'react';
 import type { InteractionAnswer } from '@nota-bene/shared';
-import { useT, ago, toast, useRegistry } from '@/sdk';
+import { useT, ago, toast, useRegistry, useAppDispatch } from '@/sdk';
 import { AgentIcon, PermissionCard } from '@/sdk/ui';
 import { answerAsk, enterProject, openStarter, PROVIDER_LABEL, useProjects, type RunningRow } from './api.ts';
 import { folderOf, STATE_KEY, Tile } from './Tile.tsx';
@@ -19,6 +19,7 @@ const btn = 'cursor-pointer rounded-md px-2.5 py-1 text-xs';
 
 export function Inbox() {
   const t = useT();
+  const d = useAppDispatch();
   const { data, reload } = useProjects(true);
   // the asks answered from here: gone at once, not when the next list comes (a second click would find them settled)
   const [sent, setSent] = useState<ReadonlySet<string>>(new Set());
@@ -40,8 +41,8 @@ export function Inbox() {
         <div className="flex flex-col items-start gap-2 text-sm text-muted-foreground">
           <p>{t('inboxEmpty')}</p>
           <div className="flex gap-2">
-            <button type="button" onClick={() => openStarter('open')} className={`${btn} border border-border text-foreground hover:bg-muted`}>{t('projOpenFolder')}</button>
-            <button type="button" onClick={() => openStarter('new')} className={`${btn} bg-primary text-primary-foreground hover:opacity-90`}>{t('projNew')}</button>
+            <button type="button" onClick={() => d(openStarter('open'))} className={`${btn} border border-border text-foreground hover:bg-muted`}>{t('projOpenFolder')}</button>
+            <button type="button" onClick={() => d(openStarter('new'))} className={`${btn} bg-primary text-primary-foreground hover:opacity-90`}>{t('projNew')}</button>
           </div>
         </div>
       )}
