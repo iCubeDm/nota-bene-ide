@@ -1,6 +1,6 @@
 // Where a comment on an edit's timeline is pinned, and how it keeps to its clip (issue 430).
 import type { CutAnchor, CutAnchorClip, FileSource } from '@nota-bene/shared';
-import { clipLength, clipTime, srcMoment, type Cut, type CutClip } from '@nota-bene/shared/cut';
+import { clipEnd, clipTime, srcMoment, type Cut, type CutClip } from '@nota-bene/shared/cut';
 
 const ms = (t: number) => Math.round(t * 1000) / 1000;
 
@@ -16,7 +16,7 @@ function clipOf(cut: Cut, c: CutClip, srcTime: number): CutAnchorClip {
 export function pinAnchor(cut: Cut, source: FileSource, playhead: number, sel: string | null): CutAnchor {
   const c = sel === null ? undefined : cut.clips.find((x) => x.id === sel);
   if (!c) return { kind: 'cut', source, time: ms(playhead) };
-  const on = playhead >= c.at && playhead < c.at + clipLength(c);
+  const on = playhead >= c.at && playhead < clipEnd(c);
   const time = ms(on ? playhead : c.at);
   return { kind: 'cut', source, time, clip: clipOf(cut, c, srcMoment(c, time)) };
 }
@@ -24,7 +24,7 @@ export function pinAnchor(cut: Cut, source: FileSource, playhead: number, sel: s
 /** Whether clip `c` holds `srcTime` of its source (from its start on the timeline, up to but not at its end). */
 const holds = (c: CutClip, srcTime: number) => {
   const t = clipTime(c, srcTime);
-  return t >= c.at - 1e-9 && t < c.at + clipLength(c) - 1e-9;
+  return t >= c.at - 1e-9 && t < clipEnd(c) - 1e-9;
 };
 
 /**
@@ -49,7 +49,7 @@ export function timeOf(a: CutAnchor, cut: Cut): number | undefined {
   if (!a.clip) return a.time;
   const c = clipFor(a, cut);
   if (!c) return undefined;
-  return ms(Math.min(c.at + clipLength(c), Math.max(c.at, clipTime(c, a.clip.srcTime))));
+  return ms(Math.min(clipEnd(c), Math.max(c.at, clipTime(c, a.clip.srcTime))));
 }
 
 /** How a comment stands in `cut`: on its clip ('ok'; also a moment of the timeline), its moment trimmed out of the clip, or the clip gone. */
