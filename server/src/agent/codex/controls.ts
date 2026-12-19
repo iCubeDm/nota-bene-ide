@@ -1,5 +1,5 @@
 import { CODEX_MODES, EFFORT_LEVELS, type AgentCapabilities, type AgentEffort as EffortLevel, type Interaction, type InteractionAnswer, type AgentMode as Mode, type ModelOption, type Stats } from '@nota-bene/shared';
-import type { RpcRequest } from './rpc.ts';
+import type { RpcRequest } from '../stdioRpc.ts';
 import type { ProviderStartOptions as StartOptions } from '../types.ts';
 import { array, record, string } from './map.ts';
 import { validateForm } from '../form.ts';

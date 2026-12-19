@@ -8,7 +8,7 @@ import path from 'node:path';
 import { EventHub } from './hub.ts';
 import { httpHandler } from './http.ts';
 import { fileRoutes } from './fileRoutes.ts';
-import { clearSourceCache, listSources } from './git.ts';
+import { clearSourceCache, clearStatusCache, listSources } from './git.ts';
 import { branchInfo, commitFileOf, commitOf, diffOf, fileOf, logOf } from './vcs.ts';
 
 const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
@@ -51,7 +51,7 @@ afterAll(async () => {
   await new Promise((r) => server.close(r));
   fs.rmSync(dir, { recursive: true, force: true });
 });
-beforeEach(() => clearSourceCache());
+beforeEach(() => { clearSourceCache(); clearStatusCache(); });
 
 describe('the range', () => {
   it('a folder shows what is not committed by default, untracked files too, and no commits', async () => {
@@ -81,6 +81,14 @@ describe('the range', () => {
       clearSourceCache();
       expect(await diffOf(root, await src('ref:agent/hop'), 'BASE')).toMatchObject({ base: 'feature/parent', how: 'reflog' });
     } finally { git(stacked, 'checkout', '-q', 'agent/stacked'); git(root, 'branch', '-D', 'agent/hop'); }
+  });
+
+  it('a branch made outside a moment ago is the one shown, not the cached one', async () => {
+    expect(await diffOf(stacked, 'here', 'BASE')).toMatchObject({ branch: 'agent/stacked' });
+    git(stacked, 'checkout', '-q', '-b', 'agent/fresh');
+    try {
+      expect(await diffOf(stacked, 'here', 'BASE')).toMatchObject({ branch: 'agent/fresh', base: 'agent/stacked' });
+    } finally { git(stacked, 'checkout', '-q', 'agent/stacked'); git(root, 'branch', '-D', 'agent/fresh'); clearSourceCache(); }
   });
 
   it('a clean folder shows nothing by default', async () => {
@@ -202,6 +210,14 @@ describe('around an agent', () => {
     } finally { fs.rmSync(lock); git(root, 'checkout', '-q', '--', 'a.md'); }
   });
 
+  it('a new file is a change in the branch list, as in the header, whatever the config hides', async () => {
+    git(root, 'config', 'status.showUntrackedFiles', 'no');
+    write(path.join(root, 'new.md'), 'n\n');
+    try {
+      expect((await branchInfo(root)).find((b) => b.id === 'here')).toMatchObject({ dirty: true });
+    } finally { git(root, 'config', '--unset', 'status.showUntrackedFiles'); fs.rmSync(path.join(root, 'new.md')); }
+  });
+
   it('a repository config runs nothing through a diff', async () => {
     git(root, 'config', 'diff.external', 'false');
     write(path.join(root, 'a.md'), 'dirty\n');
@@ -251,6 +267,17 @@ describe('edges', () => {
     try {
       await expect(diffOf(root, await src('ref:agent/one'), 'BASE')).rejects.toThrow();
     } finally { process.env.PATH = was; }
+  });
+
+  it('a tag named like a branch does not rename the branch', async () => {
+    git(root, 'tag', 'main');
+    git(root, 'tag', 'feature/parent');
+    try {
+      const d = await diffOf(root, 'here', null);
+      expect(d).toMatchObject({ branch: 'main' });
+      expect(d.repo && d.candidates).toContain('feature/parent');
+      expect(await diffOf(root, await src('ref:agent/stacked'), 'BASE')).toMatchObject({ base: 'feature/parent', how: 'reflog' });
+    } finally { git(root, 'tag', '-d', 'main', 'feature/parent'); }
   });
 
   it('an empty untracked file has no hunk', async () => {
