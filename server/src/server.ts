@@ -30,6 +30,7 @@ import { updater } from './updater.ts';
 import { runtimeDir } from './runtime.ts';
 import { hostClient } from './dictation/hostClient.ts';
 import type { PairOutcome, RemoteKeeper } from './remote/keeper.ts';
+import { remoteRoutes } from './remote/routes.ts';
 import { CHALLENGE_RE, accessToken, authenticated, isNonce, loginCredential, loginRoute, newNonce, proofFor } from './auth.ts';
 
 // Process-wide handlers are registered once.
@@ -325,14 +326,14 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
         if (!(e instanceof ProfileMissingError)) throw e;
         return report('agents', e);
       }
-      const target = o.last ? launchTarget({ dir: o.cwd, native: agent.provider !== 'claude' }, agent.stateDir, backend.projectsDir)
+      const target = o.last ? await launchTarget({ dir: o.cwd }, agent.stateDir, backend)
         : { ...(o.resume ? { resume: o.resume } : {}), ...(o.fork ? { fork: true } : {}) };
       await openAgent({ provider: agent.provider, cwd: o.cwd, backend, ...target, ...(o.id ? { id: o.id } : {}) });
     };
     /** an agent back under its id on its session (or the folder's last; `fresh`: a new one), under the folder's profile of now */
     const resume = async (k: { id: string; provider: AgentProvider; root: string; session?: string | null; fresh?: boolean }) => {
       const backend = o.backends(k.provider, k.root);
-      const target = launchTarget({ dir: k.root, ...(k.fresh ? { new: true } : k.session ? { resume: k.session } : {}), native: k.provider !== 'claude' }, agentContext(k.provider).stateDir, backend.projectsDir);
+      const target = await launchTarget({ dir: k.root, ...(k.fresh ? { new: true } : k.session ? { resume: k.session } : {}) }, agentContext(k.provider).stateDir, backend);
       await openAgent({ provider: k.provider, cwd: k.root, backend, id: k.id, ...target });
     };
     /** the opens one at a time (s.controlOpen), and the stops of a profile change in the same line */
@@ -390,6 +391,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       extra: {
         // the switcher's, the starter's: the home page lists the projects and opens them (issue 639)
         ...projectRoutes({ hub: homeHub, port: () => s.port(), self: s.self, profiles, ...(o.remote ? { computers: () => o.remote!.computers() } : {}) }),
+        ...remoteRoutes({ hub: homeHub, keeper: o.remote }), // `nota-bene remote` (remote/cli.ts)
         ...s.profileRoutes(homeHub),
         '/control/': controlRoute({
           hub: homeHub,
@@ -468,7 +470,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       keeper.on('state', remoteState);
       keeper.on('pair', remotePair);
       keeper.on('warn', remoteWarn);
-      keeper.start();
+      keeper.start(port);
     }
 
     close = () => (closing ??= (async () => {
@@ -478,7 +480,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       restart.stop();
       hostClient.close(); // the Whisper host drops this window's jobs
       if (keeper) {
-        keeper.stop(); // the connector goes on for the other windows
+        keeper.stop(); // before the port closes: another server takes remote access over
         keeper.off('state', remoteState);
         keeper.off('pair', remotePair);
         keeper.off('warn', remoteWarn);
@@ -536,7 +538,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
         if (e instanceof ProfileMissingError) return { status: 400, body: e.message };
         throw e;
       }
-      const target = launchTarget({ dir: root, resume: b.session as string | undefined, fork: b.fork === true, new: b.mode === 'new', native: provider !== 'claude' }, agentContext(provider).stateDir, backend.projectsDir);
+      const target = await launchTarget({ dir: root, resume: b.session as string | undefined, fork: b.fork === true, new: b.mode === 'new' }, agentContext(provider).stateDir, backend);
       const id = await openAgent({ provider, cwd: root, backend, ...target });
       return { status: 200, body: { agent: id, opened: true, ...shown(agents.get(id)!) } };
     };

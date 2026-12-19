@@ -62,10 +62,9 @@ export class DraftStore {
     this.pending = EMPTY;
   }
 
-  /** A deleted session: its draft goes. */
+  /** A deleted session: its value not written yet goes (its file is sessionData.ts's). */
   forget(sessionId: string): void {
     this.unwritten.delete(sessionId);
-    fs.rmSync(this.file(sessionId), { force: true });
   }
 
   /** Writes every value not written yet; one that fails stays in memory and the error is thrown. */

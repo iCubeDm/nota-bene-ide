@@ -99,6 +99,7 @@ function scripted() {
     listSessions: async () => [],
     renameSession: async () => {},
     sessionInfo: async () => null,
+    resumable: async () => true,
     subagent: async () => null,
     history: async () => [],
     start: () => {

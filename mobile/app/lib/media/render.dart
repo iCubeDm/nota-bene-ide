@@ -11,9 +11,6 @@ import 'package:nb_protocol/nb_protocol.dart';
 
 import 'shapes.dart';
 
-/// the largest mark image the server takes (`MARK_MAX_BYTES`)
-const markMaxBytes = 25 * 1024 * 1024;
-
 /// the agent's picture: its longest edge and its size before it turns to JPEG (`IMG_EDGE`, `IMG_BYTES`)
 const imgEdge = 1568;
 const imgBytes = 3500000;

@@ -41,11 +41,12 @@ export const remoteSlice = createSlice({
 export const { clearPair } = remoteSlice.actions;
 export const selectRemote = (s: RootState): RemoteSlice => s.remote;
 
-export type Indicator = 'off' | 'connecting' | 'online' | 'trouble';
+export type Indicator = 'off' | 'connecting' | 'online' | 'trouble' | 'elsewhere';
 
 /** What the header dot says. */
 export function indicator(s: RemoteState | null): Indicator {
+  if (s?.elsewhere) return 'elsewhere';
   if (!s || !s.configured || !s.enabled) return 'off';
-  if (s.lastError || s.startFailed) return 'trouble';
+  if (s.lastError || s.startError) return 'trouble';
   return s.online ? 'online' : 'connecting';
 }
