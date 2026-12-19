@@ -718,15 +718,14 @@ describe('nota-bene launcher', () => {
   }, 30000);
 
   it.each([
-    ['its owner is dead', (lock: string) => fs.writeFileSync(path.join(lock, 'pid'), String(deadPid()))],
+    ['its owner is dead', (lock: string) => fs.writeFileSync(lock, String(deadPid()))],
     ['it is older than 60 s', (lock: string) => {
-      fs.writeFileSync(path.join(lock, 'pid'), String(process.pid)); // alive, but stuck
+      fs.writeFileSync(lock, String(process.pid)); // alive, but stuck
       const old = (Date.now() - 61_000) / 1000;
-      fs.utimesSync(path.join(lock, 'pid'), old, old);
       fs.utimesSync(lock, old, old);
     }],
   ])('a stale launch lock (%s) is broken', async (_, make) => {
-    fs.mkdirSync(launchLock(), { recursive: true });
+    fs.mkdirSync(path.dirname(launchLock()), { recursive: true });
     make(launchLock());
     const t0 = Date.now();
     const r = launch(['--detach']);
@@ -736,9 +735,9 @@ describe('nota-bene launcher', () => {
     expect(fs.existsSync(launchLock())).toBe(false);
   }, 20000);
 
-  it.each(['', 'garbage'])('a fresh lock with a pid file of %j is held, not taken for dead', async (content) => {
-    fs.mkdirSync(launchLock(), { recursive: true });
-    fs.writeFileSync(path.join(launchLock(), 'pid'), content);
+  it.each(['', 'garbage'])('a fresh lock holding %j is held, not taken for dead', async (content) => {
+    fs.mkdirSync(path.dirname(launchLock()), { recursive: true });
+    fs.writeFileSync(launchLock(), content);
     const saved = process.env.NOTA_BENE_HOME;
     process.env.NOTA_BENE_HOME = home;
     try {
@@ -746,7 +745,7 @@ describe('nota-bene launcher', () => {
       const release = await acquireLaunchLock(300);
       expect(Date.now() - t0).toBeGreaterThanOrEqual(300); // waited, then went on unguarded
       release();
-      expect(fs.readFileSync(path.join(launchLock(), 'pid'), 'utf8')).toBe(content); // not ours: untouched
+      expect(fs.readFileSync(launchLock(), 'utf8')).toBe(content); // not ours: untouched
     } finally {
       if (saved === undefined) delete process.env.NOTA_BENE_HOME;
       else process.env.NOTA_BENE_HOME = saved;
@@ -1125,7 +1124,7 @@ describe('web/dist freshness', () => {
   it('a held build lock is waited for, then taken as stale: it builds anyway and leaves no lock', () => {
     const r = repo();
     const lock = buildLock(r);
-    fs.mkdirSync(lock, { recursive: true });
+    fs.writeFileSync(lock, '');
     try {
       const marker = path.join(tmp, 'built');
       const t0 = Date.now();
@@ -1134,11 +1133,24 @@ describe('web/dist freshness', () => {
       expect(fs.existsSync(marker)).toBe(true);
       // a lock we did not take is not ours to remove
       expect(fs.existsSync(lock)).toBe(true);
-      fs.rmSync(lock, { recursive: true });
+      fs.rmSync(lock);
       ensureBuild(r, { ...process.env, NOTA_BENE_BUILD_CMD: NOOP }, 'ignore', 300);
       expect(fs.existsSync(lock)).toBe(false);
     } finally {
       fs.rmSync(lock, { recursive: true, force: true });
+    }
+  });
+
+  it.each([false, true])('a build lock taken over during the build is not removed by its first owner (async: %s)', async (async) => {
+    const r = repo();
+    const lock = buildLock(r);
+    const env = { ...process.env, NOTA_BENE_BUILD_CMD: `printf theirs > '${lock}'` };
+    try {
+      if (async) await ensureBuildAsync(r, env, 'ignore', 300).done;
+      else ensureBuild(r, env, 'ignore', 300);
+      expect(fs.readFileSync(lock, 'utf8')).toBe('theirs');
+    } finally {
+      fs.rmSync(lock, { force: true });
     }
   });
 });
@@ -1148,10 +1160,7 @@ describe('a build lock of a dead owner (gh-275)', () => {
     const r = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))'], { encoding: 'utf8' });
     return Number(r.stdout);
   };
-  const lockedBy = (lock: string, pid: number) => {
-    fs.mkdirSync(lock, { recursive: true });
-    fs.writeFileSync(path.join(lock, 'pid'), String(pid));
-  };
+  const lockedBy = (lock: string, pid: number) => fs.writeFileSync(lock, String(pid));
   const mk = () => {
     const r = path.join(tmp, 'deadlock-repo');
     fs.mkdirSync(path.join(r, 'web/src'), { recursive: true });
@@ -1194,7 +1203,7 @@ describe('a build lock of a dead owner (gh-275)', () => {
   it('a lock with no pid (or a reused one) is broken once older than the stale limit', () => {
     const r = mk();
     const lock = buildLock(r);
-    fs.mkdirSync(lock, { recursive: true });
+    fs.writeFileSync(lock, '');
     const old = (Date.now() - 120_000) / 1000;
     fs.utimesSync(lock, old, old);
     try {

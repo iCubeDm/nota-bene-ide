@@ -147,6 +147,12 @@ describe('runtime store', () => {
     expect(fs.existsSync(lockFile())).toBe(true);
   });
 
+  it('a lock that cannot be read is not broken', async () => {
+    fs.mkdirSync(lockFile(), { recursive: true }); // EISDIR, as an unreadable file would be
+    expect(await install('1.7.0')).toBe('running');
+    expect(fs.statSync(lockFile()).isDirectory()).toBe(true);
+  });
+
   it('a hung npm is killed after the timeout and the install fails', async () => {
     const f = path.join(home, 'slow-npm.mjs');
     fs.writeFileSync(f, `#!${process.execPath}\nsetTimeout(() => {}, 60000);\n`, { mode: 0o755 });
