@@ -8,6 +8,7 @@ import { readCapped, refuseTooLarge } from './attachments.ts';
 import { writeAtomic } from './atomicFile.ts';
 import { reportError } from './errors.ts';
 import type { EventHub } from './hub.ts';
+import { only, text } from './http.ts';
 import { samePath } from './platform.ts';
 
 /**
@@ -210,11 +211,6 @@ export class MarkFiles {
   }
 }
 
-function plain(res: ServerResponse, status: number, body: string, headers: Record<string, string> = {}): void {
-  res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', ...headers });
-  res.end(body);
-}
-
 /**
  * `POST /marks/<id>/<frame.jpg|layer.png|mask.png>` (body = the bytes, Content-Type matching the name) and `DELETE /marks/<id>`,
  * both 204. Host and Origin are checked by httpHandler (any non-GET needs an allowed Origin). The path is not decoded:
@@ -227,9 +223,9 @@ export function markRoutes(
 ): Record<string, RequestListener> {
   // the details (absolute paths) go to the log and the toast, never into the response body
   const fail = (res: ServerResponse, e: unknown, body: string) => {
-    if (e instanceof MarkError) return plain(res, e.status, e.message);
+    if (e instanceof MarkError) return text(res, e.status, e.message);
     if (hub) reportError(hub, '/marks', e);
-    if (!res.headersSent) plain(res, 500, body);
+    if (!res.headersSent) text(res, 500, body);
     else res.destroy();
   };
   /** A sent comment keeps its files (as in CommentStore.merge): a late cancel or upload must not change them. */
@@ -237,9 +233,9 @@ export function markRoutes(
   return {
     // `POST /snapshot` (issue 764): a PNG of an HTML page; 200 `{ path }`, the project path it is kept at
     '/snapshot': (req, res) => {
-      if (req.method !== 'POST') return plain(res, 405, 'method not allowed', { allow: 'POST' });
+      if (!only('POST', req, res)) return;
       const type = (req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
-      if (type !== 'image/png') return plain(res, 415, 'a snapshot must be image/png');
+      if (type !== 'image/png') return text(res, 415, 'a snapshot must be image/png');
       void (async () => {
         try {
           const bytes = await readCapped(req, MARK_MAX_BYTES);
@@ -257,10 +253,10 @@ export function markRoutes(
       const parts = (req.url ?? '').split('?')[0]!.slice('/marks/'.length).split('/');
       const [id, name] = parts;
       if (parts.length === 1) {
-        if (req.method !== 'DELETE') return plain(res, 405, 'method not allowed', { allow: 'DELETE' });
-        if (!MARK_ID.test(id!)) return plain(res, 404, 'not found');
+        if (!only('DELETE', req, res)) return;
+        if (!MARK_ID.test(id!)) return text(res, 404, 'not found');
         try {
-          if (sent(id!)) return plain(res, 409, 'the comment is sent');
+          if (sent(id!)) return text(res, 409, 'the comment is sent');
           marks.remove(id!);
         } catch (e) {
           return fail(res, e, 'cannot remove mark');
@@ -269,17 +265,17 @@ export function markRoutes(
         res.end();
         return;
       }
-      if (parts.length !== 2) return plain(res, 404, 'not found');
-      if (req.method !== 'POST') return plain(res, 405, 'method not allowed', { allow: 'POST' });
-      if (!MARK_ID.test(id!) || !isMarkName(name!)) return plain(res, 404, 'not found');
+      if (parts.length !== 2) return text(res, 404, 'not found');
+      if (!only('POST', req, res)) return;
+      if (!MARK_ID.test(id!) || !isMarkName(name!)) return text(res, 404, 'not found');
       const type = (req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
-      if (type !== NAMES[name].type) return plain(res, 415, `${name} must be ${NAMES[name].type}`);
+      if (type !== NAMES[name].type) return text(res, 415, `${name} must be ${NAMES[name].type}`);
       void (async () => {
         try {
           const bytes = await readCapped(req, MARK_MAX_BYTES);
           if (bytes === null) return refuseTooLarge(req, res, 'mark too large');
           // checked after the body: the send may land while it uploads
-          if (sent(id!)) return plain(res, 409, 'the comment is sent');
+          if (sent(id!)) return text(res, 409, 'the comment is sent');
           marks.write(id!, name, bytes);
           res.writeHead(204);
           res.end();

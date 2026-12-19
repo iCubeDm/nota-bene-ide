@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useT, selectBusy, selectConn, useAppDispatch, useAppSelector, useRegistry, keysLabel, modKey, withKey, chat, sendCount, sendWaiting, nextMode, pickMode, selectCapabilities, selectMode, selectSuggestion, selectSwitching, selectOldServer, draggedPaths, useSeekStep, insertPaths, hasFiles, ComposerFieldContext, addImage, selectBuilding, selectImages, selectUploading, uploadFinished, uploadStarted, PLAYER_HELP, useService, pageVisible, type Field } from '@/sdk';
+import { useT, selectBusy, selectConn, useAppDispatch, useAppSelector, useRegistry, keysLabel, modKey, withKey, chat, sendCount, sendWaiting, nextMode, pickMode, selectCapabilities, selectMode, selectSuggestion, selectSwitching, selectOldServer, draggedPaths, useSeekStep, insertPaths, hasFiles, ComposerFieldContext, addImage, selectBuilding, selectImages, selectUploading, uploadFinished, uploadStarted, PLAYER_HELP, useService, pageVisible, useNote, type Field } from '@/sdk';
 import { Button, MessageInput, MicButton, SendIcon, Slots, Tooltip, TooltipContent, TooltipTrigger } from '@/sdk/ui';
 import { SlashPicker } from './SlashPicker.tsx';
 import { selectShellMode } from './shellMode.ts';
@@ -38,7 +38,6 @@ export function Composer() {
   const shellMode = useAppSelector(selectShellMode); // a one-line draft that starts with `!` is a shell command: Enter runs it
   const showSug = !!suggestion && !text && !busy && !switching;
   const [failed, setFailed] = useState(false);
-  const [note, setNote] = useState('');
   const [dropping, setDropping] = useState(false);
   // Cmd/Ctrl+Enter while the agent works would interrupt it: the first press only asks, a second one (or the button) confirms
   const [askForce, setAskForce] = useState(false);
@@ -61,14 +60,8 @@ export function Composer() {
   const [setup, setSetup] = useState(false);
   const micBox = useRef<HTMLSpanElement>(null);
   useEffect(() => { if (whisper) setSetup(false); }, [whisper]);
-  const noteTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // the same status spot as "offline": a short-lived note (imgFail / fileFail)
-  const flash = (msg: string) => {
-    setNote(msg);
-    clearTimeout(noteTimer.current);
-    noteTimer.current = setTimeout(() => setNote(''), 3000);
-  };
-  useEffect(() => () => clearTimeout(noteTimer.current), []);
+  const [note, flash] = useNote(3000);
   const rec = useRecorder({
     preview: true,
     notify: flash,

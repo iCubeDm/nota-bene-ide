@@ -5,6 +5,7 @@ import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http
 import { reportError } from './errors.ts';
 import { writeAtomic } from './atomicFile.ts';
 import type { EventHub } from './hub.ts';
+import { text } from './http.ts';
 import { readCapped, refuseTooLarge } from './attachments.ts';
 
 // A picture per project folder, set from the phone: the phone resizes to 256x256 before it uploads, so this cap is generous.
@@ -135,11 +136,6 @@ export class ProjectIconStore {
   }
 }
 
-function plain(res: ServerResponse, status: number, body: string, headers: Record<string, string> = {}): void {
-  res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', ...headers });
-  res.end(body);
-}
-
 /**
  * `/project-icon` (protocol 15), key tier like every route: GET/HEAD the picture of the window's project folder (404 when
  * none, the version as its ETag), PUT raw png/jpeg/webp bytes (answers `{icon: version}`), DELETE (204, idempotent).
@@ -157,7 +153,7 @@ export function projectIconRoutes(o: {
   const route = o.path ?? '/project-icon';
   const fail = (req: IncomingMessage, res: ServerResponse, e: unknown) => {
     if (o.hub) reportError(o.hub, req.url ?? route, e);
-    if (!res.headersSent) plain(res, 500, e instanceof Error ? e.message : String(e));
+    if (!res.headersSent) text(res, 500, e instanceof Error ? e.message : String(e));
     else res.destroy();
   };
   return {
@@ -166,11 +162,11 @@ export function projectIconRoutes(o: {
       let root: string;
       try {
         const r = o.root(req);
-        if (r === null) return plain(res, 404, 'not found');
+        if (r === null) return text(res, 404, 'not found');
         root = r;
         if (method === 'GET' || method === 'HEAD') {
           const found = o.store.get(root);
-          if (!found) return plain(res, 404, 'not found');
+          if (!found) return text(res, 404, 'not found');
           const etag = `"${found.version}"`;
           const headers = {
             etag,
@@ -192,17 +188,17 @@ export function projectIconRoutes(o: {
           res.writeHead(204);
           return void res.end();
         }
-        if (method !== 'PUT') return plain(res, 405, 'method not allowed', { allow: 'GET, HEAD, PUT, DELETE' });
+        if (method !== 'PUT') return text(res, 405, 'method not allowed', { allow: 'GET, HEAD, PUT, DELETE' });
       } catch (e) {
         return fail(req, res, e);
       }
       const declared = (req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
-      if (!(declared in EXT)) return plain(res, 415, 'unsupported media type');
+      if (!(declared in EXT)) return text(res, 415, 'unsupported media type');
       void (async () => {
         try {
           const bytes = await readCapped(req, MAX_ICON_BYTES);
           if (bytes === null) return refuseTooLarge(req, res, 'icon too large');
-          if (sniffIcon(bytes) !== declared) return plain(res, 415, 'the bytes are not the declared image type');
+          if (sniffIcon(bytes) !== declared) return text(res, 415, 'the bytes are not the declared image type');
           const icon = o.store.put(root, bytes, declared as IconType);
           o.changed?.(root, icon);
           res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });

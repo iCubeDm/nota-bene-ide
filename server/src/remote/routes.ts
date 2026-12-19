@@ -4,17 +4,13 @@
 // as every route; a paired device never reaches them (device.ts goodPath).
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import type { EventHub } from '../hub.ts';
+import { json } from '../http.ts';
 import { reportError } from '../errors.ts';
 import { NotRunning, type RemoteKeeper } from './keeper.ts';
 import { Refusal } from './store.ts';
 import { AGENT_ID } from '@nota-bene/shared';
 
 const MAX_BODY = 16 * 1024;
-
-function json(res: ServerResponse, status: number, body: unknown): void {
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-  res.end(JSON.stringify(body));
-}
 
 async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];

@@ -1,4 +1,4 @@
-import type { RequestListener, ServerResponse } from 'node:http';
+import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
@@ -19,9 +19,23 @@ const TYPES: Record<string, string> = {
   '.map': 'application/json; charset=utf-8',
 };
 
-function text(res: ServerResponse, status: number, body: string, headers: Record<string, string> = {}): void {
+export const NO_STORE = { 'cache-control': 'no-store' };
+
+export function text(res: ServerResponse, status: number, body: string, headers: Record<string, string> = {}): void {
   res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', ...headers });
   res.end(body);
+}
+
+export function json(res: ServerResponse, status: number, body: unknown): void {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(body));
+}
+
+/** Whether `req` came with `method` (a GET route takes HEAD too); any other method is answered 405 with its Allow. */
+export function only(method: string, req: IncomingMessage, res: ServerResponse): boolean {
+  if (req.method === method || (method === 'GET' && req.method === 'HEAD')) return true;
+  text(res, 405, 'method not allowed', { allow: method === 'GET' ? 'GET, HEAD' : method });
+  return false;
 }
 
 function statFile(p: string): fs.Stats | null {
@@ -125,10 +139,7 @@ export function httpHandler(o: {
         return;
       }
 
-      if (req.method !== 'GET' && req.method !== 'HEAD') {
-        text(res, 405, 'method not allowed', { allow: 'GET, HEAD' });
-        return;
-      }
+      if (!only('GET', req, res)) return;
 
       if (rawPath === '/info') {
         const body = JSON.stringify(o.info());

@@ -10,7 +10,7 @@ import { hubs, startAgent, type Agent, type Shared } from './agent.ts';
 import { reportError } from './errors.ts';
 import { ProjectIconStore } from './projectIcon.ts';
 import { EventHub, type EmitInput } from './hub.ts';
-import { agentPrefix, httpHandler, isAllowedHost, pathOf } from './http.ts';
+import { agentPrefix, httpHandler, isAllowedHost, json, NO_STORE, pathOf, text } from './http.ts';
 import type { IdleConfig } from './idle.ts';
 import { launchTarget } from './sessions.ts';
 import { ProfileMissingError, ProfileStore, type ProfileId } from './profiles.ts';
@@ -192,15 +192,10 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
     // GET /hello?c=<hex>: the one thing a helper may ask before it trusts a port. Answers only the proof that this server holds the
     // token for the port it is bound to and the given challenge: no root, no state, nothing to replay (the port is in the proof)
     const helloRoute: http.RequestListener = (req, res) => {
-      const plain = (status: number, body: string) => {
-        res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
-        res.end(body);
-      };
-      if (req.method !== 'GET') return plain(405, 'method not allowed');
+      if (req.method !== 'GET') return text(res, 405, 'method not allowed', NO_STORE);
       const c = new URL(req.url ?? '/', 'http://x').searchParams.get('c') ?? '';
-      if (token === null || !CHALLENGE_RE.test(c)) return plain(400, 'bad request');
-      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-      res.end(JSON.stringify({ proof: proofFor(token, ownPort, nonce, c), n: nonce }));
+      if (token === null || !CHALLENGE_RE.test(c)) return text(res, 400, 'bad request', NO_STORE);
+      json(res, 200, { proof: proofFor(token, ownPort, nonce, c), n: nonce });
     };
     const s: Shared = {
       o, audit, ...(authorize ? { authorize } : {}), allowedHosts, allowedOrigins, open: { '/auth': authRoute, '/hello': helloRoute }, control,
@@ -398,7 +393,11 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
           control: {
             exiting: () => exiting,
             stop: () => exitWith(0), // the launcher treats 0 as "stop" and unregisters the server
-            open: (b) => s.controlOpen(b),
+            // the launcher says why instead of starting a server for it (attach.ts OpenRefused)
+            open: (b) => s.controlOpen(b).catch((e: unknown) => {
+              if (e instanceof ProfileMissingError) return { status: 400, body: e.message };
+              throw e;
+            }),
           },
         }),
       },
@@ -421,8 +420,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       const wait = reopened(req);
       if (wait) return void wait.then(() => serve(req, res));
       // the Host check before any answer that depends on the agents there are
-      res.writeHead(isAllowedHost(req.headers.host, allowedHosts) ? 404 : 403, { 'content-type': 'text/plain; charset=utf-8' });
-      res.end('no such agent');
+      text(res, isAllowedHost(req.headers.host, allowedHosts) ? 404 : 403, 'no such agent');
     });
     // the socket is `/ws`, at the top or under an agent's prefix; anything else is no upgrade of ours
     server.on('upgrade', function upgrade(req, socket, head) {
@@ -530,14 +528,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
           && (b.session === undefined || a.session()?.toLowerCase() === String(b.session).toLowerCase()));
         if (have) return { status: 200, body: { agent: have.id, opened: false, ...shown(have) } };
       }
-      let backend: AgentBackend;
-      try {
-        backend = o.backends(provider, root);
-      } catch (e) {
-        // the launcher says why instead of starting a server for it (attach.ts OpenRefused)
-        if (e instanceof ProfileMissingError) return { status: 400, body: e.message };
-        throw e;
-      }
+      const backend = o.backends(provider, root); // ProfileMissingError: no agent for a folder whose profile is gone
       const target = await launchTarget({ dir: root, resume: b.session as string | undefined, fork: b.fork === true, new: b.mode === 'new' }, agentContext(provider).stateDir, backend);
       const id = await openAgent({ provider, cwd: root, backend, ...target });
       return { status: 200, body: { agent: id, opened: true, ...shown(agents.get(id)!) } };

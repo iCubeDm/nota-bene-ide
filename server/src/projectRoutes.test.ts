@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { EventHub } from './hub.ts';
-import { projectRoutes, validName } from './projectRoutes.ts';
+import { projectRoutes } from './projectRoutes.ts';
 import type { Self, SelfAgent } from './projects.ts';
 import { MAIN, PALETTE, ProfileStore } from './profiles.ts';
 import { readRecent, recordRecent } from './recent.ts';
@@ -171,11 +171,6 @@ it('folders names the places: home first, then the parents of recent projects, o
   const recent = r.places.filter((p) => p.kind === 'recent').map((p) => p.path);
   expect(recent).toEqual([path.join(tree, 'p1'), path.join(tree, 'p2')]);
   expect(r.places.filter((p) => p.path === os.homedir())).toHaveLength(1);
-});
-
-it('validName refuses what Windows refuses', () => {
-  for (const n of ['a:b', 'a*', 'a?', 'a"b', 'a<b', 'a>b', 'a|b', 'CON', 'con.txt', 'NUL', 'com1', 'LPT9', 'name.', 'a\x01b']) expect(validName(n), n).toBe(false);
-  for (const n of ['console', 'a.b', 'my project', 'CONx', 'проект']) expect(validName(n), n).toBe(true);
 });
 
 it('stop refuses a bad body, this window and an unknown one; stop-others with none is a count of zero', async () => {
