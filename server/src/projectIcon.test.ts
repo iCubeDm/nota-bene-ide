@@ -74,7 +74,7 @@ describe('ProjectIconStore robustness', () => {
     }
   });
 
-  // macOS and Linux keep the JS realpath key, as before Windows support
+  // macOS and Linux keep the JS realpath key
   it.runIf(process.platform === 'win32')('Windows: the key is the native real path: another spelling of the case of the same folder finds the icon', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nb-icon-root-'));
     try {

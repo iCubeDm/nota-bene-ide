@@ -53,10 +53,7 @@ export function trackedCommand(text: string, list: readonly SlashCommand[]): 'co
 }
 
 /**
- * The façade (R-M7-11): it wires the parts under ./session/ and owns the pump, the switch procedure and the command
- * hand-over. Phase: live/switching/closed. TurnLedger: every send, the turn facts. PermissionBroker: the open asks.
- * TitleTracker: the title. AgentSlot: agent, loop, generation. SessionIdentity: id, root, model, fork, `session`.
- * ModeKeeper: the mode. ModelKeeper: the model and effort. SendQueue: the user's sends in order. See the M7-11 report for the old-flag owners.
+ * Wires the parts in ./session/; owns the pump, the switch and the command hand-over.
  * The one cycle, titles ⇄ who: TitleTracker.onChange → who.announce() (an emit), and who's `title` option reads
  * titles.title (read-only); neither calls back into the other's state changes.
  */
@@ -97,10 +94,10 @@ export async function createSessionManager(o: SessionOptions): Promise<SessionMa
     onError: report,
     phase: () => phase.kind,
   });
-  // `! cmd` runs (protocol 11): outside the agent and the turn ledger; the root is read per run, a switch moves it
+  // `! cmd` runs: outside the agent and the turn ledger; the root is read per run, a switch moves it
   const shell = new ShellRunner({ emit: (ev, opt) => hub.emit(ev, opt), root: () => who.root, report, ...(backend.env ? { agentEnv: backend.env } : {}), ...(o.shell ?? {}) });
   const queue = new SendQueue({ gen: () => slot.gen, agent: () => slot.ensure(), running: (id) => turns.running(id), isCurrent: (a) => slot.agent === a, interruptMs: o.interruptTimeoutMs ?? INTERRUPT_TIMEOUT_MS, report, fail: (e, id) => failTurn(e, id), drop: (id) => dropSend(id) });
-  /** A send not yet answered, a waiting permission, or a switch in progress (R-M4-4); `closed` is not part of it. */
+  /** A send not yet answered, a waiting permission, or a switch in progress; `closed` is not part of it. */
   const busy = () => phase.switching || activity(turns, permissions) !== 'idle';
   const stats = new StatsService({
     session: () => (backend.capabilities.usage ? slot.agent : null), // no usage: no meters, nothing asked of the agent
@@ -188,13 +185,13 @@ export async function createSessionManager(o: SessionOptions): Promise<SessionMa
         break;
     }
     hub.emit({ kind: 'agent', e });
-    if (e.t === 'compacted') archive.cut(); // after the emit: the boundary stays, first, in the history (R-M7-2)
+    if (e.t === 'compacted') archive.cut(); // after the emit: the boundary stays, first, in the history
     stats.onAgent(e);
     // the CLI can change the mode itself (plan approval, its own keys): follow it, but only on a real change
     if (e.t === 'mode') modes.adopt(e.mode, who.root);
   }
 
-  /** main-thread output with no send waiting: the agent started a turn itself (#102); busy until its turn-end */
+  /** main-thread output with no send waiting: the agent started a turn itself; busy until its turn-end */
   function agentSpoke(): void {
     if (turns.agentSpoke()) hub.emit({ kind: 'agent', e: { t: 'turn-start' } });
   }
@@ -362,7 +359,7 @@ export async function createSessionManager(o: SessionOptions): Promise<SessionMa
     const g = slot.gen;
     try {
       const a = slot.ensure();
-      hub.emit({ kind: 'user', id, text, ...(isIdle ? { idle: true } : {}) }); // before the agent sees it, as in the prototype
+      hub.emit({ kind: 'user', id, text, ...(isIdle ? { idle: true } : {}) }); // before the agent sees it
       turns.sent(id, { command: name });
       turns.running(id);
       a.send({ uuid: id, text, priority: 'next' });
@@ -373,7 +370,7 @@ export async function createSessionManager(o: SessionOptions): Promise<SessionMa
     }
   }
 
-  /** the backend's warning (see AgentBackend.warning), once per server, when someone is there to read it */
+  /** the backend's warning (see AgentBackend.warning), once per agent, at its first send: someone is there to read it */
   let warned = false;
   function warnOnce(): void {
     if (warned) return;
@@ -426,7 +423,7 @@ export async function createSessionManager(o: SessionOptions): Promise<SessionMa
       if (command === 'clear') shell.dropQueue(); // a message right behind it must not carry the old runs into the new conversation (the reset event comes later)
       turns.sent(id, command ? { command } : {});
       hub.emit({ kind: 'user', id, text, ...(force ? { force: true } : {}), ...(refs.length ? { images: refs } : {}) });
-      queue.push({ id, text, force, images: payload, lead: (t) => shell.take(t) }); // the feed shows `text`; the agent also hears of the `! cmd` runs since its last message, taken as it is handed over // handed over in order, after a forced send's interrupt
+      queue.push({ id, text, force, images: payload, lead: (t) => shell.take(t) }); // in order, after a forced send's interrupt; the feed shows `text`, the agent also hears of the `! cmd` runs since its last message
       return null;
     },
     refusal: refused,

@@ -1,4 +1,4 @@
-// The feed replays a session from its last compaction (issue 671). The CLI's transcript keeps every compacted part (one
+// The feed replays a session from its last compaction. The CLI's transcript keeps every compacted part (one
 // was 2.1 GB, 4.5 MB of it after the last of 202 compactions), and the SDK's `getSessionMessages` reads it all to return
 // that tail. It is handed the tail instead, as a session store; the CLI's file is only read.
 import fs from 'node:fs';

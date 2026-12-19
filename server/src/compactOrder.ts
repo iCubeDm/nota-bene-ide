@@ -1,4 +1,4 @@
-// A compaction ordered while the agent works (issue 499): it waits for the next pause, by the pending restart's rule
+// A compaction ordered while the agent works: it waits for the next pause, by the pending restart's rule
 // (`notPaused` in agent.ts), and needs no open page. Priority, always: restart > compact > messages. While a restart or a
 // compaction is pending, or the ordered compaction runs, the user's sends are held here, not handed to the agent (the SDK
 // would answer them in the running turn, with no pause between them); they go, in order, once neither is pending and

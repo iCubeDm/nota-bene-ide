@@ -1,6 +1,6 @@
 // The connector's state under `<stateBase>/remote/` (700): `host.key` (the host's X25519 private key, base64url),
 // `devices.json` (the paired devices: the source of truth for who may connect), `device.key` and `hosts.json` (this
-// computer as a device of other computers: its own key, and the computers it paired with, issue 297), `config.json` (the
+// computer as a device of other computers: its own key, and the computers it paired with), `config.json` (the
 // relay URL, access on or off), `access-key` and `last-error.json` (the relay's last refusal). All mode 600, written whole
 // and renamed in, read with the token's checks (auth.ts readPrivateFile). Also the pairing derivations of CHANNEL.md.
 import { createHash, createHmac, createPrivateKey, createPublicKey, sign, type KeyObject } from 'node:crypto';
@@ -29,7 +29,7 @@ export function remoteDir(): string {
 
 export const b64u = (b: Buffer): string => b.toString('base64url');
 
-/** A relay address, access key or pairing code refused: the message says why in English, `code` names it for the page (issue 507). */
+/** A relay address, access key or pairing code refused: the message says why in English, `code` names it for the page. */
 export class Refusal extends Error {
   readonly code: RemoteRefusalCode;
   readonly detail: string | undefined;
@@ -92,7 +92,7 @@ export const hostKey = (): KeyPair => keyFile(...HOST_KEY);
 /** The host key if this computer has one: reading it makes none. */
 export const savedHostKey = (): KeyPair | null => savedKey(...HOST_KEY);
 
-/** This computer's key as a device of other computers (issue 297): separate from its host identity. */
+/** This computer's key as a device of other computers: separate from its host identity. */
 export const deviceKey = (): KeyPair =>
   keyFile('device.key', 'a device key (43 base64url characters)', 'delete it to make a new device key (every computer this one connects to then has to be paired again)');
 
@@ -156,7 +156,7 @@ export function removeDevice(idOrPrefix: string): Device | null {
   });
 }
 
-/** A computer this one paired with as a device (issue 297): where to reach it and the host key it pinned. */
+/** A computer this one paired with as a device: where to reach it and the host key it pinned. */
 export type Host = { id: string; relay: string; pub: string; name?: string; addedAt: number };
 
 export function readHosts(): Host[] {

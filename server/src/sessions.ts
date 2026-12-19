@@ -12,7 +12,7 @@ import { lastSession } from './state.ts';
 
 type Titled = { customTitle?: string; summary?: string; firstPrompt?: string };
 
-/** The first of customTitle, summary, firstPrompt that is non-empty and not a slash command (prototype titleOf). */
+/** The first of customTitle, summary, firstPrompt that is non-empty and not a slash command. */
 export const titleOf = (x: Titled | null | undefined): string | null =>
   [x?.customTitle, x?.summary, x?.firstPrompt].find((t): t is string => !!t && !t.startsWith('/')) ?? null;
 
@@ -41,7 +41,7 @@ export async function listSessionsView(o: {
   /** default: the state's (tests pass their own) */ profiles?: Pick<ProfileStore, 'sameAs'>;
 }): Promise<SessionsView> {
   const list = await o.backend.listSessions();
-  const mine = (o.profiles ?? new ProfileStore()).sameAs(o.root); // another profile's session is not this window's (issue 776)
+  const mine = (o.profiles ?? new ProfileStore()).sameAs(o.root); // another profile's session is not this window's
   const sessions: SessionsView['sessions'] = [];
   for (const x of list) {
     if (!x.cwd || !mine(realOr(x.cwd))) continue;
@@ -93,7 +93,7 @@ export function archiveRoute(o: { hub: EventHub; current: () => string | null; s
 }
 
 /**
- * POST /seen {session}: the person marked the open session read (the phone's Mark read, issue 174): an explicit action, not
+ * POST /seen {session}: the person marked the open session read (the phone's Mark read): an explicit action, not
  * the presence a client says with `looking`. Only the open one can be marked.
  */
 export function seenRoute(o: { hub: EventHub; current: () => string | null; mark: (id: string, at: number) => void; now?: () => number }): RequestListener {

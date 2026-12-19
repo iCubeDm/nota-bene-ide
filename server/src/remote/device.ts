@@ -35,19 +35,19 @@ const RECENT_LISTED = 10; // as many as the switcher shows
 /**
  * A path the proxy sends on: one of the window's own routes, never another host, never the control routes, never the
  * remote-access routes (a paired phone would pair another device, revoke phones or turn access off unseen), never the
- * project switcher's (they start windows, create folders and hand out other windows' logins: the desktop's until phase 2,
+ * project switcher's (they start windows, create folders and hand out other windows' logins,
  * and `/system/remote` reaches the computers this one is paired with),
- * never `/os/` (Show in Finder and Open act on this computer's desktop; issue 461).
+ * never `/os/` (Show in Finder and Open act on this computer's desktop).
  */
 export const goodPath = (p: unknown): p is string =>
   typeof p === 'string' && p.length <= 8192 && /^\/[\x21-\x7e]*$/.test(p) && !/[\\#]/.test(p) && goodRoute(unprefixed(p));
 
-/** epic 383: the path below an agent's prefix (`/a/<id>`), which the window answers as if it came at the top (http.ts agentPrefix) */
+/** the path below an agent's prefix (`/a/<id>`), which the window answers as if it came at the top (http.ts agentPrefix) */
 export const unprefixed = (p: string): string => agentPrefix(p)?.rest ?? p;
 
 const goodRoute = (p: string): boolean => !p.startsWith('//') && !/^\/(control|remote)(\/|\?|$)/i.test(p)
-  && !/^\/system\/(projects|folders|agents|remote)(\/|\?|$)/i.test(p) // issue 297: `remote` opens proxies to other computers
-  && !/^\/(os|system\/shortcut)(\/|\?|$)/i.test(p); // issue 461: Show in Finder / Open, and the app icon, act on this computer's desktop
+  && !/^\/system\/(projects|folders|agents|remote)(\/|\?|$)/i.test(p) // `remote` opens proxies to other computers
+  && !/^\/(os|system\/shortcut)(\/|\?|$)/i.test(p); // Show in Finder / Open, and the app icon, act on this computer's desktop
 
 /** A name to show and save: control and bidi-override characters dropped, at most 64 characters; none when nothing is left. */
 export function cleanName(raw: string): string | undefined {
@@ -61,7 +61,7 @@ export function computerName(raw: string = os.hostname()): string | undefined {
 }
 
 /**
- * The ids of a list of windows (issue 511): `windowKey(provider, root)`. One window per folder and agent is the launcher's
+ * The ids of a list of windows: `windowKey(provider, root)`. One window per folder and agent is the launcher's
  * rule, not an invariant (an unlocked or inner launch, a dev server), so among windows of one key the lowest port keeps
  * the bare id and the others get `<id>:<port>`: every phone sees the same ids.
  */
@@ -82,7 +82,7 @@ const projectFolder = (root: string): boolean => {
 };
 
 /**
- * Issue 750: the switcher's Recent that no window shows (`shown`), newest first, one per folder (its newest launch), as the
+ * The switcher's Recent that no window shows (`shown`), newest first, one per folder (its newest launch), as the
  * switcher lists it (recent.ts, hidden ones out).
  */
 function recentRows(shown: readonly { root: string }[]): HostRecent[] {
@@ -123,7 +123,7 @@ export type DeviceOptions = {
   beatMs?: number;
 };
 
-/** A socket from another device never follows the launcher (epic 383, `go=1`): only a page on this computer is moved. */
+/** A socket from another device never follows the launcher (`go=1`): only a page on this computer is moved. */
 export function forwardedWsPath(p: string): string {
   const q = p.indexOf('?');
   if (q < 0) return p;
@@ -144,7 +144,7 @@ export class DeviceChannel {
   #cleanups = new Set<() => void>();
   /** the host streams' looks, for a change the windows do not announce (an agent opened in a running server) */
   #looks = new Set<() => void>();
-  /** issue 750: the recent folders the host stream listed last, the only ones `open` opens */
+  /** the recent folders the host stream listed last, the only ones `open` opens */
   #recent: HostRecent[] = [];
 
   constructor(o: DeviceOptions) {
@@ -253,7 +253,7 @@ export class DeviceChannel {
     }
     const method = typeof o.method === 'string' ? o.method.toUpperCase() : '';
     if (!METHODS.has(method)) return s.close(BAD_FRAME, 'bad method');
-    // issue 297: a request without the window's credentials (what it serves anyone: the app shell), for a desktop proxy's
+    // a request without the window's credentials (what it serves anyone: the app shell), for a desktop proxy's
     // page that has not logged in to it yet
     const anon = o.kind === 'public';
     if (anon && method !== 'GET' && method !== 'HEAD') return s.close(BAD_FRAME, 'bad method');
@@ -270,15 +270,15 @@ export class DeviceChannel {
     let last = '';
     const push = async () => {
       const list = this.#o.windows.list();
-      // epic 383: each server's agents, read under their prefix
+      // each server's agents, read under their prefix
       const each = await Promise.all(list.map((w) => serverAgents(w.port, w.bearer, fetch, 2000)));
       const tops = each.map((x) => x.top);
       if (s.closed) return;
       const fields = (info: Record<string, unknown>) => Object.fromEntries(HOST_WINDOW_INFO.filter((k) => info[k] !== undefined).map((k) => [k, info[k]]));
       // an agent that went between the two reads, or answers no folder, is left out until the next look
       const answered = each.map((x) => x.agents.filter(({ info }) => info && typeof info.root === 'string') as { id: string; provider: AgentProvider; info: Record<string, unknown> & { root: string } }[]);
-      // one row per agent of every server (epic 383), each under its prefix (issue 639) and keyed by its folder
-      // a server that answers with no agent (its last one closed, issue 639) has nothing open: it is left out; one whose
+      // one row per agent of every server, each under its prefix and keyed by its folder
+      // a server that answers with no agent (its last one closed) has nothing open: it is left out; one whose
       // agents could not be read is listed by itself
       const shown = list.flatMap((w, i): (Pick<HostWindow, 'port' | 'agent' | 'provider' | 'root'> & { info?: Record<string, unknown> })[] => {
         if (answered[i]!.length) return answered[i]!.map(({ id, provider, info }) => ({ port: w.port, agent: id, provider, root: info.root, info }));
@@ -307,7 +307,7 @@ export class DeviceChannel {
   }
 
   /**
-   * Issue 750: a folder of the host stream's `recent` opens as an agent of the first running server, the way the launcher
+   * A folder of the host stream's `recent` opens as an agent of the first running server, the way the launcher
    * and the switcher open one (attach.ts, the server's /control/open), and goes on the Recent list again as their launch
    * does. Only a folder and agent the host stream listed last: what the phone can open is what it was shown; any other
    * ask is refused before anything starts.

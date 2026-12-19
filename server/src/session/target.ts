@@ -17,7 +17,7 @@ export function realOr(p: string): string {
 
 /**
  * Throws a SwitchError for a target that must not be opened; returns the realpath of `dir`. The agent runs under its folder's
- * profile, so it stays in that profile (issue 776): a folder of another one, or one whose profile is gone, is refused.
+ * profile, so it stays in that profile: a folder of another one, or one whose profile is gone, is refused.
  */
 export async function checkTarget(o: {
   backend: Pick<AgentBackend, 'listSessions' | 'sessionInfo'>; root: string; id: string | null; dir: string; ownSession: boolean;

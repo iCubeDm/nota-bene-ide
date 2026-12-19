@@ -9,7 +9,7 @@ export type InteractAsk = (prompt: Interaction, input: Record<string, unknown>, 
 export type StartOptions<M = Mode, E = EffortLevel> = { cwd: string; resume?: string; fork?: boolean; permissionMode: M; model?: string; effort?: E; ask: PermissionAsk; interact?: InteractAsk };
 
 export interface AgentSession<M = Mode, E = EffortLevel> {
-  /** What the agent says, already mapped (R-M7-13: no SDK shapes past the backend); ends after close(). */
+  /** What the agent says, already mapped (no SDK shapes past the backend); ends after close(). */
   readonly messages: AsyncIterable<AgentEvent>;
   send(m: { uuid: string; text: string; priority: 'next' | 'now'; images?: SendImage[] }): void;
   interrupt(): Promise<void>; // no-op when idle
@@ -40,7 +40,7 @@ export interface AgentSession<M = Mode, E = EffortLevel> {
   backgroundTask(toolUseId: string): Promise<boolean>;
   /** The end of a background shell / Monitor task's output (the CLI keeps the last 8 KiB, escape sequences included). Rejects for any other task. */
   taskOutput(taskId: string): Promise<{ output: string; totalBytes: number; truncated: boolean }>;
-  /** Its promise, if any, settles once the agent's process has exited and written what it writes as it exits (issue 776). */
+  /** Its promise, if any, settles once the agent's process has exited and written what it writes as it exits. */
   close(): void | Promise<void>;
 }
 
@@ -65,20 +65,20 @@ export class TranscriptTooLargeError extends Error {
 export type SessionInfo = { customTitle?: string; summary?: string; firstPrompt?: string; cwd?: string };
 
 export interface AgentBackend<M = Mode, E = EffortLevel> {
-  /** what this agent can do; sent in `hello`, enforced by the server (R-M7-15) */
+  /** what this agent can do; sent in `hello`, enforced by the server */
   readonly capabilities: AgentCapabilities;
   /** The agent keeps its sessions itself: the storage clean-up, which judges an archive by Claude's transcripts, leaves its archives alone. */
   nativeSessions?: boolean;
-  /** What the agent runs with on top of the server's environment: its profile's folder variable (issue 776); none for main. */
+  /** What the agent runs with on top of the server's environment: its profile's folder variable; none for main. */
   env?: Record<string, string>;
   close?(): Promise<void>;
   account?(): Promise<{ signedIn: boolean; required: boolean }>;
   /** A problem of this machine the agent works on with reduced powers (Claude Code on Windows without Git Bash); the
    *  session reports it once, as a server-error with this `where`, when the user first sends. null: nothing to say. */
   warning?(): { where: string; message: string } | null;
-  /** Starts a sign-in: the link to open. `done` runs once the agent is signed in (issue 769: by the link's page or a code). */
+  /** Starts a sign-in: the link to open. `done` runs once the agent is signed in (by the link's page or a code). */
   login?(done: () => void): Promise<{ url: string }>;
-  /** Issue 769: the code the sign-in page showed; rejects with the agent's reason when it is not taken. */
+  /** The code the sign-in page showed; rejects with the agent's reason when it is not taken. */
   loginCode?(code: string): Promise<void>;
 
   /** The agent's own settings turn idle compaction off; none: it has no such setting. */
@@ -96,7 +96,8 @@ export interface AgentBackend<M = Mode, E = EffortLevel> {
   /** Deletes a stored session for good (with `capabilities.deleteSession`). Rejects with SessionNotFoundError when there is no such session. */
   deleteSession?(id: string): Promise<void>;
   /**
-   * The replay of a stored session: `user` events and `agent` events (message, tool-call, tool-update), ts 0.
+   * The replay of a stored session: `user` events and `agent` events (message, tool-call, tool-update); `ts` the record's
+   * time, 0 when unknown.
    * `attachments` receives the images found in the transcript; the events carry ImageRefs only.
    */
   history(sessionId: string, cwd: string, attachments: AttachmentStore, onError?: (e: unknown) => void): Promise<ServerEvent[]>;

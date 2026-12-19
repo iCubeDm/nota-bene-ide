@@ -42,8 +42,8 @@ export class RelayClient extends EventEmitter {
   /**
    * `silenceMs`: with nothing from the relay for this long (it pings every 30 s), the connection is presumed dead and
    * replaced. A laptop that slept through the relay's close never gets its FIN, and its socket would look alive forever.
+   * `member`: the access key's seed, read for every connection (none: the hello is not signed, as for an open relay).
    */
-  /** `member`: the access key's seed, read for every connection (none: the hello is not signed, as for an open relay). */
   constructor(o: { url: string; key: KeyPair; devices: () => string[]; ticket: () => Buffer | null; member?: () => Buffer | null; backoff?: { minMs: number; maxMs: number }; silenceMs?: number }) {
     super();
     this.#o = { ...o, member: o.member ?? (() => null), backoff: o.backoff ?? { minMs: 1000, maxMs: 30_000 }, silenceMs: o.silenceMs ?? 75_000 };

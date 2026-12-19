@@ -11,7 +11,7 @@ import { wirePath } from './wirePath.ts';
 export type { Source };
 
 /**
- * Read-only views of other worktrees and branches (M3-16). The one write is gitSwitch.ts: the window's own checkout
+ * Read-only views of other worktrees and branches. The one write is gitSwitch.ts: the window's own checkout
  * switches to another local branch only when the user asks, never while an agent works in it. Every git call is
  * execFile (never a shell), refs come only from git's own listings, and paths go after `--` or inside `<ref>:<path>`
  * once they are validated as project-relative.
@@ -51,15 +51,15 @@ type Repo = { top: string; prefix: string; sources: Source[]; branches: string[]
 /** The ref of a detached worktree, for comments and the chip. `(` and a space fail check-ref-format: never a branch name. */
 const detachedRef = (dir: string) => `(detached) ${path.basename(dir)}`;
 
+/** Git said no (an exit code) or is not there; a timeout or a full buffer said nothing, so the caller gets the error. */
+const answered = (e: unknown) => { const c = (e as { code?: unknown }).code; return typeof c === 'number' || c === 'ENOENT'; };
+
 /**
  * Stable ids (they are persisted in tabs and tree state): 'here'; `ref:<branch>` for every other local branch;
  * `dir:<sha1(realpath) 12 hex>` for a detached worktree. `kind`/`dir` say how a source is served RIGHT NOW: a branch
  * checked out in a live worktree is served from that folder (live, Range, reloads), otherwise from its blobs. So a
  * prunable worktree (its folder deleted) does not hide its branch: the branch falls back to blobs.
  */
-/** Git said no (an exit code) or is not there; a timeout or a full buffer said nothing, so the caller gets the error. */
-const answered = (e: unknown) => { const c = (e as { code?: unknown }).code; return typeof c === 'number' || c === 'ENOENT'; };
-
 async function scan(root: string): Promise<Repo> {
   const dir = path.resolve(root);
   const realDir = await realOr(dir);
@@ -255,7 +255,7 @@ const STATUS_TIMEOUT = 3_000;
 
 /**
  * null: not a repo (or no git). Throws when git did not answer in time: the caller keeps what it showed. One `git status`
- * says it all (issue 471): its `# branch.head` header names the branch, `(detached)` when there is none, and an entry
+ * says it all: its `# branch.head` header names the branch, `(detached)` when there is none, and an entry
  * line is a change.
  */
 async function readStatus(root: string): Promise<GitStatus | null> {

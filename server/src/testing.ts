@@ -1,4 +1,4 @@
-// Tests only: most tests ask one agent's routes, which live under /a/<id>/ (issue 639: the top is the server's home).
+// Tests only: most tests ask one agent's routes, which live under /a/<id>/ (the top is the server's home).
 import type { ProviderBackend as AgentBackend } from './agent/types.ts';
 import { verifiedBearer } from './auth.ts';
 import { startServer } from './server.ts';

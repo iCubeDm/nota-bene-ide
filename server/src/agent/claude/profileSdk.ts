@@ -1,4 +1,4 @@
-// Issue 776: the Claude SDK's session helpers find the transcripts through this process's CLAUDE_CONFIG_DIR, so in the
+// The Claude SDK's session helpers find the transcripts through this process's CLAUDE_CONFIG_DIR, so in the
 // server they always see its own folder. A profile's run in a worker thread started with the profile's folder in its
 // environment: its own SDK module reads its own CLAUDE_CONFIG_DIR. One worker per folder, started on first use and kept;
 // it holds no process open while nothing is asked of it.

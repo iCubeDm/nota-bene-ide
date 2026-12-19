@@ -81,7 +81,6 @@ const dial = (socketPath: string): Promise<net.Socket> => new Promise((resolve, 
   s.once('error', reject);
 });
 
-/** Is something listening on `socketPath`? */
 const answering = (socketPath: string): Promise<boolean> => dial(socketPath).then((s) => { s.destroy(); return true; }, () => false);
 
 /** Rejects with the signal's reason as soon as it aborts; `p`'s own late failure is handled here, not left unhandled. */
@@ -126,13 +125,11 @@ const WENT = 'the Whisper host closed the connection';
 
 /** One connection to the host, after `hello`. */
 class HostConn {
-  /** The host's pid, from `hello`. */
   pid = 0;
   /** True from the moment this side closes it, or the host's end is seen closed. */
   closed = false;
   /** Why the connection ended, for the one that counts it as a death. */
   lost = WENT;
-  /** Resolves when the connection has ended. */
   readonly ended: Promise<void>;
   private readonly sock: net.Socket;
   private readonly o: ConnOptions;
@@ -356,10 +353,8 @@ export class HostClient {
     this.o = { ...o, idleMs: o.idleMs ?? IDLE_CLOSE_MS, now: o.now ?? Date.now, spawnWaitMs: o.spawnWaitMs ?? SPAWN_WAIT_MS, statusWaitMs: o.statusWaitMs ?? STATUS_WAIT_MS, deadlineMs: o.deadlineMs ?? clientDeadlineMs };
   }
 
-  /** Where problems are told from now on. */
   reportTo(report: (where: string, e: unknown) => void): void { this.o.report = report; }
 
-  /** Is a connection to a host open? */
   connected(): boolean { return this.conn !== undefined && !this.conn.closed; }
 
   /** Deaths and failed starts counted so far toward the fallback (those within the last BACKOFF_WINDOW_MS; the count restarts when the fallback begins). */
@@ -459,12 +454,9 @@ export class HostClient {
   }
 
   /**
-   * `shutdown`, and a host that kept our connection open after `waitMs` gets SIGTERM: Remove must not leave a host that serves a
-   * model nobody can ask for. Only such a host is signalled, and the pid is the one it answered `hello` with on that very
-   * connection, so it is the live peer and no process that has the pid by now (never this process, either, or a group). When the
-   * connection ended but the socket name still answers, it is another host's (this one's was a host of the same install that went
-   * and a new one took the name): that one is asked once, on a connection of its own, by the same rule. Null when no host was running.
-   * `signalled` says SIGTERM went out; `next` is that second host.
+   * `shutdown`, then SIGTERM only for a host that kept our connection past `waitMs` (Remove must not leave a model nobody can
+   * ask for): its pid is the one it said in `hello` on that live connection, so never a process that has the pid by now. A
+   * second host that took the socket name meanwhile is asked once the same way (`next`). Null when no host was running.
    */
   async stopHost(reason = 'removed', waitMs = 5000): Promise<StopResult | null> {
     const first = await this.stopOne(reason, waitMs);

@@ -1,4 +1,4 @@
-// A new profile may start from the main profile's settings (issue 776): the configuration, never the sign-in or the history.
+// A new profile may start from the main profile's settings: the configuration, never the sign-in or the history.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

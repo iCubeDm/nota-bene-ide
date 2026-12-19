@@ -5,7 +5,7 @@ import type { EventHub } from './hub.ts';
 import { only, text } from './http.ts';
 
 /**
- * `GET /task-output?session=<id>&task=<taskId>` (protocol 8): the end of a background shell / Monitor task's output
+ * `GET /task-output?session=<id>&task=<taskId>`: the end of a background shell / Monitor task's output
  * (at most 8 KiB, escape sequences left in) and whether the task still runs. Same rules as `/subagent`: 400 for ids that
  * are not plain ids, 409 when `session` is not the current conversation, 404 when the server does not know the task (or
  * it is not a shell task: only those have an output). `running` is read BEFORE the output, so `running: false` means the

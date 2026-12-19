@@ -1,5 +1,5 @@
 // Remote access in the server. The server that holds `remote/host.lock` runs the connector (connector.ts) while a relay is
-// saved and access is on, or while this computer is paired with another one as its device (issue 297); another server of
+// saved and access is on, or while this computer is paired with another one as its device; another server of
 // the user runs none, and its state names the holder's port. The lock holds the holder's port: `nota-bene remote` (cli.ts)
 // finds it there and calls the holder's /remote routes (routes.ts). The state goes to the page as the `remote` event.
 import { EventEmitter } from 'node:events';
@@ -174,7 +174,7 @@ export class RemoteKeeper extends EventEmitter {
     void this.refresh();
   }
 
-  /** Pairs with another computer by its code (issue 297), saves it, and links it. */
+  /** Pairs with another computer by its code, saves it, and links it. */
   async connect(code: string): Promise<RemoteHost> {
     this.#refuseElsewhere();
     let h: Host;
@@ -202,7 +202,7 @@ export class RemoteKeeper extends EventEmitter {
     return { ok: true };
   }
 
-  /** The paired computers online and their windows (issue 297), for the switcher. */
+  /** The paired computers online and their windows, for the switcher. */
   async computers(): Promise<Computer[]> {
     return this.#connector?.computers() ?? [];
   }
@@ -249,7 +249,7 @@ export class RemoteKeeper extends EventEmitter {
       if (setUp && this.#port && !this.#held && !this.#stopped) await this.#claim();
       const cfg = setUp ? readConfig() : {};
       if (this.#held && !this.#stopped) await this.#run(cfg);
-      // online, a saved refusal is stale (one a replaced connector wrote, such as one of the previous release)
+      // online, a saved refusal is stale (one a replaced connector wrote)
       if (this.#connector?.online && readLastError()) clearLastError();
       this.#publish(this.#compute(cfg, setUp));
     } catch (e) {

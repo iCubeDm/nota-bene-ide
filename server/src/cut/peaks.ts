@@ -1,4 +1,4 @@
-// A source's waveform for the timeline (issue 431): ffmpeg decodes its sound to 8 kHz mono, and the loudest sample of
+// A source's waveform for the timeline: ffmpeg decodes its sound to 8 kHz mono, and the loudest sample of
 // each 1/CUT_PEAKS_RATE s is kept as a byte. Read once per file version and kept: an hour of sound is 360 KB of peaks,
 // where decoding it in the browser would hold the whole file and its samples in the page.
 import fs from 'node:fs';

@@ -64,7 +64,7 @@ async function window(port = 0, o: { turns?: Parameters<typeof fakeBackend>[0]; 
     open = false;
   };
   closers.push(close);
-  // its launch agent (issue 639: the top is the server's home; the phone opens an agent under its prefix)
+  // its launch agent (the top is the server's home; the phone opens an agent under its prefix)
   const bearer = (await verifiedBearer(p, 2000))!;
   const agent = ((await (await fetch(`${s.url}/info`, { headers: { authorization: bearer } })).json()) as { agents: { id: string }[] }).agents[0]!.id;
   return { port: p, close, agent, at: `/a/${agent}`, bearer };
@@ -150,14 +150,14 @@ describe('device channel', () => {
 
   it('a phone reaches no remote-access route: it would pair, revoke or switch access off unseen', () => {
     for (const p of ['/remote', '/remote/pair', '/remote/config', '/remote?x=1', '/REMOTE/revoke', '/control']) expect(goodPath(p)).toBe(false);
-    // the project switcher's routes start windows and hand out other windows' logins: the desktop only, until phase 2
+    // the project switcher's routes start windows and hand out other windows' logins: the desktop only
     for (const p of ['/system/projects', '/system/projects/open', '/system/projects/create', '/system/projects/enter', '/system/projects/sessions', '/system/folders', '/system/agents', '/system/remote/open', '/System/Remote']) expect(goodPath(p)).toBe(false);
-    // issue 461: Show in Finder / Open act on this computer's desktop: never from the phone
+    // Show in Finder / Open act on this computer's desktop: never from the phone
     for (const p of ['/os/reveal', '/os/open', '/OS/open', '/os?x']) expect(goodPath(p)).toBe(false);
     expect(goodPath('/osx.md')).toBe(true);
     expect(goodPath('/system/storage')).toBe(true);
     for (const p of ['/remotely.md', '/file?path=remote/a.md', '/info']) expect(goodPath(p)).toBe(true);
-    // epic 383: an agent's prefix comes off before the rules, as the window takes it off
+    // an agent's prefix comes off before the rules, as the window takes it off
     for (const p of ['/a/claude-abcdef/control/stop', '/a/claude-abcdef/remote/pair', '/a/x/system/projects/open', '/a/x/os/open', '/a/claude-abcdef/REMOTE', '/a/x//evil.example/y', '/a/x/\\y']) expect(goodPath(p), p).toBe(false);
     for (const p of ['/a/claude-abcdef/info', '/a/claude-abcdef/ws?tab=1', '/a/claude-abcdef', '/a/claude-abcdef/file?path=control/a.md']) expect(goodPath(p), p).toBe(true);
     for (const p of ['/system/shortcut/install', '/a/claude-abcdef/system/shortcut/install', '/system/shortcut']) expect(goodPath(p), p).toBe(false);
@@ -168,7 +168,7 @@ describe('device channel', () => {
     expect(computerName('\u202E\u0007')).toBeUndefined();
     expect(computerName('a'.repeat(100))).toBe('a'.repeat(64));
     expect(computerName('😀'.repeat(100))).toBe('😀'.repeat(64));
-    // a name another device or computer sent is cleaned the same way, but keeps its .local (issue 297)
+    // a name another device or computer sent is cleaned the same way, but keeps its .local
     expect(cleanName('\u202eStudio\u0000.local')).toBe('Studio.local');
     expect(cleanName(' \u2066 ')).toBeUndefined();
   });
@@ -222,7 +222,7 @@ describe('device channel', () => {
     const l = await paired(await windows());
     const h = l.phone.host();
     await until(() => h.lists.some((x) => x.length > 1));
-    // every agent under its prefix (issue 639), the server's first one first
+    // every agent under its prefix, the server's first one first
     expect(h.lists.find((x) => x.length > 1)).toEqual([
       expect.objectContaining({ port: a.port, root: path.join(tmp, 'proj'), agent: a.agent }),
       expect.objectContaining({ id: windowKey('claude', other), port: a.port, agent, provider: 'claude', root: other, replies: 0 }),
@@ -264,7 +264,7 @@ describe('device channel', () => {
     expect(w).toMatchObject({ id: windowKey('claude', path.join(tmp, 'proj')), port: a.port });
     // /info says more (clients, codeChanged, restartPending, unseen): for other windows, not for the phone
     expect(Object.keys(w).filter((k) => !['id', 'port', 'agent', 'provider', 'root', ...HOST_WINDOW_INFO].includes(k))).toEqual([]);
-    expect(w.profile).toEqual(MAIN_TAG); // issue 776
+    expect(w.profile).toEqual(MAIN_TAG);
   });
 
   /** Windows of stub launches whose /info fails (a 500 on an ephemeral port): what `list()` gives is all there is. */
@@ -380,7 +380,7 @@ describe('device channel', () => {
     const part = await l.phone.http(a.port, 'GET', `${a.at}/file?path=a.txt`, { headers: { range: 'bytes=0-9', cookie: 'x=1' } });
     expect(part.status).toBe(206);
     expect(part.body.toString()).toBe('0123456789');
-    // issue 461: Download through the relay saves under the file's name; Show in Finder never goes through
+    // Download through the relay saves under the file's name; Show in Finder never goes through
     const dl = await l.phone.http(a.port, 'GET', `${a.at}/file?path=a.txt&download=1`);
     expect(dl.headers['content-disposition']).toBe(`attachment; filename="a.txt"; filename*=UTF-8''a.txt`);
     await expect(l.phone.http(a.port, 'POST', `${a.at}/os/reveal`, { headers: { 'content-type': 'application/json' }, body: Buffer.from('{"path":"a.txt"}') })).rejects.toMatchObject({ code: 4900 });

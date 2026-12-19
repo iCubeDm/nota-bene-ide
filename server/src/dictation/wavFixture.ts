@@ -1,5 +1,4 @@
-// A RIFF/WAVE file for tests, built in memory (no binary fixture is committed).
-/** A RIFF/WAVE file built in memory: a 440 Hz sine of `seconds`. */
+/** A RIFF/WAVE file for tests, built in memory (no binary fixture is committed): a 440 Hz sine of `seconds`. */
 export function makeWav(o: { seconds?: number; rate?: number; channels?: number; bits?: number; format?: number } = {}): Buffer {
   const { seconds = 0.5, rate = 16000, channels = 1, bits = 16, format = 1 } = o;
   const frames = Math.round(seconds * rate);

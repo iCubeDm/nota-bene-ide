@@ -1,4 +1,4 @@
-// Issue 776: every agent runs with its folder's profile, and a folder whose profile is gone runs no agent at all.
+// Every agent runs with its folder's profile, and a folder whose profile is gone runs no agent at all.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

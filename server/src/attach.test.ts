@@ -15,7 +15,7 @@ import { registerWindow } from './windows.ts';
 import { launchServer } from './testing.ts';
 import { quiet } from './quiet.ts';
 
-// The launcher's attach (epic 383, step 2c): a folder opens as an agent of the running server.
+// The launcher's attach: a folder opens as an agent of the running server.
 
 // a move's usage import (profileMove.ts) waits for `gate` when one is set: a turn can come in meanwhile
 const usage = vi.hoisted(() => ({ gate: null as Promise<void> | null, waiting: false }));

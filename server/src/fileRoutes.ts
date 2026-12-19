@@ -16,14 +16,13 @@ import type { ProviderSession as AgentSession } from './agent/types.ts';
 import { parseRange } from './range.ts';
 import { serveTmpImage } from './tmpImage.ts';
 
-// from the prototype's MIME table
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml',
   '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.m4v': 'video/mp4',
   '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg',
   '.md': 'text/plain; charset=utf-8', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8',
-  // the browser's own viewer shows it, sandbox and all (issue 762); without the type it saved it as "file"
+  // the browser's own viewer shows it, sandbox and all; without the type it saved it as "file"
   '.pdf': 'application/pdf',
 };
 const TEXT_EXT = new Set([
@@ -76,7 +75,7 @@ const SAFETY = {
 };
 
 /**
- * `download=1` (issue 461: the tree's Download, a drag out to the desktop): save under the file's own name rather than show
+ * `download=1` (the tree's Download, a drag out to the desktop): save under the file's own name rather than show
  * it. The plain `filename` is an ASCII stand-in for old clients; `filename*` carries the real name (RFC 6266 / 5987).
  */
 function disposition(req: IncomingMessage, rel: string): Record<string, string> {
@@ -190,7 +189,7 @@ export function fileRoutes(o: {
     fs.promises.stat(abs).then(
       (st) => {
         if (!st.isFile()) return text(res, 404, 'not found');
-        // weak: size + mtime is a version, not a content hash (the media markup records it, R3)
+        // weak: size + mtime is a version, not a content hash (the media markup records it)
         const head = { 'content-type': typeOf(abs), 'accept-ranges': 'bytes', etag: `W/"${st.size}-${st.mtimeMs}"`, ...SAFETY, ...disposition(req, abs) };
         const range = parseRange(req.headers.range, st.size);
         if (range === 'unsatisfiable') {

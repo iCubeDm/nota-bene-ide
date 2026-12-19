@@ -1,4 +1,4 @@
-// `POST /cut/new {dir, cut}` (issue 426): a new edit written beside the files it was made from, under the first free name
+// `POST /cut/new {dir, cut}`: a new edit written beside the files it was made from, under the first free name
 // (`edit.nbcut.json`, `edit 2.nbcut.json`, ...). Never over a file: the name is taken with an exclusive create, so a file
 // that appears meanwhile moves it on to the next name. The edit must be valid as the editor would write it.
 import fs from 'node:fs';

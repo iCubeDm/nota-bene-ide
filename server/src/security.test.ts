@@ -60,7 +60,7 @@ describe('host and origin checks', () => {
     expect(await get(s.port, '/info', { Host: 'evil.example:4777' })).toBe(403);
   });
 
-  // issue 297: `localhost` is the desktop proxies' (another computer's pages): a window shares no cookie with them
+  // `localhost` is the desktop proxies' (another computer's pages): a window shares no cookie with them
   it('http refuses a localhost Host', async () => {
     const s = await boot();
     expect(await get(s.port, '/info', { Host: `localhost:${s.port}` })).toBe(403);

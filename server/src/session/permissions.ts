@@ -15,7 +15,7 @@ const clip = (v: unknown): unknown =>
 export const clipAsk = (a: OpenAsk): OpenAsk => ({ ...a, input: clip(a.input) as Record<string, unknown> });
 
 /**
- * The agent's permission asks (R-M7-17): each is `open → answered | aborted`, and only an open ask is shown or
+ * The agent's permission asks: each is `open → answered | aborted`, and only an open ask is shown or
  * counted. An answer naming an unknown or a settled ask is ignored: a second socket answering the same card, or a
  * click that lands after the agent withdrew the ask, is normal traffic, not an error.
  */

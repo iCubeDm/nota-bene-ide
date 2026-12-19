@@ -7,8 +7,7 @@ import { fakeBackend } from './agent/fake.ts';
 import { agentServer } from './testing.ts';
 import { agentContext } from './state.ts';
 
-// Where a window keeps its data, per provider (epic 383, step 2a): one server will hold every agent, so this layout must
-// survive the move from "chosen by the process env" to "chosen by the agent".
+// Where a window keeps its data, per provider: the agent chooses the layout, not the process env.
 
 const SESSION = '33333333-3333-4333-8333-333333333333';
 const OTHER = '44444444-4444-4444-8444-444444444444';

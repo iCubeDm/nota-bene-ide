@@ -243,7 +243,7 @@ describe('updater', () => {
     expect((await make({ updatedFrom: 'junk' }).u.status()).updatedFrom).toBeUndefined();
   });
 
-  // issue 457: the window was opened by /nb from a Claude Code plugin older than the version now running
+  // the window was opened by /nb from a Claude Code plugin older than the version now running
   it('pluginVersion is reported only for an older release', async () => {
     expect((await make({ pluginVersion: '1.6.0' }).u.status()).plugin).toBe('1.6.0');
     expect((await make({ pluginVersion: '1.7.0' }).u.status()).plugin).toBeUndefined();

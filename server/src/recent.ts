@@ -48,7 +48,7 @@ export function readHidden(base: string): string[] {
 
 const write = (base: string, name: string, data: unknown) => writeJsonAtomic(path.join(base, name), data, { space: 2, newline: true, mode: 0o600 });
 
-/** Both lists' read-modify-writes, under one lock against other windows' (issue 562). */
+/** Both lists' read-modify-writes, under one lock against other windows'. */
 function locked(base: string, fn: () => void): void {
   fs.mkdirSync(base, { recursive: true, mode: 0o700 });
   withLock(path.join(base, FILE), fn);

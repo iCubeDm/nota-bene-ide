@@ -105,7 +105,7 @@ export function forgetUsage(profile: ProfileId): void {
 
 /**
  * `root`: the window's folder (it changes on a switch), whose profile a request without `profile` means. A folder whose profile cannot be resolved
- * has no default (never main's, issue 776) but may still ask for a profile by name.
+ * has no default (never main's) but may still ask for a profile by name.
  */
 export function usageRoutes(o: { hub: EventHub; profiles: ProfileStore; root: () => string; service?: (p: UsageProvider, profile: ProfileId) => UsageService }): Record<string, RequestListener> {
   const service = o.service ?? shared;

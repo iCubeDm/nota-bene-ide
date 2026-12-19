@@ -13,7 +13,7 @@ import { samePath } from './platform.ts';
 
 /**
  * The marks in the project folder: `<root>/.nota-bene/marks/<comment id>/{frame.jpg,layer.png,mask.png}`
- * (`mask.png`: a drawing with polygons, issue 447).
+ * (`mask.png`: a drawing with polygons).
  * Nothing from the client becomes a path except the id, which must match MARK_ID; the names are fixed.
  */
 export const MARK_ID = /^[0-9a-f-]{36}$/;
@@ -79,7 +79,7 @@ function notStateDir(nb: string, own: (() => string) | undefined): void {
 
 /**
  * `<root>/.nota-bene/<sub>`, made when missing with `.nota-bene/.gitignore` = "*\n": the project's own folder of what the
- * server writes there (the marks, issue 492's reversed copies). The project folder itself may be a symlink (the user chose
+ * server writes there (the marks, the video editor's reversed copies). The project folder itself may be a symlink (the user chose
  * it); `.nota-bene` and `<sub>` must be real folders. Throws when `.nota-bene` is the state folder (`stateDir`, root = $HOME).
  */
 export function projectDir(root: string, sub: string, stateDir?: () => string): string {
@@ -125,7 +125,7 @@ export class MarkFiles {
   }
 
   /**
-   * Keeps a picture of an HTML page (issue 764) as `.nota-bene/snapshots/<stamp>-<6 hex>.png`, to be marked up like any
+   * Keeps a picture of an HTML page as `.nota-bene/snapshots/<stamp>-<6 hex>.png`, to be marked up like any
    * picture of the project; answers that path. Throws on bytes that are not a PNG or above MARK_MAX_BYTES.
    */
   snapshot(bytes: Buffer): string {
@@ -189,7 +189,7 @@ export function markRoutes(
   /** A sent comment keeps its files (as in CommentStore.merge): a late cancel or upload must not change them. */
   const sent = (id: string): boolean => o.isSent?.(id) ?? false;
   return {
-    // `POST /snapshot` (issue 764): a PNG of an HTML page; 200 `{ path }`, the project path it is kept at
+    // `POST /snapshot`: a PNG of an HTML page; 200 `{ path }`, the project path it is kept at
     '/snapshot': (req, res) => {
       if (!only('POST', req, res)) return;
       const type = (req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();

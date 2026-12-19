@@ -41,7 +41,6 @@ type Run = {
   killTimer?: ReturnType<typeof setTimeout>;
   /** polls whether the group is gone, to cancel the KILL (a pgid may be recycled) */
   poll?: ReturnType<typeof setInterval>;
-  /** a flush of the output is scheduled */
   flush?: ReturnType<typeof setTimeout>;
   done: boolean;
 };
@@ -56,14 +55,12 @@ type Options = {
   timeoutMs?: number;
   killMs?: number;
   env?: () => NodeJS.ProcessEnv;
-  /** the agent's profile folder (issue 776), on top of that: `! claude …` in a Work window is Work's */
+  /** the agent's profile folder, on top of that: `! claude …` in a Work window is Work's */
   agentEnv?: Record<string, string>;
   /** Windows: the shell setting (Settings → Defaults), read for every run; tests pick one */
   shell?: () => ShellChoice;
 };
 
-// every live process group is killed when this process exits, however it exits (exitWith, a signal handler, a crash handler
-// that calls process.exit): a command must not outlive the server. Only a SIGKILL of the server itself is beyond this.
 /**
  * `stream.on('data', on)`; on Windows the stream also lets the event loop go round after each chunk. There libuv reads a
  * pipe in a loop for as long as it holds data: with a command that prints without end (`yes`) and a reader a little slower
@@ -83,6 +80,8 @@ export function onData(stream: NodeJS.ReadableStream, on: (c: string | Buffer) =
   });
 }
 
+// every live process group is killed when this process exits, however it exits (exitWith, a signal handler, a crash handler
+// that calls process.exit): a command must not outlive the server. Only a SIGKILL of the server itself is beyond this.
 const live = new Set<Run>();
 let exitHooked = false;
 function killAllOnExit(): void {
@@ -228,7 +227,7 @@ function oemCodePage(): number | null {
 }
 
 /**
- * The window's `! cmd` runs (protocol 11): one at a time, outside the agent. `$SHELL -lc cmd` in the project folder, stdin
+ * The window's `! cmd` runs: one at a time, outside the agent. `$SHELL -lc cmd` in the project folder, stdin
  * /dev/null, its own process group, the launcher's variables left out. The run is a block in the feed: `shell-start` (stored),
  * the output so far (`shell-out`, live, the whole tail at most ten times a second), `shell-end` (stored, with the last 64 K
  * characters). A finished run is also queued for the agent: `take` puts the queued runs, as Claude Code writes them, in front

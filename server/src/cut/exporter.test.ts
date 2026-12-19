@@ -133,7 +133,7 @@ describe('CutExporter', () => {
 
   it('one running export per edit; cancel kills only its child, leaves no file and allows a new start', async () => {
     media('a.mp4', 'HANG');
-    // a slow removal: the job is cancelled only once the temp file is gone (issue 550)
+    // a slow removal: the job is cancelled only once the temp file is gone
     const rm = fs.promises.rm;
     vi.spyOn(fs.promises, 'rm').mockImplementation(async (f, o) => { await new Promise((r) => setTimeout(r, 50)); return rm(f, o); });
     const e = make();
@@ -264,7 +264,7 @@ describe('CutExporter', () => {
   });
 
   it('an ffmpeg older than 4.4 is unusable, with its version; a newer one or an unknown build is usable', async () => {
-    // issue 468: the version is asked in the background, once per binary; while it is unknown the state is ok (nothing
+    // the version is asked in the background, once per binary; while it is unknown the state is ok (nothing
     // waits on a tab's hello), and an export waits for the answer
     const ffmpegOf = (version: string) => {
       const bin = path.join(dir, `v${++n}`, 'ffmpeg');

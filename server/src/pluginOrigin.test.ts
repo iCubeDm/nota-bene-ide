@@ -1,4 +1,4 @@
-// issue 457: a window opened by /nb knows the Claude Code plugin version it came from
+// a window opened by /nb knows the Claude Code plugin version it came from
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
