@@ -2,7 +2,8 @@ import type { SDKMessage, SessionMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { ImageRef, ServerEvent } from '@nota-bene/shared';
 import { isImageType } from '../../attachments.ts';
 import { splitBashBlocks } from '../../session/shellText.ts';
-import { isWire, mapSdk } from './map.ts';
+import { isWire } from '../events.ts';
+import { mapSdk } from './map.ts';
 import { recordTime } from './times.ts';
 import type { AttachmentStore } from '../../attachments.ts';
 
