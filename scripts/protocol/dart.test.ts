@@ -180,7 +180,7 @@ it('the real schema converts', () => {
 
 it('the limits as constants under their TypeScript names', () => {
   const dart = schemaToDart({ ...schema({}), 'x-constants': { PEN_MAX_VALUES: 20000, DRAFT_MAX: 262144 } });
-  expect(dart).toContain('const int protocolVersion = 7;\n\n/// `DRAFT_MAX`\nconst int draftMax = 262144;\n/// `PEN_MAX_VALUES`\nconst int penMaxValues = 20000;\n\n');
+  expect(dart).toContain('const int protocolVersion = 7;\n\n/// `DRAFT_MAX`\nconst int draftMax = 262144;\n\n/// `PEN_MAX_VALUES`\nconst int penMaxValues = 20000;\n\n');
 });
 
 it('the feature table as an enum, numbers shared', () => {
