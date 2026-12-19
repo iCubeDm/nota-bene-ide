@@ -538,9 +538,10 @@ async function acrossRestart(look, gap) {
   const cap = Date.now() + (Number(process.env.NOTA_BENE_REBUILD_WAIT_MAX_MS) || REBUILD_WAIT_MAX_MS);
   let told = false;
   for (;;) {
+    // the gap before the look: a server registered back in between would be in neither, and a second one started
+    const down = gap();
     const hit = await look();
     if (hit) return hit;
-    const down = gap();
     // a launcher rebuilding web/dist has no fixed length: the wait starts over from the end of its build
     // (but never past the cap: a hung build must not hold a launch or --find for ever)
     if (down.some((w) => w.building)) {
