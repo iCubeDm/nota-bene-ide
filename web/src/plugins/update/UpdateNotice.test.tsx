@@ -233,7 +233,7 @@ it('ready: an upload, a send not yet echoed, a combined image being built, a run
   answer = { ...status, canUpdate: true, phase: 'ready' };
   const holds: [string, () => void][] = [
     ['upload', () => store.dispatch(uploadStarted())],
-    ['unconfirmed send', () => store.dispatch(draftSent({ id: 'u1', text: 'hi', images: [] }))],
+    ['unconfirmed send', () => store.dispatch(draftSent({ id: 'u1', text: 'hi' }))],
     ['building', () => store.dispatch(sendBuilding(true))],
     ['! command', () => store.dispatch(serverEvent({ kind: 'shell-start', id: 's1', cmd: 'npm test', ts: 1 }))],
     ['task', () => store.dispatch(serverEvent({ kind: 'agent', e: { t: 'task', id: 't1', phase: 'started', desc: 'build', type: 'local_bash' }, ts: 1 }))],

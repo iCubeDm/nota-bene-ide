@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 
@@ -105,4 +106,73 @@ export async function transcriptTimes(projectsDir: string, sessionId: string, o:
     if (times) return times;
   }
   return new Map();
+}
+
+/** The CLI's transcripts: <config>/projects/<project>/<id>.jsonl. */
+export function defaultProjectsDir(): string {
+  return path.join(process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude'), 'projects');
+}
+
+const HEAD = 262144;
+const CWD_RE = /"cwd":("(?:[^"\\]|\\.)*")/;
+// a session's cwd never changes, so a hit is kept for the process; a miss (no transcript yet, or no cwd in its
+// head yet) only for a minute. Keyed by projects dir and id
+const MISS_TTL_MS = 60_000;
+const cwdCache = new Map<string, { cwd: string | null; at: number }>();
+
+/** The session's working dir, read from the head of its transcript; null when there is none (cached too). */
+export function cwdOf(id: string, projectsDir: string): string | null {
+  const key = `${projectsDir}\0${id}`;
+  const hit = cwdCache.get(key);
+  if (hit && (hit.cwd !== null || Date.now() - hit.at < MISS_TTL_MS)) return hit.cwd;
+  let found: string | null = null;
+  if (SAFE_ID.test(id)) {
+    let projects: string[] = [];
+    try {
+      projects = fs.readdirSync(projectsDir);
+    } catch {
+      // no projects dir: nothing to find
+    }
+    for (const p of projects) {
+      const file = path.join(projectsDir, p, `${id}.jsonl`);
+      let fd: number;
+      try {
+        fd = fs.openSync(file, 'r');
+      } catch {
+        continue;
+      }
+      try {
+        const buf = Buffer.alloc(HEAD);
+        const n = fs.readSync(fd, buf, 0, HEAD, 0);
+        const m = CWD_RE.exec(buf.subarray(0, n).toString('utf8'));
+        if (m) {
+          try {
+            const v: unknown = JSON.parse(m[1]!);
+            if (typeof v === 'string' && v) found = v;
+          } catch {
+            // a broken escape: treat as no cwd
+          }
+        }
+      } catch {
+        // unreadable: no cwd
+      } finally {
+        fs.closeSync(fd);
+      }
+      break;
+    }
+  }
+  cwdCache.set(key, { cwd: found, at: Date.now() });
+  return found;
+}
+
+/** True when some project holds <id>.jsonl (the id of a session that can still be resumed). */
+export function transcriptExists(id: string, projectsDir: string = defaultProjectsDir()): boolean {
+  if (!SAFE_ID.test(id)) return false;
+  let projects: string[];
+  try {
+    projects = fs.readdirSync(projectsDir);
+  } catch {
+    return false;
+  }
+  return projects.some((p) => fs.existsSync(path.join(projectsDir, p, `${id}.jsonl`)));
 }

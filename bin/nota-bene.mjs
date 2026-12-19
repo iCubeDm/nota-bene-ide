@@ -44,11 +44,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { SecretError, accessToken, isNonce, loginCredential, newNonce, proveListener, stateSecret } from '../server/src/auth.ts';
 import { HIDDEN, killTree, notAProject, npmSpec, realpathNative, samePath } from '../server/src/platform.ts';
 import { launcherOf, patchUpdateState, readCurrent, runtimeDir, writeCurrent } from '../server/src/runtime.ts';
-import { transcriptExists } from '../server/src/sessions.ts';
+import { defaultProjectsDir, transcriptExists } from '../server/src/agent/claude/times.ts';
 import { agentPath, envAgentContext, lastSession, serverStateDir, stateBaseDir } from '../server/src/state.ts';
 import { defaultChoice, detectAgents, lastAgent, menu, parseChoice, rememberAgent } from '../server/src/agent/choice.ts';
 import { attachAgent, runningServer } from '../server/src/attach.ts';
-import { ProfileStore, envProfile } from '../server/src/profiles.ts';
+import { ProfileStore, envProfile, profileDirs } from '../server/src/profiles.ts';
 import { recordRecent } from '../server/src/recent.ts';
 import { hostNow, installShortcut } from '../server/src/shortcut.ts';
 import { parentPluginVersion, pluginInstallVersion } from '../server/src/pluginOrigin.ts';
@@ -613,10 +613,19 @@ export async function loginTarget(base, dir) {
 }
 
 function last(dir) {
-  const id = lastSession(envAgentContext().stateDir, realDir(dir));
-  if (!id || (process.env.NOTA_BENE_AGENT === 'claude' && !transcriptExists(id))) return 1;
+  const root = realDir(dir);
+  const id = lastSession(envAgentContext().stateDir, root);
+  if (!id || (process.env.NOTA_BENE_AGENT === 'claude' && !transcriptExists(id, claudeProjects(root)))) return 1;
   process.stdout.write(`${id}\n`);
   return 0;
+}
+
+/** Claude's transcripts of the folder's profile; main's (or a gone profile's) are the server's own. */
+function claudeProjects(root) {
+  let id;
+  try { id = new ProfileStore().profileOf(root); } catch { id = 'missing'; } // an unreadable store knows no profile
+  const dirs = id === 'missing' ? null : profileDirs(id);
+  return dirs ? path.join(dirs.claude, 'projects') : defaultProjectsDir();
 }
 
 // --- launch ----------------------------------------------------------------------------------------------------

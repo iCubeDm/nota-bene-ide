@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:nb_protocol/nb_protocol.dart';
 
 import '../l10n/app_localizations.dart';
+import '../comments/strings.g.dart';
 import 'window_tab.dart';
 
 bool modelSwitchable(WindowTab tab) =>
@@ -21,7 +22,7 @@ Future<bool> askRestart(BuildContext context, WindowTab tab) async {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(c, false),
-          child: Text(t.cancel),
+          child: Text(webString(WebKey.cancel, t.localeName)),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(c, true),
