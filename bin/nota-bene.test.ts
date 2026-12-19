@@ -99,7 +99,7 @@ const env = (extra: Record<string, string> = {}) => ({
   CLAUDE_CONFIG_DIR: path.join(tmp, 'claude'),
   NOTA_BENE_PORT_RANGE: '4791-4795', // a picked port never lands on a live window's or the dev server's
   TMPDIR: tmp, // the --detach log and the build lock stay out of the real TMPDIR
-  NOTA_BENE_TEST_CRASH_PAUSE_MS: '100', // not the real 1 s before a crash relaunch (issue 472)
+  NOTA_BENE_TEST_CRASH_PAUSE_MS: '100', // not the real 1 s before a crash relaunch
   ...(WIN ? { TEMP: tmp, TMP: tmp } : {}), // os.tmpdir() there
   ...extra,
 });
@@ -205,7 +205,7 @@ describe('checkout dev command', () => {
       cwd, env: e, encoding: 'utf8', timeout: 20000,
     });
     expect(r.status, r.stderr).toBe(0);
-    expect(r.stdout).toMatch(new RegExp(`^opened http://127\\.0\\.0\\.1:4793/a/claude-[a-z2-7]{6}/${loginRe}\\n$`)); // its agent's page, not the server's home (issue 639)
+    expect(r.stdout).toMatch(new RegExp(`^opened http://127\\.0\\.0\\.1:4793/a/claude-[a-z2-7]{6}/${loginRe}\\n$`)); // its agent's page, not the server's home
     expect(await info(4793)).toMatchObject({ root: cwd, supervised: true });
     const found = spawnSync(process.execPath, [link, '--find', cwd], { cwd, env: e, encoding: 'utf8' });
     expect(found.status).toBe(0);
@@ -240,7 +240,7 @@ async function info(port: number): Promise<{ root: string; supervised: boolean; 
   }
 }
 
-/** The base URL of the server's first agent (issue 639: the top is the server's home; a page is an agent's). */
+/** The base URL of the server's first agent (the top is the server's home; a page is an agent's). */
 const agentAt = async (port: number) => `http://127.0.0.1:${port}/a/${(await waitFor(() => info(port)))!.agents[0]!.id}`;
 /** The URL a launch prints and opens: its folder's agent's page, logged in */
 const loginUrlOf = async (port: number) => `${await agentAt(port)}/#t=${await loginOf(port)}`;
@@ -266,7 +266,7 @@ const alive = (pid: number) => {
     return false;
   }
 };
-const launchLock = () => path.join(home, 'locks', 'server'); // one for the server (epic 383): two cold launches end with one
+const launchLock = () => path.join(home, 'locks', 'server'); // one for the server: two cold launches end with one
 const deadPid = () => Number(execFileSync(process.execPath, ['-e', 'console.log(process.pid)'], { encoding: 'utf8' }));
 const bin = (args: string[], extra: Record<string, string> = {}) =>
   spawnSync(process.execPath, [BIN, ...args], { env: env(extra), encoding: 'utf8', timeout: 10000 });
@@ -688,7 +688,7 @@ describe('nota-bene launcher', () => {
     const first = (await info(port))!.agents.find((x) => x.root === project)!.id;
     const close = await fetch(`http://127.0.0.1:${port}/a/${first}/control/close`, { method: 'POST', headers: { 'x-nota-bene-control': fs.readFileSync(path.join(home, 'control-token'), 'utf8').trim() } });
     expect(close.status).toBe(200);
-    expect((await info(port))!.root).toBe(project); // the server keeps the folder (issue 639)
+    expect((await info(port))!.root).toBe(project); // the server keeps the folder
     const c = launch(['--detach']);
     expect(await c.exited, c.err()).toBe(0);
     const m = new RegExp(`^opened http://127\\.0\\.0\\.1:${port}/a/(claude-[a-z2-7]{6})/${loginRe}\\n$`).exec(c.out());
@@ -706,7 +706,7 @@ describe('nota-bene launcher', () => {
     expect([verbA, verbB].sort()).toEqual(['already-open', 'opened']);
     const entries = Object.entries(windows()).filter(([, w]) => w.root === project);
     expect(entries).toHaveLength(1);
-    // the new window's home, and its agent of the folder (issue 642)
+    // the new window's home, and its agent of the folder
     const port = Number(entries[0]![0]);
     const [opened, again] = verbA === 'opened' ? [urlA, urlB] : [urlB, urlA];
     expect(opened).toBe(await loginUrlOf(port));
@@ -842,7 +842,7 @@ describe('handoverTarget', () => {
 
 describe('handover to the current version', () => {
   const OWN = (JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
-  // the newer version a handover goes to: one that never ships, so no release of ours is ever newer (1.99.0 was, at 2.0.0)
+  // the newer version a handover goes to: one that never ships, so no release of ours is ever newer
   const FUTURE = '999.999.999';
   const runtime = () => path.join(home, 'runtime');
   const stubLog = () => path.join(tmp, 'stub.log');
@@ -1224,7 +1224,7 @@ describe('a build lock of a dead owner (gh-275)', () => {
   });
 });
 
-// issue 457: the /nb plugin version that opened the window reaches its server, across a handover too
+// the /nb plugin version that opened the window reaches its server, across a handover too
 describe('pluginOriginEnv', () => {
   const parentNever = () => { throw new Error('asked the parent'); };
   it('an outer launcher from a plugin install says its version; any other says none, over an inherited one', () => {

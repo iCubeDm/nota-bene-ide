@@ -33,7 +33,7 @@ describe.each(skills)('the $agent skill', ({ agent, fixture }) => {
       expect(response.proof).toBe(proofFor(token, 4794, response.n, challenge));
       const second = run(); expect(second.status).toBe(0); expect(second.stdout).toContain('already-open');
       expect(JSON.parse(fs.readFileSync(windowFile, 'utf8')).pid).toBe(pid);
-      expect(fs.existsSync(path.join(state, `providers/${agent}`, 'windows'))).toBe(false); // issue 706: the registry is the server's
+      expect(fs.existsSync(path.join(state, `providers/${agent}`, 'windows'))).toBe(false); // the registry is the server's
       expect((await fetch('http://127.0.0.1:4794/control/stop', { method: 'POST', headers: { 'x-nota-bene-control': 'c'.repeat(64) } })).ok).toBe(true);
       await expect.poll(() => { try { process.kill(pid!, 0); return false; } catch { return true; } }, { timeout: 6000 }).toBe(true);
     } finally {

@@ -1,5 +1,5 @@
 /**
- * An edit: a `*.nbcut.json` file in the project, the only state of the video editor (epic #406). The user edits it on the
+ * An edit: a `*.nbcut.json` file in the project, the only state of the video editor. The user edits it on the
  * timeline, the agent writes it as JSON, and the export renders it through ffmpeg. Times are seconds; sizes are pixels.
  */
 export type Cut = {
@@ -59,10 +59,10 @@ export type CutClip = {
   gain?: number;
   /** the clip's own sound off */
   mute?: boolean;
-  /** video and audio (issue 492): the used part plays backwards, from `out` back to `in`, picture and sound */
+  /** video and audio: the used part plays backwards, from `out` back to `in`, picture and sound */
   reverse?: boolean;
   /**
-   * fades, seconds from each end: the clip's sound, and on a video track its picture too (issue 431). The lowest video
+   * fades, seconds from each end: the clip's sound, and on a video track its picture too. The lowest video
    * track (the first in `tracks`) fades from and to black, an upper one fades its opacity over the tracks under it; the
    * same sum either way, since the frame under every track is black. No transitions between clips.
    */
@@ -72,7 +72,7 @@ export type CutClip = {
   place?: CutPlace;
 };
 
-/** A source's waveform (issue 431, `GET /cut/peaks`): this many peaks a second, each the loudest sample there as 0..255. */
+/** A source's waveform (`GET /cut/peaks`): this many peaks a second, each the loudest sample there as 0..255. */
 export const CUT_PEAKS_RATE = 100;
 
 /** The edit's file name ending. */
@@ -96,7 +96,7 @@ export type ExportJob = {
 export { audible, AUDIO, clipEnd, clipLength, clipTime, cutDuration, IMAGE, isCutPath, isPhotoSrc, PHOTO, srcMoment, validateCut, VIDEO, type CutCheck, type CutIssue } from './cutCheck.ts';
 
 /**
- * A new edit's file name in a folder that has `names` (issue 426): `edit.nbcut.json`, else `edit 2.nbcut.json` and on, the
+ * A new edit's file name in a folder that has `names`: `edit.nbcut.json`, else `edit 2.nbcut.json` and on, the
  * first free one; compared without case, since a folder on macOS or Windows takes `Edit` for `edit`.
  */
 export function uniqueCutName(names: Iterable<string>): string {

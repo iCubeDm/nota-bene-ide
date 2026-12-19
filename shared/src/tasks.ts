@@ -1,7 +1,7 @@
 import type { ServerEvent } from './protocol.ts';
 
-// The web's task reducer (tasks/slice.ts), here so the server can check that what it keeps in the hub across a
-// compaction replays to the same state (R-M7-12). Pure: no web dependency.
+// The web's task reducer (web/src/plugins/tasks/slice.ts), here so the server can check that what it keeps in the hub
+// across a compaction replays to the same state. Pure: no web dependency.
 
 export type TaskStatus = 'running' | 'done' | 'failed' | 'stopped';
 /** `agent`: a subagent; `shell`: a background shell or Monitor (has an output to read); `workflow`: a Claude Code workflow run; `other`: the rest */
@@ -56,7 +56,7 @@ export function orderedTasks(s: TasksState): [string, Task][] {
   ];
 }
 
-/** Pure; follows the prototype's onTask. `ts` is the server event time, so elapsed survives a reload. */
+/** Pure. `ts` is the server event time, so elapsed survives a reload. */
 export function reduceTasks(s: TasksState, ev: ServerEvent): TasksState {
   if (ev.kind === 'replay') return ev.events.reduce(reduceTasks, {});
   if (ev.kind !== 'agent') return s;

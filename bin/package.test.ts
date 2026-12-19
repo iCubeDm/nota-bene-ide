@@ -20,7 +20,7 @@ const FAKE = fileURLToPath(new URL('../server/test/fixtures/hello.json', import.
 const SHORT = process.platform === 'win32' ? os.tmpdir() : '/tmp';
 /**
  * This file's own state home, from the first line to the last: what NOTA_BENE_HOME is between two tests and after one that timed out,
- * so that a call that outlives its test can never reach the real ~/.nota-bene (a host once ran there, started by a test).
+ * so that a call that outlives its test can never reach the real ~/.nota-bene.
  */
 const sandbox = fs.realpathSync(fs.mkdtempSync(path.join(SHORT, 'nbw-')));
 vi.stubEnv('NOTA_BENE_HOME', sandbox);
@@ -217,7 +217,7 @@ it('a read-only install runs: --find / --last answer, a window serves /info and 
     expect((await fetch(`${url}/info`)).status).toBe(401); // the packaged server wants the token too
     const info = await (await fetch(`${url}/info`, auth)).json() as { codeChanged: boolean; agents: { id: string }[] };
     expect(info.codeChanged).toBe(false);
-    const at = `${url}/a/${info.agents[0]!.id}`; // its agent's routes (issue 639: the top is the server's home)
+    const at = `${url}/a/${info.agents[0]!.id}`; // its agent's routes (the top is the server's home)
     expect(await (await fetch(`${url}/`)).text()).toContain('Nota Bene');
     const about = await (await fetch(`${at}/system/about`, auth)).json() as { version: string };
     expect(about.version).toBe(JSON.parse(fs.readFileSync(path.join(pkg, 'package.json'), 'utf8')).version);

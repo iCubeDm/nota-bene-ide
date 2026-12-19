@@ -1,4 +1,4 @@
-// `npm run dev`: server (4780) + Vite (5173) on their OWN state dir, so dev never touches the working ~/.nota-bene (R-M5-2).
+// `npm run dev`: server (4780) + Vite (5173) on their OWN state dir, so dev never touches the working ~/.nota-bene.
 import { randomBytes } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
