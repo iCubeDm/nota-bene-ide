@@ -7,13 +7,13 @@ import { expect, it } from 'vitest';
 
 const REPO = path.resolve(import.meta.dirname, '..');
 
-// A file's role is its directory (issue 570): `web/src/core/<name>/` is the core, `web/src/plugins/<name>/` a plugin,
+// A file's role is its directory: `web/src/core/<name>/` is the core, `web/src/plugins/<name>/` a plugin,
 // `core/testing/` the harness, a file at `web/src/` the composition root. Any other folder fails the scan.
 const HARNESS = 'testing'; // test-only code, importable from tests only
 const SDK = ['core/sdk/index.ts', 'core/sdk/ui.ts'];
 // shared test setups outside the harness, held to the test files' rules
 const TEST_HELPERS = ['plugins/cut/testCut.tsx'];
-// The module singletons kept outside the store by design (issue 545, the spec's As built 50), each read with `useStored`.
+// The module singletons kept outside the store by design, each read with `useStored`.
 // Any other value with its own listeners outside the SDK is a module singleton the state rule puts in a slice,
 // `useResource` or `storage`: the check counts a `useStored({ … })` read and a module-level listener set.
 const SINGLETONS: Record<string, string> = {
@@ -68,7 +68,7 @@ const IMPORTS = new RegExp(
   'g',
 );
 // A protocol gate: any relational comparison of `protocol` (also `(x.protocol ?? 0)`) or against a protocol constant
-// (`*_PROTOCOL`, Dart `*Protocol`). Issue 511 replaces them all with named features and the page's floor (`supportedServer`).
+// (`*_PROTOCOL`, Dart `*Protocol`): named features and the page's floor (`supportedServer`) stand in for them all.
 const GATE = /\bprotocol\b\s*(?:\?\?\s*0\s*\)\s*)?[<>]=?(?![=>])|[<>]=?\s*\(?\s*\w*(?:_PROTOCOL|Protocol)\b/;
 
 // A value with its own listeners: read through `useStored({ … })`, or a listener set at module level.
@@ -99,11 +99,11 @@ function role(rel: string): { role: Role; folder: string } {
   throw new Error(`boundaries: web/src/${part}/ is neither core/<name>/ nor plugins/<name>/`);
 }
 
-// The state rule of issue 563: a plugin's slice is read only inside that plugin; the core's slices are anyone's
+// The state rule: a plugin's slice is read only inside that plugin; the core's slices are anyone's
 // (directly or through the SDK's selectors), and another plugin's state comes through its service. A slice's owner is
 // the folder of its `createSlice({ name })`; a read is `s.<name>` or `s['<name>']` (also `st`, `state`, `was`,
 // `getState()`), or a destructured `{ <name> }` of the state: a selector's parameter, one typed `RootState`, or one
-// taken from `getState()`, `s`, `st`, `state` (issue 570). A nested destructuring (`{ a: { b }, <name> }`) is not seen.
+// taken from `getState()`, `s`, `st`, `state`. A nested destructuring (`{ a: { b }, <name> }`) is not seen.
 const SLICE = /createSlice\(\s*\{\s*name:\s*"(\d+)"/g;
 const STATE = String.raw`(?:(?<![\w$.])(?:s|st|state|was)|\bgetState\(\s*\))`;
 const READ = new RegExp(`${STATE}\\s*\\.\\s*([\\w$]+)`, 'g');
@@ -186,9 +186,7 @@ it('the tree breaks no rule', () => {
 });
 
 // The plugin modules the SDK barrels load, through the core modules they load (type-only imports aside): a plugin
-// module evaluated inside the SDK's own evaluation sees `@/sdk` half-built, a load-order (TDZ) hazard. Issue 511 cut
-// the keymap's edges (step 9c), the store's chat and comment helpers and the media controller (step 10b), refs' file
-// helpers and the page frame's rects (step 10c, which moved both into the core): none is left.
+// module evaluated inside the SDK's own evaluation sees `@/sdk` half-built, a load-order (TDZ) hazard. None is left.
 function sdkReach(root: string): string[] {
   const src = path.join(root, WEB);
   const out = new Set<string>(), seen = new Set<string>(SDK), queue = [...SDK];
@@ -391,7 +389,7 @@ it("counts a read of another plugin's slice, wherever it is read from", () => {
     ].join('\n'),
     [`${W}/plugins/vcs/store.ts`]: "start({ predicate: (_a, st, was) => st.tree.open && !was.tree.open, effect: (_a, api) => api.getState().tree });",
     [`${W}/core/shell/Header.tsx`]: "const open = useAppSelector((state) => state.tree.open);",
-    // issue 570: a bracket read and a destructured state
+    // a bracket read and a destructured state
     [`${W}/plugins/cut/a.ts`]: "const n = (s: RootState) => s['comments'].items;\nconst t = useAppSelector(({ tree, tabs }) => tree.open);",
     [`${W}/plugins/media/b.ts`]: "const f = ({ files }: RootState) => files.load;\nconst { tree: t } = getState();\nconst { feed } = api.getState();",
     [`${W}/plugins/page/props.tsx`]: "const View = ({ files, tree }: { files: string[]; tree: Node }) => files.length;\nconst { comments } = props;",

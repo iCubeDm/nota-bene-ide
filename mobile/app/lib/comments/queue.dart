@@ -1,4 +1,4 @@
-// The comment changes made here that the window has not acked yet (protocol 19), kept on disk so that they outlive the
+// The comment changes made here that the window has not acked yet, kept on disk so that they outlive the
 // app: one JSON file in the app's [Files], `comment-ops.json`, for every window by host and session, written whole.
 import 'dart:convert';
 

@@ -768,7 +768,7 @@ void main() {
     });
   });
 
-  // issue 776: the same groups as the desktop's list; ids are per computer, so a group is the profile's name
+  // the same groups as the desktop's list; ids are per computer, so a group is the profile's name
   group('issue 776: profiles', () {
     const personal = ProfileTag(
       id: 'main',

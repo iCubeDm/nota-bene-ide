@@ -1,4 +1,4 @@
-// The leaks the reviews of issues 511 and 565 found, kept cut: the app's entry point is imported by nothing, the model
+// Dependency leaks kept cut: the app's entry point is imported by nothing, the model
 // and store files reach no screen, sheet, the voice player or the media renderer, not even through the files they
 // import, and the stores import nothing above them.
 import 'dart:io';

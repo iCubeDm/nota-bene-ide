@@ -1,5 +1,5 @@
 // A project's file embedded in Markdown as an image (`![](design/shot.png)`, `![](media/clip.mp4)`, a sound): where
-// its path points, and the preview of an image or a video (issue 459). The chat's paths are the project's; a Markdown
+// its path points, and the preview of an image or a video. The chat's paths are the project's; a Markdown
 // file opened full screen gives its own folder ([EmbedScope]). A tap opens the file in the phone's own viewer.
 import 'dart:typed_data';
 
@@ -201,7 +201,7 @@ class _EmbeddedMediaState extends State<EmbeddedMedia> {
     Uint8List bytes,
     VoidCallback open,
   ) {
-    // decoded within the box it is drawn in, both ways: a long screenshot is not decoded whole (issue 459)
+    // decoded within the box it is drawn in, both ways: a long screenshot is not decoded whole
     final dpr = MediaQuery.devicePixelRatioOf(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),

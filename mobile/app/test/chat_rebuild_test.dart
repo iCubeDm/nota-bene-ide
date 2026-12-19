@@ -1,4 +1,4 @@
-// A streamed reply rebuilds the feed, not the chat around it (issue 565).
+// A streamed reply rebuilds the feed, not the chat around it.
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nb_app/chat/chat_header.dart';

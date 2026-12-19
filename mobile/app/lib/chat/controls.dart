@@ -1,5 +1,5 @@
-// The pieces the window sheet uses for the agent: the restart question and the model sheet (model: protocol 6+ with
-// the models capability).
+// The pieces the window sheet uses for the agent: the restart question and the model sheet (with the models
+// capability).
 import 'package:flutter/material.dart';
 import 'package:nb_protocol/nb_protocol.dart';
 
@@ -80,7 +80,7 @@ class _ModelSheetState extends State<ModelSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // a long list scrolls (issue 673): effort and Apply stay on screen
+            // a long list scrolls: effort and Apply stay on screen
             Flexible(
               child: ListView(
                 shrinkWrap: true,

@@ -111,7 +111,7 @@ class Hosts extends ChangeNotifier {
 
   PairedHost? byId(String id) => _all.where((h) => h.id == id).firstOrNull;
 
-  /// `hostId key` of the chat opened last on this phone (`hostId port root` before issue 511, read by Home).
+  /// `hostId key` of the chat opened last on this phone (an older install stored `hostId port root`, read by Home).
   String? get lastChat => _lastChat;
 
   Future<void> _save() async {

@@ -1,4 +1,4 @@
-// Live markdown in the phone's message field (issue 726): the rules of web/src/core/components/field/livePreview.ts and
+// Live markdown in the phone's message field: the rules of web/src/core/components/field/livePreview.ts and
 // blockKeys.ts.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

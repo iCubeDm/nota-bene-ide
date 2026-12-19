@@ -19,7 +19,7 @@ export const e2eCookie = (fixture: string, port: number): string => mac(e2eToken
 export const e2eLogin = (fixture: string, port: number): string => mac(e2eToken(fixture), 'login', port, e2eNonce(fixture));
 export const e2eKey = (fixture: string, port: number): string => mac(e2eToken(fixture), 'key', port, e2eNonce(fixture));
 
-/** The fixture server's agent id (its serve script passes it as --id): its page is `/a/<id>/` (issue 639). */
+/** The fixture server's agent id (its serve script passes it as --id): its page is `/a/<id>/`. */
 export const e2eAgent = (provider = 'claude'): string => `${provider}-eeeeee`;
 /** The fixture's `baseURL`: its agent's page. A spec's paths are relative to it (`''`, `'info'`), not `/`-rooted. */
 export const agentURL = (port: number, provider?: string): string => `http://127.0.0.1:${port}/a/${e2eAgent(provider)}/`;

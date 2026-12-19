@@ -1,4 +1,4 @@
-// The window's background tasks (issue 573): a port of the desktop's task reducer (shared/src/tasks.ts) and of the
+// The window's background tasks: a port of the desktop's task reducer (shared/src/tasks.ts) and of the
 // drawer's rows and counts (web/src/plugins/tasks/slice.ts), held to them by test/fixtures/tasks, which
 // web/src/plugins/tasks/mobileParity.test.ts writes. [Tasks] keeps them for a window and tells only when they change.
 import 'package:flutter/foundation.dart';

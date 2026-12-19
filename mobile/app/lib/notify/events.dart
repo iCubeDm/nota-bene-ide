@@ -1,6 +1,6 @@
-// What deserves a notification in a host's window list: a final reply nobody has read (the window's `unseen`, issue
-// 174) that the phone has not notified, and an agent that starts waiting for the user (a permission, a question, a
-// plan); and a notification that is read now, on any client.
+// What deserves a notification in a host's window list: a final reply nobody has read (the window's `unseen`) that the
+// phone has not notified, and an agent that starts waiting for the user (a permission, a question, a plan); and a
+// notification that is read now, on any client.
 import 'dart:async';
 
 import 'package:nb_channel/nb_channel.dart';

@@ -289,7 +289,7 @@ test('a second window is live beside the first: the comment follows through the 
   await ctx.close();
 });
 
-// issue 453: a comment on a cell of a wide table (the `table of takes` turn of chat.json) is marked only where its text
+// A comment on a cell of a wide table (the `table of takes` turn of chat.json) is marked only where its text
 // shows: over the text, following the table's scroll, never outside its box; a jump from the card scrolls the table to it
 test('a comment in a wide table: its mark stays in the reply and follows the table; a jump scrolls the table to it @chat', async ({ page }) => {
   await open(page);
@@ -415,7 +415,7 @@ test('Esc while the agent works: picker, then popup, never the turn @slow', asyn
   await expect(working).toBeVisible();
   await expect(donesAfter(page, next)).toHaveCount(0);
 
-  await page.keyboard.press('Escape'); // 3: on empty space Esc no longer stops the agent
+  await page.keyboard.press('Escape'); // 3: on empty space Esc does not stop the agent
   await expect(working).toBeVisible();
   await expect(donesAfter(page, next)).toHaveCount(0);
   await page.getByRole('button', { name: /^(Stop the agent|Остановить агента)/ }).click();

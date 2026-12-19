@@ -1,4 +1,4 @@
-// The picture of a project folder (protocol 15): stored on the host beside Nota Bene's state, shared by every window of the
+// The picture of a project folder: stored on the host beside Nota Bene's state, shared by every window of the
 // folder, set and removed from this phone. The window list names its version (a hash); the bytes are fetched once per
 // version and kept in memory.
 import 'dart:async';
@@ -129,7 +129,7 @@ class ProjectIconAvatar extends StatefulWidget {
   /// The pictures fetched so far, the app's.
   final ProjectIcons icons;
 
-  /// What the picture is fetched from: the folder's, or a profile's (`/profile-icon`, issue 776).
+  /// What the picture is fetched from: the folder's, or a profile's (`/profile-icon`).
   final String path;
 
   /// A square with rounded corners instead of a circle.
@@ -246,7 +246,7 @@ class _ProjectIconAvatarState extends State<ProjectIconAvatar> {
   }
 }
 
-/// A profile's mark (issue 776): its picture, else its first letter on its colour. [address] fetches the picture from a
+/// A profile's mark: its picture, else its first letter on its colour. [address] fetches the picture from a
 /// window of that profile; none: only a picture the phone already has.
 class ProfileMark extends StatelessWidget {
   const ProfileMark({
@@ -310,7 +310,7 @@ class ProfileMark extends StatelessWidget {
   }
 }
 
-/// A row's profile colour as a strip down its left edge (issue 776); no [colour]: the row as it is.
+/// A row's profile colour as a strip down its left edge; no [colour]: the row as it is.
 class ProfileStrip extends StatelessWidget {
   const ProfileStrip({super.key, required this.colour, required this.child});
 
