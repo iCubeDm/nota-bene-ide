@@ -5,6 +5,7 @@ import 'package:local_auth/local_auth.dart';
 import 'package:local_auth_android/local_auth_android.dart';
 
 import '../l10n/app_localizations.dart';
+import '../comments/strings.g.dart';
 import '../ui/paper.dart';
 
 enum AuthResult { ok, failed, unavailable }
@@ -100,7 +101,7 @@ class _LockGateState extends State<LockGate> {
     final r = await widget.authenticator.authenticate((
       title: t.lockTitle,
       reason: t.lockReason,
-      cancel: t.cancel,
+      cancel: webString(WebKey.cancel, t.localeName),
     ));
     _asking = false;
     if (!mounted) return;

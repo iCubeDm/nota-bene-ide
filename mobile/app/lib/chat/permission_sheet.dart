@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:nb_protocol/nb_protocol.dart';
 
 import '../l10n/app_localizations.dart';
+import '../comments/strings.g.dart';
 import '../theme.dart';
 import '../ui/blur_band.dart';
 import 'feed.dart';
@@ -14,33 +15,37 @@ import 'window_tab.dart';
 
 /// The desktop's labels for the agents' own choice ids and texts (web/src/plugins/feed/PermissionCard.tsx).
 String choiceLabel(AppLocalizations t, InteractionChoicesItem c) {
+  String w(WebKey k) => webString(k, t.localeName);
   if (RegExp(r'^Approve .+ for this session$').hasMatch(c.label)) {
-    return t.allowSession;
+    return w(WebKey.allowSession);
   }
   return switch (c.label) {
-        'Allow for this turn' => t.allowTurn,
-        'Allow for this session' => t.allowSession,
-        'Deny' || 'Decline' || 'Reject' => t.deny,
-        'Cancel' => t.cancel,
-        'Accept' || 'Approve' || 'Allow once' => t.allow,
-        'Send answers' => t.sendAnswers,
-        'Always allow' => t.allowAlways,
+        'Allow for this turn' => w(WebKey.allowTurn),
+        'Allow for this session' => w(WebKey.allowSession),
+        'Deny' || 'Decline' || 'Reject' => w(WebKey.deny),
+        'Cancel' => w(WebKey.cancel),
+        'Accept' || 'Approve' || 'Allow once' => w(WebKey.allow),
+        'Send answers' => w(WebKey.sendAnswers),
+        'Always allow' => w(WebKey.allowAlways),
         'Always reject' => t.denyAlways,
         _ => null,
       } ??
       switch (c.id) {
-        'accept' => t.allow,
-        'decline' => t.deny,
-        'cancel' => t.cancel,
-        'acceptForSession' => t.allowSession,
+        'accept' => w(WebKey.allow),
+        'decline' => w(WebKey.deny),
+        'cancel' => w(WebKey.cancel),
+        'acceptForSession' => w(WebKey.allowSession),
         _ => c.label,
       };
 }
 
 String promptTitle(AppLocalizations t, PermissionItem p) =>
     switch (p.prompt?.title) {
-      'Additional Codex permissions' => t.codexPermissions,
-      'MCP request' => t.mcpRequest,
+      'Additional Codex permissions' => webString(
+        WebKey.codexPermissions,
+        t.localeName,
+      ),
+      'MCP request' => webString(WebKey.nativeMcpRequest, t.localeName),
       final String s => s,
       null => t.allowTool(p.toolName),
     };
@@ -58,11 +63,11 @@ String promptTitle(AppLocalizations t, PermissionItem p) =>
     _ => '',
   };
   return (
-    title: t.profAskFrom(name('from')),
+    title: batchTemplate(BatchKey.profAskFrom, t.localeName, [name('from')]),
     allow: p.input['fork'] == true
-        ? t.profAskCopy(name('to'))
-        : t.profMoveTo(name('to')),
-    deny: t.profAskNew,
+        ? batchTemplate(BatchKey.profAskCopy, t.localeName, [name('to')])
+        : batchTemplate(BatchKey.profMoveTo, t.localeName, [name('to')]),
+    deny: webString(WebKey.profAskNew, t.localeName),
   );
 }
 
@@ -201,14 +206,18 @@ class _Sheet extends StatelessWidget {
                 Expanded(
                   child: OutlinedButton(
                     onPressed: () => onAnswer(false),
-                    child: Text(move?.deny ?? t.deny),
+                    child: Text(
+                      move?.deny ?? webString(WebKey.deny, t.localeName),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: FilledButton(
                     onPressed: () => onAnswer(true),
-                    child: Text(move?.allow ?? t.allow),
+                    child: Text(
+                      move?.allow ?? webString(WebKey.allow, t.localeName),
+                    ),
                   ),
                 ),
               ],
@@ -384,7 +393,9 @@ class _PromptCardState extends State<PromptCard> {
                 p.archived && p.answer == null
                     ? t.askArchived
                     : (p.answer == true
-                          ? (fields.isEmpty ? t.allowed : t.answerSent)
+                          ? (fields.isEmpty
+                                ? t.allowed
+                                : webString(WebKey.answerSent, t.localeName))
                           : t.denied),
                 style: TextStyle(color: c.mutedFg),
               ),
