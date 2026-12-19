@@ -38,7 +38,7 @@ it('pages one segment per call, newest first, until more is false', async () => 
   expect(await store.dispatch(loadEarlier())).toBe('ok');
   expect(store.getState().feed.earlier).toBe(0); // fully loaded: the button goes
   expect(texts(store)).toEqual(['first', 'second', 'after']);
-  expect(urls).toEqual(['/history?session=s1&before=3', '/history?session=s1&before=2']);
+  expect(urls).toEqual(['/history?session=s1&before=3&all=1', '/history?session=s1&before=2&all=1']);
 });
 
 it('a 409 (the session changed) is a failure and prepends nothing', async () => {

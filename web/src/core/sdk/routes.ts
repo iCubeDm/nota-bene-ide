@@ -52,7 +52,8 @@ export const routes = {
   auth: () => '/auth',
   info: () => '/info',
   sessions: () => '/sessions',
-  history: (session: string, before: number) => q('/history', { session, before }),
+  /** `all`: the whole of what a compaction archived in one answer (the server archives a long history in pages) */
+  history: (session: string, before: number) => q('/history', { session, before, all: 1 }),
   /** with a session: that session's stored prompts; without: the current one's, or POST one */
   prompts: (session?: string) => q('/prompts', { session }),
   /** POST: answers an agent's open ask from the server's home page (issue 651), whose base is the top */

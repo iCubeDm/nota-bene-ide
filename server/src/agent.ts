@@ -585,7 +585,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
 
     // a socket's wiring: replay (via the hub), state frames, hello
     const attach = (ws: WebSocket) => {
-      const hubDetach = hub.attach({ send: (d) => ws.send(d), buffered: () => ws.bufferedAmount });
+      const hubDetach = hub.attach({ send: (d) => ws.send(d), buffered: () => ws.bufferedAmount, paged: !follows.has(ws) });
       if (asksInPause.has(ws)) askers.add(ws);
       ws.on('pong', () => alive.set(ws, true));
       if (follows.has(ws)) shown.set(ws, ++attaches);
@@ -866,7 +866,8 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
     const asksInPause = new WeakSet<WebSocket>();
     // issue 499: sockets of a page (protocol 27+, `?held=1`) that knows `send-held`: only their sends are held
     const holds = new WeakSet<WebSocket>();
-    // protocol 30: sockets of a page on this computer (`?go=1`, never the phone's) that moves to the agent the launcher opens
+    // protocol 30: sockets of a page on this computer (`?go=1`, never the phone's) that moves to the agent the launcher
+    // opens. Any other socket is another device's: its replay is the end of the history, the rest comes in pages
     const follows = new WeakSet<WebSocket>();
     const askers = new Set<WebSocket>();
 

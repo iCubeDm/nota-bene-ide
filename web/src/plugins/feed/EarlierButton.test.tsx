@@ -38,7 +38,7 @@ it('no archived segments: no button', () => {
 });
 
 it('is the first item of the feed; each click loads one segment, then it goes', async () => {
-  const { view } = setup(2, (u) => (u.endsWith('before=3') ? page([user('u2', 'second')], 2, true) : page([user('u1', 'first')], 1, false)));
+  const { view } = setup(2, (u) => (u.includes('before=3&') ? page([user('u2', 'second')], 2, true) : page([user('u1', 'first')], 1, false)));
   const first = view.container.querySelector('[data-earlier]');
   expect(first).toBe(document.querySelector('[data-chat-pane] > div > :first-child'));
   fireEvent.click(show()!);

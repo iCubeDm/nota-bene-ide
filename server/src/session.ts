@@ -89,8 +89,9 @@ export async function createSessionManager(o: SessionOptions): Promise<SessionMa
   const turns = new TurnLedger();
   const archive = archiveCut({
     hub, archive: o.archive ?? new HistoryArchive({ dir: path.join(stateDir, 'history'), report: (e) => report('archive', e) }),
-    id: () => who.ownId, inFlight: (id) => turns.inFlight(id), report,
+    id: () => who.ownId, report,
   });
+  hub.keep = (ev) => ev.kind === 'user' && turns.inFlight(ev.id);
   const permissions = new PermissionBroker({ emit: (ev) => hub.emit(ev) });
   const slot: AgentSlot = new AgentSlot({
     start: (g) => startAgent(g),

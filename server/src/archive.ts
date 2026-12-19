@@ -6,7 +6,8 @@ import { SAFE_SESSION_ID } from './comments.ts';
 import { reportError } from './errors.ts';
 import type { EventHub } from './hub.ts';
 
-type Line = { segment: number; events: ServerEvent[] };
+/** `cont`: a page that goes on from the segment before it (one compaction archives its history page by page) */
+type Line = { segment: number; events: ServerEvent[]; cont?: true };
 
 /** a replay never needs the streaming frames (the transcript replay has none either): R-M7-1 */
 const streamed = (ev: ServerEvent) => ev.kind === 'agent' && (ev.e.t === 'message-start' || ev.e.t === 'message-chunk');
@@ -32,19 +33,27 @@ export class HistoryArchive {
 
   /** Appends one segment; returns its number, or 0 when nothing was left to store (no line is written). */
   append(sessionId: string, events: ServerEvent[]): number {
+    return this.appendPages(sessionId, [events]);
+  }
+
+  /**
+   * Appends each page as a segment of its own, all in one write (a compaction cuts its history page by page); a page
+   * with nothing left to store gets no line. Returns the last segment's number, 0 when no line was written.
+   */
+  appendPages(sessionId: string, pages: ServerEvent[][]): number {
     const file = this.file(sessionId);
-    const kept = events.filter((ev) => !streamed(ev));
+    const kept = pages.map((events) => events.filter((ev) => !streamed(ev))).filter((events) => events.length);
     if (kept.length === 0) return 0;
     const { lines, valid, torn } = this.read(sessionId, file);
-    const n = Math.max(lines, ...valid.map((l) => l.segment)) + 1;
+    const first = Math.max(lines, ...valid.map((l) => l.segment)) + 1;
     fs.mkdirSync(this.dir, { recursive: true });
     const created = !fs.existsSync(file);
-    // a torn last line (a crash mid-write) is closed first, so the new segment starts on a line of its own
-    const line = Buffer.from(`${torn ? '\n' : ''}${JSON.stringify({ segment: n, events: kept } satisfies Line)}\n`);
+    // a torn last line (a crash mid-write) is closed first, so the new segments start on a line of their own
+    const line = Buffer.from(`${torn ? '\n' : ''}${kept.map((events, i) => `${JSON.stringify({ segment: first + i, events, ...(i > 0 ? { cont: true as const } : {}) } satisfies Line)}\n`).join('')}`);
     const fd = fs.openSync(file, 'a');
     try {
       for (let off = 0; off < line.length;) off += fs.writeSync(fd, line, off, line.length - off); // a short write goes on
-      // the line is out: an fsync failure is reported, not thrown, or the caller would not cut and the next
+      // the lines are out: an fsync failure is reported, not thrown, or the caller would not cut and the next
       // compaction would archive the same events again
       this.sync(() => fs.fsyncSync(fd));
     } finally {
@@ -52,7 +61,7 @@ export class HistoryArchive {
     }
     // the new name; Windows cannot fsync a folder (EPERM) and NTFS journals the entry itself
     if (created && process.platform !== 'win32') this.sync(() => { const d = fs.openSync(this.dir, 'r'); try { fs.fsyncSync(d); } finally { fs.closeSync(d); } });
-    return n;
+    return first + kept.length - 1;
   }
 
   /** The highest segment number stored (0 for none): `before(id, count + 1)` gives the newest segment. */
@@ -70,11 +79,18 @@ export class HistoryArchive {
     return this.read(sessionId, this.file(sessionId)).valid.find((l) => l.segment === n)?.events ?? null;
   }
 
-  /** The newest segment numbered below `n` (a corrupt one is skipped), and whether an older one exists. */
-  before(sessionId: string, n: number): { events: ServerEvent[]; segment: number; more: boolean } | null {
+  /**
+   * The newest segment numbered below `n` (a corrupt one is skipped), and whether an older one exists. `all`: joined
+   * with the segments it goes on from (`cont`), so the whole of what one compaction archived; `segment` is then the
+   * oldest of them.
+   */
+  before(sessionId: string, n: number, all = false): { events: ServerEvent[]; segment: number; more: boolean } | null {
     const below = this.read(sessionId, this.file(sessionId)).valid.filter((l) => l.segment < n).sort((a, b) => b.segment - a.segment);
-    const top = below[0];
-    return top ? { events: top.events, segment: top.segment, more: below.length > 1 } : null;
+    if (!below.length) return null;
+    let count = 1;
+    while (all && below[count - 1]!.cont && count < below.length) count++;
+    const taken = below.slice(0, count).reverse();
+    return { events: taken.flatMap((l) => l.events), segment: taken[0]!.segment, more: below.length > count };
   }
 
   private sync(fn: () => void): void {
@@ -126,7 +142,7 @@ function parse(line: string): Line | null {
   try {
     const v = JSON.parse(line) as Partial<Line> | null;
     if (!v || typeof v !== 'object' || !Number.isInteger(v.segment) || (v.segment as number) < 1 || !Array.isArray(v.events)) return null;
-    return { segment: v.segment as number, events: v.events };
+    return { segment: v.segment as number, events: v.events, ...(v.cont === true ? { cont: true } : {}) };
   } catch {
     return null;
   }
@@ -138,10 +154,12 @@ function text(res: ServerResponse, status: number, body: string, headers: Record
 }
 
 /**
- * `GET /history?session=<id>&before=<n>` (R-M7-4): one segment per request, newest first. 200 `{events, segment,
- * more}` for the newest segment below `n` (`before: earlier + 1` starts at the newest), 404 when there is none,
- * 409 when `session` is not the current conversation (only its archive is served: a page from before a switch or a
- * /clear must not page another one into its feed).
+ * `GET /history?session=<id>&before=<n>` (R-M7-4): one page per request, newest first: the pages of the history a
+ * paged socket's replay left out (`hub.page`), then the archived segments. 200 `{events, segment, more}` for the
+ * newest one below `n` (`before: earlier + 1` starts at the newest), 404 when there is none, 409 when `session` is
+ * not the current conversation (only its archive is served: a page from before a switch or a /clear must not page
+ * another one into its feed). `all=1` (the web page): the whole of what a compaction archived, or of what the replay left
+ * out, in one answer.
  */
 export function historyRoutes(archive: HistoryArchive, current: () => string | null, hub: EventHub): Record<string, RequestListener> {
   return {
@@ -155,7 +173,9 @@ export function historyRoutes(archive: HistoryArchive, current: () => string | n
       if (session !== current()) return text(res, 409, 'not the current session'); // also: no own id yet (null)
       let page: ReturnType<HistoryArchive['before']>;
       try {
-        page = archive.before(session, before);
+        const all = q.get('all') === '1';
+        const live = hub.page(before, all);
+        page = live ? { ...live, events: live.events.filter((ev) => !streamed(ev)) } : archive.before(session, before, all);
       } catch (e) {
         reportError(hub, 'archive', e);
         return text(res, 500, 'internal error');

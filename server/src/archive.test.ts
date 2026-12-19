@@ -73,6 +73,31 @@ describe('HistoryArchive', () => {
     expect(a.before('nope', 5)).toBeNull();
   });
 
+  it('appendPages writes each page as a segment of its own in one write, and skips a page with nothing to store', () => {
+    const a = new HistoryArchive({ dir });
+    const writes = vi.spyOn(fs, 'writeSync');
+    const stream: ServerEvent = { kind: 'agent', e: { t: 'message-start' }, ts: 1 };
+    expect(a.appendPages('s1', [[user('a')], [stream], [user('b'), msg('m')]])).toBe(2);
+    expect(writes).toHaveBeenCalledTimes(1);
+    expect(a.segment('s1', 1)).toEqual([user('a')]);
+    expect(a.segment('s1', 2)).toEqual([user('b'), msg('m')]);
+    expect(a.appendPages('s1', [[stream], []])).toBe(0);
+    expect(a.count('s1')).toBe(2);
+  });
+
+  it('before(n, all) joins the pages one compaction archived; a segment written alone stays alone', () => {
+    const a = new HistoryArchive({ dir });
+    a.append('s1', [user('a')]);
+    a.append('s1', [user('b')]);
+    a.appendPages('s1', [[user('c')], [user('d')], [user('e')]]);
+    expect(a.before('s1', 6, true)).toEqual({ events: [user('c'), user('d'), user('e')], segment: 3, more: true });
+    expect(a.before('s1', 5, true)).toEqual({ events: [user('c'), user('d')], segment: 3, more: true });
+    expect(a.before('s1', 3, true)).toEqual({ events: [user('b')], segment: 2, more: true });
+    expect(a.before('s1', 2, true)).toEqual({ events: [user('a')], segment: 1, more: false });
+    expect(a.before('s1', 6)).toEqual({ events: [user('e')], segment: 5, more: true });
+    expect(a.before('s1', 1, true)).toBeNull();
+  });
+
   it('a session id outside the pattern is refused, never turned into a path', () => {
     const a = new HistoryArchive({ dir });
     for (const bad of ['../x', 'a/b', '', 'x'.repeat(101), 'a.b']) {

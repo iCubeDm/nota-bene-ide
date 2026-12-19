@@ -212,7 +212,7 @@ class Feed {
   int turnSeq = 0;
   bool compacting = false;
 
-  /// archived segments before this conversation's compactions (GET /history pages still to load)
+  /// GET /history pages still to load: the history the replay left out and the segments before its compactions
   int earlier = 0;
 
   /// bumped by every replay: a history page asked for under an older one belongs to another feed

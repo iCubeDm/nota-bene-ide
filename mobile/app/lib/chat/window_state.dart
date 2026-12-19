@@ -183,7 +183,7 @@ class WindowState extends ChangeNotifier {
 
   bool _loadingEarlier = false;
 
-  /// The next archived segment before the feed (the transcript before its compactions), as the desktop loads it.
+  /// The next page before the feed: the history a long replay left out, then the transcript before its compactions.
   Future<void> loadEarlier() async {
     final http = _http(), session = feed.sessionId;
     if (_loadingEarlier ||

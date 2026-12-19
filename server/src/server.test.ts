@@ -6,6 +6,7 @@ import WebSocket from 'ws';
 import { CLAUDE_CAPABILITIES, PROTOCOL, type Capabilities, type ServerEvent } from '@nota-bene/shared';
 import { fakeBackend } from './agent/fake.ts';
 import { HistoryArchive } from './archive.ts';
+import { PAGE_SIZE } from './hub.ts';
 import { agentServer } from './testing.ts';
 import { tmpDirNames } from './tmpImage.ts';
 import { whisperDir } from './dictation/install.ts';
@@ -352,6 +353,35 @@ describe('server', () => {
       expect(await r.json()).toEqual({ events: [user('b')], segment: 2, more: true });
       expect(await (await get(s, 'session=fake-session&before=2')).json()).toEqual({ events: [user('a')], segment: 1, more: false });
       expect((await get(s, 'session=fake-session&before=1')).status).toBe(404);
+    });
+
+    it('a socket of another device (no go=1) gets the end of a long history and pages back through the rest, then the archive', async () => {
+      new HistoryArchive({ dir: path.join(home, 'history') }).append('fake-session', [user('a')]);
+      // 7 half pages: pages [0,1] [2,3] [4,5], then 6
+      const history = Array.from({ length: 7 }, (_, i) => ({ role: 'user' as const, text: `${i}`.padEnd(PAGE_SIZE / 2, 'x') }));
+      const s = await agentServer({ insecureNoAuth: true, cwd: '/proj', port: 0, backend: fakeBackend([], { sessions: [{ id: 'fake-session', cwd: '/proj', history }] }), webDist: dist, resume: 'fake-session' });
+      closers.push(s.close);
+      const near = await connect(s.url, '?go=1');
+      const far = await connect(s.url);
+      await until(() => [near, far].every((c) => c.events.some((e) => e.kind === 'hello')));
+      const texts = (evs: ServerEvent[]) => evs.flatMap((e) => (e.kind === 'user' ? [e.text[0]] : []));
+      const replay = (c: Client) => c.events[0] as Extract<ServerEvent, { kind: 'replay' }>;
+      expect([texts(replay(near).events), replay(near).earlier]).toEqual([['0', '1', '2', '3', '4', '5', '6'], 1]);
+      expect([texts(replay(far).events), replay(far).earlier]).toEqual([['4', '5', '6'], 3]);
+      const page = async (before: number) => { const j = await (await get(s, `session=fake-session&before=${before}`)).json() as { events: ServerEvent[]; segment: number; more: boolean }; return [texts(j.events), j.segment, j.more]; };
+      expect(await page(4)).toEqual([['2', '3'], 3, true]);
+      expect(await page(3)).toEqual([['0', '1'], 2, true]);
+      expect(await page(2)).toEqual([['a'], 1, false]);
+      const all = await (await get(s, 'session=fake-session&before=4&all=1')).json() as { events: ServerEvent[]; segment: number; more: boolean };
+      expect([texts(all.events), all.segment, all.more]).toEqual([['0', '1', '2', '3'], 2, true]);
+    });
+
+    it('all=1 joins the pages of one compaction into one answer', async () => {
+      const a = new HistoryArchive({ dir: path.join(home, 'history') });
+      a.appendPages('fake-session', [[user('a')], [user('b')]]);
+      const s = await agentServer({ insecureNoAuth: true, cwd: '/proj', port: 0, backend: fakeBackend([{ text: 'hello' }]), webDist: dist, resume: 'fake-session' });
+      closers.push(s.close);
+      expect(await (await get(s, 'session=fake-session&before=3&all=1')).json()).toEqual({ events: [user('a'), user('b')], segment: 1, more: false });
     });
 
     it('history 409 for another session', async () => {
