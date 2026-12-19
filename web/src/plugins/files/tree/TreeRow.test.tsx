@@ -10,7 +10,7 @@ afterEach(cleanup);
 const ctx = (src: string, sel: string[] = []): RowsCtx => ({
   entries: { '': [{ name: 'clip.mp4', dir: false }, { name: 'notes.md', dir: false }] } as RowsCtx['entries'],
   dirs: [], f: '', counts: {}, activePath: null, src, ref: undefined, sel, onToggle: () => {}, onPick: () => {},
-  // the edits' part of the row is the cut plugin's (issue 545)
+  // the edits' part of the row is the cut plugin's
   actions: buildRegistry(PLUGINS).treeActions,
 });
 

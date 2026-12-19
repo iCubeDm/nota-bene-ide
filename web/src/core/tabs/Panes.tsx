@@ -6,7 +6,7 @@ import { selectTabs, type Tab } from './slice.ts';
 /**
  * All panes stay mounted; the inactive ones are `hidden`. The chat pane is therefore the same element
  * across tab switches (comment anchors, HighlightLayer, SelectionButton's scroll listener and the feed autoscroll rely on it).
- * Every other tab's pane is its view's (issue 511), which remounts on `rootGen` where another root means another one.
+ * Every other tab's pane is its view's, which remounts on `rootGen` where another root means another one.
  */
 export function Panes({ chat }: { chat: ReactNode }) {
   const { open, active, rootGen } = useAppSelector(selectTabs);

@@ -1,4 +1,4 @@
-// Where a comment on an edit's timeline is pinned, and how it keeps to its clip (issue 430).
+// Where a comment on an edit's timeline is pinned, and how it keeps to its clip.
 import type { CutAnchor, CutAnchorClip, FileSource } from '@nota-bene/shared';
 import { clipEnd, clipTime, srcMoment, type Cut, type CutClip } from '@nota-bene/shared/cut';
 

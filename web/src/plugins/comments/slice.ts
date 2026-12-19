@@ -115,7 +115,7 @@ export const editComment = (id: string, text: string): AppThunk => (d, getState)
   if (cur) d(change({ op: 'edit', comment: { ...cur, text } }));
 };
 
-/** A pending cut comment follows its clip (issue 430): an edit with its new anchor; anything else is left. */
+/** A pending cut comment follows its clip: an edit with its new anchor; anything else is left. */
 export const moveCutComment = (id: string, anchor: CutAnchor): AppThunk => (d, getState) => {
   const cur = selectComments(getState()).find((c) => c.id === id);
   if (!cur || cur.status !== 'pending' || !isCutAnchor(cur.anchor)) return;

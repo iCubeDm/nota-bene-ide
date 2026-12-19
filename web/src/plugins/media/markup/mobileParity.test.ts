@@ -16,7 +16,6 @@ const shapes: MediaShape[] = [
   { kind: 'arrow', color: '#0a84ff', x1: 0, y1: 1, x2: 1, y2: 0 },
   { kind: 'pen', color: '#ff3b30', points: [0.1, 0.1, 0.12345, 0.2, 0.3, 0.25, 0.31, 0.9] },
   { kind: 'pen', color: '#ffffff', points: [0.5, 0.5, 0.5, 0.5] },
-  // issue 447
   { kind: 'polygon', color: '#34c759', points: [0.1, 0.1, 0.12345, 0.2, 0.3, 0.25, 0.31, 0.9] },
   { kind: 'polygon', color: '#ffcc00', points: [0, 0, 1, 0, 0.5, 1] },
 ];

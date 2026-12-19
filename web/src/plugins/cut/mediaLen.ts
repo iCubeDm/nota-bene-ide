@@ -1,4 +1,4 @@
-// How long a new clip of a project file is (issue 409, shared with issue 426's Add to edit and New edit from selection).
+// How long a new clip of a project file is (shared with Add to edit and New edit from selection).
 import { isPhotoSrc } from '@nota-bene/shared/cut';
 import { srcLength } from './durations.ts';
 import { projectFileUrl } from '@/sdk';

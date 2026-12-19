@@ -1,4 +1,4 @@
-// The SDK of issue 511: the only core module a plugin imports (beside @/sdk/ui). Re-exports by name, so the surface a
+// The SDK: the only core module a plugin imports (beside @/sdk/ui). Re-exports by name, so the surface a
 // plugin sees is this one file. Leaf modules come first: the order here is the order they are evaluated in.
 
 // translations and toasts

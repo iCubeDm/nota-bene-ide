@@ -10,7 +10,7 @@ const DRAG_PX = 3;
 const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 
 /**
- * One diagram, full size (R-M7-12): fitted to the pane; wheel or pinch zooms around the cursor, drag pans, a click
+ * One diagram, full size: fitted to the pane; wheel or pinch zooms around the cursor, drag pans, a click
  * toggles fit / 100%, `0` goes back to fit. `free` is the user's own view; null means "fitted" (and follows the pane's size).
  * The drawing comes from the same renderers as the chat's (render.ts), so mermaid is loaded and svg sanitized in one place.
  */

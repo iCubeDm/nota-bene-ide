@@ -4,7 +4,7 @@ import { Slots } from './Slots.tsx';
 const strip = 'flex w-9 flex-none flex-col items-center gap-1 bg-chrome py-1.5';
 
 /**
- * The thin IntelliJ-style strips on both sides of the work area (R-M6-3): their tool-window buttons are the plugins'
+ * The thin IntelliJ-style strips on both sides of the work area: their tool-window buttons are the plugins'
  * (`strip.left`: Files, Changes and the log; `strip.right`: Comments).
  */
 export function LeftStrip() {

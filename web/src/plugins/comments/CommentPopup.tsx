@@ -63,7 +63,7 @@ export function CommentPopup({ pending, onClose, onAdded, onBusy, hidden = false
   const [note, notify] = useNote(3000);
   const intake = useIntake({
     onUploaded: (im) => setImages((l) => (l.some((x) => x.id === im.id) ? l : [...l, im])),
-    // any other file (issue 461): its path in the project's attachments/, at the caret
+    // any other file: its path in the project's attachments/, at the caret
     onFilePath: (p) => { if (area.current) insertPaths(area.current, [p]); },
     notify,
   });

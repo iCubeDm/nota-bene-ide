@@ -20,7 +20,11 @@ export const PlaneIcon = ({ size = 17 }: { size?: number }) => (
   <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden><path d={PLANE_PATH} /></svg>
 );
 
-/** The plane of the composer's Send; `count` is the comments it carries (a badge, none at 0), `run` swaps it for a terminal prompt (a `!` shell line). The badge is placed against the nearest positioned ancestor, so the Send button must be `relative`: its centre sits on the button's top-right corner and a wider count grows to the left. */
+/**
+ * The plane of the composer's Send; `count`: the comments it carries (a badge, none at 0); `run` swaps it for a
+ * terminal prompt (a `!` shell line). The badge sits on the nearest positioned ancestor's top-right corner, so the Send
+ * button must be `relative`.
+ */
 export function SendIcon({ count, run }: { count: number; run?: boolean }) {
   return (
     <span className="inline-flex">

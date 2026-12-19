@@ -4,7 +4,7 @@ import { fileKey } from '../refs/sources.ts';
 import { activate, enterRoot, fileArg, fileTabId, openFile } from './slice.ts';
 
 /**
- * A "jump to source" (issue 511): the comment `id` on a file, waiting for that file's view to show it and become
+ * A "jump to source": the comment `id` on a file, waiting for that file's view to show it and become
  * active. The view that shows the comment takes it (`clearJump`) once it is on screen: each file view its own.
  */
 export type Jump = { path: string; src: string; ref?: string; id: string };

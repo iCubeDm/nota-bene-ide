@@ -9,7 +9,7 @@ import type { DataKind, Tab, TabKinds } from '../tabs/slice.ts';
 import type { Plugin } from './plugin.ts';
 
 /**
- * How a tab of one kind looks and what it shows (issue 511): the tab host (`tabs/`) renders every tab through these.
+ * How a tab of one kind looks and what it shows: the tab host (`tabs/`) renders every tab through these.
  * Its data and id are the kind's entry in `TabKinds`. The core makes and saves the tabs of its own kinds and of the
  * views; a plugin's kind with data makes its own tabs and has to say what a reload keeps of them (`TabData`).
  */
@@ -40,13 +40,13 @@ interface TabData<K extends keyof TabKinds> {
 export type AnyTabView = { [K in keyof TabKinds]: TabView<K> }[keyof TabKinds];
 
 /**
- * The places in the frame a plugin fills (issue 511), each named by where it sits: the header's project title, its
+ * The places in the frame a plugin fills, each named by where it sits: the header's project title, its
  * part over the middle column (left edge on the first tab's), its right end, the settings menu (between the scale and
  * the Usage row) and the settings button's badge; the tool strips; the panels left and right of the middle column; the
- * chat pane; over the panes; the footer; the overlays after the frame. The composer's (issue 545): its status line, its
+ * chat pane; over the panes; the footer; the overlays after the frame. The composer's: its status line, its
  * tools row after the keys help and at its right end, and the pickers of a message field, which the comment popup shares
- * (a picker reads its field with `useComposerField()`). `tabs.chat`: inside the chat's tab, at its end
- * (issue 653: this page's agent's ✕).
+ * (a picker reads its field with `useComposerField()`). `tabs.chat`: inside the chat's tab, at its end (this page's
+ * agent's ✕).
  */
 export type SlotName = 'header.title' | 'header.center' | 'header.end' | 'header.menu' | 'header.badge' | 'strip.left' | 'strip.right' | 'tabs.chat'
   | 'panel.left' | 'panel.right' | 'chat' | 'panes' | 'footer' | 'overlay' | 'home'
@@ -57,7 +57,7 @@ export interface Slot {
   slot: SlotName;
   order: number;
   render: FC;
-  /** where it shows (issue 651): absent, an agent's page only; `home`, the server's home page only; `both` */
+  /** where it shows: absent, an agent's page only; `home`, the server's home page only; `both` */
   on?: 'home' | 'both';
 }
 
@@ -65,7 +65,7 @@ export interface Slot {
 export type KeyId = keyof typeof ru & `hk_${string}`;
 export type Mods = { mod?: boolean; alt?: boolean; shift?: boolean };
 
-/** A global hotkey (issue 511): the keymap (`shell/keymap.ts`) matches the registered ones under its rules. */
+/** A global hotkey: the keymap (`shell/keymap.ts`) matches the registered ones under its rules. */
 export interface Command {
   id: KeyId;
   /** `code`s that trigger it (`Digit1`…). */
@@ -87,10 +87,10 @@ export interface Command {
 type ItemOf<K extends FeedItem['kind']> = Extract<FeedItem, { kind: K }>;
 /** The kinds of feed items drawn through `feed`: all but actions, whose runs the feed draws itself (see `ToolRenderer`). */
 export type FeedKind = Exclude<FeedItem['kind'], 'tool'>;
-/** A send the server holds (issue 499), behind a pending restart or a compaction. */
+/** A send the server holds, behind a pending restart or a compaction. */
 export type Held = 'restart' | 'compact';
 
-/** How the feed (`plugins/feed/Feed.tsx`) draws its items of one kind (issue 511); a kind is drawn by one plugin only. */
+/** How the feed (`plugins/feed/Feed.tsx`) draws its items of one kind; a kind is drawn by one plugin only. */
 export interface FeedRenderer<K extends FeedKind = FeedKind> {
   kind: K;
   /** `held`: a user message the server holds, drawn after the feed */
@@ -114,7 +114,7 @@ export interface ToolRenderer {
 }
 
 /**
- * How the permission card words one tool's ask (issue 776): its title and button labels in place of "Allow <tool>?" over the
+ * How the permission card words one tool's ask: its title and button labels in place of "Allow <tool>?" over the
  * raw input. `view` runs in the card's render, so the words follow the page's language. A tool is worded by one plugin only.
  */
 export interface AskView {
@@ -130,7 +130,7 @@ export interface UserPart {
 }
 
 /**
- * How a file tab shows a file of some kind (issue 511): the file tab (`plugins/files/FileView.tsx`) keeps the header, the load
+ * How a file tab shows a file of some kind: the file tab (`plugins/files/FileView.tsx`) keeps the header, the load
  * and the text, which is every file no view matches and the ‹Source› of a text view. The first match by ascending order
  * shows the file. A view takes its own "jump to source" (`selectJump`, then `clearJump`) once the comment is on screen.
  */
@@ -154,7 +154,7 @@ export interface TextFileView extends FileViewBase {
   /** this comment is the view's to show: the tab shows the view for it, and the text for any other */
   jump?(c: Comment): boolean;
   /**
-   * Text comments are made on both sides (markdown, issue 778): a jump stays on the side shown while the comment is in
+   * Text comments are made on both sides (markdown): a jump stays on the side shown while the comment is in
    * it (‹Source›: its offsets hold on the file's text; the view: it resolves on the rendering), else takes the other.
    */
   textAnchors?: boolean;
@@ -192,7 +192,7 @@ export type FileView = TextFileView | MediaFileView;
 export type AnchorKind = Exclude<Anchor, TextAnchor>['kind'];
 
 /**
- * How a comment on one kind of anchor shows in the UI (issue 511). A kind without one, or without a part, has the
+ * How a comment on one kind of anchor shows in the UI. A kind without one, or without a part, has the
  * comments' own: the core's `anchorLine` on its card, its source opened, its quote looked for in its file's text. What
  * the agent reads of a comment stays core (`anchors/quote.ts`): the batch is a contract the phone mirrors.
  */
@@ -232,26 +232,26 @@ export type MediaComment = Comment & { anchor: MediaAnchor };
 /** An uploaded image of a message or a comment. */
 export type ImageEntry = { id: string; mediaType: ImageType };
 /**
- * A labelled box of a picture (issue 764): an element of the page a snapshot shows, in 0..1 of the picture. `up`: the index
+ * A labelled box of a picture: an element of the page a snapshot shows, in 0..1 of the picture. `up`: the index
  * of the nearest region around it, always an earlier one; -1 for none.
  */
 export type PictureRegion = { label: string; x: number; y: number; w: number; h: number; up: number };
 
-/** The media as other plugins' views play it (issue 545), provided by the media plugin. */
+/** The media as other plugins' views play it, provided by the media plugin. */
 export interface MediaService {
   /** the player bar over a reply's video or audio element, inside its wrapper `box` */
   ChatPlayer: FC<{ media: HTMLMediaElement; box: HTMLElement }>;
   /** the full-window markup of the message's attached image `id`, over the composer */
   AttachmentMarkup: FC<{ id: string; onClose: () => void }>;
   /**
-   * opens the picture `path` (of source `src`) of a page in its tab with the markup on, its drawings on `page` (issue 754);
-   * `regions`: the page's elements on a snapshot of it, what its drawings name (issue 764)
+   * opens the picture `path` (of source `src`) of a page in its tab with the markup on, its drawings on `page`;
+   * `regions`: the page's elements on a snapshot of it, what its drawings name
    */
   markPageImage(d: AppDispatch, path: string, src: string, page: MediaPage, regions?: PictureRegion[]): void;
 }
 
 /**
- * A fenced code block a plugin draws instead of highlighting it (issue 545): once the text is final, the block's
+ * A fenced code block a plugin draws instead of highlighting it: once the text is final, the block's
  * `<pre>` gives way to an empty `<div class={className}>` that `draw` fills. `retheme`: the theme changed; the blocks
  * under `root` draw again if they need to.
  */
@@ -264,7 +264,7 @@ export interface CodeBlock {
 }
 
 /**
- * Another plugin's part of a file row in the Files tree (issue 545): its menu items, above the row's own, and what the
+ * Another plugin's part of a file row in the Files tree: its menu items, above the row's own, and what the
  * row's drag carries for it. By ascending order.
  */
 export interface TreeAction {
@@ -277,9 +277,9 @@ export interface TreeAction {
 }
 
 /**
- * A plugin's service to other plugins (issue 545): each is provided by one plugin, and read with `useService(name)` in
+ * A plugin's service to other plugins: each is provided by one plugin, and read with `useService(name)` in
  * a view or `registry.<name>` in a thunk. Its interface lives with its provider, which adds it here by declaration
- * merging (`declare module '@/sdk' { interface Services { files: FilesService } }`, issue 563); only one the core reads
+ * merging (`declare module '@/sdk' { interface Services { files: FilesService } }`); only one the core reads
  * itself is declared here.
  */
 export interface Services {
@@ -321,7 +321,7 @@ export interface Taken {
 }
 
 /**
- * A part of the message a send collects (issue 511): the composer's draft, the comments riding along, a recording. Taken in
+ * A part of the message a send collects: the composer's draft, the comments riding along, a recording. Taken in
  * ascending order at the click; a result instead of a `Taken` ends the send there (a `! cmd` run, a held /clear).
  */
 export interface SendPart {
@@ -335,7 +335,7 @@ export interface SendPart {
 }
 
 /**
- * A part of the Settings tab (issue 511): a section under its heading, or, with `in`, a row of the section of that id.
+ * A part of the Settings tab: a section under its heading, or, with `in`, a row of the section of that id.
  * Sections by ascending order; a section's rows by ascending order after its own body.
  */
 export interface SettingsSection {
@@ -472,7 +472,7 @@ export const feedRenderer = <K extends FeedKind>(r: Registry, kind: K): FeedRend
 export const tabView = <T extends Tab>(r: Registry, tab: T): TabView<T['kind']> | undefined =>
   r.tabs.get(tab.kind) as TabView<T['kind']> | undefined;
 
-/** A tab's name, in the strip and its menu alike (issue 469); a kind no plugin shows is named by its kind. */
+/** A tab's name, in the strip and its menu alike; a kind no plugin shows is named by its kind. */
 export const tabLabel = (r: Registry, tab: Tab, tr: typeof t, s: RootState): string => tabView(r, tab)?.label(tab, tr, s) ?? tab.kind;
 
 /** How a comment on this anchor shows, when a plugin shows its kind (a text anchor is the comments' own). */

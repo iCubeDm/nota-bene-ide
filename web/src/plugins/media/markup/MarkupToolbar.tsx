@@ -13,7 +13,7 @@ const TOOL_ICONS: Record<MarkTool, ReactNode> = {
   polygon: <path d="M5 7l8-3 6 7-4 8-9-3z" fill="currentColor" fillOpacity="0.25" />,
 };
 const TOOLS: MarkTool[] = ['select', 'rect', 'ellipse', 'pen', 'arrow', 'polygon'];
-/** The Mask tool's key (issue 447): not one of the other tools', the colours' or a player's (K J L M F N, Space). */
+/** The Mask tool's key: not one of the other tools', the colours' or a player's (K J L M F N, Space). */
 const MASK_KEY = 'G';
 
 const Icon = ({ children }: { children: ReactNode }) => (

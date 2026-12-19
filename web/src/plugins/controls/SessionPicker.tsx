@@ -27,7 +27,7 @@ const ROW_ACTION = 'rounded px-1 text-xs text-muted-foreground opacity-0 group-h
 /**
  * The Sessions menu, from ▾ on the chat tab (claude --resume): this project's sessions, to open, rename, archive or delete. Picking one asks,
  * then sends `switch`; the header says "switching…" until the new session is announced. Off while the agent works or
- * a switch runs (R-M4-4).
+ * a switch runs.
  */
 export function SessionPicker() {
   const t = useT();

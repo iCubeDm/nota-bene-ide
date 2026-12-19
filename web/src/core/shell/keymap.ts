@@ -8,8 +8,8 @@ import { percent } from '@/core/lib/format.ts';
 import { toast } from './toast.ts';
 
 /**
- * The app's global hotkeys (M6-14, R-M6-5): the ONE document listener for them, over the store's registered commands
- * (issue 511: each plugin contributes its own; the tabs' and the scale's are the core's, below). Chrome keeps
+ * The app's global hotkeys: the ONE document listener for them, over the store's registered commands
+ * (each plugin contributes its own; the tabs' and the scale's are the core's, below). Chrome keeps
  * Cmd/Ctrl+W/T/1-9 and Ctrl+Tab, so tabs go on Alt. Matching is by `code` (Alt on a Mac turns `key` into ∑, †…).
  *
  * Rules:

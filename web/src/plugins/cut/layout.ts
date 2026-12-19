@@ -5,7 +5,7 @@ import { isPhotoSrc } from '@nota-bene/shared/cut';
 export type Lane = { id: string; kind: 'video' | 'audio'; name?: string; n: number; gain?: number; mute?: boolean; solo?: boolean; hidden?: boolean };
 /**
  * A clip as drawn: `i` its index in `clips` (issue paths name it), `from` where it starts in its source; its sound's
- * gain (dB) and mute and its fades (issue 431), and whether it plays backwards (issue 492), when the file has them.
+ * gain (dB) and mute and its fades, and whether it plays backwards, when the file has them.
  */
 export type Block = {
   i: number; id: string; track: string; src: string; at: number; len: number; from: number; photo: boolean;
@@ -54,7 +54,7 @@ export function drawable(v: unknown): { lanes: Lane[]; blocks: Block[]; end: num
   return { lanes: order, blocks, end };
 }
 
-/** The part of its source (seconds, from..to) under `x` to `x + dx` seconds into a clip as drawn; a reversed one's runs from its end back (issue 492). */
+/** The part of its source (seconds, from..to) under `x` to `x + dx` seconds into a clip as drawn; a reversed one's runs from its end back. */
 export const srcSpan = (b: Block, x: number, dx: number): [number, number] =>
   b.reverse ? [b.from + b.len - x - dx, b.from + b.len - x] : [b.from + x, b.from + x + dx];
 

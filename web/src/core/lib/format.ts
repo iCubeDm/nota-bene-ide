@@ -1,6 +1,6 @@
 import { getLang, t as tNow } from '@/core/i18n/index.ts';
 
-// Every number the UI shows, in the UI language (issue 469): one Intl formatter per language and kind, made once.
+// Every number the UI shows, in the UI language: one Intl formatter per language and kind, made once.
 const made = new Map<string, Intl.NumberFormat>();
 const nf = (kind: string, opts: Intl.NumberFormatOptions): Intl.NumberFormat => {
   const key = `${getLang()} ${kind}`;
@@ -34,7 +34,7 @@ export function byteSize(n: number): string {
   return nf(`bytes ${i}`, { style: 'unit', unit: BYTES[i], maximumFractionDigits: 1 }).format(n / 1000 ** i);
 }
 
-/** Prototype `ago`: just now, N min ago, N h ago, then a short date. */
+/** Just now, N min ago, N h ago, then a short date. */
 export const ago = (at: number, now = Date.now()): string => {
   const m = Math.round((now - at) / 60000);
   return m < 1 ? tNow('justNow') : m < 60 ? tNow('minAgo', m) : m < 1440 ? tNow('hAgo', Math.round(m / 60))

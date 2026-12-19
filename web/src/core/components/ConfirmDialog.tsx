@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useT } from '@/core/i18n/index.ts';
 
 /**
- * A modal yes/no (R-M4-3; replaces native confirm). Mount it to open it, unmount it on either answer.
+ * A modal yes/no. Mount it to open it, unmount it on either answer.
  * Enter confirms (unless focus is on a button, which then takes its own Enter), Esc cancels and preventDefaults so
  * the Composer does not also read it as Stop. Focus enters the dialog (on Confirm) and it returns to the element that had it
  * before (the trigger) when the dialog closes.

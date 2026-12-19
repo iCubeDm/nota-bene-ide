@@ -1,4 +1,4 @@
-// Files from the Files tree into an edit (issue 426): "Add to edit" appends them to an open edit, "New edit from selection"
+// Files from the Files tree into an edit: "Add to edit" appends them to an open edit, "New edit from selection"
 // lays them out in a new one. Pure: the lengths come from the caller (durations.ts), the clips from ops.ts.
 import { AUDIO, clipEnd, PHOTO, VIDEO, type Cut, type CutTrack } from '@nota-bene/shared/cut';
 import { addClip, addTrack, takes } from './ops.ts';

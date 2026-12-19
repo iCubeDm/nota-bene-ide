@@ -1,4 +1,4 @@
-// Issue 651: the home page's inbox: the agents by what they need from the person, an open ask answered in place.
+// The home page's inbox: the agents by what they need from the person, an open ask answered in place.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';

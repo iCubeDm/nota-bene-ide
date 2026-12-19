@@ -1,4 +1,4 @@
-// The CutBody tests' shared setup: an edit file behind a stubbed /edit, the view on it, and a fake clock (issue 472),
+// The CutBody tests' shared setup: an edit file behind a stubbed /edit, the view on it, and a fake clock,
 // so a save's SAVE_DELAY and a highlight's FLASH_MS pass in fake time. Module mocks (thumbs, durations, peaks) stay
 // in each test file: vi.mock is hoisted per file.
 import { act, cleanup, fireEvent, waitFor } from '@testing-library/react';

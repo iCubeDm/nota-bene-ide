@@ -25,14 +25,14 @@ import { learnServerSep } from '../lib/paths.ts';
 import { persistListeners } from './persist.ts';
 import { emptyFeed, historyPrepended, prependHistory, reduce, type FeedState } from './feed.ts';
 
-/** A server error is a toast (R-M4-5), never a feed item. A middleware, not a reducer: reducers have no side effects. */
+/** A server error is a toast, never a feed item. A middleware, not a reducer: reducers have no side effects. */
 export const toastMiddleware: Middleware = () => (next) => (action) => {
   // not `busy`: the server broadcasts those refusals to every window, and a race outcome is not a server error (the asking control shows it inline)
   if (serverEvent.match(action) && action.payload.kind === 'server-error' && action.payload.where !== 'busy') {
     // a warning the server names by `where` is shown in the page's language, not as the server's English text
     if (action.payload.where === 'git-bash') toast(t('gitBashTitle'), t('gitBashMissing'));
     else if (action.payload.where === 'history-too-large') toast(t('historyTooLargeTitle'), t('historyTooLarge'));
-    // issue 174: another client answered this ask first; this answer did not count
+    // another client answered this ask first; this answer did not count
     else if (action.payload.where === 'permission') toast(t('alreadyAnswered'), '');
     else toast(t('serverError', action.payload.where), action.payload.message);
   }
@@ -54,7 +54,7 @@ export const feedSlice = createSlice({
   reducers: {},
   extraReducers: (b) => b
     .addCase(serverEvent, (state, a) => reduce(state as FeedState, a.payload))
-    // an archived segment (R-M7-4): not a server event, so no other slice (tasks, controls, comments) ever sees it
+    // an archived segment: not a server event, so no other slice (tasks, controls, comments) ever sees it
     .addCase(historyPrepended, (state, a) => prependHistory(state as FeedState, a.payload)),
 });
 
@@ -142,7 +142,7 @@ export function makeStore(o: {
   base?: string;
   plugins: readonly Plugin[];
   connect?: Connect;
-  /** false: no socket (the server's home page, issue 639, has no agent to connect to) */
+  /** false: no socket (the server's home page has no agent to connect to) */
   socket?: false;
   pip?: PipApi;
 }) {
@@ -204,7 +204,7 @@ export const usePlugins = (): readonly Plugin[] => pluginsByStore.get(useStore()
 /** What the store's plugins contribute (see buildRegistry). */
 export const registry = (store: object): Registry => registryByStore.get(store)!;
 export const useRegistry = (): Registry => registry(useStore());
-/** A plugin's service to other plugins (issue 545): a view that uses one needs the plugin that provides it. */
+/** A plugin's service to other plugins: a view that uses one needs the plugin that provides it. */
 export function useService<K extends keyof Services>(k: K): Services[K] {
   const s = useRegistry()[k];
   if (!s) throw new Error(`no plugin provides the ${k}`);

@@ -55,7 +55,7 @@ export function vcsListeners(start: StartListening, { files }: Registry): void {
   if (files) start({ predicate: (_a, st, was) => files.selectTreeOpen(st) && !files.selectTreeOpen(was), effect: (_a, api) => void api.dispatch(setPanel(false)) });
 }
 
-/** One project, source and base's diff: one poll every 4 s however many views watch it (the tool window and the tab, issue 471). */
+/** One project, source and base's diff: one poll every 4 s however many views watch it (the tool window and the tab). */
 export const diffResource = defineResource<{ root: string; src: string; base: string | undefined }, VcsDiff>({
   key: (a) => `${a.root}\0${a.src}\0${a.base ?? ''}`,
   route: (a) => routes.vcsDiff(a.src, a.base),

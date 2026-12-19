@@ -1,4 +1,4 @@
-// The composer's slots (issue 545): a plugin's parts land in the composer's status line, its tools row and at the row's
+// The composer's slots: a plugin's parts land in the composer's status line, its tools row and at the row's
 // end, and its pickers serve both message fields, the composer's and a comment popup's.
 import { cleanup, render, screen } from '@testing-library/react';
 import { useEffect, type FC, type ReactElement } from 'react';

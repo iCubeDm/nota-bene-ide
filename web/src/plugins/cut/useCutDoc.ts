@@ -26,7 +26,7 @@ export type CutDoc = {
   overwrite: () => Promise<void>;
   /** in a conflict: drop the unsaved edits and take the file's version */
   takeDisk: () => Promise<void>;
-  /** what the last reload from the file changed against the edit shown before it (issue 412): a new object for each
+  /** what the last reload from the file changed against the edit shown before it: a new object for each
    *  reload that changed a clip; null until one did. Never the first read, nor this editor's own saves read back. */
   changes: CutChanges | null;
 };
@@ -44,7 +44,7 @@ const parse = (text: string): Cut | null => {
 };
 
 /**
- * An edit's file as the editor's state (issue 409), through the file editor's route (`/edit`: the text with its version,
+ * An edit's file as the editor's state, through the file editor's route (`/edit`: the text with its version,
  * a save refused over a newer version). `text`: the file as the file view last read it; each new read checks the
  * version on disk: a change from outside (the agent) reloads the edit when nothing is unsaved, and turns into a
  * conflict otherwise, as in the file editor: nothing is overwritten without the user's word. Edits are saved

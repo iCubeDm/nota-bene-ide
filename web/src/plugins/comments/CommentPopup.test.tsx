@@ -177,7 +177,7 @@ it('a pasted image is saved on the comment (images-only is enough)', async () =>
   fireEvent.click(screen.getByRole('button', { name: 'Add' }));
   expect(comments()[0]).toMatchObject({ text: '', images: ['e'.repeat(64)] });
   expect(onClose).toHaveBeenCalled();
-  // the op as it goes on the wire is one the server takes (issue 497)
+  // the op as it goes on the wire is one the server takes
   const op = sent.find((m) => m.type === 'comment-op');
   expect(op).toMatchObject({ ops: [{ op: 'add', comment: { text: '', images: ['e'.repeat(64)] } }] });
   expect(parseClientMessage(JSON.stringify(op))).toStrictEqual(op);
@@ -234,10 +234,10 @@ it('opened by typing: the typed letter is in the field, the caret after it', asy
   expect(fieldFor(area)!.selection().from).toBe(1);
 });
 
-// ---- media comments (Task 6) ----
+// ---- media comments ----
 
 const MID = '0f8fad5b-d9cb-469f-a165-70867728950e';
-/** what the media view gives a drawing to drop its folder with (issue 545) */
+/** what the media view gives a drawing to drop its folder with */
 const discard = () => deleteMarks(MID);
 const mediaAnchor = (over: Partial<MediaAnchor> = {}): MediaAnchor => ({
   kind: 'media', source: { kind: 'file', path: 'media/scene_v6.png' }, width: 1000, height: 500,

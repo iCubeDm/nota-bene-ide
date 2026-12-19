@@ -23,7 +23,7 @@ const bare = EditorView.theme({
 });
 
 /**
- * The message field (issue 724): a CodeMirror editor whose text is the markdown that is sent. `value` comes in from the
+ * The message field: a CodeMirror editor whose text is the markdown that is sent. `value` comes in from the
  * host (a draft, a recalled prompt) without an `onChange` back; what the person types goes out through `onChange`.
  */
 export function EditorField({ fieldRef, id, value, onChange, onKeyDown, onPaste, readOnly, plain, placeholder, ariaLabel, newline, className }: {
@@ -81,7 +81,7 @@ export function EditorField({ fieldRef, id, value, onChange, onKeyDown, onPaste,
       look.current.of(drawn(plain)),
       EditorView.updateListener.of((u) => {
         if (u.docChanged || u.selectionSet || u.focusChanged || u.geometryChanged) for (const w of watchers.current) w();
-        // the host's own value coming in is neither an edit nor something the pickers look at (a textarea's `input` was not either)
+        // the host's own value coming in is neither an edit nor something the pickers look at
         if ((!u.docChanged && !u.selectionSet) || u.transactions.some((t) => t.annotation(fromHost))) return;
         if (u.docChanged) change.current(u.state.doc.toString());
         const pointer = u.transactions.some((t) => t.isUserEvent('select.pointer'));

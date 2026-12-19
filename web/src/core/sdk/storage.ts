@@ -1,4 +1,4 @@
-// The storage of issue 511: one data-access interface for what outlives the page. `storage.local` is this origin's
+// One data-access interface for what outlives the page. `storage.local` is this origin's
 // localStorage under the keys the app always used; `storage.pref` is a setting the server keeps for every window
 // (prefs.json, /system/prefs), cached locally so a reload does not flash. A `hello` adopts its prefs in one place.
 import { useSyncExternalStore } from 'react';
@@ -68,7 +68,7 @@ function put(key: string, raw: string | null): void {
   } catch { memory.set(key, raw); /* storage unavailable or full: not persisted, held for the page */ }
   for (const fn of [...(listeners.get(key) ?? [])]) fn();
 }
-// another tab's write (issue 545): its key's listeners hear it at once, every key's on a clear (`key` null); its
+// another tab's write: its key's listeners hear it at once, every key's on a clear (`key` null); its
 // sessionStorage is not ours
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
@@ -108,7 +108,7 @@ function local<T>(key: string, codec: Codec<T>, fallback: T): Stored<T> {
 
 /**
  * A stored value (or a pref) in a component: re-renders when it changes. Also the one reader of a value kept outside the
- * store on purpose (issue 545): what ticks with a media element (a player's clock), what non-React code must reach without
+ * store on purpose: what ticks with a media element (a player's clock), what non-React code must reach without
  * a store (toasts, the sources), the live objects of mounted views. `get` returns the same object while nothing changed.
  */
 export function useStored<T>(item: { get(): T; subscribe(fn: () => void): () => void }): T {

@@ -5,7 +5,7 @@ import { plainOutput } from './ansi.ts';
 import { StopButton } from './TaskButtons.tsx';
 
 /**
- * A background shell / Monitor task's output (M2 step 2), read-only: `task` is the CLI's task id. The title is the task's
+ * A background shell / Monitor task's output, read-only: `task` is the CLI's task id. The title is the task's
  * description at the time it was opened (a task the server no longer knows still has a name).
  */
 export type ShellTab = { id: `shell:${string}`; kind: 'shell'; task: string; title: string };

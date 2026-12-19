@@ -28,8 +28,8 @@ const revealLabel = (): 'treeRevealMac' | 'treeRevealWin' | 'treeRevealLinux' =>
 /**
  * A file row's menu in the Files tree. `picked`: the files it acts on (the selection when the row is in it, else the row),
  * in the order they were picked; `src` the tree's source. Other plugins' items first (`treeActions`: the edits' Add to
- * edit and New edit, issue 426; `creating` is the tree's spinner while one works); then Copy path, Copy all text (one
- * text file, issue 777) and Download (every picked file) for any file; Show in Finder and Open in default app (issue 461) for a file of this folder, on this
+ * edit and New edit; `creating` is the tree's spinner while one works); then Copy path, Copy all text (one
+ * text file) and Download (every picked file) for any file; Show in Finder and Open in default app for a file of this folder, on this
  * computer only.
  */
 export function TreeMenu({ row, picked, src, creating, setCreating }: {

@@ -6,7 +6,7 @@ vi.mock('./thumbs.ts', () => ({ poster: vi.fn(async () => null) }));
 vi.mock('./peaks.ts', () => ({ peaksOf: vi.fn(async () => null) }));
 vi.mock('./durations.ts', () => ({ srcLength: vi.fn(async () => 4) }));
 
-// the drag edge between the preview and the timeline (issue 739)
+// the drag edge between the preview and the timeline
 setupCut();
 // jsdom lays nothing out: the preview's row and the timeline share `rowH + timelineH` px, whatever the split, and the
 // timeline's toolbar is `barH` high (one line; two when it wraps in a narrow pane)

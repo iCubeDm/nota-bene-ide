@@ -2,7 +2,7 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { bool, json, storage, type AppThunk, type RootState, enterRoot } from '@/sdk';
 
 /**
- * `open`: the sheet. `src`: the source it shows ('here', 'ref:<branch>', 'dir:<hash>'; M3-16). `dirs`: expanded folders of
+ * `open`: the sheet. `src`: the source it shows ('here', 'ref:<branch>', 'dir:<hash>'). `dirs`: expanded folders of
  * that source (project-relative, '/'-joined; each source keeps its own set in storage). `reveal`: a request the sheet
  * consumes (scrolls to the row, then clears).
  */
@@ -14,7 +14,7 @@ const ancestors = (p: string): string[] => {
   return parts.map((_, i) => parts.slice(0, i + 1).join('/'));
 };
 
-/** Open unless the user closed it (the plugin's listener saves it, like the comments panel's): panels start open (R-M6-3). */
+/** Open unless the user closed it (the plugin's listener saves it, like the comments panel's): panels start open. */
 export const savedTreeOpen = storage.local('panel:tree', bool, true);
 
 /** The focus is in the tree sheet (`FileTree`'s `#tree-sheet`, the files plugin's own). */
@@ -64,7 +64,7 @@ export const selectTree = (s: RootState): TreeState => s.tree;
 /** Moves after each live turn and each change of this folder outside one: the views that reload after a turn watch it. */
 export const selectRefreshSeq = (s: RootState): number => s.feed.turnSeq + s.tree.diskSeq;
 
-/** `tree:<root>` for this folder (unchanged since M3-07), `tree:<root>:<src>` for another source. */
+/** `tree:<root>` for this folder, `tree:<root>:<src>` for another source. */
 export const treeKey = (root: string, src = 'here') => (src === 'here' ? `tree:${root}` : `tree:${root}:${src}`);
 const isDirs = (v: unknown): v is string[] => Array.isArray(v) && v.every((p: unknown) => typeof p === 'string');
 export function readSavedDirs(root: string, src = 'here'): string[] | null {

@@ -1,4 +1,4 @@
-// Server data fetched over HTTP (issue 511): one shared mechanism instead of a poll loop per component. Per connection,
+// Server data fetched over HTTP: one shared mechanism instead of a poll loop per component. Per connection,
 // one cache entry per resource and key; its watchers share one request in flight and one timer (the shortest period
 // any of them asks for). The poll pauses while the page is hidden and while the connection is down; showing the page
 // reads what the pause missed, a reconnect reads everything watched. A failure (a refusal, a network error, the
@@ -22,7 +22,7 @@ export interface Resource<A, T> {
 export const defineResource = <A, T>(r: Resource<A, T>): Resource<A, T> => r;
 
 /**
- * A write to the server (issue 564), through `conn` (the current connection by default; a thunk passes its store's):
+ * A write to the server, through `conn` (the current connection by default; a thunk passes its store's):
  * `body` goes as JSON, a Blob (a File too) as it is under its own type or `type`; none, no body. POST unless `method` says. The one error behavior: it resolves to the
  * answer whatever its status, so the caller reads a refusal and its reason, and rejects only when none came.
  */

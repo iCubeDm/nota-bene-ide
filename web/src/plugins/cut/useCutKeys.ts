@@ -46,7 +46,7 @@ export function useCutKeys(player: CutPlayer, active: boolean, pane: RefObject<H
     let swallowKeyup = false;
     const onKey = (e: KeyboardEvent) => {
       if (!pane.current || !keysInScope(e, pane.current, inPlayerScope)) return;
-      // the editor's keys first (issue 409): they take what they handle, the preview the rest
+      // the editor's keys first: they take what they handle, the preview the rest
       if (edit?.current?.(e)) {
         e.preventDefault();
         e.stopPropagation();

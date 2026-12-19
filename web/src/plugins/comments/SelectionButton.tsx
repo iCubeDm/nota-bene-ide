@@ -6,7 +6,7 @@ import type { QuickLabelId } from '@nota-bene/shared';
 import { LabelTip } from './LabelTip.tsx';
 import { addComment, setPanelOpen } from './slice.ts';
 
-/** What the popup (M1-10) needs: where the text is anchored and where to put the popup; `text` is what was typed to open it. */
+/** What the popup needs: where the text is anchored and where to put the popup; `text` is what was typed to open it. */
 export type PendingSelection = { anchor: Anchor; rect: DOMRect; text?: string };
 
 const BAR_LABELS = QUICK_LABELS.filter((l) => l.bar);
@@ -26,7 +26,7 @@ function rootOf(start: Element): { root: HTMLElement; source: AnchorSource } | n
   const pane = activePane();
   if (!pane?.contains(start)) return null;
   if (pane.matches('[data-chat-pane]')) {
-    // a subagent's tab (`data-agent`, M2): its items are the chat's kinds, named by the Agent call
+    // a subagent's tab (`data-agent`): its items are the chat's kinds, named by the Agent call
     const agent = pane.dataset.agent;
     const root = itemRootOf(start);
     const id = root?.dataset.itemId;
@@ -34,14 +34,14 @@ function rootOf(start: Element): { root: HTMLElement; source: AnchorSource } | n
     if (id.startsWith('stream:')) return null; // an interrupted reply keeps its per-run id, unstable across restarts: a comment on it would orphan
     const kind = root.dataset.kind;
     if (agent && kind === 'user') return null; // the prompt the subagent was given: not a reply, not an action
-    // an agent action's open panel is a root too (`tool:<id>`, R-M7-18): its command and output
+    // an agent action's open panel is a root too (`tool:<id>`): its command and output
     if (!(kind === 'user' || kind === 'plan' || kind === 'tool-panel' || (kind === 'assistant' && root.dataset.final === 'true'))) return null;
     return { root, source: agent ? { kind: 'message', id, agent } : { kind: 'message', id } };
   }
   let root: HTMLElement | null = null;
   for (let e: HTMLElement | null = start.closest<HTMLElement>('[data-file-path]'); e && pane.contains(e); e = e.parentElement?.closest<HTMLElement>('[data-file-path]') ?? null) root = e;
   const path = root?.dataset.filePath;
-  // another source's view carries its ref on the pane (M3-16): the comment names `path @ ref`
+  // another source's view carries its ref on the pane: the comment names `path @ ref`
   const ref = pane.dataset.fileRef;
   return root && path ? { root, source: ref ? { kind: 'file', path, ref } : { kind: 'file', path } } : null;
 }
@@ -69,7 +69,7 @@ function readSelection(): PendingSelection | null {
 
   const clipped = range.cloneRange();
   if (!root.contains(range.endContainer)) clipped.setEnd(root, root.childNodes.length);
-  // an editor's file (issue 778) renders only the lines in view: the offsets are its own selection's
+  // an editor's file renders only the lines in view: the offsets are its own selection's
   const o = !inPage && textModelOf(root) ? selectionAnchorOffsets(root) : offsetsOf(root, clipped);
   if (!o || o.start === o.end) return null;
   const text = textOf(root);

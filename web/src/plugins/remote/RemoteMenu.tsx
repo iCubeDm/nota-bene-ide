@@ -19,7 +19,7 @@ export function troubleWhy(s: RemoteState | null, t: ReturnType<typeof useT>): s
 
 /**
  * The settings menu's Remote access row: the connector's state at a glance; it opens the Remote tab. Not on another
- * computer's page shown through this one (issue 297): its proxy refuses /remote, the access is that computer's to change.
+ * computer's page shown through this one: its proxy refuses /remote, the access is that computer's to change.
  */
 export function RemoteMenuRow() {
   const t = useT();

@@ -208,7 +208,7 @@ export function GitBranch() {
           <Svg size={13}>{ICONS.log}</Svg>
           {viewing && <span className="font-sans text-[0.65625rem] opacity-80">{t('vcsViewing')}</span>}
           {shown}
-          {/* the marks are named for a screen reader, with no tooltip (issue 463) */}
+          {/* the marks are named for a screen reader, with no tooltip */}
           {dirty ? <span data-dirty role="img" aria-label={t('vcsDirtyMark')} className="text-nb-accent/80">✗</span> : dirty === false && <span role="img" aria-label={t('vcsCleanMark')} className="text-success/80">✔</span>}
           <span className="opacity-60">▾</span>
         </button>

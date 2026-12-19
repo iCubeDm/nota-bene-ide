@@ -1,4 +1,4 @@
-// The route builders of issue 511: the same paths the server always had, one encoding, `here` never on the wire.
+// The route builders: the server's own paths, one encoding, `here` never on the wire.
 import { expect, it } from 'vitest';
 import { routes } from './routes.ts';
 

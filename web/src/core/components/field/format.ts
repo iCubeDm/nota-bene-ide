@@ -41,7 +41,7 @@ function spanOf(state: EditorState, from: number, to: number, mark: Inline): { o
 }
 
 /**
- * Bold, italic, strikethrough or code on the selection (issue 727): wrapped in the mark and kept selected, or, when it is
+ * Bold, italic, strikethrough or code on the selection: wrapped in the mark and kept selected, or, when it is
  * such a span already, unwrapped. With no selection a pair goes in, the caret inside; again, the empty pair goes.
  */
 export function toggleInline(view: EditorView, mark: Inline): boolean {

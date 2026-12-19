@@ -5,7 +5,7 @@ import { createSelector } from '@reduxjs/toolkit';
 import { markSending, selectComments, selectPending, unmarkSending } from './slice.ts';
 import { buildComposites, frameGroups, type FrameGroup } from './frameGroups.ts';
 
-/** A file source as the batch and the card name it: `path`, or `path @ ref` for another branch or worktree (M3-16). */
+/** A file source as the batch and the card name it: `path`, or `path @ ref` for another branch or worktree. */
 export const whereOfFile = (src: Extract<AnchorSource, { kind: 'file' }>): string => (src.ref ? `${src.path} @ ${src.ref}` : src.path);
 
 /** The images of a comment that go out on their own: a media comment's frame (images[0]; its layer.png stays on disk) and every pasted image. */
@@ -26,7 +26,7 @@ const ARG_CUT = 60;
 export const selectReplyLabel = (s: RootState, messageId: string, plain = false, agent?: string): string | null => {
   if (agent) return agentLabel(s, messageId, agent);
   if (messageId.startsWith(TOOL_SRC)) {
-    // an agent action's command or output (R-M7-20): "Bash command (npm test)", the arg cut to 60 characters
+    // an agent action's command or output: "Bash command (npm test)", the arg cut to 60 characters
     const id = messageId.slice(TOOL_SRC.length);
     const it = s.feed.items.find((x) => x.kind === 'tool' && x.id === id);
     if (it?.kind !== 'tool') return null;
@@ -98,7 +98,7 @@ export const selectSendable = createSelector([selectPending, selectImages], (pen
   pending.filter(({ anchor: a }) => !isAttachmentAnchor(a) || own.some((im) => im.id === a.image)));
 
 /**
- * The comments' part of a send (issue 511): the sendable comments, taken at the click and marked as sending; they go back
+ * The comments' part of a send: the sendable comments, taken at the click and marked as sending; they go back
  * to pending when the send fails or is refused (pending → sent happens only via the server echo). A recording takes them
  * without the composer's images, so without its attachment comments, and each with its own frame (nothing waits).
  * Otherwise media comments on one source frame (with a live connection) first get one composite image each group
@@ -114,7 +114,7 @@ export const commentsPart: SendPart = {
   take: (st, d, { voice, registry }) => {
     const pending = voice ? selectSendable(st).filter((c) => !isAttachmentAnchor(c.anchor)) : selectSendable(st);
     if (!pending.length) return null;
-    // the agent reads the files from disk: comments on unsaved text wait until it is saved (issue 778)
+    // the agent reads the files from disk: comments on unsaved text wait until it is saved
     const files = registry.files;
     const unsaved = files?.unsavedOf([...new Set(pending.flatMap((c) => { const s = anchorSource(c.anchor); return s?.kind === 'file' && !s.ref ? [s.path] : []; }))]) ?? [];
     if (files && unsaved.length) {

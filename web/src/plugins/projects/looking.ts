@@ -1,4 +1,4 @@
-// The page tells its window whether the person looks at it (issue 174, `looking`): visible and focused. While any client
+// The page tells its window whether the person looks at it (`looking`): visible and focused. While any client
 // of the window looks, the server marks its session seen, so a reply read here is read on every client.
 import { useEffect } from 'react';
 import type { ClientMessage, ServerEvent } from '@nota-bene/shared';

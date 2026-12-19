@@ -1,4 +1,4 @@
-// A clip's sound on the timeline (issue 431): the waveform of its used part, its gain line and its fades with their
+// A clip's sound on the timeline: the waveform of its used part, its gain line and its fades with their
 // handles at the clip's top corners. The drags themselves are the timeline's (useClipDrag in Timeline.tsx).
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { CUT_PEAKS_RATE } from '@nota-bene/shared/cut';
@@ -8,7 +8,7 @@ import { fmtDb, gainY } from './ops.ts';
 import { dbGain } from './playback.ts';
 import { peaksOf, type Wave as Waveform } from './peaks.ts';
 
-/** Decibels as the timeline writes them, in the UI language (issue 410): `+3 dB`, `−4.5 dB`, `0 dB`, at most one decimal. */
+/** Decibels as the timeline writes them, in the UI language: `+3 dB`, `−4.5 dB`, `0 dB`, at most one decimal. */
 export const dB = (g: number, t: typeof T): string => t('cutDb', fmtDb(g));
 
 /** A source's waveform once loaded (peaks.ts), or why it has none; null meanwhile or unknown. `src` null: none asked. */

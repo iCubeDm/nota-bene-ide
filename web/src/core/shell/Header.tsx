@@ -35,10 +35,10 @@ export function Header() {
           keeps a short name from cutting the path to nothing; the branch moves only for a name longer than that */}
       <div ref={blockRef} data-proj-block className="flex min-w-[min(14rem,30vw)] flex-col items-start pr-6">
         <Slots at="header.title" />
-        {/* the home page's title has its own second line (issue 651) */}
+        {/* the home page's title has its own second line */}
         {!home && <div className="group flex w-0 min-w-full items-center gap-0.5">
           <span id="root-path" dir="rtl" className="min-w-0 truncate px-1 text-left font-mono text-[0.625rem] leading-3 opacity-70 group-hover:opacity-100"><span dir="ltr">{session?.root ? shortHome(session.root) : ''}</span></span>
-          {/* the copy icon shows on hover of the path (issue 463) */}
+          {/* the copy icon shows on hover of the path */}
           {session?.root && (
             <button type="button" id="copy-root" aria-label={t('copyPath')} title={t('copyPath')}
               onClick={() => void navigator.clipboard?.writeText(session.root).then(() => toast(t('codeCopied'), shortHome(session.root)))}

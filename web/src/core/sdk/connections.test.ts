@@ -77,7 +77,7 @@ it('the connection owns its state; the store mirrors each change with one connSt
   expect(store.getState().conn.state).toBe('open');
 });
 
-// issue 174: every client of a window is attached, so the page names no tab and is never passive
+// every client of a window is attached, so the page names no tab and is never passive
 it('the socket url carries no tab= or passive=1', () => {
   const f = fake();
   makeStore({ url: 'ws://x/ws', connect: f.connect });

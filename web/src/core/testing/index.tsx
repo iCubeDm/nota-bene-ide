@@ -1,5 +1,5 @@
-// The test harness of issue 511, for test files only: a store on a fake connection, a fetch stub keyed by path, a
-// render wrapper and typed event builders. Tests move onto it when a step touches them.
+// The test harness, for test files only: a store on a fake connection, a fetch stub keyed by path, a render wrapper
+// and typed event builders.
 import type { ReactElement, ReactNode } from 'react';
 import { act, render } from '@testing-library/react';
 import { Provider } from 'react-redux';
@@ -94,7 +94,6 @@ export function renderWith(ui: ReactElement, o: TestStoreOptions = {}) {
   return { ...render(ui, { wrapper }), store, conn };
 }
 
-/** A message field's text (what a textarea's `value` was). */
 export const valueOf = (el: Element): string => fieldOf(el).text();
 /** Puts `text` in a message field as one edit of the person's, the caret at its end. */
 export function setValue(el: Element, text: string): void {

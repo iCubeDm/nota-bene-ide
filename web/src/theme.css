@@ -12,7 +12,7 @@
 :root {
   --font-sans: 'Inter', system-ui, sans-serif;
   --font-mono: 'Geist Mono', 'JetBrains Mono', ui-monospace, monospace;
-  --brand-claude: #d97757; /* Claude's mark (AgentIcon, issue 644) */
+  --brand-claude: #d97757; /* Claude's mark (AgentIcon) */
 }
 
 /*
@@ -155,7 +155,7 @@
   --hue-20: #e8bf6a;
 }
 
-/* Plannotator's default theme; values first copied from prototype/public/index.html :root. */
+/* Plannotator's default theme */
 [data-theme="plannotator"] {
   color-scheme: dark; /* scrollbars and native controls follow the theme, not the OS */
   --background: oklch(0.15 0.02 260);
@@ -247,7 +247,7 @@
   --input-focus: var(--primary);
   --input-focus-soft: color-mix(in oklab, var(--primary) 50%, transparent);
   --input-ring: transparent;
-  /* the composer's focus halo: no ring here, the 3px primary tint it always had */
+  /* the composer's focus halo: no ring here, a 3px primary tint */
   --composer-halo: 0 0 0 3px color-mix(in oklch, var(--primary) 12%, transparent);
   /* "jump to source" (.nb-flash); a comment's highlight in the text while it is pending */
   --flash: oklch(0.88 0.18 95 / 0.35);
@@ -900,7 +900,7 @@
 @layer base {
   * { border-color: var(--border-soft); }
   html, body, #root { height: 100%; }
-  /* the app is a fixed-height shell: the document itself never scrolls (a popup past the edge used to move the UI) */
+  /* the app is a fixed-height shell: the document itself never scrolls (a popup past the edge would move the UI) */
   html { overflow: hidden; }
   body {
     margin: 0;
@@ -920,7 +920,7 @@
   button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 }
 
-/* the theme's texture behind the paper card (Plannotator: the prototype's 24px grid, as in its .pane) */
+/* the theme's texture behind the paper card (Plannotator: a 24px grid) */
 .grid-pane {
   background-color: var(--pane-bg);
   background-image: var(--pane-image);
@@ -933,7 +933,7 @@
 @keyframes nb-flash { from { background-color: var(--flash); } to { background-color: transparent; } }
 .nb-flash { animation: nb-flash 1.2s ease-out; }
 
-/* an edit's clips the agent just changed (issue 412): a layer over the clip (its selection ring stays) that fades over
+/* an edit's clips the agent just changed: a layer over the clip (its selection ring stays) that fades over
    --nb-flash-ms (FLASH_MS, changes.ts); a ghost where one was removed. Without motion: both hold still until it ends. */
 @keyframes nb-cut-fade { from { opacity: 1; } to { opacity: 0; } }
 .nb-cut-flash {
@@ -957,7 +957,7 @@
 .nb-blink { box-shadow: 0 0 0 0 color-mix(in oklch, var(--nb-blink) 30%, transparent); animation: nb-blink 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .nb-blink { animation: none; box-shadow: 0 0 0 2px color-mix(in oklch, var(--nb-blink) 40%, transparent); } }
 
-/* Prose (chat card, md files) keeps the prototype's 860 px; code is wider. Both are centred paper cards. */
+/* Prose (chat card, md files) is 860 px wide; code is wider. Both are centred paper cards. */
 /* 3rem: a narrow column (docked panels) still leaves a margin around the card */
 .nb-prose { width: min(100% - 3rem, 53.75rem); }
 /* in the code's own font (the pre is mono): 256 characters per line, plus the padding and border */
@@ -989,6 +989,6 @@
 
 /* a quiet scrollbar on the theme's colours, not the system's white one */
 .nb-thin { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
-/* a strip that scrolls without showing a scrollbar (the tab strip, M6-12) */
+/* a strip that scrolls without showing a scrollbar (the tab strip) */
 .nb-no-scrollbar { scrollbar-width: none; }
 .nb-no-scrollbar::-webkit-scrollbar { display: none; }

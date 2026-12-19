@@ -77,7 +77,7 @@ export function Feed({ feed, agent, running }: { feed?: FeedState; agent?: strin
       if (pane && pre.anchor) hold(pane, pre.anchor);
       return;
     }
-    // a new user message always scrolls down, like the prototype; everything else only when already near the bottom
+    // a new user message always scrolls down; everything else only when already near the bottom
     const sentNow = items.length > lastLen.current && items[items.length - 1]?.kind === 'user';
     lastLen.current = items.length;
     if (pane && (stick.current || sentNow)) {
@@ -171,7 +171,7 @@ export function Feed({ feed, agent, running }: { feed?: FeedState; agent?: strin
         return el && <Fragment key={el.key}>{day !== undefined && <DaySeparator ts={day} />}{el}</Fragment>;
       })}
       {compacting !== null && <CompactingLine since={compacting} />}
-      {/* issue 499: the sends the server holds, last, as they will go: after the pending restart, then the compaction */}
+      {/* the sends the server holds, last, as they will go: after the pending restart, then the compaction */}
       {User && held.map((h) => <User key={h.id} item={{ kind: 'user', ...h }} held={restart ? 'restart' : 'compact'} />)}
       {away && (
         // sticky inside the scrolling pane: it stays at the pane's bottom edge without taking room in the transcript
@@ -194,7 +194,6 @@ export function Feed({ feed, agent, running }: { feed?: FeedState; agent?: strin
   );
 }
 
-/** The chat pane's feed. */
 export function ChatFeed() {
   return (
     <div id="items" data-items className="nb-card nb-prose px-10 pt-5 pb-7 text-[0.9375rem] leading-[1.625] text-foreground/90">

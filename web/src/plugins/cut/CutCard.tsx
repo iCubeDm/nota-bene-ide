@@ -2,7 +2,7 @@ import { isCutAnchor } from '@nota-bene/shared';
 import { cutLine, getLang, useT, type AnchorView } from '@/sdk';
 import { useCutState } from './live.ts';
 
-/** A place on an edit's timeline, on its comment's card; a clip gone from the edit is known while the edit's tab shows it (issue 430). */
+/** A place on an edit's timeline, on its comment's card; a clip gone from the edit is known while the edit's tab shows it. */
 export const CutCard: NonNullable<AnchorView['Card']> = ({ comment: c, jump }) => {
   const t = useT();
   const cut = isCutAnchor(c.anchor) ? c.anchor : null;

@@ -52,7 +52,7 @@ function useBarVisible(box: MutableRefObject<HTMLElement | null>, paused: boolea
 }
 
 /**
- * An audio bar is a size container (issue 453): in a narrow place (a table cell, a thin column) it sheds controls instead
+ * An audio bar is a size container: in a narrow place (a table cell, a thin column) it sheds controls instead
  * of wrapping them, first the seek-step chip, then speed (the volume slider shrinks into the room left, and goes below
  * 15rem; VolumeControl), down to its min width: play, mute and the time. The widths are the content box each needs,
  * measured in Chromium with the widest chips ("±0.5 s", "0.25×") and the widest time of the media's length

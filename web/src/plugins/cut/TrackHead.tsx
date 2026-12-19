@@ -8,8 +8,8 @@ import { moveTrack, parseDb, removeTrack, renameTrack, setTrackFlag, setTrackGai
 const BTN = 'grid h-4 min-w-4 place-items-center rounded px-0.5 font-mono text-[0.625rem] leading-none hover:bg-muted hover:text-foreground';
 
 /**
- * An editable track's header (issue 409): its name (a double-click renames it), mute, solo and (a video track) hidden
- * as toggles, its gain in dB (issue 410: a click types a value, Enter or leaving applies it, Esc keeps the old one; a
+ * An editable track's header: its name (a double-click renames it), mute, solo and (a video track) hidden
+ * as toggles, its gain in dB (a click types a value, Enter or leaving applies it, Esc keeps the old one; a
  * field left as it opened changes nothing, a value that is no number is marked and kept), up and down among the tracks of its kind, and remove (with its clips; undo brings them back).
  */
 export function TrackHead({ lane: l, cut, commit, width }: { lane: Lane; cut: Cut; commit: (c: Cut) => void; width: number }) {

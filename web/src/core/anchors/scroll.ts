@@ -2,7 +2,7 @@ import { rangeRect } from './frame.ts';
 
 /**
  * Centres a range in its pane's scroll element by the range's own rect. Scrolling an ancestor element into view
- * (the M1 way) lands in the middle of the file when the fragment's parent is a whole plain `<code>` block.
+ * lands in the middle of the file when the fragment's parent is a whole plain `<code>` block.
  */
 export function scrollRangeIntoView(range: Range, scroller: HTMLElement, behavior: ScrollBehavior = 'smooth') {
   scrollRectIntoView(rangeRect(range), scroller, behavior);
@@ -17,7 +17,7 @@ export function scrollRectIntoView(r: DOMRect, scroller: HTMLElement, behavior: 
 
 /**
  * Brings a range into view sideways inside the boxes that scroll it horizontally between it and `root` (a wide table's
- * `.md-table`, issue 453), innermost first, centring it where it is cut off. Vertical scrolling stays with the caller.
+ * `.md-table`), innermost first, centring it where it is cut off. Vertical scrolling stays with the caller.
  */
 export function revealRangeSideways(range: Range, root: HTMLElement) {
   const start = range.startContainer;

@@ -112,7 +112,7 @@ export function shapesBounds(shapes: MediaShape[]): { x: number; y: number; w: n
   return { x: round4(x0), y: round4(y0), w: round4(x1 - x0), h: round4(y1 - y0) };
 }
 
-/** Whether (x, y) is inside the polygon of `points` (x, y pairs) by the nonzero winding rule, as the mask is filled (issue 447). */
+/** Whether (x, y) is inside the polygon of `points` (x, y pairs) by the nonzero winding rule, as the mask is filled. */
 export function insidePolygon(points: number[], x: number, y: number): boolean {
   let wind = 0;
   const n = points.length / 2;
@@ -141,7 +141,7 @@ const nearSegment = (ax: number, ay: number, bx: number, by: number, p: { x: num
   segDist(ax, ay, bx, by, p.x, p.y, tolX, tolY) <= 1;
 
 /**
- * A closed outline drawn freehand, thinned (issue 729): the fewest of its points that keep it within `epsX`/`epsY`
+ * A closed outline drawn freehand, thinned: the fewest of its points that keep it within `epsX`/`epsY`
  * (relative) of the drawn one (Douglas–Peucker), with every point at an index in `keep` (the ones clicked). Fewer than
  * 3 left (a stroke with no area): the points as drawn.
  */
@@ -180,7 +180,7 @@ function nearSide(points: number[], closed: boolean, p: { x: number; y: number }
 }
 
 /**
- * The topmost (last drawn) shape under a point (relative), by index (issue 729): inside a polygon, rect or ellipse, or
+ * The topmost (last drawn) shape under a point (relative), by index: inside a polygon, rect or ellipse, or
  * within a reach (`tolX`/`tolY`, relative) of any shape's line.
  */
 export function hitShape(shapes: MediaShape[], p: { x: number; y: number }, tolX: number, tolY: number): number | null {
@@ -264,7 +264,7 @@ export function setVertex(points: number[], i: number, x: number, y: number): nu
 }
 
 /**
- * `points` with side `edge` bowed into an arc through (x, y) (issue 729): a quadratic curve whose middle is there, as
+ * `points` with side `edge` bowed into an arc through (x, y): a quadratic curve whose middle is there, as
  * points about 2.5 reaches (`tolX`/`tolY`) apart, so each can still be grabbed and the arc's sides bent again; an even
  * count of pieces, so (x, y) is one of them. Never past POLYGON_MAX_POINTS; 4 decimals, clamped to the media.
  */

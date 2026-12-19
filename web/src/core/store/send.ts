@@ -37,7 +37,7 @@ type SendOptions = {
 };
 
 /**
- * Sends a message (issue 511): `text`, then each part's in ascending order. SNAPSHOT AT THE CLICK: every part is taken
+ * Sends a message: `text`, then each part's in ascending order. SNAPSHOT AT THE CLICK: every part is taken
  * now (its items marked, so no second click and nothing added meanwhile touches them). A part not ready yet (a combined
  * image) is waited for up to `COMPOSITE_MS` ('building'); then, if the session and every part are unchanged, the parts
  * are composed in order (each sees the images before its own) and the message goes. Any end but 'sent' gives every part

@@ -1,4 +1,4 @@
-// The server's routes, built in one place (issue 511): a builder returns a Route (path and query, no base), which goes to
+// The server's routes, built in one place: a builder returns a Route (path and query, no base), which goes to
 // `conn.fetch(route)`, or to `conn.url(route)` for an img, video or iframe src. Query values are percent-encoded;
 // an undefined one is left out.
 import { agentPath } from '@nota-bene/shared';
@@ -33,7 +33,7 @@ export const routes = {
   attachFile: (name: string) => q('/attach-file', { name }),
   voice: (id?: string) => (id === undefined ? '/voice' : `/voice/${seg(id)}`),
   voiceText: (id: string, lang: string, detect?: boolean) => q(`/voice/${seg(id)}/text`, { lang, detect: detect ? 1 : undefined }),
-  /** POST: a PNG of an HTML page, kept in the project to be marked up (issue 764) */
+  /** POST: a PNG of an HTML page, kept in the project to be marked up */
   snapshot: () => '/snapshot',
   marks: (id: string, name?: string) => (name === undefined ? `/marks/${seg(id)}` : `/marks/${seg(id)}/${seg(name)}`),
 
@@ -56,14 +56,14 @@ export const routes = {
   history: (session: string, before: number) => q('/history', { session, before, all: 1 }),
   /** with a session: that session's stored prompts; without: the current one's, or POST one */
   prompts: (session?: string) => q('/prompts', { session }),
-  /** POST: answers an agent's open ask from the server's home page (issue 651), whose base is the top */
+  /** POST: answers an agent's open ask from the server's home page, whose base is the top */
   agentPermission: (agent: string) => `${agentPath(seg(agent))}/permission`,
   stop: () => '/stop',
   restartServer: (what?: 'pause' | 'cancel') => (what ? `/restart-server/${what}` : '/restart-server'),
   agentAccount: () => '/agent-account',
   subagent: (session: string, tool: string) => q('/subagent', { session, tool }),
   taskOutput: (session: string, task: string) => q('/task-output', { session, task }),
-  /** `profile`: left out, the window's own (issue 776) */
+  /** `profile`: left out, the window's own */
   usage: (provider: string, period: string, profile?: string) => q('/usage', { provider, period, profile }),
   usageReset: () => '/usage/reset',
   dictation: (action?: 'install' | 'on' | 'remove' | 'lang') => (action ? `/dictation/${action}` : '/dictation'),
@@ -88,7 +88,7 @@ export const routes = {
   systemFolders: () => '/system/folders',
   /** the switcher's list; with an action a POST */
   systemProjects: (action?: 'enter' | 'open' | 'create' | 'stop' | 'stop-others' | 'forget' | 'sessions') => (action ? `/system/projects/${action}` : '/system/projects'),
-  /** the profiles (issue 776): the list; with an action a POST */
+  /** the profiles: the list; with an action a POST */
   systemProfiles: (action?: 'save' | 'move' | 'delete') => (action ? `/system/profiles/${action}` : '/system/profiles'),
   /** GET: what Open folder proposes for `dir` (its siblings' profile) */
   systemProfilePropose: (dir: string) => q('/system/profiles/propose', { dir }),

@@ -1,4 +1,4 @@
-// The server's home page's inbox (issue 651): every agent of the projects list, by what it needs from the person (waiting
+// The server's home page's inbox: every agent of the projects list, by what it needs from the person (waiting
 // for an answer, done and unread, working, idle), each group with its count. An agent of this server that waits shows its
 // open asks, oldest first, answered here (answerAsk); one of another server or computer has none and offers to open it.
 import { useState } from 'react';

@@ -191,7 +191,7 @@ it('audio: the same bar without annotate, PiP, fullscreen or ticks, always shown
   expect(screen.getByRole('button', { name: 'Play (K)' })).toBeTruthy();
 });
 
-// issue 453: the menu is not clipped by a box around the bar (a wide table's scroll box): a fixed layer in the page
+// the menu is not clipped by a box around the bar (a wide table's scroll box): a fixed layer in the page
 it('a chip menu opens as a fixed layer outside the bar, below the chip when there is no room above; it follows a scroll', () => {
   const s = setup({ tag: 'audio' });
   // the chip at the top of the window (rect(1000): top 0, bottom 20), so no room above

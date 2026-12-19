@@ -4,7 +4,7 @@ import { useStore } from 'react-redux';
 import type { RootState } from '@/core/store/store.ts';
 
 /**
- * One colour per meaning (user, 2026-10-27): working blinks between two oranges (the ⚙ indicator's), a question for the
+ * One colour per meaning: working blinks between two oranges (the ⚙ indicator's), a question for the
  * user (a permission, a plan to approve) is blue, done is green, an error (a failed turn, a dropped connection) is red;
  * idle is a quiet grey that asks for nothing.
  */
@@ -49,7 +49,7 @@ export function startFavicon(store: Pick<Store<RootState>, 'getState' | 'subscri
   const draw = (fill: string) => { el.href = `data:image/svg+xml,${encodeURIComponent(faviconSvg(fill))}`; };
   const away = () => doc.hidden || !doc.hasFocus();
   let unseen: Unseen = null;
-  /** the end of the turn `unseen` announces: a `seen` from any client at or after it clears the dot (issue 174) */
+  /** the end of the turn `unseen` announces: a `seen` from any client at or after it clears the dot */
   let endedAt = 0;
   let seen = store.getState().feed.turnSeq;
   let cur: FavState | null = null;

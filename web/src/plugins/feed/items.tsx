@@ -13,7 +13,7 @@ const UserLine = memo(function UserLine({ item, held }: { item: Of<'user'>; held
   return item.idle ? <IdleCompactLine item={item} /> : <UserMessage item={item} held={held} />;
 });
 
-/** An agent reply; like every feed item's element, memoized: a streamed token re-renders only the reply it extends (issue 471). */
+/** An agent reply; like every feed item's element, memoized: a streamed token re-renders only the reply it extends. */
 const Reply = memo(function Reply({ item: it }: { item: Of<'assistant'> }) {
   return (
     <div data-kind="assistant" data-item-id={it.id} data-final={String(it.final)} className="group/reply relative my-2.5">
@@ -36,7 +36,7 @@ const Permission = memo(function Permission({ item }: { item: Of<'permission'> }
   return item.toolName === 'ExitPlanMode' && typeof item.input.plan === 'string' ? <PlanCard item={item} /> : <ChatPermission item={item} />;
 });
 
-/** How the feed draws its own kinds (issue 511): every kind but actions, which `Feed` draws in runs, and `! cmd` runs, the composer's. */
+/** How the feed draws its own kinds: every kind but actions, which `Feed` draws in runs, and `! cmd` runs, the composer's. */
 export const FEED_RENDERERS: AnyFeedRenderer[] = [
   { kind: 'user', render: UserLine },
   { kind: 'assistant', render: Reply },

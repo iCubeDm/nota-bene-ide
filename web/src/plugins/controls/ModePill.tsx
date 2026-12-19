@@ -2,7 +2,7 @@ import type { AgentMode as Mode } from '@nota-bene/shared';
 import { useT, isMac, withKeys, useAppDispatch, useAppSelector, pickMode, selectCapabilitiesKnown, selectMode, selectSwitching } from '@/sdk';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Tooltip, TooltipContent, TooltipTrigger } from '@/sdk/ui';
 
-// colours as in the CLI's mode line (prototype #modeBtn.m-*)
+// colours as in the CLI's mode line
 const TONE: Partial<Record<Mode, string>> = {
   default: 'text-muted-foreground border-border-soft',
   acceptEdits: 'text-link border-primary/45',

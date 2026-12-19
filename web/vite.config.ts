@@ -38,7 +38,7 @@ function keepOldAssets(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), keepOldAssets()],
   build: { emptyOutDir: false },
-  // `@/sdk` is the plugins' one import (issue 570): it names the SDK, wherever the core keeps it
+  // `@/sdk` is the plugins' one import: it names the SDK, wherever the core keeps it
   resolve: {
     alias: [
       { find: /^@\/sdk(?=\/|$)/, replacement: fileURLToPath(new URL('./src/core/sdk', import.meta.url)) },

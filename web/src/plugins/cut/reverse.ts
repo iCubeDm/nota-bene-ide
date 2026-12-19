@@ -1,4 +1,4 @@
-// A reversed clip's copy (issue 492): the server makes it once with ffmpeg (`GET /cut/reverse`, server/src/cut/reverse.ts)
+// A reversed clip's copy: the server makes it once with ffmpeg (`GET /cut/reverse`, server/src/cut/reverse.ts)
 // and answers 202 while it does. An edit's view keeps one of these: on each committed change of the edit it asks again for
 // every reversed part (a copy already made answers at once, and the server keeps it as recently used; one removed since is
 // made again, under a new URL only when its source changed), and polls a part every second while it is made, only as

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { t, isLocalPage, prepareImage, uploadImage, type ImageEntry } from '@/sdk';
 import { uploadFile, UploadError } from './file.ts';
 
-/** an upload in flight: an image's object URL thumbnail, or a file's name (issue 461) */
+/** an upload in flight: an image's object URL thumbnail, or a file's name */
 export type PendingThumb = { key: string; url?: string; name?: string };
 
 const isImage = (f: File) => f.type.startsWith('image/');
@@ -18,7 +18,7 @@ function fileFailure(f: File, e: unknown): string {
 
 /**
  * Paste / drop / pick → prepare → upload at once. Pending uploads are local (object URL thumbnails, a name chip for a
- * file); a finished image goes to `onUploaded`. Any other file (issue 461) is streamed into the project's `attachments/`
+ * file); a finished image goes to `onUploaded`. Any other file is streamed into the project's `attachments/`
  * and its path goes to `onFilePath`; `cancel(key)` stops one. `notify` gets imgFail and the file failures. `onBusy(±1)` lets
  * the owner block its send while uploads run.
  */

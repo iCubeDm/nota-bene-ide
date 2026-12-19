@@ -29,7 +29,7 @@ it('Files sits on the left strip, Comments on the right; each icon toggles its p
   const comments = screen.getByRole('button', { name: 'Comments' });
   expect(files.closest('[data-strip]')).toHaveAttribute('data-strip', 'left');
   expect(comments.closest('[data-strip]')).toHaveAttribute('data-strip', 'right');
-  // both panels start open (R-M6-3)
+  // both panels start open
   expect(files).toHaveAttribute('aria-pressed', 'true');
   expect(comments).toHaveAttribute('aria-pressed', 'true');
   fireEvent.click(files);

@@ -1,6 +1,6 @@
 import { useT, type MediaFileView } from '@/sdk';
 
-/** The pane of a PDF: the browser's own viewer in a frame (issue 762). Not commentable; ↗ opens it in a tab of its own. */
+/** The pane of a PDF: the browser's own viewer in a frame. Not commentable; ↗ opens it in a tab of its own. */
 export const PdfBody: MediaFileView['render'] = ({ path, tabId, active, media: { url, srcGone } }) => {
   const t = useT();
   return (

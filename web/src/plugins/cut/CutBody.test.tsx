@@ -248,7 +248,7 @@ it('an edit not of this project (another worktree, a revision) has no Export con
   expect(screen.queryByRole('button', { name: 'Export' })).toBeNull();
 });
 
-// the preview's controls (issue 408): jsdom plays nothing, so play/pause/load only flip a flag; the clock runs on fake time
+// the preview's controls: jsdom plays nothing, so play/pause/load only flip a flag; the clock runs on fake time
 describe('the preview', () => {
   const P = HTMLMediaElement.prototype;
   const saved = ['paused', 'readyState', 'play', 'pause', 'load'].map((k) => [k, Object.getOwnPropertyDescriptor(P, k)] as const);

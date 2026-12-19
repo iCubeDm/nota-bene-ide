@@ -1,6 +1,6 @@
 // The phone keeps its tasks with its own port of the reducer and the drawer's rows (mobile/app/lib/tasks/tasks.dart):
 // this writes and checks what the desktop's reduceTasks, orderedTasks, selectTaskRows and counts make of fixed event
-// sequences, and what plainOutput and fmtElapsed give, which the app's tasks_test compares with its own (issue 573).
+// sequences, and what plainOutput and fmtElapsed give, which the app's tasks_test compares with its own.
 // UPDATE_FIXTURES=1 rewrites the JSON after a deliberate change of either side.
 import fs from 'node:fs';
 import path from 'node:path';

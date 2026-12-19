@@ -5,7 +5,7 @@ const isChunk = (ev: ServerEvent): ev is Chunk => ev.kind === 'agent' && ev.e.t 
 
 /**
  * The streamed chunks that arrive within one animation frame reach `deliver` as one chunk, their texts joined: the feed
- * renders once a frame, not once a token (issue 471). Any other event delivers the pending chunk first, so the order stays.
+ * renders once a frame, not once a token. Any other event delivers the pending chunk first, so the order stays.
  */
 export function coalesceChunks(
   deliver: (ev: ServerEvent) => void,

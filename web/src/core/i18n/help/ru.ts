@@ -1,6 +1,6 @@
 import type { HelpDict } from './index.ts';
 
-/** The help dictionary in Russian (issue 463): what each feature does, for the in-app reference (issue 464). */
+/** The help dictionary in Russian: what each feature does, for an in-app reference. */
 export const helpRu: HelpDict = {
   compact: 'Сжать контекст — агент кратко перескажет разговор и продолжит с пересказа (/compact)',
   compactEstimate: 'Оценка по прошлым сжатиям: SDK не сообщает, сколько осталось',

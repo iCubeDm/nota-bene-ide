@@ -40,7 +40,7 @@ function Marks({ image, media }: { image: string; media: HTMLImageElement }) {
 }
 
 /**
- * Full-window markup of an image attached to the unsent message (protocol 17), opened over the composer: the same drawing
+ * Full-window markup of an image attached to the unsent message, opened over the composer: the same drawing
  * layer and comment popup a media tab has, on the attachment's own bytes. An Add renders the image with its shapes as one
  * JPEG, uploads it to /attach (the comment's `images[0]`) and adds a comment anchored to the attachment (nothing is written
  * to /marks). Leaving the mode (Esc, ✕; a drawing asks first) closes it.

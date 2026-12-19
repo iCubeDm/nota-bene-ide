@@ -118,7 +118,7 @@ it('clicking the line shows the full command and the output', () => {
   fireEvent.click(btn);
   expect(btn).toHaveAttribute('aria-expanded', 'true');
   const panel = screen.getByTestId('tool-panel');
-  // M7-17 (R-M7-18): the panel is a commentable root, the toggle line stays out of anchors
+  // the panel is a commentable root, the toggle line stays out of anchors
   expect(panel).not.toHaveAttribute('data-anchor-skip');
   expect(panel).toHaveAttribute('data-item-id', 'tool:t1');
   expect(btn).toHaveAttribute('data-anchor-skip');

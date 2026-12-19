@@ -55,5 +55,5 @@ export function AgentCard({ item, open, panelId, comments, busy, onToggle }: Com
   );
 }
 
-/** The feed draws a subagent's call as this card (issue 511): it stands alone, in no run of actions. */
+/** The feed draws a subagent's call as this card: it stands alone, in no run of actions. */
 export const agentCall: ToolRenderer = { match: (it) => isAgentTool(it.name, it.toolKind), render: AgentCard };

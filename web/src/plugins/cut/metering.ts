@@ -1,4 +1,4 @@
-// The preview's master level meter (issue 410) as pure sums: a block's sample peak in dBFS, a bar that rises at once
+// The preview's master level meter as pure sums: a block's sample peak in dBFS, a bar that rises at once
 // and falls at FALL dB a second, a peak that holds for PEAK_HOLD and then falls, and a clip latch at full scale. The
 // engine reads the blocks (engine.ts meterPeaks), Meter.tsx draws them.
 

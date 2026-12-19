@@ -21,7 +21,7 @@ async function firstFrame(files: readonly string[]): Promise<{ width: number; he
 }
 
 /**
- * For media of this folder (issue 426): Add to edit (the edit shown most recently of those open in a tab, through its
+ * For media of this folder: Add to edit (the edit shown most recently of those open in a tab, through its
  * own editing state: off while none is open) and New edit from selection (a new edit beside the first file, opened; one
  * at a time: `busy` while one is made).
  */
@@ -72,7 +72,7 @@ function EditItems({ row, picked, src, busy: creating, setBusy: setCreating }: P
   );
 }
 
-/** The edits' part of a file row: the menu items above, and a video, sound or photo of this folder drags onto an edit's timeline (issue 409). */
+/** The edits' part of a file row: the menu items above, and a video, sound or photo of this folder drags onto an edit's timeline. */
 export const editTreeAction: TreeAction = {
   id: 'cut', order: 10, Menu: EditItems,
   drag: (path, src, dt) => void (src === 'here' && isEditMedia(path) && dt.setData(PATH_MIME, path)),

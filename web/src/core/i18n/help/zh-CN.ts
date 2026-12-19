@@ -1,6 +1,6 @@
 import type { HelpDict } from './index.ts';
 
-/** The help dictionary in Simplified Chinese (issue 463): what each feature does, for the in-app reference (issue 464). */
+/** The help dictionary in Simplified Chinese: what each feature does, for an in-app reference. */
 export const helpZhCN: HelpDict = {
   compact: '压缩上下文 — 代理会总结对话并从摘要继续 (/compact)',
   compactEstimate: '根据以往的压缩估算：SDK 不会报告还剩多少',

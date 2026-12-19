@@ -42,19 +42,19 @@ const comments: Record<string, Comment> = {
       shapes: [{ kind: 'ellipse', color: '#ffcc00', x: 0, y: 0, w: 1, h: 1 }],
     },
   },
-  whole: { // issue 494: no shapes, a comment on the whole picture
+  whole: { // no shapes, a comment on the whole picture
     ...base, id: '55555555-5555-4555-8555-555555555555', text: 'all of it', images: [hex('2')], genImages: 1,
     anchor: { kind: 'media', source: { kind: 'file', path: 'img/whole.png' }, width: 960, height: 640, shapes: [] },
   },
-  bare: { // issue 497: pasted images and no words
+  bare: { // pasted images and no words
     ...base, id: 'c-bare', text: '', images: [hex('3'), hex('4')],
     anchor: { source: { kind: 'file', path: 'docs/plan.md' }, start: 4, end: 9, quote: 'cache', prefix: 'the ', suffix: '' },
   },
-  drawn: { // issue 497: a drawing and no words
+  drawn: { // a drawing and no words
     ...base, id: '66666666-6666-4666-8666-666666666666', text: '', images: [hex('5')], genImages: 1,
     anchor: { kind: 'media', source: { kind: 'file', path: 'img/shot.png' }, width: 1920, height: 1080, shapes: [{ kind: 'rect', color: '#ff3b30', x: 0.1, y: 0.1, w: 0.2, h: 0.2 }] },
   },
-  pageEl: { // issue 754: a page comment from the phone
+  pageEl: { // a page comment from the phone
     ...base, id: 'c-page-el', text: 'move it closer to the harbour', label: 'fire',
     anchor: { kind: 'page', source: { kind: 'file', path: 'docs/map.html' }, selector: 'body>:nth-child(6)>:nth-child(2)', trail: ['h2 «Map»', 'svg#map «Town»', 'g.node «Market»'] },
   },
@@ -65,7 +65,7 @@ const comments: Record<string, Comment> = {
       box: { x: 100, y: 60.5, w: 60, h: 80 }, near: ['g.node «Mill»', 'g.node «Market»'],
     },
   },
-  pageImage: { // issue 754: a picture marked on a page
+  pageImage: { // a picture marked on a page
     ...base, id: '77777777-7777-4777-8777-777777777777', text: 'crop this', images: [hex('6')], genImages: 1,
     anchor: {
       kind: 'media', source: { kind: 'file', path: 'docs/shot.png' }, width: 800, height: 600,
@@ -73,7 +73,7 @@ const comments: Record<string, Comment> = {
       page: { source: { kind: 'file', path: 'docs/map.html' }, selector: 'body>:nth-child(3)', trail: ['h2 «Map»', 'img «Town»'] },
     },
   },
-  mask: { // issue 447: a polygon, so mask.png too
+  mask: { // a polygon, so mask.png too
     ...base, id: '44444444-4444-4444-8444-444444444444', text: 'inpaint this', images: [hex('1')], genImages: 1,
     anchor: {
       kind: 'media', source: { kind: 'file', path: 'img/room.png' }, width: 1600, height: 900, scale: 0.5,
@@ -88,7 +88,7 @@ const cases: { name: string; general: string; items: string[] }[] = [
 const LANGS: [string, Lang][] = [['en', 'en'], ['ru', 'ru'], ['zh', 'zh-CN'], ['es', 'es'], ['pt', 'pt-BR'], ['de', 'de']];
 const stale = new Set(['22222222-2222-4222-8222-222222222222']); // the video's current version differs from the drawn one
 
-/** sendNow's numbering without a composer image and without composites: each comment's own images in order. */
+/** The send's numbering without a composer image and without composites: each comment's own images in order. */
 function send(general: string, items: Comment[], lang: Lang) {
   const images: { id: string; label: string }[] = [];
   const refs = items.map((c, i) => {
@@ -118,14 +118,14 @@ it('the desktop side of the batch fixtures', () => {
   expect(json).toBe(fs.readFileSync(out, 'utf8'));
 });
 
-// the phone's comments_test checks that its own add makes the same JSON as these (issue 497)
+// the phone's comments_test checks that its own add makes the same JSON as these
 it('every fixture comment is one the server takes', () => {
   const op = { type: 'comment-op', opId: 'o1', sessionId: null, ops: Object.values(comments).map((comment) => ({ op: 'add', comment })) };
   expect(parseClientMessage(JSON.stringify(op))).toStrictEqual(op);
 });
 
-// Comments on a composer image (protocol 17). Kept in a file of its own so the phone's media test is unaffected until its
-// side learns the kind; the composer holds two images, the attachment comments mark the second.
+// Comments on a composer image, in fixtures of their own apart from the phone's media test's; the composer holds two
+// images, the attachment comments mark the second.
 const composerImages = [hex('1'), hex('2')];
 const onImage = (id: string, text: string, images: string[], o: Partial<Extract<Comment['anchor'], { kind: 'attachment' }>> = {}): Comment => ({
   ...base, id, text, images, genImages: 1,
@@ -148,7 +148,7 @@ const attCases = [
 const sendable = (c: Comment): boolean => !isAttachmentAnchor(c.anchor) || composerImages.includes(c.anchor.image);
 
 /**
- * COUPLED to sendNow (web/src/comments/send.ts): the same numbering and the same filter (selectSendable); a change there is a
+ * COUPLED to the comments' send part (web/src/plugins/comments/send.ts): the same numbering and the same filter (selectSendable); a change there is a
  * change here, and in the phone's composeSend. The composer's two images first, then each comment's own images in order. */
 function sendWithComposer(general: string, items: Comment[], lang: Lang) {
   const images = composerImages.map((id, k) => ({ id, label: tIn(lang, 'imgLabel', k + 1) }));

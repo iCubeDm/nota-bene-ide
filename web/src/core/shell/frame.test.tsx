@@ -1,5 +1,5 @@
-// The frame's DOM and focus order (issue 511): the header, the strips, the panels, the footer and the overlays are
-// slot contributions now, and their `order` values reproduce the order the frame had when it imported them. The
+// The frame's DOM and focus order: the header, the strips, the panels, the footer and the overlays are slot
+// contributions, placed by their `order` values. The
 // fixture shows every part that can show: a repository, a running task with its drawer, an update, a pending
 // compaction, a model, remote access online and the folder starter.
 import { act, cleanup, fireEvent, screen } from '@testing-library/react';

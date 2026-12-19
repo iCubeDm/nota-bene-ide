@@ -1,4 +1,4 @@
-// Issue 639: the top of a server is its home (its folder and agents); a page is an agent's, under /a/<id>/.
+// The top of a server is its home (its folder and agents); a page is an agent's, under /a/<id>/.
 import { apiFetch } from './auth.ts';
 import { agentBase } from './socket.ts';
 

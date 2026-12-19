@@ -1,6 +1,6 @@
 import { useT } from '@/sdk';
 
-/** The branch chip of a view or a tab of another source (M3-16): read-only. */
+/** The branch chip of a view or a tab of another source: read-only. */
 export function SourceChip({ name }: { name: string }) {
   const t = useT();
   return (

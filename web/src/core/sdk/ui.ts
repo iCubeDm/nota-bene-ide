@@ -1,4 +1,4 @@
-// The SDK's UI primitives for plugins (issue 511), kept out of @/sdk so the runtime API stays readable.
+// The SDK's UI primitives for plugins, kept out of @/sdk so the runtime API stays readable.
 export { Button } from '../components/ui/button.tsx';
 export { Tooltip, TooltipTrigger, TooltipContent } from '../components/ui/tooltip.tsx';
 export { Popover, PopoverAnchor, PopoverTrigger, PopoverContent } from '../components/ui/popover.tsx';

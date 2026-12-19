@@ -5,7 +5,7 @@ import { CommentCard } from './CommentCard.tsx';
 import { selectSendable } from './send.ts';
 import { selectCommentsUi, selectPending, setPanelOpen } from './slice.ts';
 
-/** The right tool window, docked next to its strip: open, it narrows the middle column (R-M6-3). */
+/** The right tool window, docked next to its strip: open, it narrows the middle column. */
 export function CommentsPanel({ onSend }: { onSend: () => void }) {
   const t = useT();
   const d = useAppDispatch();

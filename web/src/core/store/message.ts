@@ -1,4 +1,4 @@
-// The images of the message being written (issue 545): the composer adds and sends them, the attachments show and mark
+// The images of the message being written: the composer adds and sends them, the attachments show and mark
 // them, the comments go only with their image. Core, not the composer's: plugins never import each other.
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { ImageEntry } from '../sdk/registry.ts';
@@ -8,7 +8,7 @@ import type { RootState } from './store.ts';
 /**
  * `images`: uploaded, in the order attached. `uploading` counts uploads in flight (their thumbnails are component
  * state): a send waits for it to reach 0. `building`: a send is building its combined images. `marking`: the image
- * whose markup overlay is open (comments on an attachment, protocol 17); null = none.
+ * whose markup overlay is open (comments on an attachment); null = none.
  */
 export const messageSlice = createSlice({
   name: 'message',
@@ -19,7 +19,7 @@ export const messageSlice = createSlice({
       s.images = s.images.filter((i) => i.id !== a.payload);
       if (s.marking === a.payload) s.marking = null;
     },
-    /** another client's draft (issue 174): its images replace these, not a local edit */
+    /** another client's draft: its images replace these, not a local edit */
     imagesApplied: (s, a: PayloadAction<ImageEntry[]>) => {
       if (a.payload.map((i) => i.id).join() === s.images.map((i) => i.id).join()) return;
       s.images = a.payload;

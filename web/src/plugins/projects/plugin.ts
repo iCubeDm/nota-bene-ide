@@ -19,7 +19,7 @@ declare module '@/sdk' {
   interface PluginState extends WithSlice<typeof projectsSlice> {}
 }
 
-/** The projects' windows as other plugins open them (issue 545), provided by the projects plugin. */
+/** The projects' windows as other plugins open them, provided by the projects plugin. */
 export interface ProjectsService {
   /** opens the folder in a window of its own (this tab moves there); the refusal, in words, or null */
   openFolder(dir: string, provider: AgentProvider): Promise<string | null>;
@@ -32,19 +32,19 @@ export const projectsPlugin = definePlugin({
   slices: [projectsSlice],
   slots: [
     { slot: 'header.title', order: 10, render: ProjectTitle },
-    // issue 661: the chat's tab, with ✕ closing this page's agent
+    // the chat's tab, with ✕ closing this page's agent
     { slot: 'tabs.chat', order: 10, render: AgentClose },
-    // the open projects, outermost: a stopgap before one server for every project (issue 419)
+    // the open projects, outermost: a stopgap before one server for every project
     { slot: 'panel.left', order: 10, render: ProjectRail, on: 'both' },
     { slot: 'overlay', order: 50, render: Starter, on: 'both' },
-    // issue 639: the server's home page; issue 651: its inbox
+    // the server's home page and its inbox
     { slot: 'home', order: 10, render: Inbox, on: 'home' },
-    // issue 651: the home page's title, Projects panel and counts
+    // the home page's title, Projects panel and counts
     { slot: 'header.title', order: 20, render: HomeTitle, on: 'home' },
     { slot: 'strip.left', order: 5, render: ProjectsToggle, on: 'home' },
     { slot: 'panel.left', order: 25, render: ProjectsPanel, on: 'home' },
     { slot: 'footer', order: 5, render: HomeFooter, on: 'home' },
-    // epic 383: the app icon's offer, a notification
+    // the app icon's offer, a notification
     { slot: 'overlay', order: 75, render: AppIcon },
     { slot: 'overlay', order: 70, render: Looking },
     { slot: 'overlay', order: 72, render: Arrival, on: 'both' },
@@ -55,7 +55,7 @@ export const projectsPlugin = definePlugin({
   ],
   settings: projectsSettings,
   asks: [moveSessionAsk],
-  // epic 383: `nota-bene` or `/nb` opened another agent of this tab's server: the tab moves to it (same origin, logged in)
+  // `nota-bene` or `/nb` opened another agent of this tab's server: the tab moves to it (same origin, logged in)
   listeners: (start) => {
     start({ actionCreator: serverEvent, effect: ({ payload: ev }) => { if (ev.kind === 'open-agent' && AGENT_ID.test(ev.agent)) nav.go(`${agentPath(ev.agent)}/`); } });
   },

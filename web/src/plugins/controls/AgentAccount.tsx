@@ -9,7 +9,7 @@ export function AgentAccount() {
   return codex ? <CodexAccount /> : null;
 }
 
-/** Issue 769: the agent's login is gone. Its link signs in on this computer by itself, or anywhere with the code its page shows. */
+/** The agent's login is gone. Its link signs in on this computer by itself, or anywhere with the code its page shows. */
 function SignIn() {
   const [url, setUrl] = useState('');
   const [code, setCode] = useState('');

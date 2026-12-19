@@ -109,7 +109,7 @@ const graphemes = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.
 const length = (s: string) => (graphemes ? [...graphemes.segment(s)].length : [...s].length);
 
 /**
- * Each table goes into a box that scrolls sideways when the table is wider than the message (issue 453), and the short
+ * Each table goes into a box that scrolls sideways when the table is wider than the message, and the short
  * row labels of its first column are marked to stay on one line. Once per table: a wrapped one is skipped.
  */
 function wrapTables(root: HTMLElement) {
@@ -152,7 +152,7 @@ function postProcess(root: HTMLElement, final: boolean, blocks?: ReadonlyMap<str
 
 export const Markdown = memo(
   /**
-   * `src`: the source of the file being shown (M3-16): its relative images load from that source.
+   * `src`: the source of the file being shown: its relative images load from that source.
    * `breaks`: a single newline is a line break (what the user typed in the composer). `mentions`: `@path` in the text
    * becomes a clickable ref (user messages; the text must have gone through `escapeMentions`). `noHtml`: raw HTML in
    * the text is shown as typed (what a person wrote: `<Tag>` stays visible), not passed to the sanitizer.

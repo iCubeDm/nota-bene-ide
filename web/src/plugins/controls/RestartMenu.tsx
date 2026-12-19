@@ -7,7 +7,7 @@ export const INFO_POLL_MS = 20_000;
 const PAUSE_ASK_MS = 5_000;
 
 /**
- * gh-422: a pending restart goes once this page is in its pause too (no send on its way, no upload, no waiting question;
+ * A pending restart goes once this page is in its pause too (no send on its way, no upload, no waiting question;
  * a draft does not hold it, the page stays): the server checks its own side again.
  */
 function useRestartInPause(pending: boolean): void {
@@ -39,7 +39,7 @@ function useServerInfo(): { supervised: boolean; codeChanged: boolean } {
   return { supervised: !failed && data?.supervised === true, codeChanged: !failed && data?.codeChanged === true };
 }
 
-/** ↻ restarts the agent (R-M4-1); the chevron opens the menu, whose second item restarts the whole server (R-M5-1). */
+/** ↻ restarts the agent; the chevron opens the menu, whose second item restarts the whole server. */
 export function RestartMenu() {
   const t = useT();
   const d = useAppDispatch();
@@ -80,7 +80,7 @@ export function RestartMenu() {
       )}
       {/* the halves stretch to one height: a text glyph's line box is taller than the icon's, and the seam showed it */}
       <span className="flex items-stretch">
-        {/* enabled while busy: the escape hatch for a stuck agent (R-M4-4); only a running switch/restart disables it */}
+        {/* enabled while busy: the escape hatch for a stuck agent; only a running switch/restart disables it */}
         <button type="button" id="restartBtn" aria-label={t('restartAgent')} title={t('restartTip')} disabled={switching} onClick={() => d(restartAgent())} className={`${btn} relative inline-flex items-center rounded-l-md px-2 [&>svg]:text-accent-agent`}>
           <Svg size={14}>{ICONS.restart}</Svg>
           {/* the A of Agent on the arrow's corner: this ↻ restarts the agent, the server is in the menu */}

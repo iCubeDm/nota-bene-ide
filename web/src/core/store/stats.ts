@@ -1,4 +1,4 @@
-// The agent's usage figures (issue 545): server data the stats meters and the model pill both read, so core.
+// The agent's usage figures: server data the stats meters and the model pill both read, so core.
 import { createSlice } from '@reduxjs/toolkit';
 import type { Stats } from '@nota-bene/shared';
 import { serverEvent, type RootState } from './store.ts';

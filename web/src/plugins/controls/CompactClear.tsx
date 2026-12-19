@@ -6,13 +6,13 @@ const ICON = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strok
 
 /**
  * /compact (at once, or while the agent works ordered for its next pause) and /clear (after a confirmation, off while
- * the agent works: R-M4-4); both off while a switch runs.
+ * the agent works); both off while a switch runs.
  */
 export function CompactClear() {
   const t = useT();
   const dispatch = useAppDispatch();
   // off mid-switch too: the server would refuse them as `busy`, and they belong to the session being left; Clear also
-  // behind a pending compaction or held sends (issue 499), which it would run ahead of
+  // behind a pending compaction or held sends, which it would run ahead of
   const busy = useAppSelector((s) => selectBusy(s) || selectSwitching(s) || selectOrderWaits(s));
   // Compact while the agent works is ordered for the next pause; once ordered, again is nothing
   const compactOff = useAppSelector((s) => selectSwitching(s) || selectCompactPending(s));

@@ -42,7 +42,7 @@ class FakeContext {
     gains.push(g);
     return g;
   }
-  // the meter's tap (issue 410): a splitter into one analyser a channel, each giving back `analysed`'s samples
+  // the meter's tap: a splitter into one analyser a channel, each giving back `analysed`'s samples
   createChannelSplitter(n: number) {
     const sp = { n, outs: [] as unknown[], connect: (a: unknown, i = 0) => void (sp.outs[i] = a), disconnect: () => {} };
     splitters.push(sp);
@@ -263,7 +263,7 @@ it('sound: element → clip gain with linear fade ramps → track gain (dB, mute
   expect(sources).toHaveLength(10); // every element of every track, once
   const voice = audios.find((s) => s.el.getAttribute('src') === '/file?path=media/voice.wav')!;
   expect(trackGain(voice.el).gain.value).toBeCloseTo(0.501, 3);
-  // the muted music's elements load nothing (issue 429), their track gain is 0
+  // the muted music's elements load nothing, their track gain is 0
   const music = audios.filter((s) => !s.el.hasAttribute('src'));
   expect(music).toHaveLength(2);
   expect(trackGain(music[0]!.el).gain.value).toBe(0);

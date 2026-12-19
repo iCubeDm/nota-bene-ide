@@ -19,7 +19,7 @@ export const controlsPlugin = definePlugin({
   slots: [
     { slot: 'header.end', order: 10, render: ConnNote },
     { slot: 'header.end', order: 30, render: CompactPending },
-    // enabled while busy: the escape hatch for a stuck agent (R-M4-4); only a running switch/restart disables it
+    // enabled while busy: the escape hatch for a stuck agent; only a running switch/restart disables it
     { slot: 'header.end', order: 40, render: RestartMenu },
     { slot: 'header.end', order: 50, render: ModelPill },
     { slot: 'header.end', order: 80, render: StopButton },

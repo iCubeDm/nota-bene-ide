@@ -179,7 +179,7 @@ it('the selection lets go of files the filter hides or that are gone', async () 
   expect(selected()).toEqual(['media/long.wav']);
 });
 
-// issue 461: Download everywhere; Show in Finder and Open only on the computer the window runs on
+// Download everywhere; Show in Finder and Open only on the computer the window runs on
 const platformWas = navigator.platform;
 const onPlatform = (p: string) => {
   Object.defineProperty(navigator, 'platform', { value: p, configurable: true });

@@ -3,7 +3,7 @@ import { basename, toSlash } from '@nota-bene/shared/paths';
 // Paths as the UI shows and keys them. The server sends absolute paths in its wire form (`/Users/x/proj` on macOS and
 // Linux, `C:/Users/x/proj` on Windows); an agent writes free text with either separator (`C:\Users\x\a.png`,
 // `src\a.ts`). Agent text is read with the server's separator (`serverSep`): on a macOS or Linux server a backslash is a
-// name character and `C:/a` a relative path, exactly as before Windows support.
+// name character and `C:/a` a relative path.
 
 // The separator of the server's OS (its `path.sep`). The browser cannot tell by itself: it is learned from an absolute
 // path the server sends (hello's temp folders, the session root). Until then `/`.

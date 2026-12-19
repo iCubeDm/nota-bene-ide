@@ -183,7 +183,7 @@ it("a folder whose profile is gone says so in the page's language, and where to 
   expect(await screen.findByText(t('startFailed', t('whyProfileGone')))).toBeInTheDocument();
 });
 
-// issue 449: Back to this page after opening a folder brings it from the back/forward cache with the dialog still open
+// Back to this page after opening a folder brings it from the back/forward cache with the dialog still open
 it('a page restored by Back has the dialog closed', async () => {
   await start();
   act(() => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });

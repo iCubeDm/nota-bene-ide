@@ -71,7 +71,7 @@ export function VoiceBubble({ voice, text, error, lang }: { voice: Voice; text?:
   );
 }
 
-/** A voice message's part of its user message (issue 511): the bubble, its transcript the host's or the text before the comment batch. */
+/** A voice message's part of its user message: the bubble, its transcript the host's or the text before the comment batch. */
 export function VoicePart({ item }: Parameters<UserPart['render']>[0]) {
   if (!item.voice) return null;
   const m = BATCH_HEAD.exec(item.text);

@@ -12,7 +12,7 @@ async function putMark(id: string, name: 'frame.jpg' | 'layer.png' | 'mask.png',
 
 /**
  * Drops `/marks/<id>` (the comment never came to be). Never throws: a 409 means the comment is already sent and keeps
- * its files; a network error leaves an orphan folder, which is logged, not shown (the server's sweep is later work).
+ * its files; a network error leaves an orphan folder, which is logged, not shown.
  */
 export async function deleteMarks(id: string): Promise<void> {
   try {
@@ -70,7 +70,7 @@ export async function prepareMediaComment(
     if (scale < 1) patch.scale = scale;
     await putMark(id, 'frame.jpg', frame);
     await putMark(id, 'layer.png', layer);
-    if (mask) await putMark(id, 'mask.png', mask); // a drawing with polygons (issue 447)
+    if (mask) await putMark(id, 'mask.png', mask); // a drawing with polygons
     const f = await uploadImage(await prepareImage(frame));
     if (o.version) {
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -89,7 +89,7 @@ export async function prepareMediaComment(
 }
 
 /**
- * A comment on an image attached to the unsent message (protocol 17): the image with its shapes, as one JPEG, uploaded to
+ * A comment on an image attached to the unsent message: the image with its shapes, as one JPEG, uploaded to
  * /attach (images[0] of the comment). Nothing goes to /marks: the marks live in the anchor and the batch text. `scale` only
  * when the render had to shrink to fit MARK_MAX_BYTES.
  */

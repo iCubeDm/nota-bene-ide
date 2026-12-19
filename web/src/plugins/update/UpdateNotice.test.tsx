@@ -288,7 +288,7 @@ it('Updated to shows once per window and version', async () => {
   expect(again.container).toBeEmptyDOMElement();
 });
 
-// issue 457: a window opened by /nb from a Claude Code plugin older than the version it now runs
+// a window opened by /nb from a Claude Code plugin older than the version it now runs
 it('an outdated /nb plugin: the notice gives the update commands and goes away for that plugin version', async () => {
   answer = { ...status, current: '2.0.1', latest: null, phase: 'none', canUpdate: true, plugin: '1.7.1' };
   const { unmount } = render(<UpdateNotice />);

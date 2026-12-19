@@ -1,4 +1,4 @@
-// The `/nb` question's words (issue 776): the server asks (toolName `nb_move_session`) when `/nb` opens a conversation of
+// The `/nb` question's words: the server asks (toolName `nb_move_session`) when `/nb` opens a conversation of
 // another profile; Allow moves or copies it over, Deny starts a new one. The feed's permission card carries the rest.
 import { t, type AskView } from '@/sdk';
 import type { ProfileTag } from './api.ts';

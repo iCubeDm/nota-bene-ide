@@ -66,7 +66,7 @@ export const zhCN: Dict = {
   treeOsOutside: '该文件不在项目内',
   treeOsMissing: '该文件已不存在',
   treeOsOther: '没有成功，请重试',
-  // 文件树中视频、声音或照片的菜单（issue 426）
+  // 文件树中视频、声音或照片的菜单
   treeAddToEdit: (n: number, edit: string) => (n === 1 ? `添加到 ${edit}` : `将 ${n} 个文件添加到 ${edit}`),
   treeAddToEditNone: '添加到剪辑（请先打开一个剪辑）',
   treeNewEdit: (n: number) => (n === 1 ? '用此文件新建剪辑' : `用 ${n} 个文件新建剪辑`),
@@ -380,7 +380,7 @@ export const zhCN: Dict = {
   projSearch: '查找项目',
   projRecent: '最近',
   projProjects: '项目',
-  // issue 651: the server's home page
+  // the server's home page
   home: '主页',
   homeCounts: (p: number, a: number) => `项目：${p} · 代理：${a}`,
   homeWorking: (n: number) => `工作中：${n}`,
@@ -516,7 +516,7 @@ export const zhCN: Dict = {
   readOnly: '只读',
   sourceGone: '此分支或 worktree 已不存在',
   gitDetached: '分离',
-  // the git views (gh-30)
+  // the git views
   vcsEmptyFile: '空文件',
   vcsChanges: '更改',
   vcsLog: 'Git 日志',
@@ -978,7 +978,7 @@ export const zhCN: Dict = {
   voiceClipsWait: "正在等待转写…",
   voiceClipsMax: "每条评论最多 10 个片段",
   voiceRefused: (why: string) => `语音消息未发送：${why}`,
-  // 视频编辑器的导出（web/src/cut/export）
+  // 视频编辑器的导出（web/src/plugins/cut/export）
   cutExport: "导出",
   cutExportFormat: "导出格式",
   cutExportMp4: "视频（MP4）",
@@ -1031,7 +1031,7 @@ export const zhCN: Dict = {
   cutResizePreview: "预览高度",
   cutPreviewBlocked: "修正剪辑中的问题后才能预览",
   cutNoClips: "还没有片段",
-  // the video editor's editing (web/src/cut, issue 409)
+  // the video editor's editing (web/src/plugins/cut)
   cutUndo: "撤销",
   cutRedo: "重做",
   cutSplit: "在播放头处分割",
@@ -1046,7 +1046,7 @@ export const zhCN: Dict = {
   cutUnsaved: "尚未保存",
   cutSaveFailed: (why: string) => `未保存：${why}`,
   cutCannotAdd: (name: string) => `${name} 无法加入剪辑：不是可读取的视频、声音或照片，或不适合这种轨道`,
-  // a refused move of the selected clips (issue 442)
+  // a refused move of the selected clips
   cutGroupOverlap: "所选片段无法移到那里：会与其他片段重叠",
   cutGroupNoLane: "所选片段无法移到那里：并非每个片段在那里都有同类轨道",
   cutDropNew: "将“文件”中的视频、声音或照片拖到这里新建轨道，或拖到某条轨道上",
@@ -1069,7 +1069,7 @@ export const zhCN: Dict = {
   cutDb: (v: string) => `${v} dB`,
   cutHideShort: "隐",
   cutInspector: "片段",
-  // the timeline's tools and selections (issue 432)
+  // the timeline's tools and selections
   cutToolSelect: "选择",
   cutToolBlade: "刀片",
   cutRemovedClip: (src: string) => `已在文件中删除：${src}`,
@@ -1095,7 +1095,7 @@ export const zhCN: Dict = {
   cutOpacity: "不透明度，%",
   cutFit: "适应画面",
   cutInvalid: "此处不是有效值",
-  // comments on an edit's timeline (issue 430)
+  // comments on an edit's timeline
   srcCut: (path: string, time: string) => `${path} · 时间线 ${time}`,
   cutClipQ: (id: string, track: string, src: string, time: string) => `片段 ${id} · 轨道 ${track} · ${src} @ ${time}（源文件中）`,
   cutClipPhotoQ: (id: string, track: string, src: string) => `片段 ${id} · 轨道 ${track} · ${src}（照片）`,

@@ -31,7 +31,7 @@ type RecentItem = { root: string; provider: Provider; at: number; profile?: Prof
 const UNKNOWN: ProfileTag = { id: '', name: '?', colour: '', icon: null };
 
 /**
- * The row's Profile menu (issue 776): the profile marks the row, a click lists this computer's, the current one checked;
+ * The row's Profile menu: the profile marks the row, a click lists this computer's, the current one checked;
  * choosing another moves the folder with its conversations (a refusal is a toast, api.ts moveProject).
  */
 function ProfileMenu({ tag, folder, profiles, onMove, hover }: { tag: ProfileTag | undefined; folder: string; profiles: Profile[]; onMove: (id: string) => void; hover: string }) {
@@ -56,7 +56,7 @@ function ProfileMenu({ tag, folder, profiles, onMove, hover }: { tag: ProfileTag
 }
 
 /**
- * What a row's stop ends: an agent beside a window's (epic 383) closes alone; a window's stop is its server's, so not one
+ * What a row's stop ends: an agent beside a window's closes alone; a window's stop is its server's, so not one
  * whose server holds other projects' agents (Stop Nota Bene ends those).
  */
 const stopsAlone = (running: RunningRow[]) => (w: RunningRow): boolean =>
@@ -70,11 +70,11 @@ export function ProjectSwitcher({ project, windowTitle }: { project: string; win
   const close = () => void d(setProjectsMenu(false));
   const { data } = useProjects(open);
   const profiles = useProfiles();
-  // issue 776: this window's profile, where there are two or more
+  // this window's profile, where there are two or more
   const mine = profiles.length >= 2 ? data?.running.find((r) => r.current)?.profile : undefined;
   const badge = badgeOf(data?.running ?? []);
   useEffect(() => { document.title = titlePrefix(badge) + windowTitle; }, [badge, windowTitle]);
-  // issue 449: a page brought back by Back after a move from the menu (Recent) comes with it still open
+  // a page brought back by Back after a move from the menu (Recent) comes with it still open
   useEffect(() => onPageRestore(() => d(setProjectsMenu(false))), [d]);
   return (
     <Popover open={open} onOpenChange={(o) => void d(setProjectsMenu(o))}>
@@ -107,8 +107,8 @@ export function ProjectSwitcher({ project, windowTitle }: { project: string; win
 }
 
 /**
- * The projects, Recent and the starter's entries: the switcher's menu, and the server's home page (issue 639), where
- * every project starts open on its agents (`allOpen`, issue 651). `onDone`: a choice was made (the menu closes).
+ * The projects, Recent and the starter's entries: the switcher's menu, and the server's home page, where
+ * every project starts open on its agents (`allOpen`). `onDone`: a choice was made (the menu closes).
  */
 export function ProjectsList({ onDone: close, allOpen = false }: { onDone: () => void; allOpen?: boolean }) {
   const t = useT();
@@ -128,7 +128,7 @@ export function ProjectsList({ onDone: close, allOpen = false }: { onDone: () =>
   const running = data?.running ?? [];
   const own = running.find((r) => r.current);
   const myProvider: Provider = own?.provider ?? 'claude';
-  // another computer's page (issue 297): that computer's projects and this one's, to move to; nothing to open, start or stop
+  // another computer's page: that computer's projects and this one's, to move to; nothing to open, start or stop
   const here = remotePage();
 
   // this window's sessions (every folder of its agent): this project's list, and the Recent folders its history knows; a
@@ -139,7 +139,7 @@ export function ProjectsList({ onDone: close, allOpen = false }: { onDone: () =>
   const needle = q.trim().toLowerCase();
   const hit = (...s: (string | null | undefined)[]) => !needle || s.some((x) => x?.toLowerCase().includes(needle));
   const rows = foldRows(running).filter((r) => hit(r.root, ...r.windows.map((w) => w.title)));
-  // issue 776: with two or more profiles the rows carry a strip and, on this computer, a Profile menu; one group per profile
+  // with two or more profiles the rows carry a strip and, on this computer, a Profile menu; one group per profile
   // gets a head and takes a dropped row. Another computer's page and rows move nothing here.
   const many = profiles.length >= 2;
   const groups = groupByProfile(rows);

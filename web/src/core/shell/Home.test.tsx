@@ -1,4 +1,4 @@
-// Issue 651: the home page keeps the app's frame, with only the parts that say they show there (`on`).
+// The home page keeps the app's frame, with only the parts that say they show there (`on`).
 import { cleanup, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it } from 'vitest';

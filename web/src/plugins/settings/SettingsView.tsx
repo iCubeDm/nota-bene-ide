@@ -16,7 +16,7 @@ function Section({ title, children, id }: { title: string; children: ReactNode; 
 const Part = ({ part: P, active }: { part: FC<{ active: boolean }> | undefined; active: boolean }) => (P ? <P active={active} /> : null);
 
 /**
- * The Settings tab (M6-15, R-M6-4): everything outside a session, in the sections the plugins register (issue 511):
+ * The Settings tab: everything outside a session, in the sections the plugins register:
  * Storage, Dictation, Defaults, Themes, About. The host gives them one POST, one status line and one confirm.
  */
 export function SettingsView({ active }: { active: boolean }) {

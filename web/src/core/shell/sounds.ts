@@ -5,7 +5,7 @@ import { storage, string, type Sounds } from '@/sdk/storage.ts';
 import type { RootState } from '@/core/store/store.ts';
 
 /**
- * A sound when the tab is not looked at and the window needs the user (issue 136): `ask` when a permission, a plan or a
+ * A sound when the tab is not looked at and the window needs the user: `ask` when a permission, a plan or a
  * question starts waiting, `done` / `error` when a live turn ends. Which of them sound is one setting for every window
  * (Settings → Defaults, prefs.json), read right before each cue, so a change applies at once everywhere. A replay
  * (a reconnect, a reload) never sounds. Of several tabs of one window only one sounds, and none while one of them is

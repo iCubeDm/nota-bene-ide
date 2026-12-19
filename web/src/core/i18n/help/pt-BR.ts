@@ -1,6 +1,6 @@
 import type { HelpDict } from './index.ts';
 
-/** The help dictionary in Brazilian Portuguese (issue 463): what each feature does, for the in-app reference (issue 464). */
+/** The help dictionary in Brazilian Portuguese: what each feature does, for an in-app reference. */
 export const helpPtBR: HelpDict = {
   compact: 'Compactar contexto — o agente resume a conversa e continua a partir do resumo (/compact)',
   compactEstimate: 'Estimado a partir de compactações anteriores: o SDK não informa quanto falta',

@@ -10,7 +10,7 @@ import { selectActiveTab, selectTabs } from '@/core/tabs/slice.ts';
 import { resetSources, sourcesKnown } from '@/core/refs/sources.ts';
 import { FileTree } from './FileTree.tsx';
 
-// M3-16: the tree follows the source picked in the header
+// the tree follows the source picked in the header
 const SOURCES: Source[] = [
   { id: 'here', kind: 'checkout', label: 'main', ref: 'main', dir: '/p/main' },
   { id: 'ref:feature/x', kind: 'worktree', label: 'feature/x', ref: 'feature/x', dir: '/p/wt-x' },

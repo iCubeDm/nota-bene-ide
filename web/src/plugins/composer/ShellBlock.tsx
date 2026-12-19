@@ -5,7 +5,7 @@ import { Button } from '@/sdk/ui';
 import { stopShell } from './shellMode.ts';
 import { shellError } from './shells.ts';
 
-/** A `! cmd` run (protocol 11): the command, its merged output, and how it ended; Stop while it runs. */
+/** A `! cmd` run: the command, its merged output, and how it ended; Stop while it runs. */
 export const ShellBlock = memo(function ShellBlock({ item }: { item: Extract<FeedItem, { kind: 'shell' }> }) {
   const t = useT();
   const dispatch = useAppDispatch();

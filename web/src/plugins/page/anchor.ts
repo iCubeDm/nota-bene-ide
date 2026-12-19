@@ -102,7 +102,7 @@ const PICTURE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 
 /**
  * A picture of the page that is a project file (`data-nb-file`, set when the page was prepared): its path and its place
- * on the page, to be marked up as an image (issue 754). null for anything else, or one nested too deep to name.
+ * on the page, to be marked up as an image. null for anything else, or one nested too deep to name.
  */
 export function pagePicture(source: FileSource, el: Element): { path: string; page: MediaPage } | null {
   const path = tagOf(el) === 'img' ? el.getAttribute('data-nb-file') : null;

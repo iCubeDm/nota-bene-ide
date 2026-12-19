@@ -36,7 +36,7 @@ function setup() {
     </Provider>,
   );
   const emit = (...es: ServerEvent[]) => act(() => es.forEach(ev));
-  act(() => ev({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES })); // capability-gated controls wait for hello (M7-09)
+  act(() => ev({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES })); // capability-gated controls wait for hello
   const commands = () => sent.filter((m) => m.type === 'command');
   return { sent, store, emit, commands };
 }
@@ -171,7 +171,7 @@ it("the server's idle /compact is a muted line, not the user's bubble", () => {
   expect(document.querySelector('[data-kind="compacting"]')).not.toBeNull();
 });
 
-// issue 499: the server orders a Compact while the agent works for the next pause
+// the server orders a Compact while the agent works for the next pause
 it('Compact while busy is sent (ordered); once pending it is off, and the held sends show last, waiting', async () => {
   const { emit, commands, store } = setup();
   emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'user', id: 'u1', text: 'hi', ts: 1 });

@@ -10,7 +10,7 @@ import type { AnchorView, AnyFeedRenderer, AskView, AnyTabView, CodeBlock, Comma
 export interface PluginState {}
 
 /**
- * A feature module, compiled into the bundle and listed in `web/src/plugins.ts` (issue 511). Order is behavior: the
+ * A feature module, compiled into the bundle and listed in `web/src/plugins.ts`. Order is behavior: the
  * core's part comes first, then each plugin's in `PLUGINS` order, a plugin's own in its declared order. Its services to
  * other plugins (`Services`) are each provided by one plugin only.
  */

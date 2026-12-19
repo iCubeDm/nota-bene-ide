@@ -17,7 +17,7 @@ declare module '@/sdk' {
   interface PluginState extends WithSlice<typeof composerSlice>, WithSlice<typeof historySlice> {}
 }
 
-/** The composer as other plugins reach it (issue 563), provided by the composer plugin. */
+/** The composer as other plugins reach it, provided by the composer plugin. */
 export interface ComposerService {
   /** the message field, to hand the focus back to */
   field(): Field | null;

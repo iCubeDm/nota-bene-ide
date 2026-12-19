@@ -20,8 +20,8 @@ function hiddenTabs(strip: HTMLElement): Set<string> {
 }
 
 /**
- * "▾" at the strip's right end (M6-12, IntelliJ): the hidden tabs first, then every tab, with a filter by path, each
- * labelled as in the strip (`labels` by tab id, issue 469). ↑↓ move, Enter opens, Esc closes. The hidden set is read from the layout
+ * "▾" at the strip's right end, as in IntelliJ: the hidden tabs first, then every tab, with a filter by path, each
+ * labelled as in the strip (`labels` by tab id). ↑↓ move, Enter opens, Esc closes. The hidden set is read from the layout
  * when the menu opens.
  */
 export function TabsMenu({ strip, labels }: { strip: RefObject<HTMLElement | null>; labels: Map<string, string> }) {

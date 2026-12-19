@@ -8,9 +8,8 @@ vi.mock('mermaid', () => ({
   default: { initialize: vi.fn(), render: vi.fn(async () => ({ svg: '<svg data-test="m"></svg>' })) },
 }));
 
-// issue 545: the code blocks and the media player come from the plugins' registrations; what a reply renders to stays
-// byte for byte what it was when Markdown drew them itself. The player's own markup is the media plugin's: only that a
-// bar stands over the video is Markdown's
+// the code blocks and the media player come from the plugins' registrations; the snapshot pins what a reply renders
+// to. The player's own markup is the media plugin's: only that a bar stands over the video is Markdown's
 it('a reply with a diagram, an svg, a video and plain code renders as before', async () => {
   const store = makeStore({ url: 'ws://x', connect: () => ({ send: () => true, close() {} }) });
   const text = [

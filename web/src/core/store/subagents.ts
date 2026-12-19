@@ -1,4 +1,4 @@
-// The subagents' conversations (issue 545): the subagent plugin reads them, the comments name and find their sources in
+// The subagents' conversations: the subagent plugin reads them, the comments name and find their sources in
 // them, the tasks see their calls' results. Core, not the subagent plugin's: plugins never import each other.
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { SubagentView } from '@nota-bene/shared';
@@ -7,7 +7,7 @@ import { openAgent } from '../tabs/slice.ts';
 import type { AppThunk, RootState } from './store.ts';
 
 /**
- * Subagent conversations (M2 step 1), by the tool-use id of the Agent call that started each. Fetched whole from
+ * Subagent conversations, by the tool-use id of the Agent call that started each. Fetched whole from
  * `GET /subagent` and reduced from an empty feed by the same pure `reduce()` as the main chat; kept apart from the main
  * `feed` slice, which they never touch. `session`: the conversation they were read for (an entry of another session is
  * not shown). `status`: loading (first fetch, nothing yet), ok, gone (404 / 409: not in this session), error.

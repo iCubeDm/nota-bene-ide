@@ -1,4 +1,4 @@
-// The preview's timing and mixing as pure sums (issue 408): which clip each track shows or sounds at a timeline time,
+// The preview's timing and mixing as pure sums: which clip each track shows or sounds at a timeline time,
 // where in its source that is, what to preload, the gain of a clip's sound at a time, and the playhead's steps. The
 // engine (engine.ts) only applies them to media elements and Web Audio nodes.
 import { audible, clipEnd, clipLength, isPhotoSrc, type Cut, type CutClip, type CutTrack } from '@nota-bene/shared/cut';
@@ -37,7 +37,7 @@ export const nextClip = (cut: Cut, track: string, t: number): CutClip | undefine
 
 /**
  * Where the element playing a video or audio clip is at timeline time `t`: in its source `in + (t - at)`, within
- * `in..out`; a reversed clip plays its reversed copy of that part (issue 492, server/src/cut/reverse.ts), `t - at` within
+ * `in..out`; a reversed clip plays its reversed copy of that part (server/src/cut/reverse.ts), `t - at` within
  * `0..out - in`.
  */
 export function sourceTime(c: CutClip, t: number): number {
@@ -45,7 +45,6 @@ export function sourceTime(c: CutClip, t: number): number {
   return Math.min(from + clipLength(c), Math.max(from, from + t - c.at));
 }
 
-/** Decibels as an amplitude factor. */
 export const dbGain = (db: number): number => 10 ** (db / 20);
 
 /** The clip's fade envelope at `t`: linear up over `fadeIn` from its start and down over `fadeOut` to its end, 0 outside. */
@@ -58,7 +57,7 @@ export function fadeAt(c: CutClip, t: number): number {
 }
 
 /**
- * A video track's layer at `t` (issue 431): its place's opacity times the clip's fades, so the picture fades in and out
+ * A video track's layer at `t`: its place's opacity times the clip's fades, so the picture fades in and out
  * with its sound. Over the black frame that is a fade from and to black on the lowest track; on an upper one, to what is
  * under it. The export renders the same (server/src/cut/args.ts).
  */

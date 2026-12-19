@@ -128,7 +128,7 @@ it('a restore leaves the saved tabs in storage (the subscriber must not write th
   expect(localStorage.getItem('tabs:/r1')).toBe(saved);
 });
 
-// M4-10: a switch to another root replaces the file tabs (and the tree and file state) with that root's own
+// a switch to another root replaces the file tabs (and the tree and file state) with that root's own
 it('another root replaces the tabs with its saved ones (no merge); switching back restores the first root again', () => {
   localStorage.setItem('tabs:/r2', JSON.stringify({ files: [{ path: 'x.md' }], active: 'file:x.md' }));
   const m = mk();
@@ -255,7 +255,7 @@ it('another folder empties the closed-tab stack: its paths are other files (M6-1
   expect(ids(store)).toEqual(['chat']);
 });
 
-// M7-01: a diagram opens in its own tab
+// a diagram opens in its own tab
 const SRC = 'graph TD; A-->B';
 const diagramIds = (s: ReturnType<typeof mk>['store']) => ids(s).filter((i) => i.startsWith('diagram:'));
 const openDiagram = (d: Parameters<typeof diagramTabOf>[0]) => openTab(diagramTabOf(d));
@@ -317,7 +317,7 @@ it('the order of mixed tabs and the active one survive a reload', () => {
   expect(selectTabs(b.store.getState()).active).toBe(diagramIds(a.store)[0]);
 });
 
-// issue 500: the one-of-a-kind views come back in their place, active if they were
+// the one-of-a-kind views come back in their place, active if they were
 it('the Settings, Usage, Remote, Changes and Log tabs survive a reload in their place, the active one too', () => {
   const a = mk();
   a.session('/p');

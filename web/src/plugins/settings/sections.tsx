@@ -3,7 +3,7 @@ import { defineResource, routes, useResource, useSettings, storage, systemPrefs,
 import { Button, SettingsFail, SettingsRow as Row } from '@/sdk/ui';
 
 type Size = { bytes: number; files: number };
-/** `history`: the archive before compactions (R-M7-1); absent from a server older than M7-12 */
+/** `history`: the archive before compactions; absent from an older server */
 type Storage = { attachments: Size; comments: Size; history?: Size; trash: Size; marks: Size & { root: string }; unreferenced: Size };
 type About = { version: string; stateDir: string; logs: string[]; node: string; pid: number };
 

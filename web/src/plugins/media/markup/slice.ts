@@ -2,22 +2,22 @@ import { type PictureRegion, type RootState, enterRoot } from '@/sdk';
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { MARK_COLORS, type MarkColor, type MediaPage, type MediaShape } from '@nota-bene/shared';
 
-/** `polygon`: the Mask tool (issue 447, from `polygons`); `select`: picks a drawn shape to move, reshape or delete (issue 729). */
+/** `polygon`: the Mask tool (from `polygons`); `select`: picks a drawn shape to move, reshape or delete. */
 export type MarkTool = 'select' | 'rect' | 'ellipse' | 'pen' | 'arrow' | 'polygon';
 /** One media tab's unfinished drawing. In memory only: a page reload loses it, a tab or folder switch does not. */
 export type Draft = {
   on: boolean; tool: MarkTool; color: MarkColor; shapes: MediaShape[];
-  /** The shape picked with the Select tool (issue 729), by index. */
+  /** The shape picked with the Select tool, by index. */
   sel?: number;
   /**
-   * The edits of drawn shapes (issues 447, 729), oldest first: the shape at `index` as it was before (`removed`: the
+   * The edits of drawn shapes, oldest first: the shape at `index` as it was before (`removed`: the
    * shape deleted from there), and how many shapes there were after it (`n`). Undo restores the newest one while no
    * shape was added after it, else drops the last shape.
    */
   edits?: { index: number; prev: MediaShape; n: number; removed?: true }[];
-  /** The page the picture was opened from to be marked up (issue 754): its drawings name it; leaving the mode forgets it. */
+  /** The page the picture was opened from to be marked up: its drawings name it; leaving the mode forgets it. */
   page?: MediaPage;
-  /** A snapshot of the page (issue 764): the page's elements on it, what its drawings name. Kept and forgotten with `page`. */
+  /** A snapshot of the page: the page's elements on it, what its drawings name. Kept and forgotten with `page`. */
   regions?: PictureRegion[];
 };
 /** `drafts`: the current folder's, by tab id; `parked`: the other folders' (by root), put back on a switch back. */
@@ -41,7 +41,7 @@ export const markupSlice = createSlice({
       },
       prepare: (tabId: string, on: boolean) => ({ payload: { tabId, on } }),
     },
-    /** The mode on for a picture of `page` (issue 754): what is drawn now is on that page; `regions`: a snapshot's (issue 764). */
+    /** The mode on for a picture of `page`: what is drawn now is on that page; `regions`: a snapshot's. */
     markOnPage: {
       reducer: (s, a: PayloadAction<{ tabId: string; page: MediaPage; regions?: PictureRegion[] }>) => {
         const d = draftOf(s, a.payload.tabId);
@@ -88,7 +88,7 @@ export const markupSlice = createSlice({
       },
       prepare: (tabId: string, index: number) => ({ payload: { tabId, index } }),
     },
-    /** A drawn shape changed in place (dragged, reshaped: issues 447, 729); no undo step (commitEdit). */
+    /** A drawn shape changed in place (dragged, reshaped); no undo step (commitEdit). */
     replaceShape: {
       reducer: (s, a: PayloadAction<{ tabId: string; index: number; shape: MediaShape }>) => {
         const d = s.drafts[a.payload.tabId];

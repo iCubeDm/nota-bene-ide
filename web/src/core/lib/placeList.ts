@@ -5,7 +5,7 @@ type Rect = { top: number; bottom: number; left: number };
 
 /**
  * Where a picker list goes next to its field: above when its natural height `h` fits there, else on the side with
- * more room. `maxHeight` caps it to that side, so the list never leaves the window (a list below the composer used to
+ * more room. `maxHeight` caps it to that side, so the list never leaves the window (a list below the composer would
  * push the document into scrolling).
  */
 export function placeList(r: Rect, w: number, h: number, vw: number, vh: number): { left: number; top: number; maxHeight: number } {

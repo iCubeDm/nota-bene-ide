@@ -9,8 +9,8 @@ export const composerField = () => fieldFor(document.getElementById('composer-in
 const focusComposer = () => composerField()?.focus();
 
 export const composerCommands: Command[] = [
-  // Alt+H, in a field too (also on a Mac, where Option+H types ˙): the prompt history list of the composer. No clash: H
-  // was free. Over its own modal list too, to close it
+  // Alt+H, in a field too (also on a Mac, where Option+H types ˙): the prompt history list of the composer. Over its own
+  // modal list too, to close it
   { id: 'hk_promptHistory', codes: ['KeyH'], mods: { alt: true }, inFields: true, inModal: selectHistoryOpen, order: 80,
     run: ({ store }) => void store.dispatch(setHistoryOpen(!selectHistoryOpen(store.getState()))) },
   // Alt+↑/↓ (Option on a Mac): older / newer prompt in the composer, whatever the draft. Only the composer's own key handler

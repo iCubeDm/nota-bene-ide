@@ -74,7 +74,7 @@ describe('settings menu: Remote access and Usage', () => {
     else expect(dot()!.dataset.state).toBe(want);
     menu();
     expect(row()!.dataset.state).toBe(want);
-    // the row has no tooltip (issue 463): its state word says it; the Remote tab says why it is not working
+    // the row has no tooltip: its state word says it; the Remote tab says why it is not working
     expect(row()!.title).toBe('');
     if (why) {
       fireEvent.click(row()!);

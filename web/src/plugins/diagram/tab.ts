@@ -1,7 +1,7 @@
 import { sha1 } from './sha1.ts';
 
 export type DiagramLang = 'mermaid' | 'svg';
-/** One rendered diagram (M7-01, R-M7-12): it holds its source, so it survives a reload and needs no file. */
+/** One rendered diagram: it holds its source, so it survives a reload and needs no file. */
 export type DiagramTab = { id: `diagram:${string}`; kind: 'diagram'; source: string; lang: DiagramLang; title: string };
 /** What opens a diagram tab and what is saved of it: its source and language (the id and title are made from them). */
 type Saved = { source: string; lang: DiagramLang };

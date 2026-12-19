@@ -3,7 +3,7 @@ import { type RootState, openFile, requestJump, type AppThunk, fileKey, isCommit
 
 /**
  * What an open file view shows, for the comments on it (`FileLoad`), keyed by `fileKey(path, ref)`: the path alone for
- * this folder, so a.md and a.md @ feature/x never mix (M3-16).
+ * this folder, so a.md and a.md @ feature/x never mix.
  */
 /**
  * What an open file view shows, for the comments on it. `loaded`: its text is in the DOM (anchors resolve against it);

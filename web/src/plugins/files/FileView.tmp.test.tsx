@@ -13,7 +13,7 @@ import { jumpToFileComment } from './slice.ts';
 
 vi.mock('mermaid', () => ({ default: { initialize: vi.fn(), render: vi.fn(async () => ({ svg: '<svg></svg>' })) } }));
 
-// B1e: a temp image tab is a file tab with an absolute path; its bytes come from /tmpimage with the key, as a blob
+// a temp image tab is a file tab with an absolute path; its bytes come from /tmpimage with the key, as a blob
 const KEY = 'k'.repeat(64);
 let status: number;
 let calls: { url: string; method: string; key: string | null }[];

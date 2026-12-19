@@ -371,7 +371,7 @@ it('leaving the mode mid-drag keeps no half-drawn shape for the next time', () =
   expect(draft().shapes).toEqual([]);
 });
 
-// ---- the Mask tool (issue 447) ----
+// ---- the Mask tool ----
 // the content box is (0,250) 1000×500: client (x, y) is relative (x/1000, (y-250)/500)
 const click = (x: number, y: number) => {
   fireEvent.pointerDown(layer(), { button: 0, clientX: x, clientY: y, pointerId: 1, isPrimary: true });
@@ -520,7 +520,7 @@ it('Mask: a double-click\'s second press adds no point even when the pointer mov
   expect(draft().shapes).toEqual([tri]);
 });
 
-// ---- the Select tool (issue 729) ----
+// ---- the Select tool ----
 const box = { kind: 'rect', color: '#0a84ff', x: 0.6, y: 0.6, w: 0.2, h: 0.2 }; // client x 600–800, y 550–650
 const selectOn = (...shapes: object[]) => {
   const s = maskOn();

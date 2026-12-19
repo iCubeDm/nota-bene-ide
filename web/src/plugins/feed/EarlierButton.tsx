@@ -3,7 +3,7 @@ import { useT, useAppDispatch, useAppSelector } from '@/sdk';
 import { loadEarlier } from './history.ts';
 
 /**
- * «Show before compaction» (R-M7-4): the first item of the feed while archived segments remain (`feed.earlier > 0`).
+ * «Show before compaction»: the first item of the feed while archived segments remain (`feed.earlier > 0`).
  * One click loads one segment, newest first. A failure (network, a 409 after the session changed) is shown and the
  * button stays for a retry; a stale answer is dropped by the thunk. `beforePrepend` lets the feed measure its scroll.
  */

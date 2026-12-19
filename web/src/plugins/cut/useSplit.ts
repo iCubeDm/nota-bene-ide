@@ -4,13 +4,13 @@ import { LANES_MIN } from './Timeline.tsx';
 
 /** the preview's least height, px: its row's `min-h-24` */
 const PREVIEW_MIN = 96;
-/** today's 3:2 */
+/** the preview's default share: 3:2 */
 const SHARE = 0.6;
 
 const saved = storage.local('cut:preview:share', json((v): v is number => typeof v === 'number' && v > 0 && v < 1), SHARE);
 
 /**
- * How the preview and the timeline share the height (issue 739): the preview's fraction of it, the same for every edit
+ * How the preview and the timeline share the height: the preview's fraction of it, the same for every edit
  * and project, so it holds as the window or the pane is resized. `ref` goes on the preview's row, a sibling of the
  * timeline; `height`, `max` and `set` are the preview's in px for its PanelResizer. The layout keeps each side's minimum
  * (the timeline's: its toolbar, however many lines it wraps to, over LANES_MIN); this keeps the share within them.

@@ -10,8 +10,8 @@ import { ru } from './ru.ts';
 import { zhCN } from './zh-CN.ts';
 
 /**
- * A tooltip names the action, plus its key or slash command (issue 463): no longer than this in any language. The
- * explanations live in the help dictionary (./help), which the in-app reference shows (issue 464).
+ * A tooltip names the action, plus its key or slash command: no longer than this in any language. The
+ * explanations live in the help dictionary (./help).
  */
 const LIMIT = 50;
 

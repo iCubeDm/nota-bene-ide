@@ -13,7 +13,7 @@ const draftGone = (id: string, draft: string, body: string, own: ImageEntry[]): 
   d(setDraft(draft && cur.startsWith(draft) ? cur.slice(draft.length).trimStart() : cur));
   for (const im of own) d(removeImage(im.id));
   d(flushDraft()); // every client of the window sees the draft go
-  d(activate('chat')); // sent from a file tab: the reply arrives in the chat (prototype parity)
+  d(activate('chat')); // sent from a file tab: the reply arrives in the chat
 };
 
 /**
@@ -29,7 +29,7 @@ const draftBack = (text: string, images: ImageEntry[], why: string): AppThunk =>
 };
 
 /**
- * The composer's part of a send (issue 511): the draft and its images, first in the message. It decides whether a message
+ * The composer's part of a send: the draft and its images, first in the message. It decides whether a message
  * goes at all: a `! cmd` draft is run instead; an upload or a send still building, or nothing to send, sends nothing; a
  * /clear waits while other parts hold items (it would drop them). An empty draft is still taken: the message is the
  * composer's, cleared and given back on a refusal as one.

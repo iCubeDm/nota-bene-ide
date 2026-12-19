@@ -2,7 +2,7 @@ import { createSelector } from '@reduxjs/toolkit';
 import type { RootState } from '@/sdk';
 
 /**
- * The file tabs' labels, as IntelliJ IDEA shows them (issue 463): the file's name; when open files share a name, each
+ * The file tabs' labels, as IntelliJ IDEA shows them: the file's name; when open files share a name, each
  * of them with as many of its parent folders as tell it apart from the others (`src/app.ts`, `lib/app.ts`). The same
  * path open twice (another branch) keeps one label: its source chip tells those apart. Keyed by path.
  */

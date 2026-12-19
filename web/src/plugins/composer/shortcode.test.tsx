@@ -9,7 +9,7 @@ import { setLang } from '@/core/i18n/index.ts';
 import { makeStore, valueOf } from '@/core/testing';
 import { Composer } from './Composer.tsx';
 
-// M6-05: the `:` emoji picker on the composer, next to the `@` picker, the suggestion Tab and the Shift+Tab mode cycle.
+// the `:` emoji picker on the composer, next to the `@` picker, the suggestion Tab and the Shift+Tab mode cycle.
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 beforeAll(() => loadEmoji());
 beforeEach(() => { setLang('en'); vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {}))); });

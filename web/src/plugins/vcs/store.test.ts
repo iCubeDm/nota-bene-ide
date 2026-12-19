@@ -3,7 +3,7 @@ import { setTreeOpen } from '@/plugins/files/treeSlice.ts';
 import { makeStore } from '@/core/testing';
 import { pickBase, setPanel, setSplit } from './store.ts';
 
-// the git views' state is the vcs slice (issue 545); its listeners save what outlives the page and share the left side
+// the git views' state is the vcs slice; its listeners save what outlives the page and share the left side
 const store = () => makeStore({ url: 'ws://x', connect: () => ({ send: () => true, close() {} }) });
 
 beforeEach(() => localStorage.clear());

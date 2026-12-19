@@ -17,14 +17,14 @@ export function TabIcon({ tab }: { tab: Tab }) {
   return Icon ? <Icon tab={tab} /> : <Svg>{ICONS[tab.kind as keyof typeof ICONS]}</Svg>;
 }
 
-/** The open tabs' labels, in strip order, from their views (issue 469): the strip and its menu name a tab alike. */
+/** The open tabs' labels, in strip order, from their views: the strip and its menu name a tab alike. */
 function useLabels(open: Tab[]): string[] {
   const t = useT();
   const r = useRegistry();
   return useAppSelector((s) => open.map((tab) => tabLabel(r, tab, t, s)), shallowEqual);
 }
 
-/** A tab, no tooltip (issue 463): its label says it. Its view adds its own parts (a chip, a badge, a picker, an edit). */
+/** A tab, no tooltip: its label says it. Its view adds its own parts (a chip, a badge, a picker, an edit). */
 function TabItem({ tab, label, active, last, playing }: { tab: Tab; label: string; active: boolean; last: boolean; playing: boolean }) {
   const t = useT();
   const d = useAppDispatch();
@@ -99,7 +99,7 @@ function TabItem({ tab, label, active, last, playing }: { tab: Tab; label: strin
 }
 
 /**
- * Tab overflow, IntelliJ-style (M6-12): no scrollbar; the wheel scrolls the strip sideways, the active tab is scrolled
+ * Tab overflow, IntelliJ-style: no scrollbar; the wheel scrolls the strip sideways, the active tab is scrolled
  * into view, and "▾" at the right end lists the hidden tabs and all tabs.
  */
 export function TabStrip() {

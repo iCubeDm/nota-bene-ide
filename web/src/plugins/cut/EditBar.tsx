@@ -6,7 +6,7 @@ import type { CutDoc } from './useCutDoc.ts';
 const BTN = 'rounded px-1.5 py-0.5 text-foreground hover:bg-muted disabled:opacity-40 disabled:hover:bg-transparent';
 const CHOICE = 'rounded px-2 py-0.5 text-foreground hover:bg-muted';
 
-/** The tools' icons (issue 463): 24×24 outlines in the lucide style, as the player's and the markup bar's. */
+/** The tools' icons: 24×24 outlines in the lucide style, as the player's and the markup bar's. */
 const icon = (children: ReactNode, size = 14) => (
   <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={size > 14 ? '-m-0.5 block' : 'block'}>
     {children}
@@ -34,9 +34,9 @@ const DuplicateIcon = () => icon(<><rect x="8" y="8" width="14" height="14" rx="
 const DeleteIcon = () => icon(<><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2M10 11v6M14 11v6" /></>);
 
 /**
- * The editor's tools (issue 409), each tooltip naming its key: the timeline's tool (issue 432: Select or Blade, the active
+ * The editor's tools, each tooltip naming its key: the timeline's tool (Select or Blade, the active
  * one pressed), undo and redo, split at the playhead, duplicate and delete the selected clips (the new tracks are in the
- * track column, issue 432), a comment on the clip or the playhead's moment (issue 430; absent
+ * track column), a comment on the clip or the playhead's moment (absent
  * `onComment`: the server would refuse it), and how the file stands (saved, saving, a conflict with a
  * version written meanwhile, as the file editor offers it: overwrite, or take the file's version).
  */

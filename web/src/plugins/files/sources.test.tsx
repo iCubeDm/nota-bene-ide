@@ -22,7 +22,7 @@ function Probe({ onRender }: { onRender: () => void }) {
 
 vi.mock('mermaid', () => ({ default: { initialize: vi.fn(), render: vi.fn(async () => ({ svg: '<svg></svg>' })) } }));
 
-// M3-16 on the client: tab ids, persistence, refs, comments and views of other sources
+// other sources on the client: tab ids, persistence, refs, comments and views
 const SOURCES: Source[] = [
   { id: 'here', kind: 'checkout', label: 'main', ref: 'main', dir: '/p/main' },
   { id: 'ref:feature/x', kind: 'worktree', label: 'feature/x', ref: 'feature/x', dir: '/p/main/.worktrees/x' },

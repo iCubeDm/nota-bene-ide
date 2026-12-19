@@ -12,7 +12,7 @@ export { EXPAND_CAP } from './tree/useExpandAll.ts';
 
 const TREE_MIN = 200;
 
-/** The left tool window, docked next to its strip: open, it narrows the middle column (R-M6-3). */
+/** The left tool window, docked next to its strip: open, it narrows the middle column. */
 export function FileTree() {
   const { selectPendingCountByPath } = useService('comments');
   const t = useT();
@@ -27,14 +27,14 @@ export function FileTree() {
   const ref = src === 'here' ? undefined : source?.ref;
 
   const [filter, setFilter] = useState('');
-  // the picked files (issue 426), in the order picked; `anchor` the last one picked, where a Shift-click's run starts
+  // the picked files, in the order picked; `anchor` the last one picked, where a Shift-click's run starts
   const [sel, setSel] = useState<readonly string[]>([]);
   const anchor = useRef<string | null>(null);
   // the file row the context menu is open on; `pressed` the file row last pressed or right-clicked (a touch's long press
   // opens the menu without a contextmenu event, so the press says which row it is)
   const [menuRow, setMenuRow] = useState<string | null>(null);
   const pressed = useRef<string | null>(null);
-  // a New edit from selection being made (issue 426): one at a time
+  // a New edit from selection being made: one at a time
   const [creating, setCreating] = useState(false);
   const { treeActions } = useRegistry();
   useEffect(() => { setSel([]); anchor.current = null; }, [src]);

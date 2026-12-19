@@ -1,4 +1,4 @@
-// The plugins compiled into this bundle (issue 511), in order: their slices are injected in this order.
+// The plugins compiled into this bundle, in order: their slices are injected in this order.
 import type { Plugin } from '@/sdk';
 import { commentsPlugin } from './plugins/comments/plugin.ts';
 import { composerPlugin } from './plugins/composer/plugin.ts';

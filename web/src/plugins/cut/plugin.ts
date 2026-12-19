@@ -10,7 +10,7 @@ declare module '@/sdk' {
   interface Services { cut: CutService }
 }
 
-/** The edits as other plugins read them (issue 545), provided by the cut plugin. */
+/** The edits as other plugins read them, provided by the cut plugin. */
 export interface CutService {
   /** how a cut comment stands in its edit as its open tab shows it; undefined while no tab shows it */
   liveCutState(a: CutAnchor): 'ok' | 'trimmed' | 'gone' | undefined;
@@ -19,7 +19,7 @@ export interface CutService {
 export const cutPlugin = definePlugin({
   id: 'cut',
   fileViews: [{
-    // an edit (`*.nbcut.json`) opens as its timeline; a comment on the timeline (issue 430) is the timeline's
+    // an edit (`*.nbcut.json`) opens as its timeline; a comment on the timeline is the timeline's
     id: 'cut', order: 10, match: (path, kind) => kind === 'text' && isCutPath(path), label: 'cutTimeline', tip: 'cutViewTip', writes: true,
     jump: (c) => isCutAnchor(c.anchor),
     render: CutView,

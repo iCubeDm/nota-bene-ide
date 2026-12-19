@@ -205,7 +205,7 @@ it('five rows, then all of them; the projects share the list', async () => {
   expect(screen.getAllByText('app').length).toBeGreaterThan(0);
 });
 
-// issue 500: the next report loads without the list, which must not take the choice with it
+// the next report loads without the list, which must not take the choice with it
 it('the Tasks/Projects choice and its expansion survive a period or provider switch', async () => {
   const projects = [...Array(7).keys()].map((i) => ({ key: `proj${i}`, ...row({ w: 100 - i }) }));
   reply = () => ({ ...REPORT, projects });
@@ -319,7 +319,7 @@ it('a failed read ends the import poll', async () => {
 });
 
 
-// issue 776: usage is per signed-in account
+// usage is per signed-in account
 it('the Usage tab switches profiles only when there are two', async () => {
   setup();
   await screen.findByText('Review the parser');

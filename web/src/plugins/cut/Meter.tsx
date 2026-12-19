@@ -9,7 +9,7 @@ const SCALE = `linear-gradient(to right, var(--color-success) ${meterFrac(-18) *
 const fmt = (db: number) => (db <= METER_FLOOR ? '−∞' : `${db > 0 ? '+' : db < 0 ? '−' : ''}${Math.abs(db).toFixed(1)}`);
 
 /**
- * The preview's master level meter (issue 410): a bar per side in dBFS from −60 to 0, the peak held 1.5 s as a mark and
+ * The preview's master level meter: a bar per side in dBFS from −60 to 0, the peak held 1.5 s as a mark and
  * as a number, and a light that turns red once the mix reaches 0 dBFS and stays so until clicked. It reads the player
  * on each animation frame while playing; paused, the bars rest at the floor and the peak stays until the next play. Before the first play there is no audio
  * graph to read, and it makes none.

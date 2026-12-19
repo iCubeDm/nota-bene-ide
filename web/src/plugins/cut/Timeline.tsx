@@ -22,21 +22,10 @@ const STEP = 1.5; // one zoom button press
 export const LANES_MIN = 104;
 
 /**
- * The edit's tracks read-only (issue 407): a ruler, the lanes with their clips placed by time, zoom (buttons, Ctrl/⌘+wheel
- * around the pointer), and the preview's transport (issue 408): play, the clip-edge and frame steps, the time, and the
- * playhead that follows `player`, set by a click on the ruler or dragged there or by its line (scrubbing). While playing
- * the view scrolls to keep the playhead in sight. `problems`: the messages of a clip by its index in `clips`; such a clip
- * is outlined. `editing` (issue 409): a clip is selected by a click, moved by a drag (to another track of its kind too),
- * trimmed by its edges, snapping to the playhead, 0 and the other clips' edges (Alt: no snapping); the track headers
- * rename, mute, solo, hide, reorder and remove; a project file dropped from the Files tree becomes a clip. `notes` (issue
- * 430): the comments, a tick on their clip (on the ruler for a moment of the timeline or a clip that is gone), the note on
- * hover; a click is `onNote`. A clip's sound (issue 431): the waveform of its used part where it is in view, and while
- * editing its gain line (dragged up or down, Shift: fine) and its fades' handles at its top corners (dragged inward).
- * Tools and selections (issue 432): with Select, Shift- or ⌘/Ctrl-click adds or removes a clip and a rectangle dragged on
- * empty space selects what it touches (Shift: adds; issue 442: from the track column and the rows beside the lanes too), a selection moves together; with Blade, a click cuts the clip under
- * it there, snapped as edges are (Shift: every track; the line shows where on hover). The new tracks' buttons start the
- * video lanes and end the audio ones in the track column (issue 490). `flash` (issue 412): what a change of the file from outside did, shown for a moment
- * (the caller clears it): the added and changed clips highlighted, a ghost where a removed one stood.
+ * The edit's lanes with their clips placed by time, the ruler and the preview's transport; read-only without `editing`.
+ * `problems`: the messages of a clip by its index in `clips`; such a clip is outlined. `notes`: the comments, a tick on
+ * their clip (on the ruler for a moment of the timeline or a clip that is gone); a click is `onNote`. `flash`: what a
+ * change of the file from outside did, shown for a moment (the caller clears it).
  */
 export function Timeline({ player, lanes, blocks, end, frame, problems, missing, fileSrc, active, tools, editing, notes = [], onNote, flash = null, copyOf, grow = 1 }: {
   player: CutPlayer;
@@ -48,7 +37,7 @@ export function Timeline({ player, lanes, blocks, end, frame, problems, missing,
   notes?: CutNote[];
   onNote?: (n: CutNote) => void;
   flash?: CutFlash | null;
-  /** what is known of a reversed clip's copy (issue 492) */
+  /** what is known of a reversed clip's copy */
   copyOf?: (p: Part) => Reversed | null;
   /** its flex-grow against the preview's (useSplit) */
   grow?: number;
@@ -183,7 +172,7 @@ export function Timeline({ player, lanes, blocks, end, frame, problems, missing,
     return alt || !editing ? at : snapTime(at, snapPoints(editing.cut, player.time(), except), SNAP_PX / pps);
   };
   const clipDrag = useClipDrag(editing, pps, player, scroller, bladeAt);
-  // the blade's line on hover (issue 432): in the clip's lane, in every lane with Shift
+  // the blade's line on hover: in the clip's lane, in every lane with Shift
   const [cutLine, setCutLine] = useState<{ lane: string | null; t: number } | null>(null);
   const hoverBlade = (e: PointerEvent<HTMLElement>, lane: string) => {
     if (editing?.tool !== 'blade') return;
@@ -205,7 +194,7 @@ export function Timeline({ player, lanes, blocks, end, frame, problems, missing,
     }
     marquee(e, editing);
   };
-  // issue 442: a rectangle starts in the track column and on the add-track and drop rows too, never from a control there
+  // a rectangle starts in the track column and on the add-track and drop rows too, never from a control there
   const pressAside = (e: PointerEvent<HTMLElement>) => {
     if (!editing || editing.tool !== 'select' || e.button !== 0) return;
     if ((e.target as HTMLElement).closest('button, input, select, textarea, label, a, [data-track-name]')) return;
@@ -375,7 +364,7 @@ export function Timeline({ player, lanes, blocks, end, frame, problems, missing,
   );
 }
 
-/** A new track's button (issue 432), in the track column where its kind grows (issue 490): above the video lanes, below the audio ones. */
+/** A new track's button, in the track column where its kind grows: above the video lanes, below the audio ones. */
 function AddTrack({ kind, editing, width, onPress }: {
   kind: 'video' | 'audio'; editing: Editing; width: number; onPress: (e: PointerEvent<HTMLElement>) => void;
 }) {
@@ -393,7 +382,7 @@ function AddTrack({ kind, editing, width, onPress }: {
   );
 }
 
-/** A comment on the timeline (issue 430): where it is now, its clip (absent: a moment of the timeline), its hover text. */
+/** A comment on the timeline: where it is now, its clip (absent: a moment of the timeline), its hover text. */
 export type CutNote = { id: string; time: number; clip?: string; title: string; sent: boolean };
 
 /** A comment's tick: the note on hover, a click is `onNote` (seek there, select the clip); a press never scrubs or drags. */
@@ -477,7 +466,7 @@ function usePoster(url: string | null, at: number): string | null {
 function Clip({ b, lane, pps, frame, problems, gone, fileSrc, active, selected, changed, drag, view, copyOf }: {
   b: Block; lane: Lane; pps: number; frame: { width: number; height: number } | null; problems: string[] | undefined; gone: boolean;
   fileSrc: string; active: boolean; selected?: boolean; copyOf?: (p: Part) => Reversed | null;
-  /** changed by an outside change of the file a moment ago (issue 412): that change's count; highlighted by a layer of
+  /** changed by an outside change of the file a moment ago: that change's count; highlighted by a layer of
    *  its own, fading (the selection ring stays), keyed by it so a new change starts the fade again */
   changed?: number;
   drag?: ClipDrag;
@@ -494,12 +483,12 @@ function Clip({ b, lane, pps, frame, problems, gone, fileSrc, active, selected, 
   const sound = !b.photo;
   // once in view, the thumbnail and the waveform load
   const seen = useSeen(ref, active && (thumb || (sound && !gone)));
-  // a reversed clip's first frame is its part's last one (issue 492)
+  // a reversed clip's first frame is its part's last one
   const frameOf = usePoster(seen && thumb && !b.photo ? url : null, b.reverse ? Math.max(b.from, b.from + b.len - 0.05) : b.from || 0);
   // its copy for the preview is made once: until it is, the clip says so (a drag's part is not asked for: no mark)
   const copy = b.reverse && !gone ? copyOf?.({ src: b.src, in: b.from, out: b.from + b.len, sound: lane.kind === 'audio' }) ?? null : null;
   const shown = seen && thumb ? (b.photo ? url : frameOf) : null;
-  // the sound (issue 431): the waveform drawn around the view, in steps of WAVE_STEP px so a scroll seldom redraws it
+  // the sound: the waveform drawn around the view, in steps of WAVE_STEP px so a scroll seldom redraws it
   const wave = usePeaks(seen && sound && !gone ? b.src : null, fileSrc);
   const peaks = wave && 'peaks' in wave ? wave.peaks : null;
   // a source known to have no sound (a video without it) has no gain to set
@@ -565,11 +554,11 @@ type Pointer = { clientX: number; clientY: number; altKey: boolean; shiftKey: bo
  * the clip instead) and a fade's handle its fade. The
  * moves are the window's: a clip that changes lanes is a new element, and the drag must go on. An edit that changed
  * under the drag (a reload of the agent's version) ends it: a change built on the older edit is never committed.
- * Issue 432: Shift- or ⌘/Ctrl-press on a clip's body, edge or fade handle (on its gain line: a click, no drag) adds it to the selection or takes it out; a clip of a selection of
- * several moves them all (groupMove: refused, shown back where they were, while any would overlap; the edit bar says why, issue 442), a click on it alone
+ * Shift- or ⌘/Ctrl-press on a clip's body, edge or fade handle (on its gain line: a click, no drag) adds it to the selection or takes it out; a clip of a selection of
+ * several moves them all (groupMove: refused, shown back where they were, while any would overlap; the edit bar says why), a click on it alone
  * selects it alone; its edges, gain line and fade handles act on it alone, the selection kept. With the blade a press
  * cuts the clip there (`bladeAt`, Shift: every track).
- * Issue 437: Shift alone on a clip's body or edge waits for the release: a click adds or takes out the clip; a drag on the
+ * Shift alone on a clip's body or edge waits for the release: a click adds or takes out the clip; a drag on the
  * body moves it with every later clip of its track (moveForward: on its track, the pressed clip snapping), on its end edge
  * trims it with those clips following (rippleTrimEnd), on its start edge trims it alone. The selection is kept.
  */
@@ -602,7 +591,7 @@ function useClipDrag(
         e.preventDefault(); // no text selection, no native drag
         if (ed0.tool === 'blade') return ed0.blade(bladeAt(e.clientX, e.altKey, [id]), id, e.shiftKey);
         const mod = e.shiftKey || e.metaKey || e.ctrlKey;
-        // issue 437: Shift alone on the body or an edge decides on release: a drag moves the clip with what follows it on
+        // Shift alone on the body or an edge decides on release: a drag moves the clip with what follows it on
         // its track (the end edge ripples it, the start edge trims as it does), a click adds or takes out the clip. Shift
         // counts as it was at the press; on the gain line it decides once a drag there turns sideways
         const shiftOnly = e.shiftKey && !e.metaKey && !e.ctrlKey;
@@ -632,7 +621,7 @@ function useClipDrag(
         const at0 = c.at;
         const end0 = clipEnd(c);
         let out: Cut | null = null;
-        // the group's move was refused at the last place (issue 442): the edit bar says why
+        // the group's move was refused at the last place: the edit bar says why
         let refused = false;
         // the edit changed under the drag (the agent's version reloaded): the drag is over, nothing of it is kept
         const stale = (cur: Editing | undefined): cur is undefined => !cur || cur.cut !== base;
@@ -678,7 +667,7 @@ function useClipDrag(
             const shift = laneShift(base, c.track, lane);
             const r = shift ? groupMove(base, group, at - at0, shift) : 'lane';
             out = typeof r === 'string' ? null : r;
-            // issue 442: the edit bar says why
+            // the edit bar says why
             if (typeof r === 'string') { refused = true; cur.refuse(r); }
             // a later place of the same drag that is allowed: the note goes
             else if (refused) { refused = false; cur.refuse(null); }

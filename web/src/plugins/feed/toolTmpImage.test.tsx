@@ -8,7 +8,7 @@ import { makeStore } from '@/core/testing';
 import { selectTabs } from '@/core/tabs/slice.ts';
 import { ToolLine } from './ToolLine.tsx';
 
-// B1e: a tool line names a temp image (Read's file_path, a screenshot command): a button beside the line opens its tab
+// a tool line names a temp image (Read's file_path, a screenshot command): a button beside the line opens its tab
 beforeEach(() => setLang('en'));
 afterEach(() => cleanup());
 

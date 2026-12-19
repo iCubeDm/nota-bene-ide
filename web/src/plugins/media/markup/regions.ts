@@ -35,7 +35,7 @@ function namesOf(rs: readonly PictureRegion[], a: Area): string[] {
 }
 
 /**
- * What the marks on a snapshot of a page cover (issue 764), as the page's elements read: each mark's names in the order
+ * What the marks on a snapshot of a page cover, as the page's elements read: each mark's names in the order
  * drawn, each name once, at most PAGE_LIST_MAX.
  */
 export function coveredRegions(regions: readonly PictureRegion[], shapes: readonly MediaShape[]): string[] {

@@ -1,4 +1,4 @@
-// A source's waveform for the timeline (issue 431): its peaks, CUT_PEAKS_RATE a second, each the loudest sample there as
+// A source's waveform for the timeline: its peaks, CUT_PEAKS_RATE a second, each the loudest sample there as
 // 0..255. The server reads them with ffmpeg (`GET /cut/peaks`): an hour of sound is 360 KB of peaks, and the page never
 // holds the file. Where it cannot (an older server, no ffmpeg, a source of another branch) the page decodes the file
 // itself, but only a short and small one, one at a time: a decoded sound is held whole in the page, possibly at its own

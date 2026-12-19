@@ -1,5 +1,5 @@
-// Issue 661: one window, one agent. The chat's tab carries ✕, which closes this page's agent after a confirm (issue 636);
-// the page then goes to the server's home (issue 639). Another computer's page has none.
+// One window, one agent. The chat's tab carries ✕, which closes this page's agent after a confirm;
+// the page then goes to the server's home. Another computer's page has none.
 import { useState, type ReactNode, type SyntheticEvent } from 'react';
 import { remotePage, toast, useT } from '@/sdk';
 import { ConfirmDialog, Svg } from '@/sdk/ui';

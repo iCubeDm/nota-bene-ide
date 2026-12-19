@@ -22,7 +22,7 @@ function Tooltip({
 }
 
 /**
- * A disabled control gets no pointer events, so it would never open its tooltip (issue 463): with `asChild`, a child
+ * A disabled control gets no pointer events, so it would never open its tooltip: with `asChild`, a child
  * that has a `disabled` prop at all is wrapped in a span, which does. On the prop's presence, not its value, so the
  * control is not remounted (and its focus lost) when it is disabled or enabled.
  */

@@ -8,7 +8,7 @@ import { json, serverEvent, storage } from '@/sdk';
  */
 const KEY = 'nb.compactMs';
 const KEEP = 10;
-/** the user's compactions measured 30–125 s, median ~75 s (transcripts, 2026-10-26) */
+/** the user's compactions measured 30–125 s, median ~75 s */
 export const DEFAULT_MS = 75_000;
 
 const saved = storage.local(KEY, json((v): v is unknown[] => Array.isArray(v)), []);

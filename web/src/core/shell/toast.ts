@@ -38,7 +38,7 @@ export function dismissToast(id: number): void {
 }
 
 /**
- * The same title and message again bumps ×N and restarts the timer (prototype: dedup key `title\nmsg`). With actions it is an
+ * The same title and message again bumps ×N and restarts the timer. With actions it is an
  * offer, not an error: it waits for an answer, no timer. Returns the id, for dismissToast.
  */
 export function toast(title: string, msg: string, opts?: { actions?: readonly ToastAction[] }): number {

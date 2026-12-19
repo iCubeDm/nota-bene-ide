@@ -1,4 +1,4 @@
-// Settings → Profiles (issue 776): a card per profile (its picture, name and Claude folder, ✎ and Delete…), New profile, and
+// Settings → Profiles: a card per profile (its picture, name and Claude folder, ✎ and Delete…), New profile, and
 // the dialogs of both. Signing in stays in the agent's window. Every change reads the list again, so the menu, the chip and
 // the Open folder field follow without a reload.
 import { useRef, useState } from 'react';

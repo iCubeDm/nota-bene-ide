@@ -144,7 +144,7 @@ it('Alt+↑/↓ are help-only here: the keymap never swallows them (native caret
   area.remove();
 });
 
-// ---- review regressions (Package B review)
+// ---- regressions
 const keyEv = (target: Element | Document, init: KeyboardEventInit) => fireEvent.keyDown(target, { bubbles: true, ...init });
 
 it('a contenteditable="plaintext-only" field (a comment card being edited) is a text field: / types, Alt+→ stays', () => {

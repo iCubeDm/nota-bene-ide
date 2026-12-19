@@ -3,7 +3,7 @@ import { anchorSource, type Comment } from '@nota-bene/shared';
 import { isAgentTool, TOOL_SRC, type AppThunk, type RootState, type FeedItem } from '@/sdk';
 
 /**
- * Which action groups and tool panels are open (R-M7-19). In the store, not in the components, so a jump from a comment
+ * Which action groups and tool panels are open. In the store, not in the components, so a jump from a comment
  * card can open them before it resolves the range. A group is keyed by its FIRST tool id, which stays the same while
  * later actions join the run. Not persisted: a reload starts with everything folded.
  */
