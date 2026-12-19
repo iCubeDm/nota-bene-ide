@@ -54,6 +54,8 @@ it('lists stored sessions, resumes one through the replay\'s own process and for
   expect(list).toEqual([expect.objectContaining({ sessionId: id, cwd: project, customTitle: 'ACP fixture', fileSize: 100 })]);
   expect(await b.sessionInfo(id, project)).toEqual({ cwd: project, customTitle: 'ACP fixture' });
   expect(await b.sessionInfo(id, temp)).toBeNull();
+  // omp keeps its conversations itself: a launch resumes the folder's last one with nothing to check here
+  expect(await b.resumable('any-id')).toBe(true);
 
   const before = spawned.length;
   const history = await b.history(id, project, {} as AttachmentStore);

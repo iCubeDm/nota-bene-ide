@@ -168,6 +168,8 @@ it('backend uses native metadata, isolates history and closes its metadata conne
   expect(await backend.listSessions()).toMatchObject([{ sessionId: 'one', customTitle: 'title', cwd: '/tmp', lastModified: 12000 }]);
   expect(await backend.sessionInfo('one', '/elsewhere')).toBeNull();
   expect(await backend.sessionInfo('one', '/tmp')).toMatchObject({ cwd: '/tmp', firstPrompt: 'hello' });
+  // Codex keeps its conversations itself: a launch resumes the folder's last one with nothing to check here
+  expect(await backend.resumable('any-id')).toBe(true);
   await backend.close?.(); await rpc.closed;
 });
 

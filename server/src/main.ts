@@ -182,7 +182,7 @@ async function main(): Promise<void> {
   }
   // --fake (the launcher's tests): every agent plays the same script
   const script = args.fake ? JSON.parse(fs.readFileSync(args.fake, 'utf8')) : undefined;
-  const backends = script ? () => fakeFromScript(script, args.dir) : backendFactory(profiles);
+  const backends = script ? (p: AgentProvider) => fakeFromScript(script, args.dir, p) : backendFactory(profiles);
   // the launcher's launch nonce (public, but it stays out of the agent's and the `!` commands' environment all the same)
   const nonce = isNonce(process.env.NOTA_BENE_NONCE) ? process.env.NOTA_BENE_NONCE : undefined;
   delete process.env.NOTA_BENE_NONCE;

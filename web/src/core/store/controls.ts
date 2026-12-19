@@ -108,8 +108,8 @@ export const controlsSlice = createSlice({
       const ev = a.payload;
       if (ev.kind === 'hello') {
         s.protocol = ev.protocol;
-        // the wire leaves some of the agent's fields optional for a phone ahead of its server; this page is its server's own
-        s.capabilities = (ev.capabilities as AgentCapabilities | undefined) ?? CLAUDE_CAPABILITIES;
+        // an older server's Claude names none of these, and can do both task actions
+        s.capabilities = ev.capabilities ? { provider: 'claude', taskBackground: true, taskOutput: true, ...ev.capabilities } : CLAUDE_CAPABILITIES;
         s.dictationLang = ev.dictationLang;
         const dirs = tmpDirsOf(ev.tmpDirs);
         if (dirs.join('\n') !== s.tmpDirs.join('\n')) s.tmpDirs = dirs;

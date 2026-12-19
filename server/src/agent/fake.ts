@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { CLAUDE_CAPABILITIES, type AgentEvent, type Capabilities, type AgentEffort as EffortLevel, type AgentMode as Mode, type ModelOption, type ServerEvent, type SlashCommand, type Stats } from '@nota-bene/shared';
+import { CLAUDE_CAPABILITIES, type AgentEvent, type AgentProvider, type Capabilities, type AgentEffort as EffortLevel, type AgentMode as Mode, type ModelOption, type ServerEvent, type SlashCommand, type Stats } from '@nota-bene/shared';
 import type { SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import { offered, pickCommands, toSlash } from './claude/commands.ts';
 import { isWire, mapFrames, mapSdk, type SDKMessage } from './claude/map.ts';
@@ -474,7 +474,7 @@ type Started = { cwd: string; permissionMode: Mode; resume?: string; fork?: bool
  */
 export function fakeBackend(
   turns: FakeTurn[],
-  o: { sessions?: FakeSessionScript[]; base?: string; historyDelayMs?: number; capabilities?: Partial<Capabilities>; models?: ModelOption[]; commands?: FakeCommand[]; terminalCommands?: string[]; subagents?: FakeSubagent[]; shells?: FakeShell[]; background?: boolean | 'throw'; refuseStop?: string[] } = {},
+  o: { provider?: AgentProvider; sessions?: FakeSessionScript[]; base?: string; historyDelayMs?: number; capabilities?: Partial<Capabilities>; models?: ModelOption[]; commands?: FakeCommand[]; terminalCommands?: string[]; subagents?: FakeSubagent[]; shells?: FakeShell[]; background?: boolean | 'throw'; refuseStop?: string[] } = {},
 ): Omit<AgentBackend, 'start'> & {
   start: (o: Parameters<AgentBackend['start']>[0]) => FakeAgentSession; startModes: Mode[]; setModes: Mode[]; starts: Started[];
   /** every setModel / setEffort call, in order */
@@ -520,8 +520,8 @@ export function fakeBackend(
       const cwd = cwdOf(x);
       return { sessionId: x.id, ...titles(x), lastModified: x.lastModified ?? 0, fileSize: x.fileSize ?? 0, ...(cwd ? { cwd } : {}) };
     }),
-    // as Claude's: a launcher test leaves a transcript where the CLI would
-    resumable: async (id) => transcriptExists(id),
+    // as its provider's: Claude's while the transcript is where the CLI keeps it (a launcher test leaves one there)
+    resumable: async (id) => (o.provider ?? 'claude') !== 'claude' || transcriptExists(id),
     // like getSessionInfo({ dir }): only a session of that project dir is found
     sessionInfo: async (id, dir) => {
       const x = sessions.find((e) => e.id === id && cwdOf(e) !== undefined && real(cwdOf(e)!) === real(dir));
@@ -552,8 +552,8 @@ export function fakeBackend(
 }
 
 /** Reads a --fake script (either format). */
-export function fakeFromScript(script: FakeScript, base: string): ReturnType<typeof fakeBackend> {
+export function fakeFromScript(script: FakeScript, base: string, provider?: AgentProvider): ReturnType<typeof fakeBackend> {
   return Array.isArray(script)
-    ? fakeBackend(script, { base })
-    : fakeBackend(script.turns, { sessions: script.sessions ?? [], base, ...(script.historyDelayMs ? { historyDelayMs: script.historyDelayMs } : {}), ...(script.capabilities ? { capabilities: script.capabilities } : {}), ...(script.models ? { models: script.models } : {}), ...(script.commands ? { commands: script.commands } : {}), ...(script.terminalCommands ? { terminalCommands: script.terminalCommands } : {}), ...(script.subagents ? { subagents: script.subagents } : {}), ...(script.shells ? { shells: script.shells } : {}), ...(script.background !== undefined ? { background: script.background } : {}), ...(script.refuseStop ? { refuseStop: script.refuseStop } : {}) });
+    ? fakeBackend(script, { base, ...(provider ? { provider } : {}) })
+    : fakeBackend(script.turns, { ...(provider ? { provider } : {}), sessions: script.sessions ?? [], base, ...(script.historyDelayMs ? { historyDelayMs: script.historyDelayMs } : {}), ...(script.capabilities ? { capabilities: script.capabilities } : {}), ...(script.models ? { models: script.models } : {}), ...(script.commands ? { commands: script.commands } : {}), ...(script.terminalCommands ? { terminalCommands: script.terminalCommands } : {}), ...(script.subagents ? { subagents: script.subagents } : {}), ...(script.shells ? { shells: script.shells } : {}), ...(script.background !== undefined ? { background: script.background } : {}), ...(script.refuseStop ? { refuseStop: script.refuseStop } : {}) });
 }
