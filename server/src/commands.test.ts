@@ -9,6 +9,7 @@ import type { FakeTurn } from './agent/fake.ts';
 import { CommentStore } from './comments.ts';
 import { agentServer } from './testing.ts';
 import { lastSession, serverStateDir } from './state.ts';
+import { quiet } from './quiet.ts';
 
 let home: string;
 let dist: string;
@@ -136,6 +137,7 @@ describe('compact and clear', () => {
   });
 
   it('a command is rejected while the agent is busy', async () => {
+    const printed = quiet();
     const s = await boot([{ text: 'x'.repeat(80), chunk: 1, delayMs: 10 }]);
     const a = await connect(s.url);
     a.send({ type: 'send', id: 'u1', text: 'hi' });
@@ -150,6 +152,7 @@ describe('compact and clear', () => {
     // idle again: the command goes through
     a.send({ type: 'command', name: 'compact' });
     await until(() => results(a).length === 2);
+    expect(printed()).toEqual(['[busy] the agent is busy; the command was not sent', '[busy] the agent is busy; the command was not sent']);
   });
 
   it('busy ends after a /clear', async () => {
@@ -175,6 +178,7 @@ describe('idle compaction', () => {
   const states = (cl: Client) => cl.events.flatMap((e) => (e.kind === 'idle-compact' ? [e.state] : []));
 
   it('a quiet session with a big context is compacted once, shown as the server\'s own /compact', async () => {
+    const logged = quiet('log');
     const s = await bootIdle([big]);
     const a = await connect(s.url);
     await until(() => states(a).length === 1);
@@ -188,9 +192,11 @@ describe('idle compaction', () => {
     await new Promise((r) => setTimeout(r, 400));
     expect(idleUsers(a)).toHaveLength(1); // the compaction disarmed it; its own result does not count as a quiet turn
     expect(errors(a)).toEqual([]);
+    expect(logged()).toEqual(['[idle] started']);
   });
 
   it('a compaction that ends with no boundary (hook-blocked: compacting, bare status null) leaves the turn to arm it', async () => {
+    const logged = quiet('log');
     const blocked = { ...big, frames: [{ type: 'system', subtype: 'status', status: 'compacting' }, { type: 'system', subtype: 'status', status: null }] };
     const s = await bootIdle([blocked]);
     const a = await connect(s.url);
@@ -201,9 +207,11 @@ describe('idle compaction', () => {
     expect(ts).not.toContain('compacted');
     await until(() => idleUsers(a).length === 1); // the normal turn-end armed it
     expect(idleUsers(a)[0]).toMatchObject({ text: '/compact', idle: true });
+    expect(logged()).toEqual(['[idle] started']);
   });
 
   it('activity until the cache runs out holds it off; turned off for the project it never runs, and the setting is announced and kept', async () => {
+    const logged = quiet('log');
     const s = await bootIdle([big]);
     const a = await connect(s.url);
     a.send({ type: 'send', id: 'u1', text: 'hi' });
@@ -217,9 +225,11 @@ describe('idle compaction', () => {
     const late = await connect(s.url);
     await until(() => states(late).length === 1);
     expect(states(late)[0]!.on).toBe(false);
+    expect(logged().filter((l) => l !== '[idle] cold')).toEqual([]); // never started; it gives up once the cache runs out
   });
 
   it('blocked by Claude Code settings: announced as blocked and never runs', async () => {
+    const logged = quiet('log');
     const s = await bootIdle([big], true);
     const a = await connect(s.url);
     await until(() => states(a).length === 1);
@@ -228,6 +238,7 @@ describe('idle compaction', () => {
     await until(() => results(a).length === 1);
     await new Promise((r) => setTimeout(r, 400));
     expect(idleUsers(a)).toHaveLength(0);
+    expect(logged().filter((l) => l !== '[idle] cold')).toEqual([]);
   });
 
   it("the agent's own settings block it", async () => {
@@ -239,6 +250,7 @@ describe('idle compaction', () => {
   });
 
   it('a failed idle compaction is not retried at every quiet stretch (its result does not arm)', async () => {
+    const logged = quiet('log');
     const s = await bootIdle([{ ...big, compactError: 'overloaded' }]);
     const a = await connect(s.url);
     a.send({ type: 'send', id: 'u1', text: 'hi' });
@@ -247,6 +259,7 @@ describe('idle compaction', () => {
     expect(a.events.some((e) => agentEv(e)?.t === 'compacted')).toBe(false);
     await new Promise((r) => setTimeout(r, 500));
     expect(idleUsers(a)).toHaveLength(1);
+    expect(logged()).toEqual(['[idle] started']);
   });
 
   it('a manual /compact or /clear result does not arm it either', async () => {

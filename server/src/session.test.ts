@@ -12,6 +12,7 @@ import { createSessionManager, trackedCommand } from './session.ts';
 import { lastSession, serverStateDir } from './state.ts';
 import { prefsKey, readPrefs, setModePref } from './prefs.ts';
 import { AttachmentStore } from './attachments.ts';
+import { quiet } from './quiet.ts';
 
 /** the task methods of a test double that has no tasks */
 const noTasks = { stopTask: async () => {}, backgroundTask: async () => false, taskOutput: async () => ({ output: '', totalBytes: 0, truncated: false }) };
@@ -76,6 +77,7 @@ describe('session manager', () => {
   });
 
   it('fileSuggestions delegates to the agent and rejects once it has died', async () => {
+    const printed = quiet();
     const backend: AgentBackend = {
       ...noSessions,
       history: async () => [],
@@ -89,6 +91,7 @@ describe('session manager', () => {
     expect(await s.fileSuggestions('a')).toEqual(['hit-a']);
     await until(() => agentOf(events, 'turn-end').length === 1); // the crash became an error result; the agent is gone
     await expect(s.fileSuggestions('a')).rejects.toThrow('no agent');
+    expect(printed()).toEqual(['[agent] boom']);
   });
 
   it('send emits user then the agent reply', async () => {
@@ -164,6 +167,7 @@ describe('session manager', () => {
   });
 
   it('crash surfaces an error and recovers', async () => {
+    const printed = quiet();
     const crash = fakeBackend([{ text: 'boom!', crash: true }]);
     const ok = fakeBackend([{ text: 'fine' }]);
     const resumes: (string | undefined)[] = [];
@@ -183,6 +187,7 @@ describe('session manager', () => {
     await until(() => agentOf(events, 'turn-end').length === 2);
     expect(resumes).toEqual([undefined, 'fake-session']);
     expect(agentOf(events, 'message').at(-1)!.e).toMatchObject({ text: 'fine' });
+    expect(printed()).toEqual(['[agent] fake backend crash']);
   });
 
   it('every force send interrupts first, even after an earlier force', async () => {
@@ -213,6 +218,7 @@ describe('session manager', () => {
   });
 
   it('a clean end of the agent session is reported and the next send restarts', async () => {
+    const printed = quiet();
     const first = fakeBackend([{ text: 'one' }]);
     const second = fakeBackend([{ text: 'two' }]);
     const resumes: (string | undefined)[] = [];
@@ -248,9 +254,11 @@ describe('session manager', () => {
     await until(() => agentOf(events, 'turn-end').length === 3);
     expect(resumes).toEqual([undefined, 'fake-session']);
     expect(agentOf(events, 'turn-end')[1]).toMatchObject({ e: { stop: 'failed', error: 'agent session ended', answers: [] } }); // u1 was answered already: nothing left running
+    expect(printed()).toEqual(['[agent] agent session ended']);
   });
 
   it('crash with a pending permission denies it and closes the agent', async () => {
+    const printed = quiet();
     let closed = 0;
     const backend: AgentBackend = {
       ...noSessions,
@@ -272,9 +280,11 @@ describe('session manager', () => {
     await until(() => events.some((e) => e.kind === 'permission-done'));
     expect(events.find((e) => e.kind === 'permission-done')).toMatchObject({ allow: false });
     expect(closed).toBe(1);
+    expect(printed()).toEqual(['[agent] dead']);
   });
 
   it('a throwing agent.send is reported and the next send still goes through', async () => {
+    const printed = quiet();
     const inner = fakeBackend([{ text: 'fine' }]);
     let first = true;
     const backend: AgentBackend = {
@@ -296,9 +306,11 @@ describe('session manager', () => {
     await until(() => events.some((e) => e.kind === 'server-error' && e.where === 'send'));
     s.send({ id: 'u2', text: 'ok' });
     await until(() => agentOf(events, 'turn-end').length === 1);
+    expect(printed()).toEqual(['[send] send failed']);
   });
 
   it('a send queued across a crash is delivered to the fresh agent', async () => {
+    const printed = quiet();
     const resumes: (string | undefined)[] = [];
     const delivered: string[] = [];
     let n = 0;
@@ -327,9 +339,11 @@ describe('session manager', () => {
     await until(() => delivered.length === 1);
     expect(delivered).toEqual(['1:queued']);
     expect(resumes).toEqual([undefined, 'fake-session']);
+    expect(printed()).toEqual(['[agent] dead']);
   });
 
   it('M7-18: a crash fails the send the dead agent had, not the one still queued behind a forced interrupt', async () => {
+    const printed = quiet();
     const delivered: string[] = [];
     let n = 0;
     const backend: AgentBackend = {
@@ -359,9 +373,11 @@ describe('session manager', () => {
     await until(() => delivered.length === 2);
     expect(delivered).toEqual(['0:A', '1:B']);
     expect(s.busy()).toBe(true); // until B's own turn-end
+    expect(printed()).toEqual(['[agent] dead']);
   });
 
   it('a failing transcript read on resume is reported and starts with empty history', async () => {
+    const printed = quiet();
     const inner = fakeBackend([{ text: 'fine' }]);
     const backend: AgentBackend = {
       ...noSessions, start: inner.start, history: async () => { throw new Error('transcript gone'); } };
@@ -373,6 +389,7 @@ describe('session manager', () => {
     expect(replayed.some((e) => e.kind === 'user' || e.kind === 'agent')).toBe(false);
     s.send({ id: 'u1', text: 'hi' });
     await until(() => agentOf(events, 'turn-end').length === 1);
+    expect(printed()).toEqual(['[history] transcript gone']);
   });
 
   it('resume of a session whose turn a restart cut: the resumed marker says cut, at the start only (gh-422)', async () => {
@@ -431,6 +448,7 @@ async function feedOf(events: ServerEvent[]): Promise<{ busy: boolean; waiting: 
 
 describe('busy cannot get stuck', () => {
   it('a failed agent.send answers the send with a stored error result', async () => {
+    const printed = quiet();
     const inner = fakeBackend([{ text: 'x' }]);
     const backend: AgentBackend = {
       ...noSessions,
@@ -453,9 +471,11 @@ describe('busy cannot get stuck', () => {
     expect(f.waiting).toEqual([]);
     expect(f.busy).toBe(false);
     expect(s.busy()).toBe(false);
+    expect(printed()).toEqual(['[send] stdin closed']);
   });
 
   it('M7-18: a send kept queued across a crash is answered by its own turn-end on the new agent: busy ends, the feed too', async () => {
+    const printed = quiet();
     let n = 0;
     let held: string | undefined;
     let answer!: (uuid: string) => void;
@@ -503,9 +523,11 @@ describe('busy cannot get stuck', () => {
     expect(done.waiting).toEqual([]);
     expect(done.busy).toBe(false);
     s.close();
+    expect(printed()).toEqual(['[agent] dead']);
   });
 
   it('a crash with sends handed to the dead agent leaves busy false', async () => {
+    const printed = quiet();
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
     let sent = 0;
@@ -537,6 +559,7 @@ describe('busy cannot get stuck', () => {
     expect(f.waiting).toEqual([]);
     expect(f.busy).toBe(false);
     expect(s.busy()).toBe(false);
+    expect(printed()).toEqual(['[agent] dead']);
   });
 
   describe('image attachments', () => {
@@ -573,6 +596,7 @@ describe('busy cannot get stuck', () => {
     });
 
     it('an unknown ref id is reported as attach; the text and the other images still go out', async () => {
+      const printed = quiet();
       const attachments = new AttachmentStore({ dir: path.join(home, 'att') });
       const ok = { id: attachments.put(png('a'), 'image/png'), mediaType: 'image/png' as const, label: 'ok' };
       const bad = { id: 'f'.repeat(64), mediaType: 'image/png' as const, label: 'bad' };
@@ -594,6 +618,7 @@ describe('busy cannot get stuck', () => {
       expect(events).toContainEqual(expect.objectContaining({ kind: 'server-error', where: 'attach' }));
       expect(got[0]!.text).toBe('hello');
       expect(got[0]!.images).toHaveLength(1);
+      expect(printed()).toEqual([expect.stringContaining('[attach] unknown attachment')]);
     });
   });
 });
@@ -658,6 +683,7 @@ describe('compact-end and idle compaction', () => {
   });
 
   it('compact-end does not disarm it: a turn-end armed it, a bare status null after it changes nothing', async () => {
+    const logged = quiet('log');
     const { backend, sends, push } = pushed();
     const { hub, events } = setup(backend);
     const s = await createSessionManager({ hub, backend, cwd: '/proj', idle, idleOffInSettings: () => false });
@@ -669,6 +695,7 @@ describe('compact-end and idle compaction', () => {
     await until(() => idleSends(sends).length === 1);
     expect(events.find((e) => e.kind === 'user' && e.idle)).toMatchObject({ text: '/compact' });
     s.close();
+    expect(logged()).toEqual(['[idle] started']);
   });
 });
 
@@ -709,11 +736,12 @@ describe('permission mode', () => {
   });
 
   it('an SDK rejection reports and re-emits the old mode', async () => {
+    const printed = quiet();
     const inner = fakeBackend([{ text: 'x' }]);
     const backend: AgentBackend = {
       ...noSessions,
       history: inner.history,
-      start: (o) => ({ ...inner.start(o), setPermissionMode: async () => { throw new Error('nope'); } }),
+      start: (o) => Object.assign(inner.start(o), { setPermissionMode: async () => { throw new Error('nope'); } }),
     };
     const { events, make } = setup(backend);
     const s = await make();
@@ -722,9 +750,11 @@ describe('permission mode', () => {
     expect(readPrefs().modes).toEqual({});
     expect(modeEvents(events)).toEqual(['auto']);
     expect(events).toContainEqual({ kind: 'server-error', where: 'mode', message: 'nope' });
+    expect(printed()).toEqual(['[mode] nope']);
   });
 
   it('with no agent, setMode still persists and emits, and the next agent starts in it', async () => {
+    const printed = quiet();
     const inner = fakeBackend([{ text: 'x', crash: true }, { text: 'y' }]);
     const { events, make } = setup(inner);
     const s = await make();
@@ -735,6 +765,8 @@ describe('permission mode', () => {
     expect(modeEvents(events)).toEqual(['default']);
     s.send({ id: 'u2', text: 'again' });
     expect(inner.startModes).toEqual(['auto', 'default']);
+    await until(() => printed().length === 2); // the next agent starts on the same script: it crashes too
+    expect(printed()).toEqual(['[agent] fake backend crash', '[agent] fake backend crash']);
   });
 
   it('follows an init whose permissionMode differs', async () => {
@@ -796,10 +828,12 @@ describe('permission mode', () => {
   });
 
   it('every mode request is answered once with its ack, a refused one too', async () => {
+    const printed = quiet();
     const { events, make } = setup(manual(async () => { throw new Error('nope'); }));
     const s = await make();
     await s.setMode('plan', 'm2');
     expect(events.filter((e) => e.kind === 'mode').at(-1)).toEqual({ kind: 'mode', mode: 'auto', ack: 'm2' });
+    expect(printed()).toEqual(['[mode] nope']);
   });
 
   it('the echo of our own change (same mode in a later status) gives one emit', async () => {
@@ -984,6 +1018,7 @@ describe('switch', () => {
   });
 
   it('a history read that hangs times out: reported as a switch error, empty replay, switching released', async () => {
+    const printed = quiet();
     const dirB = fs.realpathSync.native(mkExtra('nb-switch-h-'));
     const sid = '55555555-5555-4555-8555-555555555555';
     const backend = fakeBackend([{ text: 'x' }], { sessions: [{ id: sid, cwd: dirB, history: [{ role: 'user', text: 'old' }] }] });
@@ -997,6 +1032,7 @@ describe('switch', () => {
     expect(events.some((e) => e.kind === 'user')).toBe(false);
     s.close();
     fs.rmSync(dirB, { recursive: true, force: true });
+    expect(printed()).toEqual(['[switch] transcript read timed out']);
   });
 
   describe('fork', () => {
@@ -1192,6 +1228,7 @@ describe('a turn the agent starts itself (#102)', () => {
   });
 
   it('a crash in that turn ends it', async () => {
+    const printed = quiet();
     const { push, crash, events, s } = await idleSession();
     push(said('m1', 'woke'));
     await until(() => agentOf(events, 'message').length === 1);
@@ -1199,9 +1236,11 @@ describe('a turn the agent starts itself (#102)', () => {
     await until(() => agentOf(events, 'turn-end').length === 2);
     expect(s.busy()).toBe(false);
     expect((await feedOf(events)).busy).toBe(false);
+    expect(printed()).toEqual(['[agent] dead']);
   });
 
   it('a crash stops the dead agent\'s running tasks', async () => {
+    const printed = quiet();
     const { push, crash, events, hub } = await idleSession();
     push({ type: 'system', subtype: 'task_started', task_id: 'bash1', task_type: 'local_bash', description: 'sleep 25', is_backgrounded: true });
     await until(() => agentOf(events, 'task').length === 1);
@@ -1210,11 +1249,13 @@ describe('a turn the agent starts itself (#102)', () => {
     await until(() => agentOf(events, 'turn-end').length === 2);
     expect(agentOf(events, 'task').at(-1)!.e).toEqual({ t: 'task', id: 'bash1', phase: 'done', status: 'stopped' });
     expect(hub.tasksRunning()).toBe(0);
+    expect(printed()).toEqual(['[agent] dead']);
   });
 });
 
 describe('backend warning', () => {
   it('is a server-error with its `where`, once per server, at the first send', async () => {
+    const printed = quiet();
     const b = Object.assign(fakeBackend([{ text: 'a' }, { text: 'b' }]), { warning: () => ({ where: 'git-bash', message: 'no bash' }) });
     const { events, make } = setup(b);
     const s = await make();
@@ -1225,5 +1266,6 @@ describe('backend warning', () => {
     await until(() => agentOf(events, 'turn-end').length === 2);
     expect(events.filter((e) => e.kind === 'server-error')).toEqual([{ kind: 'server-error', where: 'git-bash', message: 'no bash' }]);
     s.close();
+    expect(printed()).toEqual(['[git-bash] no bash']);
   });
 });

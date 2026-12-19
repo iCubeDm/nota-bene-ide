@@ -13,6 +13,7 @@ import type { UpdateStatus } from '@nota-bene/shared';
 import type { Updater } from './updater.ts';
 import { CLEAN_MIN_AGE_MS, CONTROL_HEADER, cleanAttachments, cleanCandidates, cleanStaleArchives, controlToken, describeVersion, dirSize, staleArchives, systemRoutes } from './system.ts';
 import { serverStateDir, stateBaseDir } from './state.ts';
+import { quiet } from './quiet.ts';
 
 let home: string;
 let dist: string;
@@ -527,10 +528,12 @@ describe('app icon routes', () => {
   });
 
   it('a platform without one: can is false and install is a 409; a failed install is a 500', async () => {
+    const printed = quiet();
     const url = await serve({ path: () => null, installed: () => false, install: () => { throw new Error('no app icon on aix'); } });
     expect(await (await fetch(url)).json()).toEqual({ can: false, installed: false });
     expect((await fetch(`${url}/install`, { method: 'POST' })).status).toBe(409);
     const broken = await serve({ path: () => '/apps/Nota Bene.app', installed: () => false, install: () => { throw new Error('disk full'); } });
     expect((await fetch(`${broken}/install`, { method: 'POST' })).status).toBe(500);
+    expect(printed()).toEqual(['[/system/shortcut/install] disk full']);
   });
 });

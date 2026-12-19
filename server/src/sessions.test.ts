@@ -8,6 +8,7 @@ import { EventHub } from './hub.ts';
 import { PALETTE, ProfileStore } from './profiles.ts';
 import { archiveRoute, deleteRoute, listSessionsView, renameRoute, seenRoute, titleOf } from './sessions.ts';
 import { wirePath } from './wirePath.ts';
+import { quiet } from './quiet.ts';
 
 let dir: string;
 beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nb-sessions-')); });
@@ -144,8 +145,10 @@ describe('POST /sessions/rename', () => {
   });
 
   it('refuses a GET, and says 500 when the agent refuses', async () => {
+    const printed = quiet();
     expect(await call(async () => {}, '', 'GET')).toBe(405);
     expect(await call(async () => { throw new Error('no'); }, JSON.stringify({ id: ID, title: 'a' }))).toBe(500);
+    expect(printed()).toEqual(['[sessions/rename] no']);
   });
 });
 
@@ -250,11 +253,13 @@ describe('POST /sessions/delete', () => {
   });
 
   it('refuses a bad id; says 500 with the agent\'s words when it refuses, and keeps its own data', async () => {
+    const printed = quiet();
     const remove = vi.fn(async () => {});
     expect((await post(route({ remove }), JSON.stringify({ id: '../x' }))).status).toBe(400);
     expect(remove).not.toHaveBeenCalled();
     const forget = vi.fn();
     expect(await post(route({ remove: async () => { throw new Error('disk busy'); }, forget }), JSON.stringify({ id: ID }))).toEqual({ status: 500, text: 'disk busy' });
     expect(forget).not.toHaveBeenCalled();
+    expect(printed()).toEqual(['[sessions/delete] disk busy']);
   });
 });

@@ -10,6 +10,7 @@ import { createSessionManager } from '../session.ts';
 import { VoiceIndex } from '../voice/index.ts';
 import { AttachmentStore } from '../attachments.ts';
 import { VoiceBusy, VoiceFailure } from '../voice/transcribe.ts';
+import { quiet } from '../quiet.ts';
 
 let home: string;
 const prevHome = process.env.NOTA_BENE_HOME;
@@ -190,6 +191,7 @@ describe('voice messages', () => {
   });
 
   it('silence is the error empty; any other failure is failed', async () => {
+    const printed = quiet();
     const empty = setup({ speech: async () => '  ' });
     const s = await empty.make();
     s.send({ id: 'v1', text: '', voice, lang: 'en' });
@@ -200,6 +202,7 @@ describe('voice messages', () => {
     b.send({ id: 'v2', text: '', voice, lang: 'en' });
     await until(() => broken.events.some((e) => e.kind === 'voice-text'));
     expect(broken.events.find((e) => e.kind === 'voice-text')).toMatchObject({ error: 'failed' });
+    expect(printed()).toEqual(['[voice] worker died']);
   });
 
   it('a restart while it transcribes drops it: no hand-over, no voice-text in the new feed', async () => {

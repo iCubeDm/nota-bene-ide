@@ -9,6 +9,7 @@ import { EventHub } from '../hub.ts';
 import type { CutExporter } from './exporter.ts';
 import { CutError } from './ffmpeg.ts';
 import { cutRoutes } from './routes.ts';
+import { quiet } from '../quiet.ts';
 
 let root: string;
 let server: http.Server | undefined;
@@ -75,6 +76,7 @@ describe('cut export routes', () => {
   });
 
   it('a POST body over the cap is 413; an unexpected failure is 500 with the code internal and the message as detail', async () => {
+    const printed = quiet();
     const base = await serve(fake());
     const big = await fetch(`${base}/cut/export`, { method: 'POST', body: JSON.stringify({ path: 'a.nbcut.json', mode: 'mp4', pad: 'x'.repeat(100_000) }) });
     expect(big.status).toBe(413);
@@ -84,6 +86,7 @@ describe('cut export routes', () => {
     const r = await post(broken, '/cut/export', { path: 'a.nbcut.json', mode: 'mp4' });
     expect(r.status).toBe(500);
     expect(await r.json()).toEqual({ error: 'internal', detail: 'disk on fire' });
+    expect(printed()).toEqual(['[/cut/export] disk on fire']);
   });
 
   it('POST /cut/export/cancel: 200 when one ran, 404 when none', async () => {

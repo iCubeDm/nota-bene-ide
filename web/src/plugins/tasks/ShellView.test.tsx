@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ClientMessage, ServerEvent, TaskOutputView, WireAgentEvent } from '@nota-bene/shared';
 import { setLang } from '@/core/i18n/index.ts';
 import { serverEvent } from '@/core/store/store.ts';
-import { makeStore } from '@/core/testing';
+import { makeStore, noPrompts } from '@/core/testing';
 import { tabsKey } from '@/core/tabs/slice.ts';
 import { SHELL_POLL_MS, ShellView, type ShellTab } from './ShellView.tsx';
 
@@ -22,7 +22,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   urls = [];
   answer = () => json(view());
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.startsWith('/task-output') ? (urls.push(url), answer()) : new Response('', { status: 404 }))));
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.startsWith('/prompts') ? noPrompts() : url.startsWith('/task-output') ? (urls.push(url), answer()) : new Response('', { status: 404 }))));
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 

@@ -21,6 +21,7 @@ import { Phone } from './testPhone.ts';
 import { launchServer } from '../testing.ts';
 import { ProfileStore } from '../profiles.ts';
 import { forgetRecent, readRecent, recordRecent } from '../recent.ts';
+import { quiet } from '../quiet.ts';
 
 let tmp: string;
 const prevHome = process.env.NOTA_BENE_HOME;
@@ -504,6 +505,7 @@ describe('recent folders (issue 750)', () => {
   };
 
   it('the host stream lists the recent folders with no window: newest first, one per folder, none hidden, never home or a root', async () => {
+    const printed = quiet();
     await window();
     const other = dir('other'), old = dir('old'), gone = dir('gone');
     recordRecent(base(), other, 'claude', 500);
@@ -523,6 +525,7 @@ describe('recent folders (issue 750)', () => {
       { root: other, provider: 'codex', at: 2000, icon: null, profile: MAIN_TAG },
       { root: old, provider: 'claude', at: 1000, icon: null, profile: MAIN_TAG },
     ]);
+    expect(printed()).toEqual(['[server] fetch failed']);
   });
 
   it('issue 776: a recent folder of another profile is listed with that profile', async () => {

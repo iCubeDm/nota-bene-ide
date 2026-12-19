@@ -3,6 +3,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { quiet } from '../quiet.ts';
 import { fakeBackend } from '../agent/fake.ts';
 import { verifiedBearer } from '../auth.ts';
 import { launchServer } from '../testing.ts';
@@ -22,6 +23,8 @@ let relay: TestRelay;
 let tmp: string;
 const prevHome = process.env.NOTA_BENE_HOME;
 const closers: (() => Promise<void> | void)[] = [];
+/** The connector's own log (online, offline, paired, ...): what these tests make it say, kept out of the output. */
+let logged: () => string[];
 
 beforeAll(async () => {
   relay = await startRelay();
@@ -34,9 +37,11 @@ beforeEach(() => {
   for (const d of ['dist', 'proj']) fs.mkdirSync(path.join(tmp, d));
   fs.writeFileSync(path.join(tmp, 'dist', 'index.html'), '<h1>shell</h1>');
   process.env.NOTA_BENE_HOME = path.join(tmp, 'h');
+  logged = quiet('log');
 });
 afterEach(async () => {
   while (closers.length) await closers.pop()!();
+  expect(logged().filter((l) => !l.startsWith('remote: '))).toEqual([]);
   vi.restoreAllMocks();
   if (prevHome === undefined) delete process.env.NOTA_BENE_HOME; else process.env.NOTA_BENE_HOME = prevHome;
   fs.rmSync(tmp, { recursive: true, force: true });
