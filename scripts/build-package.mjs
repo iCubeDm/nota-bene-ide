@@ -58,6 +58,7 @@ export function packageJson() {
  * Makes `out` an empty directory. A missing or empty one is fine; a non-empty one must be a previous build of this package
  * (its package.json names PACKAGE_NAME) and goes to the Trash (the Recycle Bin on Windows), never rmSync; anything else is
  * refused, so a wrong --out can never wipe a checkout or a home directory.
+ * @param {string} out
  */
 export function prepareOut(out) {
   if (fs.existsSync(out)) {
@@ -76,6 +77,7 @@ export function prepareOut(out) {
 /**
  * Moves `dir` to the Trash. macOS and Linux: the `trash` command. Windows has none: Windows PowerShell (always there) sends it
  * to the Recycle Bin through .NET's FileSystem.DeleteDirectory, the path passed in the environment so nothing is quoted.
+ * @param {string} dir
  */
 function toTrash(dir) {
   if (process.platform !== 'win32') return { ...spawnSync('trash', [dir], { stdio: 'pipe' }), tool: 'trash' };
@@ -88,6 +90,7 @@ export async function buildPackage({ out = path.join(ROOT, 'pkg'), skipWeb = fal
   prepareOut(out);
 
   const external = Object.keys(runtimeDependencies());
+  /** @type {import('esbuild').BuildOptions} */
   const common = { bundle: true, platform: 'node', format: 'esm', target: 'node22', external, logLevel: 'warning', legalComments: 'none' };
   await build({ ...common, entryPoints: [path.join(ROOT, 'server/src/main.ts')], outfile: path.join(out, 'server/src/main.js') });
   await build({ ...common, entryPoints: [path.join(ROOT, 'server/src/remote/cli.ts')], outfile: path.join(out, 'server/src/remote/cli.js') });
