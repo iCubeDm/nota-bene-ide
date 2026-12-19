@@ -544,6 +544,17 @@ describe('nota-bene launcher', () => {
     expect(r.stderr.match(/waiting for a rebuild/g)).toHaveLength(1);
   }, 20000);
 
+  it('an entry from before the last boot is no restart, whatever process has its launcher pid now: a launch starts a server at once', async () => {
+    const other = spawn('sleep', ['60'], { detached: true, stdio: 'ignore' }); // an unrelated live process on the launcher's pid
+    groups.add(other.pid!);
+    fs.mkdirSync(path.join(home, 'windows'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'windows', '4793.json'), JSON.stringify({ root: path.join(tmp, 'gone'), pid: deadPid(), launcherPid: other.pid, startedAt: Date.now() - os.uptime() * 1000 - 60_000, building: true }));
+    const r = launch(['--detach'], { NOTA_BENE_REBUILD_WAIT_MAX_MS: '3000' });
+    expect(await r.exited, r.err()).toBe(0);
+    expect(r.out()).toMatch(/^opened /);
+    expect(r.err()).not.toMatch(/waiting for a rebuild/);
+  }, 30000);
+
   it('a relaunch that finds its port taken gives up at once, not after 5 crashes', async () => {
     const r = launch(['--port', '4793'], { NOTA_BENE_TEST_CRASH_PAUSE_MS: '1000' });
     const first = await waitFor(() => windows()['4793']);
