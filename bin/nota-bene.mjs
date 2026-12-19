@@ -352,13 +352,13 @@ export const buildLock = (/** @type {string} */ repo) =>
 const pause = (/** @type {number} */ ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 /**
- * One try at the build lock (tryLock, as the launch lock): 'got', 'held', or 'none' when the lock cannot be made at all.
+ * One try at the build lock (tryLock, as the launch lock): its release, 'held', or 'none' when the lock cannot be made at all.
  * A lock whose owner is dead (a SIGKILLed launcher) is broken at once.
  * @param {string} lock
  */
 function tryBuildLock(lock) {
   try {
-    return tryLock(lock, undefined, olderThan(LOCK_STALE_MS)) ? 'got' : 'held';
+    return tryLock(lock, undefined, olderThan(LOCK_STALE_MS)) ?? 'held';
   } catch {
     return 'none';
   }
@@ -377,11 +377,11 @@ function tryBuildLock(lock) {
 export function ensureBuild(repo, env = process.env, stdio = 'inherit', lockWaitMs = 60_000) {
   if (!needsBuild(repo)) return '';
   const lock = buildLock(repo);
-  let locked = false;
+  let release = () => {};
   const end = Date.now() + lockWaitMs;
   for (;;) {
     const got = tryBuildLock(lock);
-    if (got === 'got') locked = true;
+    if (typeof got === 'function') release = got;
     if (got !== 'held') break; // cannot lock at all: build unguarded
     if (Date.now() >= end) break;
     pause(250);
@@ -402,7 +402,7 @@ export function ensureBuild(repo, env = process.env, stdio = 'inherit', lockWait
     stampBuild(repo, started);
     return output;
   } finally {
-    if (locked) fs.rmSync(lock, { recursive: true, force: true });
+    release();
   }
 }
 
@@ -444,11 +444,11 @@ export function ensureBuildAsync(repo, env = process.env, stdio = 'inherit', loc
   const run = async () => {
     if (!needsBuild(repo)) return;
     const lock = buildLock(repo);
-    let locked = false;
+    let release = () => {};
     const end = Date.now() + lockWaitMs;
     for (;;) {
       const got = tryBuildLock(lock);
-      if (got === 'got') locked = true;
+      if (typeof got === 'function') release = got;
       if (got !== 'held') break;
       if (Date.now() >= end) break;
       await sleep(250);
@@ -479,7 +479,7 @@ export function ensureBuildAsync(repo, env = process.env, stdio = 'inherit', loc
       stampBuild(repo, started);
     } finally {
       child = null;
-      if (locked) fs.rmSync(lock, { recursive: true, force: true });
+      release();
     }
   };
   return { done: run(), abort };

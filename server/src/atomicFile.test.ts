@@ -137,6 +137,24 @@ describe('createOnce', () => {
     });
   }
 
+  it('Windows: without hard links, anything already there (a dangling symlink too) is refused before the O_EXCL open', () => {
+    const file = path.join(dir, 'w');
+    fs.symlinkSync(path.join(dir, 'target'), file);
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    const spy = noLinks('ENOTSUP');
+    const open = vi.spyOn(fs, 'openSync');
+    try {
+      expect(createOnce(file, 'x')).toBe(false);
+      expect(open.mock.calls.filter(([p]) => p === file)).toEqual([]); // CREATE_NEW there would make the target
+    } finally {
+      Object.defineProperty(process, 'platform', platform);
+      spy.mockRestore();
+      open.mockRestore();
+    }
+    expect(fs.existsSync(path.join(dir, 'target'))).toBe(false);
+  });
+
   it.each([0, 1])('a failed write (%i writes in) leaves no file behind, and an error other than "it is there" is thrown', (ok) => {
     const file = path.join(dir, 'f');
     const spy = noLinks('ENOTSUP');
@@ -224,6 +242,22 @@ describe('tryLock', () => {
     age(lock(), 61_000);
     expect(tryLock(lock(), 'a', olderThan(60_000))).toBeTypeOf('function');
     expect(fs.readFileSync(lock(), 'utf8')).toBe('a');
+  });
+
+  it('an older launcher\'s directory lock of a dead owner is broken at once', async () => {
+    fs.mkdirSync(lock());
+    fs.writeFileSync(path.join(lock(), 'pid'), String(await deadPid()));
+    expect(tryLock(lock(), 'a', olderThan(60_000))).toBeTypeOf('function');
+  });
+
+  it('breaking never removes a directory lock that holds another pid than the one judged', () => {
+    fs.mkdirSync(lock());
+    fs.writeFileSync(path.join(lock(), 'pid'), String(process.ppid)); // recreated by a live older launcher
+    expect(breakLock(lock(), null)).toBe(false);
+    expect(breakLock(lock(), '999999')).toBe(false);
+    expect(fs.readFileSync(path.join(lock(), 'pid'), 'utf8')).toBe(String(process.ppid));
+    expect(breakLock(lock(), String(process.ppid))).toBe(true);
+    expect(fs.existsSync(lock())).toBe(false);
   });
 
   it('a judge of its own decides what is stale', () => {

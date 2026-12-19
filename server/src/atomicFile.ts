@@ -92,16 +92,22 @@ export function settled<T>(file: string, read: () => T): T {
 }
 
 const token = (): string => `${process.pid} ${randomBytes(8).toString('hex')}`;
+/** What a lock holds; a directory is an older launcher's lock, and holds what its `pid` file does ('' before it is written). */
 const readText = (file: string): string | null => {
-  try { return fs.readFileSync(file, 'utf8'); } catch { return null; }
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'EISDIR') return null;
+    try { return fs.readFileSync(path.join(file, 'pid'), 'utf8'); } catch { return ''; }
+  }
 };
 
-/** Whether a lock holding `text` (null: not a readable file), `ageMs` old, is left by a holder that is gone or hung. */
+/** Whether a lock holding `text` (null: unreadable), `ageMs` old, is left by a holder that is gone or hung. */
 export type Stale = (text: string | null, ageMs: number) => boolean;
 
 /**
  * Stale: the pid its text starts with is dead, or it is older than `ms` either way (a clock that jumped). One with no pid
- * (empty: being written; garbled; a directory, an older launcher's lock) is judged by its age alone.
+ * (empty: being written; garbled) is judged by its age alone.
  */
 export const olderThan = (ms: number): Stale => (text, ageMs) => {
   if (Math.abs(ageMs) > ms) return true;

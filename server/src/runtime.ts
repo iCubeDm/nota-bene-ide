@@ -94,9 +94,10 @@ function takeLock(version: string): boolean {
 /** The same lock at any path (the Whisper installer has its own): stale by readLock, so a live holder keeps it however long. */
 export function takeLockFile(file: string, version: string): boolean {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  // gone meanwhile counts as stale: the break finds nothing to remove, and the next try takes it
   return tryLock(file, JSON.stringify({ version, pid: process.pid }), () => {
     const l = readLock(file);
-    return l === null || l === 'stale';
+    return l === 'stale' || (l === null && !fs.existsSync(file));
   }) !== null;
 }
 

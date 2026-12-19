@@ -1140,6 +1140,19 @@ describe('web/dist freshness', () => {
       fs.rmSync(lock, { recursive: true, force: true });
     }
   });
+
+  it.each([false, true])('a build lock taken over during the build is not removed by its first owner (async: %s)', async (async) => {
+    const r = repo();
+    const lock = buildLock(r);
+    const env = { ...process.env, NOTA_BENE_BUILD_CMD: `printf theirs > '${lock}'` };
+    try {
+      if (async) await ensureBuildAsync(r, env, 'ignore', 300).done;
+      else ensureBuild(r, env, 'ignore', 300);
+      expect(fs.readFileSync(lock, 'utf8')).toBe('theirs');
+    } finally {
+      fs.rmSync(lock, { force: true });
+    }
+  });
 });
 
 describe('a build lock of a dead owner (gh-275)', () => {
