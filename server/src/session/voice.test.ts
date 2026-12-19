@@ -31,6 +31,7 @@ async function until(cond: () => boolean, ms = 2000): Promise<void> {
   }
 }
 
+/** `speech` may answer the text alone: it is then in the language asked, as a transcript made without detection is. */
 function setup(o: { speech: (id: string, lang: string, alive: () => boolean, detect: boolean) => Promise<string | { text: string; lang: string }>; history?: ServerEvent[]; onInterrupt?: () => void; onSend?: () => void }) {
   const got: { uuid: string; text: string; priority?: string }[] = [];
   const backend: AgentBackend = {
@@ -45,7 +46,11 @@ function setup(o: { speech: (id: string, lang: string, alive: () => boolean, det
   const events: ServerEvent[] = [];
   hub.attach({ send: (d) => { const e = JSON.parse(d) as ServerEvent; if (e.kind !== 'replay') events.push(e); } });
   const voices = new VoiceIndex({ file: path.join(home, 'voice.jsonl') });
-  const make = (resume?: string, extra: Record<string, unknown> = {}) => createSessionManager({ ...extra, hub, backend, cwd: home, resume, voices, speech: o.speech, closeTimeoutMs: 50, interruptTimeoutMs: 50 });
+  const speech = async (id: string, lang: string, alive: () => boolean, detect: boolean) => {
+    const said = await o.speech(id, lang, alive, detect);
+    return typeof said === 'string' ? { text: said, lang } : said;
+  };
+  const make = (resume?: string, extra: Record<string, unknown> = {}) => createSessionManager({ ...extra, hub, backend, cwd: home, resume, voices, speech, closeTimeoutMs: 50, interruptTimeoutMs: 50 });
   return { got, events, make, voices, hub };
 }
 
@@ -98,9 +103,9 @@ describe('voice messages', () => {
     expect(voices.langOf('v1')).toBe('fr');
   });
 
-  it('a send without detect asks for none; a speech that names no language leaves the hint', async () => {
+  it('a send without detect asks for none; its text is in the language asked', async () => {
     const asked: boolean[] = [];
-    const { got, events, make } = setup({ speech: async (_id, _lang, _alive, detect) => { asked.push(detect); return 'hello'; } });
+    const { got, events, make } = setup({ speech: async (_id, lang, _alive, detect) => { asked.push(detect); return { text: 'hello', lang }; } });
     const s = await make();
     s.send({ id: 'v1', text: '', voice, lang: 'ru' });
     await until(() => got.length === 1);

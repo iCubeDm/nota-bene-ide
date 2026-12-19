@@ -7,11 +7,31 @@ import type { Cut, ExportJob } from '@nota-bene/shared/cut';
 import { CutExporter } from './exporter.ts';
 import { CutError, findFfmpeg } from './ffmpeg.ts';
 
-// A stand-in for ffmpeg: it logs its argv and acts on the first input's text. OK writes the output after reporting
-// progress; FAIL prints to stderr and exits 1; HANG reports half the length and never ends.
+// A stand-in for ffmpeg. Asked its version it answers the file `version` beside it (none: an unknown build) and logs the ask.
+// Asked a source's streams (no -progress) it names a picture and sound (AUDIO: sound only; BIG: a 1080p picture at 60 fps),
+// logging the ask beside the source; GATE waits for a file `go` there first. An export logs its argv and acts on the first
+// input's text: OK writes the output after reporting progress; FAIL prints to stderr and exits 1; HANG reports half the
+// length and never ends.
 const FAKE = `#!/usr/bin/env node
 const fs = require('fs'); const path = require('path');
 const a = process.argv.slice(2);
+if (a[0] === '-version') {
+  fs.appendFileSync(path.join(__dirname, 'versions.log'), 'x');
+  try { process.stdout.write(fs.readFileSync(path.join(__dirname, 'version'), 'utf8')); } catch {}
+  process.exit(0);
+}
+if (!a.includes('-progress')) {
+  const src = a[a.indexOf('-i') + 1];
+  const text = fs.readFileSync(src, 'utf8');
+  fs.appendFileSync(path.join(path.dirname(src), 'probes.log'), src + '\\n');
+  const answer = () => {
+    process.stderr.write((text.includes('AUDIO') ? '' : '  Stream #0:0: Video: h264' + (text.includes('BIG') ? ', yuv420p, 1920x1080, 60 fps' : '') + '\\n') + '  Stream #0:1: Audio: aac\\n');
+    process.exit(1);
+  };
+  if (!text.includes('GATE')) answer();
+  else setInterval(() => { if (fs.existsSync(path.join(path.dirname(src), 'go'))) answer(); }, 10);
+  return;
+}
 fs.appendFileSync(path.join(__dirname, 'spawns.log'), JSON.stringify({ argv: a, env: Object.keys(process.env), pid: process.pid }) + '\\n');
 const body = fs.readFileSync(a[a.indexOf('-i') + 1], 'utf8');
 const out = a[a.length - 1];
@@ -37,7 +57,7 @@ const until = async (cond: () => boolean, ms = 5000) => {
   }
 };
 const make = (o: Partial<ConstructorParameters<typeof CutExporter>[0]> = {}) => {
-  const e = new CutExporter({ root: () => root, ffmpeg: () => fake, probe: async () => ({ video: true, audio: true }), version: async () => null, ...o });
+  const e = new CutExporter({ root: () => root, ffmpeg: () => fake, ...o });
   exporters.push(e);
   return e;
 };
@@ -74,7 +94,10 @@ beforeEach(() => {
   fs.mkdirSync(root);
   media('a.mp4', 'OK');
 });
-afterEach(() => { while (exporters.length) exporters.pop()!.dispose(); });
+afterEach(() => {
+  while (exporters.length) exporters.pop()!.dispose();
+  vi.restoreAllMocks();
+});
 
 describe('CutExporter', () => {
   it('runs ffmpeg with an argument list, reports progress, writes exports/<name>.mp4 through a temp file', async () => {
@@ -111,7 +134,9 @@ describe('CutExporter', () => {
   it('one running export per edit; cancel kills only its child, leaves no file and allows a new start', async () => {
     media('a.mp4', 'HANG');
     // a slow removal: the job is cancelled only once the temp file is gone (issue 550)
-    const e = make({ rm: async (f) => { await new Promise((r) => setTimeout(r, 50)); fs.rmSync(f, { force: true }); } });
+    const rm = fs.promises.rm;
+    vi.spyOn(fs.promises, 'rm').mockImplementation(async (f, o) => { await new Promise((r) => setTimeout(r, 50)); return rm(f, o); });
+    const e = make();
     const rel = edit('x.nbcut.json');
     await e.start(rel, 'mp4');
     expect(await refusal(e.start(rel, 'wav'))).toMatchObject({ status: 409, code: 'running' });
@@ -155,22 +180,20 @@ describe('CutExporter', () => {
   });
 
   it('sources are probed at most 4 at a time; a video file without a picture stream is told to be no picture', async () => {
-    let now = 0;
-    let most = 0;
-    const probe = async (_ff: string, file: string) => {
-      most = Math.max(most, ++now);
-      await new Promise((r) => setTimeout(r, 20));
-      now--;
-      return { video: !file.endsWith('voice.mp4'), audio: true };
-    };
-    for (let i = 0; i < 9; i++) media(`s${i}.mp4`, 'OK');
-    media('voice.mp4', 'OK');
-    const e = make({ probe });
+    for (let i = 0; i < 9; i++) media(`s${i}.mp4`, 'OK GATE');
+    media('voice.mp4', 'OK GATE AUDIO');
+    const probes = () => { try { return fs.readFileSync(path.join(root, 'media', 'probes.log'), 'utf8').split('\n').filter(Boolean); } catch { return []; } };
+    const e = make();
     const rel = edit('x.nbcut.json', 'media/voice.mp4', (c) => {
       for (let i = 0; i < 9; i++) c.clips.push({ id: `c${i}`, track: 'v', src: `media/s${i}.mp4`, at: 2 + i, out: 1 });
     });
-    await e.start(rel, 'mp4');
-    expect(most).toBe(4);
+    const started = e.start(rel, 'mp4');
+    await until(() => probes().length === 4);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(probes()).toHaveLength(4); // the others wait for one of these to answer
+    fs.writeFileSync(path.join(root, 'media', 'go'), '');
+    await started;
+    expect(probes()).toHaveLength(10);
     await until(() => e.job(rel)?.phase !== 'running');
     const g = spawns().at(-1)!.argv;
     const graph = g[g.indexOf('-filter_complex') + 1]!;
@@ -184,14 +207,12 @@ describe('CutExporter', () => {
     media('a.mp4', 'HANG');
     const removed: { file: string; alive: boolean }[] = [];
     let pid = 0;
-    const warn = vi.fn();
-    const e = make({
-      rm: (file: string) => {
-        removed.push({ file, alive: alive(pid) });
-        throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
-      },
-      warn,
+    vi.spyOn(fs.promises, 'rm').mockImplementation(async (file) => {
+      removed.push({ file: String(file), alive: alive(pid) });
+      throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
     });
+    const warn = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const e = make();
     await e.start(edit('x.nbcut.json'), 'mp4');
     await until(() => spawns().length > 0 && fs.readdirSync(path.join(root, 'exports')).length > 0);
     pid = spawns().at(-1)!.pid;
@@ -201,6 +222,7 @@ describe('CutExporter', () => {
     expect(removed[0]!.alive).toBe(false);
     expect(removed[0]!.file).toMatch(/\.part$/);
     await until(() => warn.mock.calls.length === 1);
+    expect(warn).toHaveBeenCalledWith('[cut-export]', expect.objectContaining({ code: 'EBUSY' }));
     expect(e.job('x.nbcut.json')?.phase).toBe('cancelled');
   });
 
@@ -244,21 +266,27 @@ describe('CutExporter', () => {
   it('an ffmpeg older than 4.4 is unusable, with its version; a newer one or an unknown build is usable', async () => {
     // issue 468: the version is asked in the background, once per binary; while it is unknown the state is ok (nothing
     // waits on a tab's hello), and an export waits for the answer
-    let answer!: (v: string | null) => void;
-    let asked = 0;
-    const e = make({ version: () => { asked++; return new Promise((r) => { answer = r; }); } });
+    const ffmpegOf = (version: string) => {
+      const bin = path.join(dir, `v${++n}`, 'ffmpeg');
+      fs.mkdirSync(path.dirname(bin));
+      fs.writeFileSync(bin, FAKE, { mode: 0o755 });
+      fs.writeFileSync(path.join(path.dirname(bin), 'version'), `ffmpeg version ${version} Copyright (c) the FFmpeg developers\n`);
+      return bin;
+    };
+    const old = ffmpegOf('4.3.2');
+    const e = make({ ffmpeg: () => old });
     expect(e.ffmpegState()).toEqual({ ok: true });
-    const started = refusal(e.start(edit('x.nbcut.json'), 'mp4'));
-    answer('4.3.2');
-    expect(await started).toMatchObject({ status: 501, code: 'old-ffmpeg', detail: '4.3.2' });
+    expect(await refusal(e.start(edit('x.nbcut.json'), 'mp4'))).toMatchObject({ status: 501, code: 'old-ffmpeg', detail: '4.3.2' });
     expect(e.ffmpegState()).toEqual({ ok: false, reason: 'old-ffmpeg', version: '4.3.2' });
     expect(e.available()).toBe(false);
-    expect(asked).toBe(1);
-    const newer = make({ version: async () => '4.4' });
-    newer.ffmpegState();
-    await Promise.resolve();
-    expect(newer.ffmpegState()).toEqual({ ok: true });
-    expect(make({ version: async () => null }).available()).toBe(true);
+    expect(fs.readFileSync(path.join(path.dirname(old), 'versions.log'), 'utf8')).toBe('x');
+    const newer = ffmpegOf('4.4');
+    const f = make({ ffmpeg: () => newer });
+    await f.start(edit('y.nbcut.json'), 'mp4');
+    expect(f.ffmpegState()).toEqual({ ok: true });
+    const unknown = make(); // a build that names no release
+    await unknown.start(edit('z.nbcut.json'), 'mp4');
+    expect(unknown.available()).toBe(true);
     expect(make({ ffmpeg: () => null }).ffmpegState()).toEqual({ ok: false, reason: 'no-ffmpeg' });
   });
 
@@ -306,7 +334,8 @@ describe('CutExporter', () => {
   });
 
   it('a reversed part too long to hold in memory is refused before ffmpeg runs (issue 492)', async () => {
-    const e = make({ probe: async () => ({ video: true, audio: true, width: 1920, height: 1080, fps: 60 }) });
+    media('a.mp4', 'BIG');
+    const e = make();
     const r = await refusal(e.start(edit('long.nbcut.json', 'media/a.mp4', (c) => { c.width = 1920; c.height = 1080; c.clips[0] = { ...c.clips[0]!, out: 600, reverse: true }; }), 'mp4'));
     expect(r).toMatchObject({ status: 422, code: 'too-long', detail: 'c' });
     expect(spawns().filter((s) => s.argv.includes('long.mp4') || s.argv.some((a) => a.includes('long.mp4')))).toHaveLength(0);
@@ -359,7 +388,7 @@ describe.skipIf(!real || !fs.existsSync(ffprobe ?? ''))('a real export through f
       ],
     };
     fs.writeFileSync(path.join(root, 'demo.nbcut.json'), JSON.stringify(c));
-    const e = make({ ffmpeg: () => real, probe: undefined });
+    const e = make({ ffmpeg: () => real });
     await e.start('demo.nbcut.json', 'mp4');
     await until(() => e.job('demo.nbcut.json')?.phase !== 'running', 60_000);
     expect(e.job('demo.nbcut.json')).toMatchObject({ phase: 'done', progress: 1 });
@@ -411,7 +440,7 @@ describe.skipIf(!real || !fs.existsSync(ffprobe ?? ''))('a real export through f
       ],
     };
     fs.writeFileSync(path.join(root, 'look.nbcut.json'), JSON.stringify(c));
-    const e = make({ ffmpeg: () => real, probe: undefined, version: undefined });
+    const e = make({ ffmpeg: () => real });
     await e.start('look.nbcut.json', 'mp4');
     await until(() => e.job('look.nbcut.json')?.phase !== 'running', 60_000);
     expect(e.job('look.nbcut.json')).toMatchObject({ phase: 'done' });
@@ -448,7 +477,7 @@ describe.skipIf(!real || !fs.existsSync(ffprobe ?? ''))('a real export through f
         { id: 'r', track: 'v2', src: 'media/red.png', at: 1, dur: 1, fadeIn: 1 },
       ],
     } satisfies Cut));
-    const e = make({ ffmpeg: () => real, probe: undefined, version: undefined });
+    const e = make({ ffmpeg: () => real });
     await e.start('fade.nbcut.json', 'mp4');
     await until(() => e.job('fade.nbcut.json')?.phase !== 'running', 60_000);
     expect(e.job('fade.nbcut.json')).toMatchObject({ phase: 'done' });
@@ -480,7 +509,7 @@ describe.skipIf(!real || !fs.existsSync(ffprobe ?? ''))('a real export through f
         stills.push('media/red.webp');
       } catch { /* nor WebP */ }
     }
-    const e = make({ ffmpeg: () => real, probe: undefined, version: undefined });
+    const e = make({ ffmpeg: () => real });
     for (const src of stills) {
       const name = `still-${path.extname(src).slice(1)}`;
       fs.writeFileSync(path.join(root, `${name}.nbcut.json`), JSON.stringify({
