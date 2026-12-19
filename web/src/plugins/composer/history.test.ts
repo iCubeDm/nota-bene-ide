@@ -124,6 +124,22 @@ it('a `! cmd` is recorded on shell-start, src shell, and not when refused', asyn
   expect(posts[0]!.body).toMatchObject({ id, src: 'shell' });
 });
 
+it('a refusal of an earlier `! cmd` leaves the later one waiting: an update still waits for it, and its start is recorded', async () => {
+  const { store, feed, sent } = setup();
+  feed(session('s1'));
+  const run = (draft: string) => {
+    act(() => void store.dispatch(setDraft(draft)));
+    act(() => void store.dispatch(sendBatch(false)));
+    return (sent.filter((m) => m.type === 'shell-run').at(-1) as { id: string }).id;
+  };
+  const a = run('! ls'), b = run('! pwd');
+  feed({ kind: 'shell-refused', id: a, reason: 'switching' });
+  expect(composerPlugin.pause!(store.getState(), { draft: false })).toBe(false);
+  feed({ kind: 'shell-start', id: b, cmd: 'pwd', ts: 1 });
+  await flush();
+  expect(items(store)).toEqual([b]);
+});
+
 it('a live voice transcript is recorded as voice; an empty one or a replayed one is not', async () => {
   const { store, feed } = setup();
   feed(session('s1'));
