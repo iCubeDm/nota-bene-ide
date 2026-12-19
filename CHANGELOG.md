@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A tag named like a branch no longer hides the branch in Changes.** With a tag `main` beside the branch `main`, Changes called the branch `heads/main` and lost the base of every branch made from it. The header's branch list also marks a new file as `✗` now, as the header does, when the repository's config hides new files from `git status`.
 - **Phone: Continue after a cut turn.** When the server stopped during a turn, the phone now says so under the resumed line and offers **Continue**, as the desktop does.
 - **Phone: a Claude chat shows its C.** The chat header showed "?" for a Claude window instead of its letter. The computer needs this release.
 - **Storage → Clean keeps a Codex or omp window's history archives.** Clean looked for their sessions in Claude's folders, found none, and moved every archive older than a day to the trash. Only Claude's archives of deleted sessions are cleaned now.

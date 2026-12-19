@@ -1,7 +1,7 @@
-import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { TreeEntry } from '@nota-bene/shared';
+import { git } from './gitRun.ts';
 import { stateCheck, stateRelativeTo, underState } from './stateGuard.ts';
 
 export const HIDDEN = new Set(['.git', 'node_modules', '.DS_Store']);
@@ -132,34 +132,12 @@ async function walk(root: string): Promise<string[]> {
   return out;
 }
 
-const GIT_TIMEOUT = 5_000;
-
-/**
- * The environment of every git call: pathspecs are literal (a file named `:(top)x` is just a name), no optional locks
- * (we only read, while agents may be committing), and an inherited GIT_DIR / GIT_WORK_TREE / GIT_INDEX_FILE (a server
- * started from a git hook, say) can never point git at another repo.
- */
-export function gitEnv(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env, GIT_LITERAL_PATHSPECS: '1', GIT_OPTIONAL_LOCKS: '0' };
-  delete env.GIT_DIR;
-  delete env.GIT_WORK_TREE;
-  delete env.GIT_INDEX_FILE;
-  return env;
-}
-
-function gitFiles(root: string): Promise<string[] | null> {
-  return new Promise((resolve) => {
-    execFile(
-      'git',
-      ['-c', 'core.fsmonitor=false', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'],
-      { cwd: root, env: gitEnv(), maxBuffer: 64 << 20, timeout: GIT_TIMEOUT, windowsHide: true },
-      (err, out) => {
-        if (err || !out) return resolve(null); // not a repo, no git, timeout, or an empty repo: walk instead
-        resolve(out.split('\0').filter(Boolean));
-      },
-    );
-  });
-}
+// null: not a repo, no git, a timeout, or an empty repo: walk instead
+const gitFiles = (root: string): Promise<string[] | null> =>
+  git(root, ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], 64 << 20).then(
+    (out) => (out.length ? out.toString('utf8').split('\0').filter(Boolean) : null),
+    () => null,
+  );
 
 // git lists tracked-but-deleted files, submodules and links out of the root: keep only real files inside it.
 // Build output is dropped first (an untracked node_modules is listed by git without a .gitignore), then the

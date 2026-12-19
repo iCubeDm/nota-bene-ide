@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Source, VcsBaseHow, VcsBranch, VcsCommit, VcsCommitDetail, VcsDiff, VcsFile, VcsLog, VcsPatch } from '@nota-bene/shared';
-import { git, listSources, repo } from './git.ts';
+import { gitStatus, listSources, repo } from './git.ts';
 import { HIDDEN } from './files.ts';
+import { git } from './gitRun.ts';
 import { stateRelativeTo } from './stateGuard.ts';
 import { pathKey } from './platform.ts';
 
@@ -14,12 +15,10 @@ const FILES_MAX = 3000;
 const LOG_MAX = 400;
 const UNTRACKED_SIZE = 512 * 1024;
 const BRANCHES_MAX = 40;
-/** A polling window must never hold index.lock while an agent commits in the same repository. */
-const QUIET = ['--no-optional-locks', '-c', 'core.fsmonitor=false'];
 /** A repository's config does not get to run programs through these views. */
 const PLAIN = ['--no-color', '--no-ext-diff', '--no-textconv'];
 
-const text = async (cwd: string, args: string[], max = 16 << 20) => (await git(cwd, [...QUIET, ...args], max, TIMEOUT)).toString('utf8');
+const text = async (cwd: string, args: string[], max = 16 << 20) => (await git(cwd, args, max, TIMEOUT)).toString('utf8');
 /** For the commands whose exit code is an answer: no such ref, no common ancestor. A git that timed out said nothing. */
 const tryText = (cwd: string, args: string[]) => text(cwd, args).catch((e: unknown) => {
   if (typeof (e as { code?: unknown }).code === 'number') return null;
@@ -29,17 +28,12 @@ const tryText = (cwd: string, args: string[]) => text(cwd, args).catch((e: unkno
 type Spot = { cwd: string; tip: string; live: boolean; branch: string | null; top: string; prefix: string };
 
 async function spotOf(root: string, src: Source | 'here'): Promise<Spot | null> {
-  const { top, prefix } = await repo(root);
+  const { top, prefix, sources } = await repo(root);
   if (!top) return null;
-  if (src === 'here') {
-    const head = (await tryText(root, ['symbolic-ref', '--short', '-q', 'HEAD']))?.trim() || null;
-    return { cwd: path.resolve(root), tip: 'HEAD', live: true, branch: head, top, prefix };
-  }
+  if (src === 'here') return { cwd: path.resolve(root), tip: 'HEAD', live: true, branch: sources[0]!.ref || null, top, prefix };
   if (src.kind === 'worktree' && src.dir) return { cwd: src.dir, tip: 'HEAD', live: true, branch: src.ref.startsWith('(detached)') ? null : src.ref, top, prefix };
   return { cwd: top, tip: `refs/heads/${src.ref}`, live: false, branch: src.ref, top, prefix };
 }
-
-const branchesOf = async (top: string) => ((await tryText(top, ['for-each-ref', '--format=%(refname:short)', 'refs/heads'])) ?? '').split('\n').filter(Boolean);
 
 async function defaultOf(top: string, branches: string[]): Promise<string | null> {
   const o = (await tryText(top, ['symbolic-ref', '-q', 'refs/remotes/origin/HEAD']))?.trim().replace('refs/remotes/origin/', '');
@@ -131,7 +125,7 @@ const headOf = async (cwd: string) => ((await tryText(cwd, ['rev-parse', '-q', '
 async function rangeOf(root: string, src: Source | 'here', override: string | null) {
   const s = await spotOf(root, src);
   if (!s) return null;
-  const branches = await branchesOf(s.top);
+  const { branches } = await repo(root);
   const def = await defaultOf(s.top, branches);
   const found = await detect(s.cwd, s.branch, branches, def);
   const named = override && branches.includes(override) ? override : null;
@@ -195,10 +189,10 @@ export async function fileOf(root: string, src: Source | 'here', override: strin
   // from the repository's top a pathspec is not relative to the project, whatever --relative does to the output
   const spec = (p: string) => (s.live ? p : path.posix.join(s.prefix, p));
   try {
-    const patch = await text(s.cwd, ['--literal-pathspecs', 'diff', ...PLAIN, ...r.range, '--', spec(rel), ...(old ? [spec(old)] : [])]);
+    const patch = await text(s.cwd, ['diff', ...PLAIN, ...r.range, '--', spec(rel), ...(old ? [spec(old)] : [])]);
     if (patch || !s.live) return capped(patch);
   } catch (e) { return orTooBig(e); }
-  const out = await text(s.cwd, ['--literal-pathspecs', 'ls-files', '-o', '--exclude-standard', '--', rel]);
+  const out = await text(s.cwd, ['ls-files', '-o', '--exclude-standard', '--', rel]);
   return capped(out.trim() ? untrackedPatch(s.cwd, rel) : '');
 }
 
@@ -206,7 +200,7 @@ export async function fileOf(root: string, src: Source | 'here', override: strin
 export async function headBlob(root: string, rel: string, max: number): Promise<Buffer | null> {
   if (!safeRel(rel)) return null;
   // `./`: the path from `root`, which may be a folder inside the repository
-  return git(root, [...QUIET, 'show', `HEAD:./${rel}`], max, TIMEOUT).catch(() => null);
+  return git(root, ['show', `HEAD:./${rel}`], max, TIMEOUT).catch(() => null);
 }
 
 // Windows: the native realpath, which also expands 8.3 short names (`C:\Users\RUNNER~1\...`, a TEMP of a user with a long
@@ -228,9 +222,8 @@ export function holders(folders: string[], working: string[]): Set<string> {
 /** For the header list: how far each source is from its base, whether a live one has uncommitted work and an agent at work (`working`: the roots of the busy windows). */
 export async function branchInfo(root: string, working: string[] = []): Promise<VcsBranch[]> {
   const all = await listSources(root);
-  const { top } = await repo(root);
+  const { top, branches } = await repo(root);
   if (!top) return [];
-  const branches = await branchesOf(top);
   const def = await defaultOf(top, branches);
   const spots = await Promise.all(all.slice(0, BRANCHES_MAX).map((src) => spotOf(root, src.id === 'here' ? 'here' : src)));
   const held = holders(spots.flatMap((s) => (s?.live ? [real(s.cwd)] : [])), working);
@@ -239,7 +232,7 @@ export async function branchInfo(root: string, working: string[] = []): Promise<
     if (!s) return null;
     const { base } = await detect(s.cwd, s.branch, branches, def);
     const mb = base ? await mergeBase(s.cwd, s.tip, refOf(base, branches)) : null;
-    const dirty = s.live ? ((await tryText(s.cwd, ['status', '--porcelain=v1', '--ignore-submodules'])) ?? '').trim() !== '' : false;
+    const dirty = s.live && !!(await gitStatus(s.cwd))?.dirty;
     const at = (await tryText(s.cwd, ['log', '-1', '--format=%ct', s.tip]))?.trim();
     return { id: src.id, branch: s.branch, base, ahead: mb ? await count(s.cwd, `${mb}..${s.tip}`) : 0, dirty, busy: s.live && held.has(real(s.cwd)), at: Number(at ?? 0) };
   }));
@@ -283,5 +276,5 @@ export async function commitFileOf(root: string, sha: string, file: string, old:
   if (!top) return null;
   const hidden = hiderOf(top, prefix);
   if (hidden(file) || (old && hidden(old))) return null;
-  return text(top, ['--literal-pathspecs', ...shown, ...PLAIN, ...(prefix ? [`--relative=${prefix}`] : []), sha, '--', path.posix.join(prefix, file), ...(old ? [path.posix.join(prefix, old)] : [])]).then(capped, orTooBig);
+  return text(top, [...shown, ...PLAIN, ...(prefix ? [`--relative=${prefix}`] : []), sha, '--', path.posix.join(prefix, file), ...(old ? [path.posix.join(prefix, old)] : [])]).then(capped, orTooBig);
 }

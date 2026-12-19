@@ -1,10 +1,10 @@
-import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { Source, TreeEntry } from '@nota-bene/shared';
 import { stateCheck, stateRelativeTo, underState } from './stateGuard.ts';
-import { gitEnv, HIDDEN, listDir, resolveInRoot, sortEntries, withDirs } from './files.ts';
+import { HIDDEN, listDir, resolveInRoot, sortEntries, withDirs } from './files.ts';
+import { git } from './gitRun.ts';
 import { samePath } from './platform.ts';
 import { wirePath } from './wirePath.ts';
 
@@ -17,7 +17,6 @@ export type { Source };
  * once they are validated as project-relative.
  */
 
-const TIMEOUT = 5_000;
 const TTL = 5_000;
 /** A branch blob above `blobMax` is not served (413, for GET and HEAD alike). Mutable for tests only. */
 export const limits = { blobMax: 50 * 1024 * 1024 };
@@ -32,11 +31,6 @@ export class SourceError extends Error {
   }
 }
 
-export function git(cwd: string, args: string[], maxBuffer = 16 << 20, timeout = TIMEOUT): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    execFile('git', args, { cwd, env: gitEnv(), timeout, maxBuffer, encoding: 'buffer', windowsHide: true }, (err, out) => (err ? reject(err) : resolve(out)));
-  });
-}
 const gitText = async (cwd: string, args: string[]) => (await git(cwd, args)).toString('utf8');
 
 // the promises realpath is the native one (on Windows the on-disk case and long names): git's `C:/...` and our `C:\...` meet
@@ -49,10 +43,10 @@ async function realOr(p: string): Promise<string> {
 }
 
 /**
- * top: the repo's top level ('' when not a repo); prefix: root's path inside it, '' or ending in '/'; checkouts: the
- * realpath of every worktree's top level that exists, this one's first.
+ * top: the repo's top level ('' when not a repo); prefix: root's path inside it, '' or ending in '/'; branches: every
+ * local branch; checkouts: the realpath of every worktree's top level that exists, this one's first.
  */
-type Repo = { top: string; prefix: string; sources: Source[]; checkouts: string[] };
+type Repo = { top: string; prefix: string; sources: Source[]; branches: string[]; checkouts: string[] };
 
 /** The ref of a detached worktree, for comments and the chip. `(` and a space fail check-ref-format: never a branch name. */
 const detachedRef = (dir: string) => `(detached) ${path.basename(dir)}`;
@@ -76,7 +70,7 @@ async function scan(root: string): Promise<Repo> {
     prefix = out[1] ?? '';
     if (!top) throw new Error('no top level');
   } catch {
-    return { top: '', prefix: '', sources: [here], checkouts: [] }; // not a repo, or no git
+    return { top: '', prefix: '', sources: [here], branches: [], checkouts: [] }; // not a repo, or no git
   }
   const realTop = await realOr(top);
   const checkouts = [realTop];
@@ -110,10 +104,12 @@ async function scan(root: string): Promise<Repo> {
     // an old git without `worktree`: branches only
   }
   const branches: Source[] = [];
+  const names: string[] = [];
   try {
     for (const r of (await gitText(top, ['for-each-ref', '--format=%(refname)', 'refs/heads'])).split('\n')) {
       if (!r.startsWith('refs/heads/')) continue;
       const name = r.slice('refs/heads/'.length);
+      names.push(name);
       if (name === here.ref) continue; // this checkout is 'here'
       const d = live.get(name);
       const s: Source = d ? { id: `ref:${name}`, kind: 'worktree', label: name, ref: name, ...d } : { id: `ref:${name}`, kind: 'branch', label: name, ref: name };
@@ -122,7 +118,7 @@ async function scan(root: string): Promise<Repo> {
   } catch {
     // an empty repo has no refs
   }
-  return { top, prefix, sources: [here, ...worktrees, ...branches], checkouts };
+  return { top, prefix, sources: [here, ...worktrees, ...branches], branches: names, checkouts };
 }
 
 const cache = new Map<string, { at: number; p: Promise<Repo> }>();
@@ -258,7 +254,7 @@ const STATUS_TIMEOUT = 3_000;
 async function readStatus(root: string): Promise<GitStatus | null> {
   // new files the agent made count too (not the ignored ones); a huge untracked tree that times out falls back to
   // the tracked files only, so the header still shows something
-  const run = (u: string) => git(root, ['-c', 'core.fsmonitor=false', 'status', '--porcelain=v2', '--branch', '--no-ahead-behind', u, '--ignore-submodules'], 16 << 20, STATUS_TIMEOUT);
+  const run = (u: string) => git(root, ['status', '--porcelain=v2', '--branch', '--no-ahead-behind', u, '--ignore-submodules'], 16 << 20, STATUS_TIMEOUT);
   // git exited with a code (not a repo), or there is no such directory or no git: anything else (a timeout, an answer
   // too large) rejects, and the header keeps what it showed
   const notRepo = (e: unknown) => { const code = (e as { code?: unknown }).code; return typeof code === 'number' || code === 'ENOENT'; };
