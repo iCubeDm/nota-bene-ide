@@ -62,7 +62,7 @@ it('describeShape pen', () => {
 });
 
 it('shapePath draws in the 0..1 viewBox; the arrow head is sized in natural px like the rendered frame', () => {
-  expect(shapePath({ kind: 'rect', color: '#ff3b30', x: 0.1, y: 0.2, w: 0.3, h: 0.4 }, 1000, 500)).toBe('M0.1 0.2H0.4V0.6H0.1Z');
+  expect(shapePath({ kind: 'rect', color: '#ff3b30', x: 0.1, y: 0.2, w: 0.3, h: 0.4 }, 1000, 500)).toBe('M0.1 0.2L0.4 0.2L0.4 0.6L0.1 0.6Z');
   expect(shapePath({ kind: 'ellipse', color: '#ff3b30', x: 0.1, y: 0.2, w: 0.2, h: 0.4 }, 1000, 500))
     .toBe('M0.1 0.4A0.1 0.2 0 1 0 0.3 0.4A0.1 0.2 0 1 0 0.1 0.4Z');
   expect(shapePath({ kind: 'pen', color: '#ff3b30', points: [0.1, 0.1, 0.2, 0.3] }, 1000, 500)).toBe('M0.1 0.1L0.2 0.3');
