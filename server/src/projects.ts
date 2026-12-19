@@ -5,38 +5,20 @@
 // (remote/discover.ts). The login is the launcher's (`loginTarget` in bin/nota-bene.mjs): derived from the token, that port
 // and the nonce the listener proved. It goes only into the JSON
 // answer to the page, which navigates to it; never into a log, an error or a URL query.
-import type { HostWindow, LastMessage, ProfileTag } from '@nota-bene/shared';
+import type { HostWindow, LastMessage, OpenAsk, ProfileTag, ProjectsList, ProjectState, RunningRow } from '@nota-bene/shared';
 import { PROVIDERS, type AgentProvider } from './agent/provider.ts';
 import path from 'node:path';
 import { helperCredential, loginCredential, proveListener, readSecret } from './auth.ts';
 import { ProfileStore } from './profiles.ts';
-import { readHidden, readRecent, type RecentEntry } from './recent.ts';
+import { readHidden, readRecent } from './recent.ts';
 import { CONTROL_HEADER } from './system.ts';
 import { infoAt, registry, SERVER_PROVIDER, serverAgents } from './servers.ts';
 import { AGENT_ID, agentPath, serverStateDir, stateBaseDir } from './state.ts';
-import { pidAlive, readKeptAgents, type WindowEntry } from './windows.ts';
+import { pidAlive, readKeptAgents, type ServerEntry } from './windows.ts';
 import { wirePath } from './wirePath.ts';
-import type { OpenAsk } from './session/permissions.ts';
 
 const PROBE_MS = 700;
 
-export type ProjectState = 'working' | 'waiting' | 'idle' | 'restarting' | 'silent';
-export type RunningRow = {
-  provider: AgentProvider; port: number; root: string; title: string | null; session: string | null;
-  state: ProjectState; current: boolean; clients: number;
-  /** final replies of its session after the person last saw it (seen.ts) */
-  unseen: number;
-  last: LastMessage | null;
-  /** issue 297: a window of a paired computer (its host id and name), reached through this computer's connector */
-  remote?: { host: string; name: string };
-  /** epic 383: an agent the server on `port` opened beside its window's, at `/a/<agent>/` */
-  agent?: string;
-  /** issue 651: its open asks (clipped), for an agent of the asking page's server only: the page answers it there */
-  asks?: OpenAsk[];
-  /** issue 776: the profile of its folder; none when it cannot be resolved, or from a computer of an older protocol */
-  profile?: ProfileTag;
-};
-export type ProjectsList = { running: RunningRow[]; recent: (RecentEntry & { running: boolean; profile?: ProfileTag })[]; /** folders removed from Recent (recent.ts): the page drops them from its session history too */ hidden: string[] };
 export type ProbedInfo = {
   root: string; session?: string | null; title?: string | null; busy?: boolean; pending?: boolean; clients?: number;
   unseen?: number; last?: LastMessage | null; /** epic 383: its agent id */ agent?: string; asks?: OpenAsk[]; /** issue 776 */ profile?: ProfileTag;
@@ -151,11 +133,11 @@ export function remoteRows(computers: Computer[], current?: { host: string; port
 export const bareRow = (r: RunningRow): RunningRow => ({ ...r, title: null, session: null, clients: 0, unseen: 0, last: null });
 
 export type EnterResult = { url: string } | { error: 'no such window' | 'window not answering' };
-/** A window, or with `agent` (epic 383) an agent the server on `port` opened: `provider` is then that agent's */
-type Window = { provider: AgentProvider; port: number; root: string; agent?: string };
+/** A server, or with `agent` (epic 383) an agent the server on `port` opened: `provider` is then that agent's */
+type Target = { provider: AgentProvider; port: number; root: string; agent?: string };
 
 /** `o` as an agent of the asking server itself: null when it has no such agent on that folder; undefined: another server's. */
-function mine(o: Window, own: Own | undefined): SelfAgent | null | undefined {
+function mine(o: Target, own: Own | undefined): SelfAgent | null | undefined {
   if (!own?.self || o.port !== own.port) return undefined;
   const a = o.agent ? own.self.agent(o.agent) : null;
   return a && sameRoot(a.root, o.root) ? a : null;
@@ -163,7 +145,7 @@ function mine(o: Window, own: Own | undefined): SelfAgent | null | undefined {
 type Proved = { token: string; nonce: string; bearer: string; root: string; base: string } | { error: 'no such window' | 'window not answering' };
 
 /** The live registry entry on `o.port`, with the token. An unusable token file throws: the asker hears of it. */
-function entryOf(o: Window): { token: string; w: WindowEntry } | null {
+function entryOf(o: Target): { token: string; w: ServerEntry } | null {
   const r = registry();
   const w = r?.entries.find(([port]) => port === o.port)?.[1];
   return r && w && pidAlive(w.pid) ? { token: r.token, w } : null;
@@ -173,7 +155,7 @@ function entryOf(o: Window): { token: string; w: WindowEntry } | null {
  * A registered server on `port` that still holds `root`, or its agent `agent` on `root`: proved with the token, the /info
  * there checked.
  */
-async function proved(o: Window, fetchFn: typeof fetch): Promise<Proved> {
+async function proved(o: Target, fetchFn: typeof fetch): Promise<Proved> {
   const e = entryOf(o);
   if (!e || (!o.agent && !sameRoot(e.w.root, o.root)) || (o.agent && !AGENT_ID.test(o.agent))) return { error: 'no such window' };
   const n = await proveListener({ dial: o.port, timeoutMs: 1500, token: e.token, fetchFn });
@@ -185,8 +167,8 @@ async function proved(o: Window, fetchFn: typeof fetch): Promise<Proved> {
   return { token: e.token, nonce: n, bearer, root: j.root, base };
 }
 
-/** The login URL of that window; with `session`, the page there opens that session once logged in (web landing.ts). */
-export async function enterUrl(o: Window & { session?: string }, fetchFn: typeof fetch = fetch, own?: Own): Promise<EnterResult> {
+/** The login URL of that target; with `session`, the page there opens that session once logged in (web landing.ts). */
+export async function enterUrl(o: Target & { session?: string }, fetchFn: typeof fetch = fetch, own?: Own): Promise<EnterResult> {
   const a = mine(o, own);
   if (a !== undefined) return a ? { url: a.url(o.session) } : { error: 'no such window' };
   const r = await proved(o, fetchFn);
@@ -197,8 +179,8 @@ export async function enterUrl(o: Window & { session?: string }, fetchFn: typeof
 export type SessionRow = { id: string; title: string; at: number; archived?: true };
 export type SessionsResult = { current: string | null; sessions: SessionRow[] } | { error: 'no such window' | 'window not answering' };
 
-/** That window's sessions (its GET /sessions) in its folder: one in a subfolder is that folder's (its switch would move the window). */
-export async function sessionsOf(o: Window, fetchFn: typeof fetch = fetch, own?: Own): Promise<SessionsResult> {
+/** That target's sessions (its GET /sessions) in its folder: one in a subfolder is that folder's (its switch would move the agent). */
+export async function sessionsOf(o: Target, fetchFn: typeof fetch = fetch, own?: Own): Promise<SessionsResult> {
   const rows = (v: { current?: unknown; sessions?: unknown } | null, root: string): SessionsResult => {
     if (!v || !Array.isArray(v.sessions)) return { error: 'window not answering' };
     const sessions = (v.sessions as { id: string; title: string; at: number; cwd: string; archived?: true }[])
@@ -221,11 +203,11 @@ export async function sessionsOf(o: Window, fetchFn: typeof fetch = fetch, own?:
 export type StopResult = { ok: true } | { error: 'no such window' | 'window not answering' | 'refused' };
 
 /**
- * Stops that window (its POST /control/stop, with the control token): its agent and launcher stop, the session
- * stays; an agent beside a window's closes alone (POST /a/<id>/control/close). The listener is proved first, so the token
+ * Stops that server (its POST /control/stop, with the control token): its agent and launcher stop, the session
+ * stays; an agent beside the server's own closes alone (POST /a/<id>/control/close). The listener is proved first, so the token
  * goes only to one that holds the access token.
  */
-export async function stopAt(o: Window, fetchFn: typeof fetch = fetch, own?: Own): Promise<StopResult> {
+export async function stopAt(o: Target, fetchFn: typeof fetch = fetch, own?: Own): Promise<StopResult> {
   const a = mine(o, own);
   if (a !== undefined) {
     a?.close();
@@ -246,7 +228,7 @@ export async function stopAt(o: Window, fetchFn: typeof fetch = fetch, own?: Own
 
 /** Header ⏻, before this server stops itself: every other live server; how many stopped and failed. */
 export async function stopOthers(own: Own, fetchFn: typeof fetch = fetch): Promise<{ stopped: number; failed: number }> {
-  const targets: Window[] = [];
+  const targets: Target[] = [];
   for (const [port, w] of registry(() => {})?.entries ?? []) {
     if (port === own.port || !pidAlive(w.pid)) continue; // one listener a port: this page's own server, whichever agent asks
     targets.push({ provider: SERVER_PROVIDER, port, root: w.root });

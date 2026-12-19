@@ -7,7 +7,7 @@ import path from 'node:path';
 import { PROVIDERS, type AgentProvider } from './agent/provider.ts';
 import { readPrivateFile, SecretError } from './auth.ts';
 import { AGENT_ID, agentPath, serverStateDir } from './state.ts';
-import { readWindows, type WindowEntry } from './windows.ts';
+import { readServers, type ServerEntry } from './windows.ts';
 
 const TOKEN_RE = /^[0-9a-f]{64}$/;
 
@@ -22,7 +22,7 @@ export function serverToken(): string | null {
  */
 export const SERVER_PROVIDER: AgentProvider = 'claude';
 
-export type Registry = { token: string; entries: [port: number, w: WindowEntry][] };
+export type Registry = { token: string; entries: [port: number, w: ServerEntry][] };
 
 /** The registry with its token; null: no token, so no servers. An unusable token file goes to `bad` (then null), else it throws. */
 export function registry(bad?: (e: SecretError) => void): Registry | null {
@@ -34,7 +34,7 @@ export function registry(bad?: (e: SecretError) => void): Registry | null {
     bad(e);
     return null;
   }
-  return token ? { token, entries: Object.entries(readWindows()).map(([port, w]) => [Number(port), w]) } : null;
+  return token ? { token, entries: Object.entries(readServers()).map(([port, w]) => [Number(port), w]) } : null;
 }
 
 /** GET /info at `base` ('' the server's, `/a/<id>` an agent's) with a proved listener's `bearer`: its fields, or null. */

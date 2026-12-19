@@ -1672,7 +1672,7 @@
       "type": "string"
     },
     "RemoteState": {
-      "description": "What a window knows of the remote-access connector (`nota-bene remote`), shared by every window of the user.",
+      "description": "What a server knows of remote access: one server of the user runs the connector (server/src/remote/keeper.ts).",
       "properties": {
         "accessKey": {
           "description": "protocol 21: an access key for the relay is saved (the key itself never leaves the server)",
@@ -1687,6 +1687,13 @@
             "$ref": "#/definitions/RemoteDevice"
           },
           "type": "array"
+        },
+        "elsewhere": {
+          "description": "the port of another server of the user that runs remote access; this one runs none",
+          "type": [
+            "number",
+            "null"
+          ]
         },
         "enabled": {
           "description": "access is not turned off",
@@ -1730,11 +1737,7 @@
               "type": "null"
             }
           ],
-          "description": "the relay refused the host: for good (4402 and the like: the connector stopped), or 4405 while it retries (the access key is on the most computers allowed)"
-        },
-        "legacy": {
-          "description": "the connector was started in a terminal by an older version: it cannot be switched from a window",
-          "type": "boolean"
+          "description": "the relay refused the host: for good (4402 and the like: the host side stopped), or 4405 while it retries (the access key is on the most computers allowed)"
         },
         "online": {
           "description": "the connector is connected to the relay",
@@ -1746,14 +1749,10 @@
               "properties": {
                 "expiresAt": {
                   "type": "number"
-                },
-                "mine": {
-                  "type": "boolean"
                 }
               },
               "required": [
-                "expiresAt",
-                "mine"
+                "expiresAt"
               ],
               "type": "object"
             },
@@ -1761,7 +1760,7 @@
               "type": "null"
             }
           ],
-          "description": "a pairing code is valid; `mine`: this window started it (only that one shows the code)"
+          "description": "a pairing code is valid"
         },
         "relay": {
           "type": [
@@ -1770,12 +1769,15 @@
           ]
         },
         "running": {
-          "description": "the connector answers on its control socket",
+          "description": "this server runs the connector",
           "type": "boolean"
         },
-        "startFailed": {
-          "description": "a window tried to start the connector and it did not come up (no relay refusal explains it)",
-          "type": "boolean"
+        "startError": {
+          "description": "why the connector did not start (a broken state file)",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -1787,10 +1789,10 @@
         "hostFingerprint",
         "devices",
         "pairing",
-        "legacy",
         "lastError",
         "accessKey",
-        "startFailed"
+        "startError",
+        "elsewhere"
       ],
       "type": "object"
     },

@@ -1,6 +1,6 @@
 // The runtime store: releases installed by the in-app update live in <stateBase>/runtime/<x.y.z>/ (a full
 // nota-bene-ide package each), `current` names the one a launcher hands over to, state.json holds the update's
-// bookkeeping, and update.lock serializes installs across windows. The launcher (bin/nota-bene.mjs) imports this file.
+// bookkeeping, and update.lock serializes installs across servers. The launcher (bin/nota-bene.mjs) imports this file.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -157,7 +157,7 @@ export async function installRelease(version: string, o: { npm?: string; node?: 
   if (readCurrent() === version) return 'installed'; // already there: nothing to fetch, nothing to disturb
   if (!takeLock(version)) return 'running';
   const dir = path.join(runtimeDir(), version);
-  // a folder that is previous or run by a live window is somebody's: never removed here, reused when complete
+  // a folder that is previous or run by a live server is somebody's: never removed here, reused when complete
   const owned = protectedVersions().has(version);
   const removeOwn = () => { if (!owned) fs.rmSync(dir, { recursive: true, force: true }); };
   let reason: string | null = null;
@@ -219,7 +219,7 @@ function versionsInUse(): Set<string> {
   return used;
 }
 
-/** `current`, its predecessor and every version a live window runs: never removed. */
+/** `current`, its predecessor and every version a live server runs: never removed. */
 function protectedVersions(): Set<string> {
   const keep = versionsInUse();
   const cur = rawCurrent();
@@ -229,7 +229,7 @@ function protectedVersions(): Set<string> {
   return keep;
 }
 
-/** Removes the installed releases that are neither `current`, its predecessor nor run by a live window. */
+/** Removes the installed releases that are neither `current`, its predecessor nor run by a live server. */
 export function pruneRuntime(): void {
   const keep = protectedVersions();
   let names: string[] = [];

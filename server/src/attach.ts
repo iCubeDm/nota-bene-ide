@@ -1,5 +1,5 @@
 // The launcher's way into a running server (epic 383, step 2c): a folder opens as an agent of a server that is already up,
-// through its POST /control/open, instead of as a window of its own.
+// through its POST /control/open, instead of as a server of its own.
 //
 // Each live entry of the registry is proved with the token before the control token is sent, as the switcher does
 // (projects.ts). A server of an older version has no /control/open (404) and is passed over. The answer's URL carries the login of that server's launch; the
@@ -20,7 +20,7 @@ export class OpenRefused extends Error {}
 
 /** `shown`: a tab of that server shows the agent now (it was there, or moved to it): no browser to open */
 export type Attached = { port: number; agent: string; opened: boolean; shown: boolean; url: string };
-/** `port`: only the server there is asked (the launcher's own window of the folder); `show: false`: no tab moves to it */
+/** `port`: only the server there is asked (the launcher's own server of the folder); `show: false`: no tab moves to it */
 export type AttachAsk = { root: string; provider: AgentProvider; mode: 'resume' | 'new'; session?: string; fork?: boolean; port?: number; show?: boolean };
 
 /** The running servers to try, by port: the live entries, with the tokens. None when a token file is unusable (the launcher reports that). */

@@ -219,6 +219,7 @@ const SIBLINGS: ProjectsList = {
     { provider: 'claude', port: 4795, root: '/w/Blog', title: 'Draft', session: 's4', state: 'idle', current: false, clients: 0, unseen: 0, last: at(20) },
   ],
   recent: [],
+  hidden: [],
 };
 
 it('this tile badges only its sibling windows; a click goes to the waiting one, and its tooltip says so', async () => {

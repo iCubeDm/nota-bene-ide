@@ -3,7 +3,7 @@ import { SettingsRow } from '@/sdk/ui';
 import { recheckUpdate } from './UpdateNotice.tsx';
 
 /** the update's status as Settings reads it: once per showing, not on the notice's poll */
-export const autoResource = defineResource<void, { auto: boolean }>({ id: 'update.auto', key: () => '', route: () => routes.systemUpdate() });
+const autoResource = defineResource<void, { auto: boolean }>({ key: () => '', route: () => routes.systemUpdate() });
 
 /** Settings → Defaults: whether the server looks for a new release (off for good under NOTA_BENE_NO_UPDATE_CHECK). */
 function CheckRow({ active }: { active: boolean }) {

@@ -1478,13 +1478,12 @@
           }
         ],
         "pairing": {
-          "expiresAt": 1700000300000,
-          "mine": true
+          "expiresAt": 1700000300000
         },
-        "legacy": false,
         "lastError": null,
-        "startFailed": false,
-        "accessKey": true
+        "startError": null,
+        "accessKey": true,
+        "elsewhere": null
       }
     },
     {
@@ -1498,14 +1497,14 @@
         "hostFingerprint": null,
         "devices": [],
         "pairing": null,
-        "legacy": false,
         "lastError": {
           "code": 4405,
           "message": "this access key is already used on the most computers allowed",
           "at": 1700000000000
         },
-        "startFailed": false,
-        "accessKey": false
+        "startError": null,
+        "accessKey": false,
+        "elsewhere": null
       }
     },
     {

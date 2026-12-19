@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { UpdatePhase, UpdateStatus } from '@nota-bene/shared';
 import { useT, routes, storage, string, defineResource, useResource, usePagePause, connection, send } from '@/sdk';
 import { reloadPage } from './reloadPage.ts';
 import { Popover, PopoverContent, PopoverTrigger, Markdown } from '@/sdk/ui';
@@ -15,24 +16,7 @@ const ASK_MS = 60_000;
 const INSTALLING_MS = 2_000;
 const READY_MS = 10_000;
 
-export const statusResource = defineResource<void, Status>({ id: 'update.status', key: () => '', route: () => routes.systemUpdate() });
-
-type Phase = 'none' | 'available' | 'installing' | 'ready' | 'failed' | 'rolled-back';
-/** the server's UpdateStatus (server/src/updater.ts) */
-type Status = {
-  current: string;
-  latest: string | null;
-  phase: Phase;
-  canUpdate: boolean;
-  auto: boolean;
-  busy: boolean;
-  log: string;
-  failed?: string;
-  rolledBack?: string;
-  updatedFrom?: string;
-  /** issue 457: the /nb Claude Code plugin version that opened this window, older than `current` */
-  plugin?: string;
-};
+const statusResource = defineResource<void, UpdateStatus>({ key: () => '', route: () => routes.systemUpdate() });
 
 /** The switch in Settings changed: the notice follows at once, not on the next focus. */
 export const recheckUpdate = () => window.dispatchEvent(new Event(RECHECK));
@@ -142,14 +126,14 @@ export function UpdateNotice() {
   const t = useT();
   // the server's answer, or what this page's own install or switch just made of it (until the server says more)
   // the phase shown sets the pace; an install and a restart waiting for a pause are followed while the tab is hidden
-  const [phase, setPhase] = useState<Phase | undefined>();
+  const [phase, setPhase] = useState<UpdatePhase | undefined>();
   const moving = phase === 'installing' || phase === 'ready';
   const got = useResource(statusResource, undefined, { every: phase === 'installing' ? INSTALLING_MS : phase === 'ready' ? READY_MS : ASK_MS, whileHidden: moving });
   // a refusal hides the notice; a network error keeps what is shown
   const server = got.failed && got.status !== undefined ? null : got.data;
-  const [mine, setMine] = useState<{ over: Status | null; v: Status } | null>(null);
+  const [mine, setMine] = useState<{ over: UpdateStatus | null; v: UpdateStatus } | null>(null);
   const update = mine && mine.over === server ? mine.v : server;
-  const setUpdate = (v: Status) => setMine({ over: server, v });
+  const setUpdate = (v: UpdateStatus) => setMine({ over: server, v });
   const [seen, setSeen] = useState(() => SEEN.get());
   // what the newer version changes, by version: asked when the popover first opens for it
   const [changes, setChanges] = useState<{ v: string; text: string } | null>(null);
@@ -199,7 +183,7 @@ export function UpdateNotice() {
   );
   const install = () => {
     void send(routes.systemUpdate('install'))
-      .then(async (r) => (r.ok ? ((await r.json()) as Status) : null))
+      .then(async (r) => (r.ok ? ((await r.json()) as UpdateStatus) : null))
       .then((u) => { if (u) setUpdate(u); }, () => {});
   };
   const setAuto = (on: boolean) => {

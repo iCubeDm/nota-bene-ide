@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Remote access runs in the Nota Bene server.** There is no separate background process for it any more: the server keeps the relay connection while access is on or a computer is paired. After a server restart a phone reconnects by itself instead of staying connected. A second server started with `--port` has no remote access of its own; its Remote tab says *In another server*. `nota-bene remote` talks to the running server, and `nota-bene remote --relay URL` saves the relay instead of running in the foreground. The server needs a restart; it stops the old background process, except on Windows, where it goes when you sign out.
 - **A forked session outlives the profile it was forked from.** Deleting a profile with **Remove from the list** also took the prompts, draft, archived mark and history of a session `/nb fork` had copied to another profile; the copy keeps them now.
 - **Phone: the same words as on the desktop.** Buttons, permission choices, voice messages, panes and pairing now say what the desktop says in every language, where they had their own translations.
 - **A refused message or voice message always comes back.** When the server refused two messages sent before it answered either (mid-switch), neither came back: the first now returns to the empty field, the second's text in its notice, and the images of both return to the message. A refused voice message that arrived while another recording was being made or previewed was dropped; it now comes back to the preview once that one is sent or cancelled.

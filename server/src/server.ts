@@ -19,7 +19,7 @@ import { profileRoutes, type FolderAgents } from './profileRoutes.ts';
 import { codeChecker } from './codeStamp.ts';
 import { AGENT_ID, agentContext, agentPath, envAgentContext, newAgentId, stateBaseDir, type AgentContext } from './state.ts';
 import { AuditLog } from './audit.ts';
-import { moveWindow, readKeptAgents, writeKeptAgents } from './windows.ts';
+import { moveServer, readKeptAgents, writeKeptAgents } from './windows.ts';
 import { pidAlive, samePath } from './platform.ts';
 import type { SelfAgent } from './projects.ts';
 import { controlRoute, controlToken, describeVersion } from './system.ts';
@@ -30,6 +30,7 @@ import { updater } from './updater.ts';
 import { runtimeDir } from './runtime.ts';
 import { hostClient } from './dictation/hostClient.ts';
 import type { PairOutcome, RemoteKeeper } from './remote/keeper.ts';
+import { remoteRoutes } from './remote/routes.ts';
 import { CHALLENGE_RE, accessToken, authenticated, isNonce, loginCredential, loginRoute, newNonce, proofFor } from './auth.ts';
 
 // Process-wide handlers are registered once.
@@ -80,7 +81,7 @@ export type ServerOptions = {
   insecureNoAuth?: boolean;
   /** this launch's nonce (public; auth.ts): the launcher makes it so a relaunch keeps it. Default: a fresh one */
   nonce?: string;
-  /** issue 457: the /nb plugin version whose launcher opened this window (main.ts takePluginVersion) */
+  /** issue 457: the /nb plugin version whose launcher started this server (main.ts takePluginVersion) */
   pluginVersion?: string;
   /** the audit log of system events (audit.ts); absent = none (tests). `dir` / `enabled`: tests */
   audit?: { dir?: string; enabled?: () => boolean };
@@ -156,7 +157,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
         setTimeout(() => (o.exit ?? process.exit)(code), 100);
       });
     };
-    // the in-app update: this window's notice, install and hand-over to a newer version (exit 77 in a pause)
+    // the in-app update: this server's notice, install and hand-over to a newer version (exit 77 in a pause)
     const repoDir = o.repoDir ?? path.resolve(import.meta.dirname, '..', '..');
     const newer = updateCheck();
     const real = (p: string) => { try { return fs.realpathSync(p); } catch { return p; } };
@@ -248,7 +249,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
         folder = a.root();
         if (!supervised()) return;
         try {
-          moveWindow(ownPort, folder, process.pid, process.ppid); // keeps the release it runs: prune must not remove it
+          moveServer(ownPort, folder, process.pid, process.ppid); // keeps the release it runs: prune must not remove it
         } catch (e) {
           reportError(a.hub, 'windows', e);
         }
@@ -390,12 +391,13 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       extra: {
         // the switcher's, the starter's: the home page lists the projects and opens them (issue 639)
         ...projectRoutes({ hub: homeHub, port: () => s.port(), self: s.self, profiles, ...(o.remote ? { computers: () => o.remote!.computers() } : {}) }),
+        ...remoteRoutes({ hub: homeHub, keeper: o.remote }), // `nota-bene remote` (remote/cli.ts)
         ...s.profileRoutes(homeHub),
         '/control/': controlRoute({
           hub: homeHub,
           control: {
             exiting: () => exiting,
-            stop: () => exitWith(0), // the launcher treats 0 as "stop" and unregisters the window
+            stop: () => exitWith(0), // the launcher treats 0 as "stop" and unregisters the server
             open: (b) => s.controlOpen(b),
           },
         }),
@@ -468,7 +470,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       keeper.on('state', remoteState);
       keeper.on('pair', remotePair);
       keeper.on('warn', remoteWarn);
-      keeper.start();
+      keeper.start(port);
     }
 
     close = () => (closing ??= (async () => {
@@ -476,9 +478,9 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       audit?.close();
       win.stop();
       restart.stop();
-      hostClient.close(); // the Whisper host drops this window's jobs
+      hostClient.close(); // the Whisper host drops this server's jobs
       if (keeper) {
-        keeper.stop(); // the connector goes on for the other windows
+        keeper.stop(); // before the port closes: another server takes remote access over
         keeper.off('state', remoteState);
         keeper.off('pair', remotePair);
         keeper.off('warn', remoteWarn);

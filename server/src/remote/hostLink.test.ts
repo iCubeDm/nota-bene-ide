@@ -9,12 +9,12 @@ import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Connector } from './connector.ts';
-import { controlClient, type Msg } from './control.ts';
 import { computerName } from './device.ts';
 import { hostStreamWindows, pairHost } from './hostLink.ts';
 import { fingerprint, parsePairUri, readHosts, Refusal, removeHost } from './store.ts';
 import { windowKey } from '../windows.ts';
 
+type Msg = Record<string, unknown>;
 const script = fileURLToPath(new URL('./crossHost.ts', import.meta.url));
 const prevHome = process.env.NOTA_BENE_HOME;
 let tmp: string;
@@ -47,16 +47,6 @@ const until = async (cond: () => boolean | Promise<boolean>, ms = 10_000) => {
     await new Promise((r) => setTimeout(r, 20));
   }
 };
-async function status(): Promise<Msg> {
-  const cl = await controlClient();
-  try {
-    cl.send({ op: 'status' });
-    return await cl.next();
-  } finally {
-    cl.close();
-  }
-}
-
 describe('a computer as a device of another', () => {
   it('pairs with a code, keeps the link and the windows, shows the revoke, forgets', async () => {
     ask({ op: 'pair' });
@@ -80,25 +70,22 @@ describe('a computer as a device of another', () => {
     const a = new Connector({ backoff: { minMs: 50, maxMs: 200 } });
     await a.start();
     try {
-      await until(async () => ((await status()).hosts as Msg[])[0]?.state === 'online');
-      const st = await status();
-      expect(st).toMatchObject({ relay: null, hostFingerprint: null, online: false });
-      expect(st.hosts).toEqual([{ id: host.id, name: host.name, fingerprint: fingerprint(Buffer.from(host.pub, 'base64url')), state: 'online', pairedAt: host.addedAt }]);
+      await until(() => a.hosts()[0]?.state === 'online');
+      expect({ hostFingerprint: a.hostFingerprint, online: a.online }).toEqual({ hostFingerprint: null, online: false });
+      expect(a.hosts()).toEqual([{ id: host.id, name: host.name, fingerprint: fingerprint(Buffer.from(host.pub, 'base64url')), state: 'online', pairedAt: host.addedAt }]);
       await until(() => a.hostWindows(host.id).some((w) => w.port === ready.port));
       // the shared HostWindow, with its stable id (issue 511)
       expect(a.hostWindows(host.id)).toEqual([expect.objectContaining({ id: windowKey('claude', ready.root as string), port: ready.port, provider: 'claude', root: ready.root })]);
 
       ask({ op: 'revoke', id });
       expect(await next()).toEqual({ t: 'revoked' });
-      await until(async () => ((await status()).hosts as Msg[])[0]?.state === 'revoked');
+      await until(() => a.hosts()[0]?.state === 'revoked');
       expect(a.hostWindows(host.id)).toEqual([]);
 
       removeHost(host.id);
-      const cl = await controlClient();
-      cl.send({ op: 'hosts' });
-      expect(await cl.next()).toEqual({ hosts: [] });
-      cl.close();
-      expect((await status()).hosts).toEqual([]);
+      a.syncHosts();
+      expect(a.hosts()).toEqual([]);
+      expect(a.computers()).toEqual([]);
     } finally {
       await a.stop();
     }

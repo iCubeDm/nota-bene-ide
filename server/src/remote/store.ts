@@ -1,10 +1,9 @@
 // The connector's state under `<stateBase>/remote/` (700): `host.key` (the host's X25519 private key, base64url),
 // `devices.json` (the paired devices: the source of truth for who may connect), `device.key` and `hosts.json` (this
-// computer as a device of other computers: its own key, and the computers it paired with, issue 297), `config.json` (the relay URL, access on or off), `last-error.json` (the relay's last refusal) and, on
-// Windows, `control-secret` (what a client of the control pipe proves it holds, control.ts). All
-// mode 600, written whole and renamed in, read with the token's checks (auth.ts readPrivateFile). Also the pairing
-// derivations of CHANNEL.md.
-import { createHash, createHmac, createPrivateKey, createPublicKey, randomBytes, sign, type KeyObject } from 'node:crypto';
+// computer as a device of other computers: its own key, and the computers it paired with, issue 297), `config.json` (the
+// relay URL, access on or off), `access-key` and `last-error.json` (the relay's last refusal). All mode 600, written whole
+// and renamed in, read with the token's checks (auth.ts readPrivateFile). Also the pairing derivations of CHANNEL.md.
+import { createHash, createHmac, createPrivateKey, createPublicKey, sign, type KeyObject } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { RemoteRefusalCode } from '@nota-bene/shared';
@@ -152,18 +151,6 @@ function settled<T>(file: string, read: () => T): T {
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
     }
   }
-}
-
-const SECRET_RE = /^[0-9a-f]{64}$/;
-
-/** What proves a client of the Windows control pipe (control.ts): 32 random bytes as hex in `control-secret`, made once. */
-export function controlSecret(): string {
-  const file = path.join(remoteDir(), 'control-secret');
-  const have = readPrivateFile(file, SECRET_RE, 'a secret (64 hex characters)', 'delete it to make a new one (a running `nota-bene remote` then has to be restarted)');
-  if (have) return have;
-  const t = randomBytes(32).toString('hex');
-  // as the host key: two first callers agree on one secret
-  return createOnce(file, t) ? t : settled(file, controlSecret);
 }
 
 export type Device = { id: string; pub: string; name?: string; addedAt: number };

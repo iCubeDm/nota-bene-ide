@@ -24,7 +24,7 @@ async function post<T>(action: Parameters<typeof routes.remote>[0], body: unknow
   return j as T;
 }
 
-export const saveRemote = (c: { relay?: string; enabled?: boolean; accessKey?: string | null }) => post<{ state: RemoteState; stopped: 'hand' | 'managed' | null }>('config', c);
+export const saveRemote = (c: { relay?: string; enabled?: boolean; accessKey?: string | null }) => post<{ state: RemoteState }>('config', c);
 export const startPair = () => post<PairCode>('pair');
 export const cancelPair = () => post<{ ok: true }>('pair/cancel');
 export const revokePhone = (id: string) => post<{ ok: boolean; error?: string }>('revoke', { id });
