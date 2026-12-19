@@ -98,8 +98,7 @@ refused with `CLOSE` 4929.
 | 4913 | A message larger than the receiver accepts (64 MiB here) |
 | 4929 | Too many streams |
 
-A WebSocket stream passes the window's own close code instead (for example
-4001 when another tab took the window over).
+A WebSocket stream passes the window's own close code instead.
 
 Example: `DATA` on stream 1 with `FIN` carrying `hi` is `03 00000001 01 6869`.
 
@@ -123,47 +122,30 @@ phone sees the relay's close (4403) and shows that it is not paired.
 
 The `OPEN` body names what the stream is:
 
-- `{"kind":"host"}`: the host's own stream. The host sends one message
-  `{"t":"windows","windows":[{id?, port, provider, root, title?, session?, model?, busy?, supervised?, pending?, last?, replies?, unseen?, icon?, agent?}],"recent"?:[{root, provider, at, icon?}]}`, one row per agent of every server
-  (`HostStreamMessage` in `shared/src/host.ts`, generated for the phone;
-  `id`: the window's stable id, `<provider>:<first 16 hex of sha1(root)>`, the
-  same across restarts and port changes; a second window of the same folder and
-  agent gets `<id>:<port>`, the lowest port keeping the bare id. It is opaque: a
-  phone keys a window by it, and by `port:<n>` when a host sends none (one before
-  it). `port` only addresses the `ws` and `http` streams below. `icon`: the
-  version of the folder's picture, null when it has none, left out when the host
-  could not read the window that time;
-  `pending`: a permission or interaction prompt awaits an answer in the window;
-  `last`: `{role: "user"|"assistant", text, at}` or null, the latest user message
-  or final reply of the current session as one plain line of at most 120
-  characters plus `…`, `at` in ms since epoch, left out when the event has no
-  time (a message restored from a stored history); `replies`: the count of final
-  text blocks of the window's current history, which after a compaction is the
-  compacted history, so the count can drop. The phone treats a drop as a reset
-  and may miss replies that arrived after a compaction while it was away. An
-  older window sends none of the three. `unseen` (protocol 41): the final
-  replies after the person last saw the session on any client, the window's
-  `/info.unseen`.)
-  `agent` (epic 383): the row's agent id: its `ws`, `http` and `public` streams
-  go to the server's `port` under `/a/<agent>` (#639: every agent is under its
-  prefix, the server's top is no agent's). The row's `id` is its folder's, so a
-  folder that moves into a server keeps it. A host before agents sends none: its
-  one agent answers at the top.
-  when the stream opens and again whenever the list or a field changes (it
-  checks every 5 s while the stream is open). The phone sends nothing on it.
-  `recent` (protocol 42, issue 750): the folders of the project switcher's Recent
-  that no row shows, newest first, one per folder, at most 10, none the person
-  removed from it, never the home folder or a file system root, and none while
-  no server runs (nothing could open them): `provider` is the agent it was last
-  opened with, `at` that launch in ms since epoch (0 for a folder known from
-  before the list), `icon` as a window's. A `root` here is in the form the
-  launch stored (native: `C:\Users\x\proj` on Windows), not the wire form of
-  the rows. A host before it sends none.
-  The phone ignores fields it does not know and treats every field but `port`,
-  `provider` and `root` as optional; a window without those three is left out.
-  The channel being up is the host's online state.
-- `{"kind":"ws","port":n,"path":"/ws?tab=<id>…"}`: a WebSocket to that
-  window, exactly as a browser tab would open it (the one-tab rule applies).
+- `{"kind":"host"}`: the host's own stream. The host sends one message, `HostStreamMessage` in
+  `shared/src/host.ts` (generated for the phone; the fields and what an older host leaves out are documented
+  there), when the stream opens and again whenever the list or a field changes (it checks every 5 s while the
+  stream is open). The phone sends nothing on it. `windows` has one row per agent of every server; `recent` the
+  switcher's Recent folders with no row. What the type cannot say:
+  - `id` is opaque: the phone keys a window by it (`port:<n>` when a host sends none), stable across restarts and
+    port changes. A second window of the same folder and agent gets `<id>:<port>`, the lowest port keeping the
+    bare id. A folder that moves into another server keeps its `id`.
+  - `port` only addresses the `ws`, `http` and `public` streams below, under `/a/<agent>` when the row has an
+    `agent` (a host before agents sends none: its one agent answers at the top).
+  - `last` is one plain line of at most 120 characters plus `…`; `at` is left out when the event has no time (a
+    message restored from a stored history).
+  - `replies` counts the final replies of the current history, which after a compaction is the compacted one, so
+    it can drop. The phone treats a drop as a reset and may miss replies that arrived after a compaction while it
+    was away.
+  - `recent`: newest first, one per folder, at most 10, none the person removed from the list, never the home
+    folder or a file system root, and none while no server runs (nothing could open them). Its `root` is in the
+    form the launch stored (native: `C:\Users\x\proj` on Windows), not the wire form of the rows.
+  - `profile`, on rows and on `recent`, is the folder's profile; absent when it cannot be resolved.
+
+  The phone ignores fields it does not know and treats every field but `port`, `provider` and `root` as optional;
+  a window without those three is left out. The channel being up is the host's online state.
+- `{"kind":"ws","port":n,"path":"/ws…"}`: a WebSocket to that
+  window, exactly as a browser tab would open it (every socket is a full client).
   Every `DATA` message is one WebSocket message (`BIN` for binary). The
   window's close code comes back in `CLOSE`; a window that went away or
   refused the connection closes the stream with 4904, and the phone opens a
@@ -213,7 +195,7 @@ prefixes (case-insensitive):
   switcher starts windows, creates folders and hands out other windows' logins
   (a recent folder opens through the `open` stream instead).
 - `/system/remote`: reaches the computers this one is paired with as a device.
-- `/os`: Show in Finder and Open act on this computer's desktop.
+- `/os`, `/system/shortcut`: Show in Finder, Open and the app's desktop shortcut act on this computer's desktop.
 
 A `ws` path must also be `/ws` (with an optional query).
 
