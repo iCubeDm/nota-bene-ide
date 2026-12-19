@@ -783,7 +783,7 @@ Everything is in `~/.nota-bene/` (`NOTA_BENE_HOME` to move it; `npm run dev` use
 | `voice.jsonl` | *per agent*: which messages were voice messages, and their transcripts |
 | `turns-open/` | *per agent*: a mark per session while the agent works, so a restart mid-turn offers **Continue** |
 | `compact-pending/` | *per agent*: a compaction ordered while the agent works and the messages waiting behind it, per session, so a restart keeps them |
-| `trash/` | *per agent*: what Storage → Clean moved, and a removed project's history and comments; at the top: deleted profiles' folders and pictures |
+| `trash/` | *per agent*: what Storage → Clean moved, and a removed project's history, comments, prompts and drafts; at the top: deleted profiles' folders and pictures |
 | `agent-choice.json` | each folder's last agent |
 | `recent.json`, `recent-hidden.json` | the switcher's Recent folders, and those removed with ✕ |
 | `project-icons/` | project pictures set from the phone |

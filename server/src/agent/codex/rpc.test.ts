@@ -63,3 +63,18 @@ it('an aborted call does not wait behind a hung initialization', async () => {
   controller.abort();
   expect(await Promise.race([result, new Promise((r) => setTimeout(() => r('still waiting'), 30))])).toContain('aborted');
 });
+
+it('a request app-server withdrew aborts its handler and gets no answer', async () => {
+  const client = rpc({ args: ['-e', `const out = (f) => process.stdout.write(JSON.stringify(f) + '\\n'); let buf = '';
+process.stdin.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\n')) >= 0) { const r = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
+  if (r.id === 7) out({ method: 'answered' });
+  else if (r.method === 'ask') { out({ id: 7, method: 'approval' }); out({ method: 'serverRequest/resolved', params: { requestId: 7 } }); }
+  if (r.method && r.id !== undefined) out({ id: r.id, result: {} }); } });`] });
+  const notes: string[] = [];
+  client.onNotification((method) => notes.push(method));
+  const aborted = new Promise<string>((resolve) => client.onRequest((_r, signal) => new Promise((answer) => signal.addEventListener('abort', () => { resolve('aborted'); answer('late'); }))));
+  await client.request('ask');
+  expect(await aborted).toBe('aborted');
+  await client.request('echo');
+  expect(notes).toEqual(['serverRequest/resolved']);
+});
