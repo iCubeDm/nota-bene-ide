@@ -6,6 +6,7 @@ import { makeStore } from '@/core/testing';
 import { setDraft } from './slice.ts';
 import { sendBatch } from '@/plugins/comments/send.ts';
 import { selectPromptItems } from './history.ts';
+import { composerPlugin } from './plugin.ts';
 
 const posts: { url: string; body: PromptEntry & { session: string | null } }[] = [];
 let served: { session: string | null; prompts: PromptEntry[] } = { session: null, prompts: [] };
@@ -68,6 +69,23 @@ it('a refused send is not recorded', async () => {
   await flush();
   expect(items(store)).toEqual([]);
   expect(posts).toHaveLength(0);
+});
+
+it('a refusal of an earlier send leaves the later one waiting: an update still waits for it, and its echo is recorded', async () => {
+  const { store, feed, sent } = setup();
+  feed(session('s1'));
+  const say = (text: string) => {
+    act(() => void store.dispatch(setDraft(text)));
+    act(() => void store.dispatch(sendBatch(false)));
+    return (sent.filter((m) => m.type === 'send').at(-1) as { id: string }).id;
+  };
+  const a = say('first'), b = say('second');
+  feed({ kind: 'send-refused', id: a, reason: 'busy' } as ServerEvent);
+  expect(composerPlugin.pause!(store.getState(), { draft: false })).toBe(false);
+  feed({ kind: 'user', id: b, text: 'second', ts: 5 });
+  await flush();
+  expect(items(store)).toEqual([b]);
+  expect(composerPlugin.pause!(store.getState(), { draft: false })).toBe(true);
 });
 
 it('a held send (protocol 27) is taken: recorded on `send-held`, and nothing is left to restore', async () => {

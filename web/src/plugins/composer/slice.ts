@@ -35,9 +35,9 @@ export const composerSlice = createSlice({
   extraReducers: (b) =>
     b.addCase(serverEvent, (s, a) => {
       const ev = a.payload;
-      // the echo, a refusal or a new history: the server has answered (a `! cmd`'s refusal is read by refusedMiddleware before this runs)
+      // its echo or refusal, or a new history: the server has answered (a `! cmd`'s refusal is read by refusedMiddleware before this runs)
       // `send-held` (protocol 27): taken, it waits behind a pending restart or compaction
-      if (((ev.kind === 'user' || ev.kind === 'send-held') && ev.id === s.unconfirmed?.id) || ev.kind === 'send-refused' || ev.kind === 'replay') s.unconfirmed = null;
+      if (((ev.kind === 'user' || ev.kind === 'send-held' || ev.kind === 'send-refused') && ev.id === s.unconfirmed?.id) || ev.kind === 'replay') s.unconfirmed = null;
       if ((ev.kind === 'shell-start' && ev.id === s.shellUnconfirmed?.id) || ev.kind === 'shell-refused' || ev.kind === 'replay') s.shellUnconfirmed = null;
     }).addCase(connState, (s, a) => {
       if (a.payload === 'open') return;

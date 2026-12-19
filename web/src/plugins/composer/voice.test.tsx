@@ -227,6 +227,29 @@ it('a later send-refused restores the same recording in the preview; Send re-sen
   expect((sent[1] as { voice: unknown }).voice).toEqual(VOICE);
 });
 
+it('recordings refused while another is being made wait their turn: each comes back to the preview once it is free', async () => {
+  const { sent, store } = setup();
+  const A = { ...VOICE, id: 'a'.repeat(64) }, B = { ...VOICE, id: 'b'.repeat(64) };
+  const next = [A, B];
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json(next.shift())));
+  for (let i = 1; i <= 2; i++) {
+    fireEvent.click(micBtn());
+    fireEvent.click(await screen.findByRole('button', { name: /Send the voice message/ }));
+    await waitFor(() => expect(voiceSends(sent)).toHaveLength(i));
+  }
+  fireEvent.click(micBtn()); // a new recording is on
+  await screen.findByTestId('record-bar');
+  for (const m of [...sent]) act(() => void store.dispatch(serverEvent({ kind: 'send-refused', id: (m as { id: string }).id, reason: 'busy' } as never)));
+  expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /Cancel the recording/ }));
+  for (const v of [A, B]) {
+    expect(await screen.findByRole('button', { name: 'Play' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Send the voice message/ }));
+    await waitFor(() => expect((voiceSends(sent).at(-1) as { voice: unknown }).voice).toEqual(v));
+  }
+  await waitFor(() => expect(screen.queryByTestId('record-bar')).toBeNull());
+});
+
 it('a take of 0 ms says so instead of going idle silently', async () => {
   takeMs = 0;
   setup();

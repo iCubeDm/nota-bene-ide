@@ -17,17 +17,15 @@ const draftGone = (id: string, draft: string, body: string, own: ImageEntry[]): 
 };
 
 /**
- * The server refused the message: its text and images come back, unless the user has already typed something new (then
+ * The server refused the message: its images come back, and its text too unless the field holds something already (then
  * the toast carries the refused text, so nothing is lost silently).
  */
 const draftBack = (text: string, images: ImageEntry[], why: string): AppThunk => (d, getState) => {
-  const st = getState();
-  if (!selectDraft(st).trim() && !selectImages(st).length) {
-    d(setDraft(text));
-    for (const im of images) d(addImage(im));
-    d(flushDraft()); // back on every client of the window
-    toast(why, '');
-  } else toast(why, text.length > 200 ? `${text.slice(0, 199)}…` : text);
+  const back = !selectDraft(getState()).trim();
+  if (back) d(setDraft(text));
+  for (const im of images) d(addImage(im));
+  d(flushDraft()); // back on every client of the window
+  toast(why, back ? '' : text.length > 200 ? `${text.slice(0, 199)}…` : text);
 };
 
 /**
