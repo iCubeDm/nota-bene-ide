@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AgentProvider } from '@nota-bene/shared';
-import { ago, useT, selectBusy, selectSession, useAppDispatch, useAppSelector, repository, byteSize, selectSwitching, switchSession, REFUSED, useNote, archiveSession, brief, deleteSession, renameSession, useService, sessionsResource, type SessionsView, type SessionRow } from '@/sdk';
+import { ago, useT, selectBusy, selectSession, useAppDispatch, useAppSelector, repository, useResource, byteSize, selectSwitching, switchSession, REFUSED, useNote, archiveSession, brief, deleteSession, renameSession, useService, sessionsResource, type SessionsView, type SessionRow } from '@/sdk';
 import { Popover, PopoverContent, PopoverTrigger, ConfirmDialog, ArchiveIcon } from '@/sdk/ui';
 
 type Item = SessionRow;
@@ -18,12 +18,6 @@ export function menuItems(v: SessionsView, needle: string): { items: Item[]; arc
   const hidden = (x: Item) => !!x.archived && x.id !== v.current;
   return { items: here.filter((x) => !hidden(x)), archived: here.filter(hidden) };
 }
-
-/** The session with its archive mark set or cleared. */
-const marked = (x: Item, on: boolean): Item => {
-  const { archived: _, ...rest } = x;
-  return on ? { ...rest, archived: true } : rest;
-};
 
 type Ask = { id: string | null; title: string; dir: string };
 
@@ -44,7 +38,6 @@ export function SessionPicker() {
   const switching = useAppSelector(selectSwitching);
   const off = busy || switching;
   const [open, setOpen] = useState(false);
-  const [view, setView] = useState<SessionsView | string | null>(null); // string: the load failed
   const [q, setQ] = useState('');
   const [ask, setAsk] = useState<Ask | null>(null);
   const [edit, setEdit] = useState<{ id: string; text: string } | null>(null);
@@ -52,7 +45,6 @@ export function SessionPicker() {
   const [showArchive, setShowArchive] = useState(false);
   const filter = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const loadSeq = useRef(0);
   const confirmed = useRef(false);
   const composer = useService('composer');
   const [note, showNote] = useNote();
@@ -79,21 +71,13 @@ export function SessionPicker() {
     setOpen(o);
     if (!o) return;
     setQ('');
-    setView(null);
     setEdit(null);
     setShowArchive(false);
-    load();
   };
 
-  /** (Re)loads the list; the filter and the archive view stay as they are. */
-  const load = () => {
-    const seq = ++loadSeq.current;
-    void repository.load(sessionsResource, undefined).then((v) => {
-      if (seq !== loadSeq.current) return;
-      const { failed, status, error } = repository.peek(sessionsResource, undefined);
-      setView(v && !failed ? v : t('sessFail') + brief(status ?? null, status ? '' : error ?? ''));
-    });
-  };
+  // read afresh at each open; a write reads it again before the menu shows its result
+  const sessions = useResource(sessionsResource, undefined, { on: open });
+  const reload = () => repository.load(sessionsResource, undefined);
   // read when a delete answers: the agent may have started working while the question was open
   const offNow = useRef(off);
   offNow.current = off;
@@ -101,9 +85,7 @@ export function SessionPicker() {
   const archive = async (id: string, on: boolean) => {
     const failed = await archiveSession(id, on);
     if (failed !== null) return showNote(t(on ? 'archiveFail' : 'restoreFail') + failed);
-    setView((w) => (w && typeof w === 'object'
-      ? { ...w, sessions: w.sessions.map((x) => (x.id === id ? marked(x, on) : x)) }
-      : w));
+    await reload();
     filter.current?.focus({ preventScroll: true });
   };
 
@@ -127,12 +109,13 @@ export function SessionPicker() {
     if (!title) return setEdit(null);
     const failed = await renameSession(id, title);
     if (failed !== null) return showNote(t('renameFail') + failed);
-    setView((w) => (w && typeof w === 'object' ? { ...w, sessions: w.sessions.map((x) => (x.id === id ? { ...x, title } : x)) } : w));
+    await reload();
     setEdit(null);
     filter.current?.focus({ preventScroll: true });
   };
 
-  const v = typeof view === 'object' ? view : null;
+  const v = sessions.failed ? null : sessions.data;
+  const failure = sessions.failed ? t('sessFail') + brief(sessions.status ?? null, sessions.status ? '' : sessions.error ?? '') : null;
   const { items, archived } = v ? menuItems(v, needle) : { items: [], archived: [] };
 
   return (
@@ -184,8 +167,8 @@ export function SessionPicker() {
             >
               <span data-t className="block text-[0.8125rem] text-link">{t('newHere')}</span>
             </button>
-            {view === null && <div className="px-2.5 py-2 text-xs text-muted-foreground">{t('loading')}</div>}
-            {typeof view === 'string' && <div className="px-2.5 py-2 text-xs text-destructive">{view}</div>}
+            {!v && !failure && <div className="px-2.5 py-2 text-xs text-muted-foreground">{t('loading')}</div>}
+            {failure && <div className="px-2.5 py-2 text-xs text-destructive">{failure}</div>}
             {items.map((x) => {
               const cur = x.id === v!.current;
               const title = x.title || t('untitled');
@@ -319,12 +302,10 @@ export function SessionPicker() {
           onConfirm={() => {
             const { id } = del;
             setDel(null);
-            void deleteSession(id).then((failed) => {
+            void deleteSession(id).then(async (failed) => {
               if (failed !== null) return showNote(t('deleteFail') + failed);
-              setView((w) => (w && typeof w === 'object' ? { ...w, sessions: w.sessions.filter((x) => x.id !== id) } : w));
-              if (offNow.current) return;
-              setOpen(true); // the menu again, where it was (filter, archive view), without it
-              load();
+              await reload();
+              if (!offNow.current) setOpen(true); // the menu again, where it was (filter, archive view), without it
             });
           }}
           onCancel={() => setDel(null)}

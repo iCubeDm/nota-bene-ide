@@ -35,6 +35,10 @@ const VIEW: SessionsView = {
 };
 
 let view: SessionsView;
+/** What the server does to its list on a write the menu then reads back. */
+const patch = (id: string, p: Partial<SessionsView['sessions'][number]>) => {
+  view = { ...view, sessions: view.sessions.map((x) => (x.id === id ? { ...x, ...p } : x)) };
+};
 beforeEach(() => {
   setLang('en');
   localStorage.clear();
@@ -297,9 +301,13 @@ it('formatting: ago as in the prototype', () => {
 describe('rename', () => {
   const pencil = (title: string) => screen.getByRole('button', { name: `Rename: ${title}` });
   const posted = () => vi.mocked(fetch).mock.calls.filter(([u]) => u === '/sessions/rename');
-  const answer = (r: Response) => vi.mocked(fetch).mockImplementation(async (url) => {
+  const answer = (r: Response) => vi.mocked(fetch).mockImplementation(async (url, init) => {
     if (url === '/sessions') return new Response(JSON.stringify(view));
-    if (url === '/sessions/rename') return r;
+    if (url === '/sessions/rename') {
+      const { id, title } = JSON.parse(String(init!.body));
+      if (r.ok) patch(id, { title });
+      return r;
+    }
     return new Response('[]');
   });
 
@@ -370,8 +378,12 @@ describe('menuItems', () => {
 
 describe('archive and delete', () => {
   const posts = (u: string) => vi.mocked(fetch).mock.calls.filter(([url]) => url === u).map(([, init]) => JSON.parse(String(init!.body)));
-  const answer = (fail?: string) => vi.mocked(fetch).mockImplementation(async (url) => {
+  const answer = (fail?: string) => vi.mocked(fetch).mockImplementation(async (url, init) => {
     if (url === '/sessions') return new Response(JSON.stringify(view));
+    if (url === '/sessions/archive' && !fail) {
+      const { id, archived } = JSON.parse(String(init!.body));
+      patch(id, { archived: archived || undefined });
+    }
     if (url === '/sessions/archive' || url === '/sessions/delete') return new Response(fail ?? 'ok', { status: fail ? 500 : 200 });
     return new Response('[]');
   });

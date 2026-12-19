@@ -4,11 +4,11 @@
 // package bundles this file and the server to plain JS (scripts/build-package.mjs).
 //
 //   nota-bene [dir] [--port N] [--resume ID [--fork]] [--new] [--detach] [--no-open]
-//   nota-bene --find DIR [--scan]   prints the port of a live window serving DIR (exit 0), or exits 1 (3: a secret file is refused,
+//   nota-bene --find DIR [--scan]   prints the port of a live server serving DIR (exit 0), or exits 1 (3: a secret file is refused,
 //                          the message says which); --scan also asks the other ports of the range (a lost registry write)
 //   nota-bene --last DIR   prints DIR's saved session id if its transcript still exists (exit 0), or exits 1
-//   nota-bene --url PORT   prints the window's login URL (http://127.0.0.1:PORT/#t=LOGIN), for a second browser
-//   nota-bene --front PORT brings the window to front in the browser, logged in
+//   nota-bene --url PORT   prints the server's login URL (http://127.0.0.1:PORT/#t=LOGIN), for a second browser
+//   nota-bene --front PORT brings the server's page to front in the browser, logged in
 //   --detach prints exactly one line, `opened URL` or `already-open URL` (exit 0), or an error and the log tail (exit 1);
 //   the URL carries the login fragment `#t=LOGIN` (this launch's login value, never the token; the foreground line and the log never do)
 //
@@ -16,13 +16,13 @@
 // that redirects to the login URL, and the helpers send a credential derived after the listener proved it holds the token.
 //
 // Without --agent, in an interactive terminal, a launch asks which agent when more than one is installed (server/src/agent/choice.ts);
-// anything else gets Claude. One window per folder: a launch takes the folder's lock, then gives way to a window already serving it.
+// anything else gets Claude. One server: a launch takes the launch lock, then opens the folder in a server already running.
 // A picked port avoids 4780 (dev) and 4790-4795 (smoke, tests) unless NOTA_BENE_PORT_RANGE is set.
 //
 // Server exit codes 75 relaunches at once with --continue (more than 10 within 60 s give up);
 // 0, 130, 143 (and Windows' Ctrl+C status 0xC000013A) exit; 98 (listen failed) on the first start retries once on another port when the port was picked
 // automatically; anything else (a signal too) is a crash: relaunch after 1 s, give up at 5 crashes within 60 s.
-// A relaunch keeps the port, so the open tab reconnects by itself, reopens the folder the window has now (it may have
+// A relaunch keeps the port, so the open tab reconnects by itself, reopens the folder the server has now (it may have
 // switched), and drops --resume/--fork/--new for --continue. The registry entry stays through the restart gap (it is
 // removed only when the launcher ends), so no other launch picks the port meanwhile; a 98 on a relaunch gives up.
 // A restart (75, not a crash) rebuilds a stale web/dist first (ensureBuildAsync); a failed build is logged, not retried until
@@ -32,7 +32,7 @@
 // version's launcher as a child instead of its own (the outer part, `outer`), on the same port with the same nonce, and again
 // whenever a server or an inner launcher exits 77 (a newer version is current; the server may do so only with
 // NOTA_BENE_HANDOVER=1). A new version that does not answer /info within 20 s, or whose launcher exits within its first 60 s,
-// is rolled back: current goes back to the version that ran before, and the window runs on that one. A checkout never hands over.
+// is rolled back: current goes back to the version that ran before, and the server runs on that one. A checkout never hands over.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
@@ -56,7 +56,7 @@ import { parseProvider } from '../server/src/agent/provider.ts';
 import { RELEASE, isNewer } from '../server/src/update.ts';
 import { packageVersion as ownVersion } from '../server/src/version.ts';
 import {
-  liveWindows, pidAlive, probeInfo, readWindows, registerWindow, restartingWindows, setBuilding, unregisterWindow,
+  liveServers, pidAlive, probeInfo, readServers, registerWindow, restartingServers, setBuilding, unregisterServer,
 } from '../server/src/windows.ts';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
@@ -76,8 +76,8 @@ const EXIT_SECRET = 3; // a secret file is refused (loose mode, foreign owner, .
 const RESTART = 75;
 const LISTEN_FAILED = 98; // server/src/main.ts LISTEN_FAILED
 const NO_AGENT_BINARY = 76; // server/src/main.ts NO_AGENT_BINARY: the server said why, a relaunch cannot help
-export const HANDOVER = 77; // server/src/main.ts HANDOVER: a newer version is current, the outer part hands the window over
-// a new version whose window does not answer /info within this is rolled back
+export const HANDOVER = 77; // server/src/main.ts HANDOVER: a newer version is current, the outer part hands the server over
+// a new version whose server does not answer /info within this is rolled back
 // TEST-ONLY: NOTA_BENE_TEST_HANDOVER_INFO_MS shortens it for bin/nota-bene.test.ts. Never set it otherwise.
 const HANDOVER_INFO_MS = Number(process.env.NOTA_BENE_TEST_HANDOVER_INFO_MS) || 20_000;
 const HANDOVER_EXIT_MS = 60_000; // ... as is one whose launcher exits (not cleanly, not 77) within this
@@ -97,7 +97,7 @@ const CRASH_PAUSE_MS = Number(process.env.NOTA_BENE_TEST_CRASH_PAUSE_MS) || 1000
 const DETACH_WAIT_MS = Number(process.env.NOTA_BENE_DETACH_WAIT_MS) || 20_000;
 const LOCK_STALE_MS = 60_000;
 const LOCK_WAIT_MS = 30_000;
-const REBUILD_WAIT_MAX_MS = 5 * 60_000; // the most a launch or --find waits in total for a window that is rebuilding web/dist
+const REBUILD_WAIT_MAX_MS = 5 * 60_000; // the most a launch or --find waits in total for a launcher that is rebuilding web/dist
 // how long a launch waits for a restarting server to come back; TEST-ONLY: NOTA_BENE_TEST_RESTART_WAIT_MS.
 // Never set it otherwise.
 const RESTART_WAIT_MS = Number(process.env.NOTA_BENE_TEST_RESTART_WAIT_MS) || 10_000;
@@ -110,7 +110,7 @@ export const packageVersion = () => ownVersion() ?? 'unknown';
  * TEST-ONLY: NOTA_BENE_TEST_PUBLISHED=1 makes bin/nota-bene.test.ts's checkout launcher count as published. Never set it otherwise.
  */
 const PUBLISHED = process.env.NOTA_BENE_TEST_PUBLISHED === '1' || !fs.existsSync(path.join(REPO, '.git'));
-const INNER = process.env.NOTA_BENE_INNER === '1'; // started by an outer part: run the window here, return 77 to it
+const INNER = process.env.NOTA_BENE_INNER === '1'; // started by an outer part: run the server here, return 77 to it
 
 /** The version to hand over to: `current` when it is a newer plain release and this launcher is published; else null. */
 export function handoverTarget({ own, current, published }) {
@@ -168,7 +168,7 @@ export function parseArgs(argv) {
   return o;
 }
 
-/** The server's argv. A relaunch resumes what the window has now (--continue), never the original --resume/--fork/--new. */
+/** The server's argv. A relaunch resumes what the server has now (--continue), never the original --resume/--fork/--new. */
 export function serverArgs(o, port, relaunch) {
   const a = [...(o.home ? ['--home'] : [o.dir]), '--port', String(port)];
   if (o.agent) a.push('--agent', o.agent);
@@ -212,7 +212,7 @@ export function serverEnv(base, launcherPid, { handover = false, updatedFrom } =
 }
 
 /**
- * Issue 457: NOTA_BENE_PLUGIN_VERSION, the /nb plugin version that opened the window (server/src/pluginOrigin.ts). An outer
+ * Issue 457: NOTA_BENE_PLUGIN_VERSION, the /nb plugin version that started this launch (server/src/pluginOrigin.ts). An outer
  * launcher sets it from its own install (`own`: a plugin's install, or null), over one it inherited: '' says "not a plugin's", so
  * an inner launcher (a handover) keeps what its outer part passed on and asks `parent` only when that outer part is too old to
  * pass anything. The server's updater ignores ''.
@@ -229,13 +229,13 @@ export function pluginOriginEnv(env, { inner, own, parent }) {
 
 // --- ports -----------------------------------------------------------------------------------------------------
 
-/** The live window range; NOTA_BENE_PORT_RANGE="A-B" narrows it (the tests use 4791-4795). */
+/** The server port range; NOTA_BENE_PORT_RANGE="A-B" narrows it (the tests use 4791-4795). */
 function portRange(env = process.env) {
   const m = /^(\d+)-(\d+)$/.exec(env.NOTA_BENE_PORT_RANGE ?? '');
   return m ? [Number(m[1]), Number(m[2])] : [4777, 4799];
 }
 
-/** Ports a window may take: the default range minus the dev server (4780) and the smoke/test ports (4790-4795). */
+/** Ports a server may take: the default range minus the dev server (4780) and the smoke/test ports (4790-4795). */
 export function candidatePorts(env = process.env) {
   const [from, to] = portRange(env);
   const reserved = env.NOTA_BENE_PORT_RANGE ? [] : [4780, 4790, 4791, 4792, 4793, 4794, 4795];
@@ -262,10 +262,10 @@ export async function portFree(port) {
   return true;
 }
 
-/** The first port that passes the bind test and is not reserved by a live launcher (a window in its restart gap). */
+/** The first port that passes the bind test and is not reserved by a live launcher (a server in its restart gap). */
 async function firstFreePort(skip = new Set()) {
   const reserved = new Set(skip);
-  for (const [key, w] of Object.entries(readWindows())) if (w.launcherPid && pidAlive(w.launcherPid)) reserved.add(Number(key));
+  for (const [key, w] of Object.entries(readServers())) if (w.launcherPid && pidAlive(w.launcherPid)) reserved.add(Number(key));
   for (const p of candidatePorts()) if (!reserved.has(p) && await portFree(p)) return p;
   return null;
 }
@@ -463,13 +463,13 @@ export function ensureBuildAsync(repo, env = process.env, stdio = 'inherit', loc
   return { done: run(), abort };
 }
 
-// --- one window per folder ------------------------------------------------------------------------------------
+// --- one server -------------------------------------------------------------------------------------------------
 
 /**
  * The launch lock: an mkdir of <base state dir>/locks/server holding a pid file, one for every folder and provider (epic
- * 383: one server). Held from before the port pick until the window answers /info and is registered, so a second launch
- * waits, then finds that server (its folder's window, or one to open the folder in) instead of starting another (two
- * launchers' bind tests can overlap, so the port alone is no arbiter).
+ * 383: one server). Held from before the port pick until the server answers /info and is registered, so a second launch
+ * waits, then finds that server and opens the folder there instead of starting another (two launchers' bind tests can
+ * overlap, so the port alone is no arbiter).
  * A lock whose owner is dead, or older than LOCK_STALE_MS, is broken; after LOCK_WAIT_MS we go on unguarded.
  * Returns the release function (idempotent; removes the lock only while it is still ours).
  */
@@ -530,7 +530,7 @@ export async function acquireLaunchLock(waitMs = LOCK_WAIT_MS) {
 }
 
 /**
- * What `look` finds, looked for again while a window of `gap()` is in its restart gap (up to RESTART_WAIT_MS), so a launch
+ * What `look` finds, looked for again while a server of `gap()` is in its restart gap (up to RESTART_WAIT_MS), so a launch
  * finds the server that is coming back instead of starting a second one. undefined: nothing found.
  */
 async function acrossRestart(look, gap) {
@@ -556,18 +556,18 @@ async function acrossRestart(look, gap) {
   }
 }
 
-/** A live window serving root (registry entries verified by /info; stale ones pruned), or undefined; one in its restart gap is waited for. */
-const windowFor = (root) => acrossRestart(
-  async () => (await liveWindows((p) => probeInfo(p))).find((w) => w.root === root),
-  () => restartingWindows().filter((w) => w.root === root),
+/** A live server serving root (registry entries verified by /info; stale ones pruned), or undefined; one in its restart gap is waited for. */
+const serverFor = (root) => acrossRestart(
+  async () => (await liveServers((p) => probeInfo(p))).find((w) => w.root === root),
+  () => restartingServers().filter((w) => w.root === root),
 );
 
 /**
- * The launch re-check: the registry, else any port of the range whose /info serves root. The scan covers a window
- * whose registry write failed (the lock is released after /info answers either way) and prototype windows.
+ * The launch re-check: the registry, else any port of the range whose /info serves root. The scan covers a server
+ * whose registry write failed (the lock is released after /info answers either way) and prototype servers.
  */
-async function servingWindow(root) {
-  const hit = await windowFor(root);
+async function servingPort(root) {
+  const hit = await serverFor(root);
   if (hit) return hit.port;
   const roots = await Promise.all(candidatePorts().map(async (p) => ((await probeInfo(p))?.root === root ? p : null)));
   return roots.find((p) => p !== null) ?? undefined;
@@ -576,9 +576,9 @@ async function servingWindow(root) {
 // --- helpers for the /nb skill ---------------------------------------------------------------------------------
 
 async function find(dir, scan = false) {
-  accessToken(); // a refused token file is an error to report, not "no window" (nothing may be probed without it)
+  accessToken(); // a refused token file is an error to report, not "no server" (nothing may be probed without it)
   const root = realDir(dir);
-  const port = scan ? await servingWindow(root) : (await windowFor(root))?.port;
+  const port = scan ? await servingPort(root) : (await serverFor(root))?.port;
   if (port === undefined) return 1;
   process.stdout.write(`${port}\n`);
   return 0;
@@ -594,7 +594,7 @@ export function baseUrlOf(what) {
 /**
  * The URL that logs a browser in, or null when the listener did not prove itself (nothing is built for it). The fragment `#t=`
  * carries the LOGIN value of that listener's launch (HMAC of port and nonce, never the raw token): a leaked URL opens that one
- * window until its launcher exits. The fragment never reaches a server, a proxy or a log, but the page's own script reads it,
+ * server until its launcher exits. The fragment never reaches a server, a proxy or a log, but the page's own script reads it,
  * hence the proof first. A localhost base is the dev page (Vite proxies /hello to the backend, whose proof is bound to the
  * backend's port): the backend must prove itself directly and so must the page's port through the proxy. A program that relays
  * /hello to the real backend still passes; that is dev only, and what a proxy is.
@@ -664,7 +664,7 @@ export function writeOpenPage(url) {
 }
 
 /**
- * Opens (or brings to front) the window in the browser, logged in. `base` is `http://127.0.0.1:PORT`. A listener that cannot prove
+ * Opens (or brings to front) the server's page in the browser, logged in. `base` is `http://127.0.0.1:PORT`. A listener that cannot prove
  * itself gets the plain base (no login value in it): the page then says it is not logged in. Resolves when the opener has handed
  * the page over (bounded); callers that do not care just do not await it.
  */
@@ -705,7 +705,7 @@ function opener(target) {
   return spawn('cmd.exe', ['/d', '/s', '/c', `"start "" "${target.replace(/%/g, '"^%"')}""`], { ...opts, windowsVerbatimArguments: true });
 }
 
-const entryOf = (port) => readWindows()[String(port)];
+const entryOf = (port) => readServers()[String(port)];
 
 /**
  * The detached launcher's log in $TMPDIR (a shared /tmp on Linux): opened without following a symlink and without blocking on a
@@ -740,9 +740,9 @@ export function openLog(log) {
 }
 
 /**
- * `--detach`: re-spawn this launcher in its own session with output to the log, wait for its window, print the URL.
- * The URL is printed only once the registry has the window (the entry of our detached launcher, verified by /info),
- * or, if the detached launcher gave way to a window already open on the folder, that window's verified entry.
+ * `--detach`: re-spawn this launcher in its own session with output to the log, wait for its server, print the URL.
+ * The URL is printed only once the registry has the server (the entry of our detached launcher, verified by /info),
+ * or, if the detached launcher gave way to a server already serving the folder, that server's verified entry.
  */
 async function detach(o, argv, autoPort, buildOutput) {
   const log = path.join(os.tmpdir(), `nota-bene-${o.port}.log`);
@@ -754,7 +754,7 @@ async function detach(o, argv, autoPort, buildOutput) {
     detached: true,
     ...HIDDEN,
     stdio: ['ignore', fd ?? 'ignore', fd ?? 'ignore'],
-    // the parent holds the folder's launch lock until the URL is printed; the child must not wait for it
+    // the parent holds the launch lock until the URL is printed; the child must not wait for it
     env: { ...process.env, NOTA_BENE_LOCKED: '1', ...(autoPort ? { NOTA_BENE_AUTOPORT: '1' } : {}) },
   });
   if (fd !== null) fs.closeSync(fd);
@@ -765,12 +765,12 @@ async function detach(o, argv, autoPort, buildOutput) {
   const end = Date.now() + DETACH_WAIT_MS;
   while (Date.now() < end) {
     const gone = exitCode !== undefined;
-    for (const [key, w] of Object.entries(readWindows())) {
-      // a window handed over to the current version is registered by the inner launcher (our child's child) on our port
+    for (const [key, w] of Object.entries(readServers())) {
+      // a server handed over to the current version is registered by the inner launcher (our child's child) on our port
       const mine = w.launcherPid === child.pid || (!gone && Number(key) === o.port);
       if (w.root !== o.dir || !(mine || (gone && exitCode === 0 && pidAlive(w.pid)))) continue;
       if ((await probeInfo(Number(key)))?.root === o.dir) {
-        // ours, or the window our launcher gave way to (it lost a port race to a launcher of the same folder)
+        // ours, or the server our launcher gave way to (it lost a port race to a launcher of the same folder)
         process.stdout.write(`${mine ? 'opened' : 'already-open'} ${(await loginTarget(`http://127.0.0.1:${key}`, o.dir)) ?? `http://127.0.0.1:${key}`}\n`);
         return 0;
       }
@@ -779,7 +779,7 @@ async function detach(o, argv, autoPort, buildOutput) {
     await sleep(250);
   }
   if (exitCode === undefined) {
-    // timed out: stop the detached launcher and its server before our caller releases the folder's lock
+    // timed out: stop the detached launcher and its server before our caller releases the launch lock
     killTree(child.pid, 'SIGKILL');
   }
   say(exitCode !== undefined
@@ -796,8 +796,8 @@ function tail(text, n = 15) {
 }
 
 /**
- * The supervisor loop. Resolves with the launcher's exit code; the window's registry entry goes with it, except on 77 (the
- * window goes on in another version). `init`: the launch nonce and the version the window was updated from (a handover).
+ * The supervisor loop. Resolves with the launcher's exit code; the server's registry entry goes with it, except on 77 (the
+ * server goes on in another version). `init`: the launch nonce and the version the server was updated from (a handover).
  */
 async function run(o, autoPort, release = () => {}, init = {}) {
   const state = Object.assign(init, { port: o.port, pid: undefined }); // the caller reads port and nonce back
@@ -814,7 +814,7 @@ async function run(o, autoPort, release = () => {}, init = {}) {
 function dropEntry(port, pid) {
   try {
     const w = entryOf(port);
-    unregisterWindow(port, w?.launcherPid === process.pid ? w.pid : pid);
+    unregisterServer(port, w?.launcherPid === process.pid ? w.pid : pid);
   } catch (e) {
     say(`cannot update the window registry: ${e.message}`);
   }
@@ -888,7 +888,7 @@ function stopChild(c, sig) {
 
 async function supervise(o, autoPort, release, state) {
   let port = o.port;
-  let dir = o.dir; // follows the window's in-app folder switches (its registry entry), so a relaunch reopens it
+  let dir = o.dir; // follows the server's in-app folder switches (its registry entry), so a relaunch reopens it
   let child = null;
   let stopping = false;
   let wake = null; // cuts the crash pause short on a signal
@@ -913,7 +913,7 @@ async function supervise(o, autoPort, release, state) {
     return list.length;
   };
   let failedSources; // the newest source mtime a build failed on: not retried until a source changes
-  // A long-lived window must not keep serving a stale web/dist: its restart (exit 75) rebuilds first, a no-op when the
+  // A long-lived server must not keep serving a stale web/dist: its restart (exit 75) rebuilds first, a no-op when the
   // stamp is fresh. A crash relaunch never builds (a crash loop must reach its give-up). The registry entry still
   // reserves the port, and is marked `building` so another launch keeps waiting. A failed build keeps the old dist.
   const rebuild = async () => {
@@ -927,7 +927,7 @@ async function supervise(o, autoPort, release, state) {
       try {
         setBuilding(port, process.pid, on);
       } catch {
-        // the window works without the mark
+        // the server works without the mark
       }
     };
     mark(true);
@@ -959,7 +959,7 @@ async function supervise(o, autoPort, release, state) {
       nonce = newNonce();
     }
     state.nonce = nonce;
-    // the version updated from: for the window's first server only, so a later restart does not say "updated" again
+    // the version updated from: for the launcher's first server only, so a later restart does not say "updated" again
     const env = serverEnv(process.env, process.pid, { handover: mayHandOver, updatedFrom: first ? state.updatedFrom : undefined });
     env.NOTA_BENE_NONCE = nonce;
     delete env.NOTA_BENE_AUTOPORT;
@@ -987,9 +987,9 @@ async function supervise(o, autoPort, release, state) {
         try {
           registerWindow(port, got.root, c.pid, process.pid, version);
         } catch (e) {
-          say(`cannot register the window: ${e.message}`); // the window works without it; --find falls back
+          say(`cannot register the window: ${e.message}`); // the server works without it; --find falls back
         }
-        release(); // registered: a later launch on the folder finds this window
+        release(); // registered: a later launch on the folder finds this server
         if ((first || crashed) && o.open && !stopping) void openBrowser(`http://127.0.0.1:${port}`, dir).catch(() => {});
         crashed = false;
         break;
@@ -1076,7 +1076,7 @@ async function supervise(o, autoPort, release, state) {
 }
 
 export async function main(argv) {
-  // a command of its own, with its own arguments (server/src/remote/cli.ts): before the window options are parsed
+  // a command of its own, with its own arguments (server/src/remote/cli.ts): before the launch options are parsed
   if (argv[0] === 'remote') return (await import(pathToFileURL(REMOTE).href)).remoteMain(argv.slice(1));
   // the app icon runs this launcher (server/src/shortcut.ts), the one later updates hand over from; an inner one keeps its outer's
   if (!INNER) process.env.NOTA_BENE_LAUNCHER = SELF;
@@ -1135,7 +1135,7 @@ export async function main(argv) {
         say(`nothing on ${base} proved it is a Nota Bene ${base.includes('localhost') ? `dev page (backend on ${DEV_BACKEND_PORT})` : 'window'} of this state dir`);
         return 1;
       }
-      // the login value dies with that window's launcher: a URL kept from earlier needs a new --url
+      // the login value dies with that server's launcher: a URL kept from earlier needs a new --url
       if (o.url !== undefined) process.stdout.write(`${url}\n`);
       else if (!(await openBrowser(base))) {
         say(`the browser could not be opened; run \`nota-bene --url ${new URL(base).port}\` and open the URL it prints`);
@@ -1184,17 +1184,17 @@ export async function main(argv) {
     if (e.output) process.stderr.write(tail(e.output));
     return 1;
   }
-  // one window per folder: wait for any launch in progress on it, then give way to a window already serving it
+  // one server: wait for any launch in progress, then open the folder in a server already running
   // a detached child (the parent holds the lock and checked) or an inner launcher (its outer part did)
   const locked = process.env.NOTA_BENE_LOCKED === '1' || INNER;
   const release = locked ? () => {} : await acquireLaunchLock();
   try {
     if (!locked && o.home) {
       // a running server's home page, one in its restart gap waited for; an explicit --port asks for a server of its own
-      const up = o.port === undefined ? await acrossRestart(() => runningServer(), restartingWindows) : null;
+      const up = o.port === undefined ? await acrossRestart(() => runningServer(), restartingServers) : null;
       if (up) return await attached(o, { ...up, opened: false, shown: false });
     } else if (!locked) {
-      const port = await servingWindow(o.dir);
+      const port = await servingPort(o.dir);
       // a running server opens the folder as one of its agents: the one it has, or a new one. The server serving the folder
       // is asked too: its agent there may have been closed (issue 642). An explicit --port asks for a server of its own.
       if (port !== undefined || o.port === undefined) {
@@ -1202,14 +1202,14 @@ export async function main(argv) {
         let hit;
         try {
           // no server serves the folder: one in its restart gap is waited for, and opens it as the others do
-          hit = port === undefined ? await acrossRestart(open, restartingWindows) : await open();
+          hit = port === undefined ? await acrossRestart(open, restartingServers) : await open();
         } catch (e) {
           say(`the running server refused the folder: ${e.message}`);
           return 1;
         }
         if (hit) return await attached(o, hit);
       }
-      // a window that opens no agents (an older version, or one missing from the registry) comes to front
+      // a server that opens no agents (an older version, or one missing from the registry) comes to front
       if (port !== undefined) {
         const url = `http://127.0.0.1:${port}`;
         if (o.open) await openBrowser(url);
@@ -1300,10 +1300,10 @@ async function launch(o, argv, buildOutput, release) {
 }
 
 /**
- * The outer part: runs the window in the newest version, and again in the current one each time a version exits 77. The
+ * The outer part: runs the server in the newest version, and again in the current one each time a version exits 77. The
  * version is this launcher's own (in-process, `run`) unless `current` names a newer release: then that version's launcher
  * runs as a child (NOTA_BENE_INNER), stdio inherited, signals passed on, its exit code passed through. Every run keeps the
- * port and the launch nonce; after the first one the window continues its session and the browser is not opened again.
+ * port and the launch nonce; after the first one the server continues its session and the browser is not opened again.
  * A handed-over version that fails (see the top of the file) is rolled back and not tried again by this outer part.
  */
 async function outer(o, autoPort, release) {
@@ -1315,14 +1315,14 @@ async function outer(o, autoPort, release) {
     if (inner) stopChild(inner, sig); // in its own process group, so a terminal's Ctrl-C reaches it only from here; in-process, supervise has its own
   };
   const offStop = onStopRequest(onSignal);
-  let up = false; // a window answered: later runs continue it, without --resume/--new and without opening the browser
+  let up = false; // a server answered: later runs continue it, without --resume/--new and without opening the browser
   const registered = () => {
     up = true;
     release();
   };
   let nonce = newNonce();
-  let from; // the version the window was just updated from (NOTA_BENE_UPDATED_FROM)
-  let previous = own; // what the window ran before the next handover: a rollback goes back to it
+  let from; // the version the server was just updated from (NOTA_BENE_UPDATED_FROM)
+  let previous = own; // what the server ran before the next handover: a rollback goes back to it
   let retried = false;
   const refused = new Set(); // rolled back: never handed over to again by this outer part
   let handingOver = true; // false once a loop or a refused release stopped it: the own version runs, its server may not exit 77
@@ -1406,15 +1406,15 @@ async function outer(o, autoPort, release) {
           await portFreed(o.port, () => stopping);
           rollBack(target, previous, failed);
           refused.add(target);
-          if (stopping) return 0; // a signal during the wait: the window stops, the previous version is not started
+          if (stopping) return 0; // a signal during the wait: the server stops, the previous version is not started
           from = undefined;
           delete process.env.NOTA_BENE_TEST_CRASH;
           continue; // on the previous version, same port and nonce
         }
         code = r.code ?? 128 + (os.constants.signals[r.signal] ?? 0);
         if (code === HANDOVER) {
-          // the inner launcher kept its entry: the window's port and folder now; keep the port reserved by us for the gap
-          const hit = Object.entries(readWindows()).find(([, w]) => w.launcherPid === c.pid);
+          // the inner launcher kept its entry: the server's port and folder now; keep the port reserved by us for the gap
+          const hit = Object.entries(readServers()).find(([, w]) => w.launcherPid === c.pid);
           // its nonce, when it recorded one: a launch that replaced it after a crash never gets the stale one back
           nonce = isNonce(hit?.[1].nonce) ? hit[1].nonce : newNonce();
           if (hit) {
@@ -1436,7 +1436,7 @@ async function outer(o, autoPort, release) {
       while (handovers.length && now - handovers[0] >= GUARD_WINDOW_MS) handovers.shift();
       handovers.push(now);
       if (handovers.length > MAX_RESTARTS) {
-        // the window keeps running: on the own version, whose server may not exit 77
+        // the server keeps running: on the own version, whose server may not exit 77
         say(`${handovers.length} handovers in the last minute — handing over in a loop, staying on ${own}`);
         handingOver = false;
       }
@@ -1448,14 +1448,14 @@ async function outer(o, autoPort, release) {
     // an entry left by a 77 that no run took over (we stopped in the gap): ours to remove
     try {
       const w = entryOf(o.port);
-      if (w && (w.launcherPid === process.pid || innerPids.has(w.launcherPid)) && !pidAlive(w.pid)) unregisterWindow(o.port, w.pid);
+      if (w && (w.launcherPid === process.pid || innerPids.has(w.launcherPid)) && !pidAlive(w.pid)) unregisterServer(o.port, w.pid);
     } catch (e) {
       say(`cannot update the window registry: ${e.message}`);
     }
   }
 }
 
-/** Waits (bounded, and no longer once `stop()` says so) until a killed window's port is free again, so the next run does not fail to listen on it. */
+/** Waits (bounded, and no longer once `stop()` says so) until a killed server's port is free again, so the next run does not fail to listen on it. */
 async function portFreed(port, stop = () => false, ms = 5000) {
   const end = Date.now() + ms;
   while (Date.now() < end && !stop() && !(await portFree(port))) await sleep(100);

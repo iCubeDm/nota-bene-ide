@@ -97,7 +97,7 @@ export const STOP_MESSAGE = 'nota-bene:stop';
 
 /**
  * The launcher's env vars are ours only if that launcher is our parent right now. Anything started from a shell inside
- * a window (e2e, npm start, npm run dev, an agent's own test server) inherits them from the window's server; trusting
+ * an agent (e2e, npm start, npm run dev, an agent's own test server) inherits them from its server; trusting
  * them would make it watch someone else's launcher and stop at once, and claim to be supervised. Drop them then.
  */
 export function dropInheritedLauncherEnv(env: NodeJS.ProcessEnv, ppid: number): boolean {

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'react-redux';
 import { isTextAnchor, VOICE_MAX_CLIPS, type Anchor, type QuickLabelId, type Voice, type VoiceError } from '@nota-bene/shared';
-import { getLang, useT, useAppDispatch, useAppSelector, anchorLine, type Field, type PendingComment, type RootState, toast, clearPageSelections, selectCapabilities, selectSwitching, QUICK_LABELS, labelText, dictationAsk, insertPaths, hasFiles, ComposerFieldContext, type ImageEntry, useService } from '@/sdk';
+import { getLang, useT, useAppDispatch, useAppSelector, anchorLine, type Field, type PendingComment, type RootState, toast, clearPageSelections, selectCapabilities, selectSwitching, QUICK_LABELS, labelText, dictationAsk, insertPaths, hasFiles, ComposerFieldContext, type ImageEntry, useService, useNote } from '@/sdk';
 import { Button, MessageInput, MicButton, Slots, Tooltip, TooltipTrigger } from '@/sdk/ui';
 import { LabelTip } from './LabelTip.tsx';
 import { EmojiMenu } from './EmojiMenu.tsx';
@@ -43,7 +43,6 @@ export function CommentPopup({ pending, onClose, onAdded, onBusy, hidden = false
   const [text, setText] = useState(pending.text ?? '');
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const [images, setImages] = useState<ImageEntry[]>([]);
-  const [note, setNote] = useState('');
   const [dropping, setDropping] = useState(false);
   const [busy, setBusyState] = useState(false); // a drawing's files are being written
   const busyNow = useRef(false); // a second click in the same tick must not start a second prepare
@@ -61,12 +60,7 @@ export function CommentPopup({ pending, onClose, onAdded, onBusy, hidden = false
     return () => void (alive.current = false);
   }, []);
   const fileIn = useRef<HTMLInputElement>(null);
-  const noteTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const notify = (m: string, ms = 3000) => {
-    setNote(m);
-    clearTimeout(noteTimer.current);
-    noteTimer.current = setTimeout(() => setNote(''), ms);
-  };
+  const [note, notify] = useNote(3000);
   const intake = useIntake({
     onUploaded: (im) => setImages((l) => (l.some((x) => x.id === im.id) ? l : [...l, im])),
     // any other file (issue 461): its path in the project's attachments/, at the caret
@@ -101,7 +95,6 @@ export function CommentPopup({ pending, onClose, onAdded, onBusy, hidden = false
   const recRef = useRef(rec);
   recRef.current = rec;
   const waiting = clips.some((c) => c.text === undefined); // transcribing, or failed and neither retried nor deleted
-  useEffect(() => () => clearTimeout(noteTimer.current), []);
   const uploading = intake.pending.length > 0;
 
   const add = async (label?: QuickLabelId) => {
