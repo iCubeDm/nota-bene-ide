@@ -3,11 +3,12 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { quiet } from '../quiet.ts';
 import { fakeBackend } from '../agent/fake.ts';
 import { verifiedBearer } from '../auth.ts';
 import { launchServer } from '../testing.ts';
 import { remoteMain } from './cli.ts';
-import { pairHost } from './hostLink.ts';
+import { HostLink, pairHost } from './hostLink.ts';
 import { Windows } from './discover.ts';
 import { BACKOFF_MS, hostLock, NotRunning, RemoteKeeper, type PairOutcome } from './keeper.ts';
 import { generateKeyPair } from './noise.ts';
@@ -22,6 +23,8 @@ let relay: TestRelay;
 let tmp: string;
 const prevHome = process.env.NOTA_BENE_HOME;
 const closers: (() => Promise<void> | void)[] = [];
+/** The connector's own log (online, offline, paired, ...): what these tests make it say, kept out of the output. */
+let logged: () => string[];
 
 beforeAll(async () => {
   relay = await startRelay();
@@ -34,9 +37,11 @@ beforeEach(() => {
   for (const d of ['dist', 'proj']) fs.mkdirSync(path.join(tmp, d));
   fs.writeFileSync(path.join(tmp, 'dist', 'index.html'), '<h1>shell</h1>');
   process.env.NOTA_BENE_HOME = path.join(tmp, 'h');
+  logged = quiet('log');
 });
 afterEach(async () => {
   while (closers.length) await closers.pop()!();
+  expect(logged().filter((l) => !l.startsWith('remote: '))).toEqual([]);
   vi.restoreAllMocks();
   if (prevHome === undefined) delete process.env.NOTA_BENE_HOME; else process.env.NOTA_BENE_HOME = prevHome;
   fs.rmSync(tmp, { recursive: true, force: true });
@@ -151,6 +156,28 @@ describe('remote access in the server', () => {
     expect(await k.computers()).toEqual([]);
     release();
     expect(await pass).toMatchObject({ running: true });
+  });
+
+  it('stop during a start leaves nothing running: the start in flight goes no further, and stop waits for it', async () => {
+    writeConfig({ relay: relay.url });
+    addHost({ relay: relay.url, pub: generateKeyPair().pub });
+    let release = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    vi.spyOn(Windows.prototype, 'start').mockImplementation(() => gate);
+    const relayStart = vi.spyOn(RelayClient.prototype, 'start');
+    const linkStart = vi.spyOn(HostLink.prototype, 'start');
+    const k = keeper();
+    void k.refresh();
+    await new Promise((r) => setImmediate(r));
+    let done = false;
+    const stopped = k.stop().then(() => (done = true));
+    await new Promise((r) => setImmediate(r));
+    expect(done).toBe(false); // the start is still in flight
+    release();
+    await stopped;
+    expect(relayStart).not.toHaveBeenCalled();
+    expect(linkStart).not.toHaveBeenCalled();
+    expect(k.state().running).toBe(false);
   });
 
   it('a connector of the previous release is asked to stop; a refusal it leaves is dropped once this one is online', async () => {

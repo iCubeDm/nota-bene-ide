@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { ClientMessage, ServerEvent } from '@nota-bene/shared';
 import { createElement } from 'react';
 import { Provider } from 'react-redux';
@@ -6,7 +6,7 @@ import { cleanup, render } from '@testing-library/react';
 import { fragmentSession, landingSession, loginFromFragment } from '@/core/net/auth.ts';
 import { t } from '@/core/i18n/index.ts';
 import { getToasts } from '@/core/shell/toast.ts';
-import { makeStore } from '@/core/testing';
+import { makeStore, noPrompts, stubRoutes } from '@/core/testing';
 import { Arrival, startLanding } from './landing.ts';
 
 const A = '11111111-1111-4111-8111-111111111111';
@@ -22,6 +22,7 @@ function rig() {
   const session = (id: string | null) => ev({ kind: 'session', id, root: '/r', title: null, model: null } as ServerEvent);
   return { store, sent, open, session };
 }
+beforeEach(() => onTestFinished(stubRoutes({ '/prompts': noPrompts }).restore));
 afterEach(() => vi.restoreAllMocks());
 
 it('the fragment may carry a session after the login; anything else after it is no session', () => {

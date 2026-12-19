@@ -8,7 +8,7 @@ import { useCommentSource } from '@/plugins/comments/card/useCommentSource.ts';
 import { renderHook } from '@testing-library/react';
 import { setLang } from '@/core/i18n/index.ts';
 import { serverEvent } from '@/core/store/store.ts';
-import { makeStore } from '@/core/testing';
+import { makeStore, noPrompts } from '@/core/testing';
 import { openAgent } from '@/core/tabs/slice.ts';
 import { AgentView } from '@/plugins/subagent/AgentView.tsx';
 import { Feed } from './Feed.tsx';
@@ -20,7 +20,7 @@ const result = (id: string, text: string, isError = false) => ev({ t: 'tool-upda
 beforeEach(() => {
   localStorage.clear(); // tabs are saved per root: a test must not restore the last one's
   setLang('en');
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.startsWith('/subagent') ? new Response(JSON.stringify({
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.startsWith('/prompts') ? noPrompts() : url.startsWith('/subagent') ? new Response(JSON.stringify({
     events: [{ kind: 'agent', ts: 0, e: { t: 'message', id: 'a1:0', text: 'the subagent says hi' } }],
     running: false, type: 'Explore', description: 'Look around',
   })) : new Response('', { status: 404 }))));
@@ -116,7 +116,7 @@ describe('the Agent call as a card', () => {
 
   it('a nested Agent call inside a subagent\'s tab opens the same way', async () => {
     const store = makeStore({ url: 'ws://x', connect: ((_u: unknown, _e: unknown, onState: (s: 'open') => void) => (onState('open'), { send: () => true, close() {} })) as never });
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.startsWith('/subagent') ? new Response(JSON.stringify({
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.startsWith('/prompts') ? noPrompts() : url.startsWith('/subagent') ? new Response(JSON.stringify({
       events: [call('toolu_nested', 'Agent', { subagent_type: 'Explore', description: 'Nested one' }), result('toolu_nested', 'ok')],
       running: false, type: 'general-purpose', description: 'Outer',
     })) : new Response('', { status: 404 }))));
@@ -162,7 +162,7 @@ describe('the same tool id in the chat and in the subagent tab (the SDK forwards
       call('t1', 'Agent', { description: 'Look around' }), result('t1', 'ok'),
       ev({ t: 'tool-call', id: 'toolu_in', name: 'Bash', input: { command: 'npm test' }, sub: true }), result('toolu_in', 'FAIL src/a.test.ts'),
     ]);
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.startsWith('/subagent') ? new Response(JSON.stringify({ events: inner, running: false, type: 'x', description: 'Look around' })) : new Response('', { status: 404 }))));
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.startsWith('/prompts') ? noPrompts() : url.startsWith('/subagent') ? new Response(JSON.stringify({ events: inner, running: false, type: 'x', description: 'Look around' })) : new Response('', { status: 404 }))));
     act(() => void store.dispatch(serverEvent({ kind: 'comments', items: [cm] })));
     render(<Provider store={store}><TooltipProvider><PaneFor store={store} /></TooltipProvider></Provider>);
     return store;

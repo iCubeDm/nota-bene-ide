@@ -343,10 +343,6 @@ export type HostClientOptions = {
  * window to its own model for five minutes.
  */
 export class HostClient {
-  /** Host processes this client has started. */
-  spawned = 0;
-  /** The host processes it started that have not exited (tests end them). */
-  readonly children = new Set<ChildProcess>();
   private conn: HostConn | undefined;
   private connecting: { epoch: number; p?: Promise<HostConn> } | undefined;
   /** Bumped by close(): a call that began before it does not go on (no connect, no retry, no spawn wait). */
@@ -557,7 +553,10 @@ export class HostClient {
     return await this.dialHost(socketPath) ?? await this.start(socketPath, epoch);
   }
 
-  /** A connection to the host on the socket, or undefined when nobody answers there. */
+  /**
+   * A connection to the host on the socket, or undefined when nobody answers there. A host that drops the connection while it is
+   * greeted is going (stopping, or dying with its socket not yet closed): nobody either, not a failure of its own.
+   */
   private async dialHost(socketPath: string): Promise<HostConn | undefined> {
     try {
       return await HostConn.open(socketPath, {
@@ -568,7 +567,7 @@ export class HostClient {
         },
       });
     } catch (e) {
-      if (absent(e)) return undefined;
+      if (absent(e) || e instanceof HostDropped) return undefined;
       throw e;
     }
   }
@@ -652,10 +651,8 @@ export class HostClient {
     } finally {
       fs.closeSync(log);
     }
-    this.spawned++;
-    this.children.add(child);
-    child.on('error', (e) => { over = `could not be started: ${e.message}`; this.children.delete(child); });
-    child.on('exit', (code, signal) => { over = `exited at startup (${signal ?? code}), see ${logFile}`; this.children.delete(child); });
+    child.on('error', (e) => { over = `could not be started: ${e.message}`; });
+    child.on('exit', (code, signal) => { over = `exited at startup (${signal ?? code}), see ${logFile}`; });
     child.unref();
     const until = Date.now() + this.o.spawnWaitMs;
     for (;;) {

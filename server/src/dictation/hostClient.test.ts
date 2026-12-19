@@ -5,7 +5,7 @@
 // No test here may reach the real ~/.nota-bene (a host once ran there with the real model, started by a call that a test had
 // left running past its cleanup): NOTA_BENE_HOME is a folder of this file's own from the first line to the last, never unset
 // between tests, calls that outlive a test are ended by closing their client (and every wait here has a bound).
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import fs from 'node:fs';
 import http, { type RequestListener } from 'node:http';
 import net from 'node:net';
@@ -22,6 +22,18 @@ import { dictationRoutes } from './routes.ts';
 import { resetTranscriber, transcribe } from './transcribe.ts';
 import { WHISPER_MODEL, WHISPER_PACKAGE, WHISPER_REVISION, WHISPER_VERSION } from './whisper.ts';
 import { makeWav } from './wavFixture.ts';
+
+/** Every host started while a test runs (the detached spawns), however it was started: counted, and killed after the test. */
+const hosts = vi.hoisted(() => [] as ChildProcess[]);
+vi.mock('node:child_process', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:child_process')>();
+  const spawn = ((...args: Parameters<typeof real.spawn>) => {
+    const child = real.spawn(...args);
+    if ((args[2] as SpawnOptions | undefined)?.detached) hosts.push(child);
+    return child;
+  }) as typeof real.spawn;
+  return { ...real, spawn };
+});
 
 /** `n` samples of a quarter of full scale. */
 const pcm = (n: number): Float32Array => new Float32Array(n).fill(0.25);
@@ -73,6 +85,7 @@ beforeEach(() => {
   fakes = [];
   servers = [];
   strays = [];
+  hosts.length = 0;
   vi.stubEnv('NOTA_BENE_HOME', home);
   markReady(home);
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -81,7 +94,7 @@ afterEach(async () => {
   // first: nothing may go on after the test (a connect, a start, a retry, a wait), and nothing it started may live on
   const all = [...clients, hostClient];
   for (const c of all) c.close();
-  const killed = [...all.flatMap((c) => [...c.children]), ...strays].filter((child) => child.exitCode === null && child.signalCode === null);
+  const killed = [...hosts, ...strays].filter((child) => child.exitCode === null && child.signalCode === null);
   for (const child of killed) child.kill('SIGKILL');
   // a kill is not an exit: on Windows a host that is still going holds its folder (its cwd) and its log, and the rmSync below fails
   await Promise.all(killed.map((child) => exitOf(child, 5000)));
@@ -194,7 +207,7 @@ describe('a host that answers', () => {
     const job = f.of('job')[0]!;
     expect(job.header).toEqual({ type: 'job', id: 0, opts: { lang: 'en', detect: true } });
     expect(Array.from(pcmFromInt16(job.body))).toEqual(Array(8).fill(0.25));
-    expect(c.spawned).toBe(0);
+    expect(hosts).toHaveLength(0);
   });
 
   it('a host that has not loaded the model yet (lazy load) is a healthy one', async () => {
@@ -748,12 +761,12 @@ describe('starting the host', { timeout: 30_000 }, () => {
   it('starts it when nobody listens, in a private folder with a private log, and keeps using it', async () => {
     const c = make();
     expect(await c.status()).toBeNull(); // asking never starts one, nor makes its folder
-    expect(c.spawned).toBe(0);
+    expect(hosts).toHaveLength(0);
     expect(fs.existsSync(hostDir())).toBe(false);
     const got = await c.transcribe(pcm(4), 'ru', false);
     expect(text(got).slice(0, 2)).toEqual(['4', 'ru']);
     expect(got!.lang).toBe('ru');
-    expect(c.spawned).toBe(1);
+    expect(hosts).toHaveLength(1);
     const pid = Number(text(got)[2]);
     expect(pid).not.toBe(process.pid); // the host's own process
     expect(alive(pid)).toBe(true);
@@ -764,7 +777,7 @@ describe('starting the host', { timeout: 30_000 }, () => {
     }
     expect(fs.existsSync(path.join(hostDir(), 'spawn.lock'))).toBe(false); // released
     expect(Number(text(await c.transcribe(pcm(2), 'en', false))[2])).toBe(pid);
-    expect(c.spawned).toBe(1);
+    expect(hosts).toHaveLength(1);
   });
 
   it('the host gets only what it needs of the environment', async () => {
@@ -784,7 +797,7 @@ describe('starting the host', { timeout: 30_000 }, () => {
     const a = make();
     const b = make();
     const [x, y] = await Promise.all([a.transcribe(pcm(1), 'en', false), b.transcribe(pcm(2), 'en', false)]);
-    expect(a.spawned + b.spawned).toBe(1);
+    expect(hosts).toHaveLength(1);
     expect(text(x)[2]).toBe(text(y)[2]);
     expect((await a.status())!.clients).toBe(2);
     expect(fs.existsSync(path.join(hostDir(), 'spawn.lock'))).toBe(false);
@@ -793,14 +806,14 @@ describe('starting the host', { timeout: 30_000 }, () => {
   it('five windows at once start one host', async () => {
     const cs = [1, 2, 3, 4, 5].map(() => make());
     const got = await Promise.all(cs.map((c, i) => c.transcribe(pcm(i + 1), 'en', false)));
-    expect(cs.reduce((n, c) => n + c.spawned, 0)).toBe(1);
+    expect(hosts).toHaveLength(1);
     expect(new Set(got.map((g) => text(g)[2])).size).toBe(1);
   });
 
   it('one window with several jobs at once starts one host', async () => {
     const c = make();
     const got = await Promise.all([1, 2, 3].map((n) => c.transcribe(pcm(n), 'en', false)));
-    expect(c.spawned).toBe(1);
+    expect(hosts).toHaveLength(1);
     expect(got.map((g) => text(g)[0])).toEqual(['1', '2', '3']);
   });
 
@@ -810,7 +823,7 @@ describe('starting the host', { timeout: 30_000 }, () => {
     await staleSocket(hostSocketPath());
     const c = make();
     expect(text(await c.transcribe(pcm(3), 'en', false))[0]).toBe('3');
-    expect(c.spawned).toBe(1);
+    expect(hosts).toHaveLength(1);
     expect(fs.lstatSync(hostSocketPath()).isSocket()).toBe(true);
   });
 
@@ -846,7 +859,7 @@ describe('starting the host', { timeout: 30_000 }, () => {
     fs.writeFileSync(path.join(hostDir(), 'spawn.lock'), JSON.stringify({ version: 'x', pid: 2 ** 22 + 1 }));
     const c = make();
     expect(text(await c.transcribe(pcm(1), 'en', false))[0]).toBe('1');
-    expect(c.spawned).toBe(1);
+    expect(hosts).toHaveLength(1);
   });
 });
 
@@ -866,7 +879,7 @@ describe('the spawn lock', { timeout: 30_000 }, () => {
     lock(0); // 1970: the clock of the client says how old it is, no wall-clock margin in this test
     const c = make({ spawnWaitMs: 500 });
     expect(text(await c.transcribe(pcm(1), 'en', false))[0]).toBe('1');
-    expect(c.spawned).toBe(1);
+    expect(hosts).toHaveLength(1);
     expect(fs.existsSync(lockFile())).toBe(false);
   });
 
@@ -875,7 +888,7 @@ describe('the spawn lock', { timeout: 30_000 }, () => {
     lock(at);
     const c = make({ spawnWaitMs: 300, now: () => at + limit(300) - 1 }); // one millisecond short of the limit, by the client's clock
     expect(await c.transcribe(pcm(1), 'en', false)).toBeNull();
-    expect(c.spawned).toBe(0);
+    expect(hosts).toHaveLength(0);
     expect(fs.existsSync(lockFile())).toBe(true); // not ours: left as it was
   });
 
@@ -885,7 +898,7 @@ describe('the spawn lock', { timeout: 30_000 }, () => {
     // the host it then starts must come up within spawnWaitMs, so this one gets a slow runner's start time
     const c = make({ spawnWaitMs: 5000, now: () => at + limit(5000) + 1 });
     expect(text(await c.transcribe(pcm(1), 'en', false))[0]).toBe('1');
-    expect(c.spawned).toBe(1);
+    expect(hosts).toHaveLength(1);
   });
 
   it('a lock that was taken over by another window while this one started its host is left to that window', async () => {
@@ -930,11 +943,11 @@ describe('closing the client', { timeout: 30_000 }, () => {
     const c = make({ entry: sleepyEntry() });
     const p = c.transcribe(pcm(1), 'en', false);
     p.catch(() => {});
-    await until(() => c.children.size === 1);
+    await until(() => hosts.length === 1);
     c.close();
     await expect(p).rejects.toThrow('closed');
     expect(reports).toEqual([]); // a window closing is no failed start
-    expect(c.spawned).toBe(1);
+    expect(hosts).toHaveLength(1);
   });
 
   it('a retry that is under way does not go on', async () => {
@@ -970,8 +983,7 @@ describe('closing the client', { timeout: 30_000 }, () => {
       return (real as (...x: unknown[]) => unknown)(...a);
     }) as typeof fs.readdirSync);
     await expect(c.transcribe(pcm(1), 'en', false)).rejects.toBeInstanceOf(ClientClosed);
-    expect(c.spawned).toBe(0);
-    expect(c.children.size).toBe(0);
+    expect(hosts).toHaveLength(0);
     expect(fs.existsSync(path.join(hostDir(), 'spawn.lock'))).toBe(false); // released
     expect(reports).toEqual([]);
   });
@@ -988,7 +1000,7 @@ describe('closing the client', { timeout: 30_000 }, () => {
     await expect(c.transcribe(pcm(1), 'en', false)).rejects.toBeInstanceOf(ClientClosed);
     expect(dials).toBe(2);
     expect(sweeps.mock.calls.filter((a) => a[0] === hostDir())).toEqual([]);
-    expect(c.spawned).toBe(0);
+    expect(hosts).toHaveLength(0);
   });
 
   it('works again for calls made afterwards', async () => {
@@ -1007,7 +1019,7 @@ describe('a host that cannot be had for a job that lost one', () => {
     f.on = (_s, sock) => { sock.destroy(); void f.stop(); }; // the host goes, socket and all
     const c = make({ entry: badEntry() });
     await expect(c.transcribe(pcm(1), 'en', false)).rejects.toBeInstanceOf(HostLost);
-    expect(c.spawned).toBe(1); // it tried
+    expect(hosts).toHaveLength(1); // it tried
   });
 
   it('the same without a start to try (no host script): lost, not run here', async () => {
@@ -1015,7 +1027,7 @@ describe('a host that cannot be had for a job that lost one', () => {
     f.on = (_s, sock) => { sock.destroy(); void f.stop(); };
     const c = make({ entry: path.join(home, 'no-such-host.js') });
     await expect(c.transcribe(pcm(1), 'en', false)).rejects.toBeInstanceOf(HostLost);
-    expect(c.spawned).toBe(0);
+    expect(hosts).toHaveLength(0);
   });
 });
 
@@ -1056,7 +1068,7 @@ describe('a host that dies', { timeout: 30_000 }, () => {
     const got = await p;
     expect(text(got).slice(0, 2)).toEqual(['4', 'en']);
     expect(Number(text(got)[2])).not.toBe(pid);
-    expect(c.spawned).toBe(2);
+    expect(hosts).toHaveLength(2);
     expect(callCount()).toBe(2); // the first host's call, and the retry's
   });
 
@@ -1065,9 +1077,9 @@ describe('a host that dies', { timeout: 30_000 }, () => {
     const c = make();
     await expect(c.transcribe(pcm(1), 'en', false)).rejects.toThrow('could not transcribe it: the model failed'); // the model's own words
     expect(callCount()).toBe(1);
-    expect(c.spawned).toBe(1);
+    expect(hosts).toHaveLength(1);
     await expect(c.transcribe(pcm(1), 'en', false)).rejects.toThrow('could not transcribe');
-    expect(c.spawned).toBe(1);
+    expect(hosts).toHaveLength(1);
     expect(reports).toEqual([]);
   });
 
@@ -1171,7 +1183,7 @@ describe('a host is started only for an install that is ready', { timeout: 30_00
     const c = make();
     await expect(c.transcribe(pcm(1), 'en', false)).rejects.toBeInstanceOf(WhisperOff);
     await expect(c.transcribe(pcm(1), 'en', false)).rejects.toBeInstanceOf(WhisperOff); // however often
-    expect(c.spawned).toBe(0);
+    expect(hosts).toHaveLength(0);
     expect(c.recentFailures()).toBe(0);
     expect(reports).toEqual([]);
     expect(fs.existsSync(path.join(hostDir(), 'host.log'))).toBe(false);
@@ -1187,10 +1199,19 @@ describe('a host is started only for an install that is ready', { timeout: 30_00
     unready(); // Remove has begun
     process.kill(pid, 'SIGKILL');
     await expect(job).rejects.toBeInstanceOf(WhisperOff); // the retry finds Whisper off
-    expect(c.spawned).toBe(1);
+    expect(hosts).toHaveLength(1);
     expect(callCount()).toBe(1);
     expect(c.recentFailures()).toBe(1); // the death itself is one; the refusal adds none
     await until(() => !alive(pid), 15_000);
+  });
+
+  it('the same when the retry reaches the dying host before its socket closes (it drops the connection at hello)', async () => {
+    const f = await FakeHost.start();
+    f.on = (_s, sock) => { unready(); f.dropHello = true; sock.destroy(); };
+    const c = make();
+    await expect(c.transcribe(pcm(1), 'en', false)).rejects.toBeInstanceOf(WhisperOff);
+    expect(hosts).toHaveLength(0);
+    expect(c.recentFailures()).toBe(1);
   });
 });
 
@@ -1199,15 +1220,15 @@ describe('a machine where the host cannot be started', { timeout: 60_000 }, () =
     let t = 5_000_000;
     const c = make({ entry: badEntry(), now: () => t });
     for (let i = 0; i < BACKOFF_FAILURES; i++) expect(await c.transcribe(pcm(1), 'en', false)).toBeNull();
-    expect(c.spawned).toBe(BACKOFF_FAILURES);
+    expect(hosts).toHaveLength(BACKOFF_FAILURES);
     expect(told()).toHaveLength(1);
     expect(told()[0]).toMatch(/exited at startup/);
     expect(await c.transcribe(pcm(1), 'en', false)).toBeNull(); // no fourth start
-    expect(c.spawned).toBe(BACKOFF_FAILURES);
+    expect(hosts).toHaveLength(BACKOFF_FAILURES);
     expect(told()).toHaveLength(1);
     t += FALLBACK_MS; // and after the five minutes it tries again
     expect(await c.transcribe(pcm(1), 'en', false)).toBeNull();
-    expect(c.spawned).toBe(BACKOFF_FAILURES + 1);
+    expect(hosts).toHaveLength(BACKOFF_FAILURES + 1);
   });
 
   it('a start that fails once is no more than a job run here', async () => {
@@ -1220,7 +1241,7 @@ describe('a machine where the host cannot be started', { timeout: 60_000 }, () =
     const c = make({ entry: badEntry() });
     const got = await Promise.all([1, 2, 3, 4].map((n) => c.transcribe(pcm(n), 'en', false)));
     expect(got).toEqual([null, null, null, null]);
-    expect(c.spawned).toBe(1);
+    expect(hosts).toHaveLength(1);
     expect(reports).toEqual([]);
   });
 
@@ -1234,7 +1255,7 @@ describe('a machine where the host cannot be started', { timeout: 60_000 }, () =
     expect(told()).toHaveLength(1);
     expect(told()[0]).toMatch(/too long/);
     expect(fs.existsSync(long)).toBe(false);
-    expect(c.spawned).toBe(0);
+    expect(hosts).toHaveLength(0);
   });
 
   it.skipIf(!WIN)('Windows: a host secret that is not one is not used: in process, told once, no host started', async () => {
@@ -1245,7 +1266,7 @@ describe('a machine where the host cannot be started', { timeout: 60_000 }, () =
     expect(await c.transcribe(pcm(1), 'en', false)).toBeNull();
     expect(told()).toHaveLength(1);
     expect(told()[0]).toMatch(/does not hold a secret/);
-    expect(c.spawned).toBe(0);
+    expect(hosts).toHaveLength(0);
   });
 
   // POSIX only: no uids on Windows
@@ -1258,7 +1279,7 @@ describe('a machine where the host cannot be started', { timeout: 60_000 }, () =
     expect(await c.transcribe(pcm(1), 'en', false)).toBeNull();
     expect(told()).toHaveLength(1);
     expect(told()[0]).toMatch(/belongs to another user/);
-    expect(c.spawned).toBe(0);
+    expect(hosts).toHaveLength(0);
   });
 });
 
@@ -1266,7 +1287,7 @@ describe('hosts that are not to be had', { timeout: 60_000 }, () => {
   it('an install with no host script has no host to start: in process, silently, and nothing is counted', async () => {
     const c = make({ entry: path.join(home, 'no-such-host.js') });
     for (let i = 0; i < BACKOFF_FAILURES + 2; i++) expect(await c.transcribe(pcm(1), 'en', false)).toBeNull();
-    expect(c.spawned).toBe(0);
+    expect(hosts).toHaveLength(0);
     expect(reports).toEqual([]);
     // no fallback episode either: a host that is there is used at once
     const f = await FakeHost.start();
@@ -1281,7 +1302,7 @@ describe('hosts that are not to be had', { timeout: 60_000 }, () => {
     const c = make();
     for (let i = 0; i < BACKOFF_FAILURES + 2; i++) expect(await c.transcribe(pcm(1), 'en', false)).toBeNull();
     expect(reports).toEqual([]);
-    expect(c.spawned).toBe(0);
+    expect(hosts).toHaveLength(0);
     f.hello = open; // a window left: there is room, and the host is used
     f.on = (s, sock) => f.answer(sock, { id: s.header.id, text: 'room', lang: 'en' });
     expect(await c.transcribe(pcm(1), 'en', false)).toEqual({ text: 'room', lang: 'en' });
@@ -1290,12 +1311,12 @@ describe('hosts that are not to be had', { timeout: 60_000 }, () => {
   it('a host that does not come up in time is a failed start, and the process that did not is ended', async () => {
     const c = make({ entry: sleepyEntry(), spawnWaitMs: 300 });
     const p = c.transcribe(pcm(1), 'en', false);
-    await until(() => c.children.size === 1);
-    const child = [...c.children][0]!;
+    await until(() => hosts.length === 1);
+    const child = hosts[0]!;
     expect(await p).toBeNull();
     await until(() => child.signalCode !== null || child.exitCode !== null);
     expect(child.signalCode).toBe('SIGTERM');
-    expect(c.spawned).toBe(1);
+    expect(hosts).toHaveLength(1);
     expect(fs.existsSync(path.join(hostDir(), 'spawn.lock'))).toBe(false);
   });
 
@@ -1385,7 +1406,7 @@ describe('the HTTP route', { timeout: 30_000 }, () => {
     await until(() => !alive(pid), 15_000);
     expect(c.connected()).toBe(false);
     expect(reports).toEqual([]); // told nothing: the host's close was asked for
-    expect(c.spawned).toBe(1);
+    expect(hosts).toHaveLength(1);
   });
 
   it('a dictation that reaches the client after Remove has stopped the host is refused: no new host is started from the install being removed', async () => {
@@ -1405,11 +1426,11 @@ describe('the HTTP route', { timeout: 30_000 }, () => {
       },
     });
     await c.transcribe(pcm(1), 'en', false);
-    expect(c.spawned).toBe(1);
+    expect(hosts).toHaveLength(1);
     expect((await fetch(`${base}/dictation/remove`, { method: 'POST' })).status).toBe(200);
     expect(late).toBeInstanceOf(WhisperOff);
     expect(lateStatus).toBe(503);
-    expect(c.spawned).toBe(1);
+    expect(hosts).toHaveLength(1);
     expect(c.recentFailures()).toBe(0);
     expect(reports).toEqual([]);
     expect(fs.existsSync(path.join(home, 'whisper'))).toBe(false);
@@ -1476,9 +1497,8 @@ describe('transcribe(), the way the routes call it', { timeout: 30_000 }, () => 
   });
 
   it('a test\'s own loader never goes near the host', async () => {
-    const before = hostClient.spawned;
     expect(await transcribe(pcm(2), 'en', { load: async () => async () => ({ text: 'mine' }) })).toEqual({ text: 'mine', lang: 'en' });
-    expect(hostClient.spawned).toBe(before);
+    expect(hosts).toHaveLength(0);
     expect(hostClient.connected()).toBe(false);
   });
 });

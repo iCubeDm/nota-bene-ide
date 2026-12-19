@@ -5,7 +5,7 @@ import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClientMessage, ServerEvent } from '@nota-bene/shared';
 import { setLang } from '@/core/i18n/index.ts';
-import { makeStore } from '@/core/testing';
+import { makeStore, noPrompts } from '@/core/testing';
 import { Header } from '@/core/shell/Header.tsx';
 import { INFO_POLL_MS } from './RestartMenu.tsx';
 import { getToasts, resetToasts } from '@/core/shell/toast.ts';
@@ -18,6 +18,7 @@ function mockFetch(supervised: boolean, restart: () => Response | Promise<Respon
   const calls: { url: string; init?: RequestInit }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, init });
+    if (url.startsWith('/prompts')) return noPrompts();
     return url === '/info' ? new Response(JSON.stringify({ supervised })) : restart();
   }));
   return calls;
@@ -105,6 +106,7 @@ describe('the "code updated" button', () => {
     const calls: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (!['/system/update', '/system/projects', '/system/shortcut', '/system/profiles'].includes(url)) calls.push(url); // the header's other parts ask too
+      if (url.startsWith('/prompts')) return noPrompts();
       return url === '/info' ? new Response(JSON.stringify(info())) : new Response('');
     }));
     return calls;
@@ -168,6 +170,7 @@ describe('a restart that waits for the agent (gh-422)', () => {
   function mockServer() {
     const calls: { url: string; body?: unknown }[] = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/prompts')) return noPrompts();
       if (url === '/info') return new Response(JSON.stringify({ supervised: true, codeChanged: true }));
       if (url.startsWith('/restart-server')) {
         calls.push({ url, ...(init?.body ? { body: JSON.parse(String(init.body)) as unknown } : {}) });
@@ -240,6 +243,7 @@ describe('the pause ask accepted, then not carried out (gh-422)', () => {
   function mockPause() {
     const calls: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.startsWith('/prompts')) return noPrompts();
       if (url === '/info') return new Response(JSON.stringify({ supervised: true, codeChanged: false }));
       if (url.startsWith('/restart-server')) { calls.push(url); return new Response('{"ok":true}'); }
       return new Response('');

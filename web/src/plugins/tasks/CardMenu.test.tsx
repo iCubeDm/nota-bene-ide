@@ -7,14 +7,14 @@ import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { Feed } from '@/plugins/feed/Feed.tsx';
 import { setLang } from '@/core/i18n/index.ts';
 import { serverEvent } from '@/core/store/store.ts';
-import { makeStore } from '@/core/testing';
+import { makeStore, noPrompts } from '@/core/testing';
 
 const ev = (e: Extract<ServerEvent, { kind: 'agent' }>['e']): ServerEvent => ({ kind: 'agent', ts: 0, e });
 
 beforeEach(() => {
   localStorage.clear();
   setLang('en');
-  vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.startsWith('/prompts') ? noPrompts() : new Response('', { status: 404 }))));
   Element.prototype.scrollTo = () => {};
   Element.prototype.scrollIntoView = () => {};
 });

@@ -8,6 +8,7 @@ import type { ProviderBackend as AgentBackend } from './agent/types.ts';
 import { EventHub } from './hub.ts';
 import { prefsKey, readPrefs, setModelPref } from './prefs.ts';
 import { createSessionManager } from './session.ts';
+import { quiet } from './quiet.ts';
 
 let home: string;
 const prevHome = process.env.NOTA_BENE_HOME;
@@ -75,6 +76,7 @@ describe('model and effort', () => {
     ];
 
     it('an effort change keeps the exact id: no setModel, agent and pref stay on [1m], a restart starts on it', async () => {
+      const printed = quiet();
       setModelPref('claude', '/proj', { model: M1 });
       const b = fakeBackend([{ text: 'x', crash: true }, { text: 'y' }], { models: LIST });
       const { events, make } = setup(b);
@@ -94,6 +96,7 @@ describe('model and effort', () => {
       await new Promise((r) => setTimeout(r, 30));
       expect(s.model()).toEqual({ model: M1, effort: 'max' }); // load() after the restart does not drop the 1M model
       s.close();
+      expect(printed()).toEqual(['[agent] fake backend crash', '[agent] fake backend crash']);
     });
 
     it('1M to the alias or the bare id is a real switch: setModel and the pref follow', async () => {
@@ -124,6 +127,7 @@ describe('model and effort', () => {
     });
 
     it('a row-less session id: an effort the fallback row lacks is rejected, one it lists is applied', async () => {
+      const printed = quiet();
       const b = fakeBackend([{ text: 'x' }], { models: LIST });
       const { make } = setup(b);
       const s = await make();
@@ -133,6 +137,7 @@ describe('model and effort', () => {
       expect(b.setModels).toEqual([]);
       expect(b.setEfforts).toEqual([]);
       s.close();
+      expect(printed()).toEqual([expect.stringContaining('[model] model')]);
     });
   });
 
@@ -148,6 +153,7 @@ describe('model and effort', () => {
   });
 
   it('a model the list does not offer is reported and answered with the model as it stands', async () => {
+    const printed = quiet();
     const b = fakeBackend([{ text: 'x' }], { models: MODELS });
     const { events, make } = setup(b);
     const s = await make();
@@ -158,6 +164,7 @@ describe('model and effort', () => {
     expect(modelEvents(events).at(-1)).toEqual({ kind: 'model', model: null, ack: 'a2' });
     expect(pref()).toBeUndefined();
     s.close();
+    expect(printed()).toEqual(['[model] model gpt is not offered']);
   });
 
   it('mid-switch it is not applied: the answer says the model as it stands', async () => {

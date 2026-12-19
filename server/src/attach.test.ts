@@ -13,6 +13,7 @@ import { MAIN, PALETTE, ProfileStore, profileDirs } from './profiles.ts';
 import { CONTROL_HEADER, controlToken } from './system.ts';
 import { registerWindow } from './windows.ts';
 import { launchServer } from './testing.ts';
+import { quiet } from './quiet.ts';
 
 // The launcher's attach (epic 383, step 2c): a folder opens as an agent of the running server.
 
@@ -258,6 +259,7 @@ it('a /nb hand-over after an earlier fork brings the terminal\'s session, not th
 });
 
 it('nb_move_session: a turn that comes in while the source account counts the session brings nothing over', async () => {
+  const printed = quiet();
   const [busy, spare] = ids;
   const t = await nbServer([busy, spare], [{ text: 'ok', ask: { toolName: 'Bash', input: { command: 'ls' } } }]);
   t.put('work', `${busy}.jsonl`);
@@ -280,9 +282,11 @@ it('nb_move_session: a turn that comes in while the source account counts the se
   expect(refusal(p.events)).toMatchObject({ message: 'the agent is busy; the conversation was not brought over' });
   expect([fs.existsSync(t.file('work', `${busy}.jsonl`)), fs.existsSync(t.file('main', `${busy}.jsonl`))]).toEqual([true, false]);
   expect(t.fakes[0]!.starts).toHaveLength(1);
+  expect(printed()).toEqual(['[nb_move_session] the agent is busy; the conversation was not brought over']);
 });
 
 it('nb_move_session: a clash, or an agent busy when Allow comes, brings nothing over and says so', async () => {
+  const printed = quiet();
   const [clash, busy] = ids;
   const t = await nbServer([clash, busy], [{ text: 'ok', ask: { toolName: 'Bash', input: { command: 'ls' } } }]);
   for (const id of [clash, busy]) t.put('work', `${id}.jsonl`);
@@ -308,4 +312,5 @@ it('nb_move_session: a clash, or an agent busy when Allow comes, brings nothing 
   await until(() => !!refusal(p2.events));
   expect([fs.existsSync(t.file('work', `${busy}.jsonl`)), fs.existsSync(t.file('main', `${busy}.jsonl`))]).toEqual([true, false]);
   expect(t.fakes[1]!.starts).toHaveLength(1);
+  expect(printed()).toEqual([expect.stringContaining('[nb_move_session] the conversation cannot be brought over'), '[nb_move_session] the agent is busy; the conversation was not brought over']);
 });
