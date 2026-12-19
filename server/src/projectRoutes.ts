@@ -3,7 +3,6 @@
 //
 // A folder opens as an agent of this server, which opens it itself (issue 691). The URL it answers carries the login: it
 // goes only into the answer to the page, never into a log or a report.
-import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import os from 'node:os';
@@ -12,8 +11,9 @@ import { defaultChoice, detectAgents, rememberAgent } from './agent/choice.ts';
 import { PROVIDERS, type AgentProvider } from './agent/provider.ts';
 import { isSessionId } from '@nota-bene/shared';
 import { reportError } from './errors.ts';
+import { git } from './gitRun.ts';
 import type { EventHub } from './hub.ts';
-import { HIDDEN, notAProject } from './platform.ts';
+import { notAProject } from './platform.ts';
 import { MAIN, ProfileStore } from './profiles.ts';
 import { enterUrl, listProjects, remoteRows, sessionsOf, stopAt, stopOthers, type Computer, type Self } from './projects.ts';
 import { forgetRecent, readRecent, recordRecent } from './recent.ts';
@@ -247,7 +247,7 @@ export function projectRoutes(o: {
         throw e;
       }
       if (b.git === true) {
-        const ok = await new Promise<boolean>((resolve) => execFile('git', ['init', '-q'], { cwd: dir, timeout: 10_000, ...HIDDEN }, (e) => resolve(!e)));
+        const ok = await git(dir, ['init', '-q'], undefined, 10_000).then(() => true, () => false);
         if (!ok) return text(res, 502, 'git init failed');
       }
       await open(res, dir, b.provider, true, b.profile);
