@@ -17,7 +17,7 @@ describe('nota-bene remote', () => {
   it('is dispatched before the window options are parsed', () => {
     const r = run('remote', 'devices');
     expect(r.status).toBe(1);
-    expect(r.stderr).toMatch(/nota-bene remote is not running/);
+    expect(r.stderr).toMatch(/no Nota Bene server runs remote access/);
     expect(r.stderr).not.toMatch(/Usage: nota-bene \[dir\]/);
   });
 

@@ -1,27 +1,41 @@
-// The window's side of remote access: one `nota-bene remote` per user, kept running while a relay is saved and access is on,
-// or while this computer is paired with another one as its device (issue 297).
-// Every window asks the connector's control socket for its status every few seconds; when nobody answers, it starts one
-// (`--managed`, detached, under remote/spawn.lock so that windows finding nobody together start one), as the Whisper host
-// is started (dictation/hostClient.ts). A managed connector exits a minute after the last window (connector.ts); one
-// started by hand in a terminal is reused as it is. The state goes to the page as the `remote` event, the routes act
-// through the same socket (routes.ts).
-import { spawn as spawnChild } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+// Remote access in the server. The server that holds `remote/host.lock` runs the connector (connector.ts) while a relay is
+// saved and access is on, or while this computer is paired with another one as its device (issue 297); another server of
+// the user runs none, and its state names the holder's port. The lock holds the holder's port: `nota-bene remote` (cli.ts)
+// finds it there and calls the holder's /remote routes (routes.ts). The state goes to the page as the `remote` event.
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PROTOCOL, type RemoteDevice, type RemoteHost, type RemoteHostState, type RemotePairResult, type RemoteRefusalCode, type RemoteState } from '@nota-bene/shared';
+import type { RemoteDevice, RemoteHost, RemoteState } from '@nota-bene/shared';
 import { renderSVG } from 'uqr';
-import { HIDDEN, renameRetry } from '../platform.ts';
-import { stateBaseDir } from '../state.ts';
+import { breakLock } from '../atomicFile.ts';
+import { proveListener } from '../auth.ts';
 import { readLock, takeLockFile } from '../runtime.ts';
-import { controlClient, running, type ControlClient, type Msg } from './control.ts';
+import { stateBaseDir } from '../state.ts';
+import { Connector, type PairOutcome } from './connector.ts';
 import { pairHost } from './hostLink.ts';
 import type { Computer } from '../projects.ts';
 import {
-  checkRelay, clearLastError, fingerprint, fromB64u, parseAccessKey, readAccessKey, readConfig, readDevices, readHosts, readLastError, Refusal, remoteDir, removeHost, writeAccessKey,
-  writeConfig, type Host, type RemoteConfig,
+  checkRelay, clearLastError, fingerprint, fromB64u, parseAccessKey, readAccessKey, readConfig, readDevices, readHosts, readLastError, removeHost, writeAccessKey,
+  writeConfig, type Device, type Host, type RemoteConfig,
 } from './store.ts';
+
+export type { PairOutcome };
+
+/** The lock of the server that runs remote access: `{version: its port, pid}`. */
+export const hostLock = (): string => path.join(stateBaseDir(), 'remote', 'host.lock');
+
+/** How often a server looks at its settings and, while another holds remote access, whether that one is gone. */
+export const ENSURE_MS = 5000;
+/** After a relay refusal for good (or a failed start), the next start waits this long: 1, 2, 5, then every 10 minutes. */
+export const BACKOFF_MS = [60_000, 120_000, 300_000, 600_000];
+const PROVE_MS = 1000;
+
+/** This server runs no connector: none is needed, it could not start, or another server holds remote access. */
+export class NotRunning extends Error {
+  constructor() { super('remote access is not running in this server'); }
+}
+
+export type PairCode = { uri: string; qr: string; hostFingerprint: string; expiresAt: number };
 
 /** A readable access key is saved. Nothing is created to find out; a broken file (mode, owner) counts as none, so the tab
  * asks for the key again, and saving it rewrites the file. */
@@ -34,220 +48,128 @@ function hasAccessKey(): boolean {
   }
 }
 
-/** How often a window looks at the connector. */
-export const ENSURE_MS = 5000;
-/** How long a window waits for a connector it started (or another window is starting) to answer. */
-export const SPAWN_WAIT_MS = 10_000;
-/** After failed starts in a row (or a relay refusal), the next attempt waits this long: 1, 2, 5, then every 10 minutes. */
-export const BACKOFF_MS = [60_000, 120_000, 300_000, 600_000];
-const ASK_MS = 2000;
-const POLL_MS = 50;
-
-/** The connector answers, but it predates the window's switches (started in a terminal by an older version). */
-export class LegacyConnector extends Error {
-  constructor() { super('nota-bene remote was started in a terminal by an older version; restart it there'); }
-}
-export class NotRunning extends Error {
-  constructor() { super('nota-bene remote is not running'); }
-}
-
-export type PairCode = { uri: string; qr: string; hostFingerprint: string; expiresAt: number };
-export type PairOutcome = { result: RemotePairResult; device?: RemoteDevice; fingerprint?: string };
-
-const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-
-/** `a` is an older release than `b` (x.y.z; a pre-release before its release). Anything else is not older: left alone. */
-export function olderVersion(a: unknown, b: string): boolean {
-  const parse = (v: unknown) => {
-    const m = typeof v === 'string' ? /^(\d+)\.(\d+)\.(\d+)(-.+)?$/.exec(v) : null;
-    return m ? { n: [Number(m[1]), Number(m[2]), Number(m[3])], pre: m[4] ?? null } : null;
-  };
-  const x = parse(a);
-  const y = parse(b);
-  if (!x || !y) return false;
-  for (let i = 0; i < 3; i++) if (x.n[i] !== y.n[i]) return x.n[i]! < y.n[i]!;
-  return x.pre !== null && (y.pre === null || x.pre < y.pre);
-}
-
-/** What a detached connector gets: what it needs to find this user's state, and nothing of the window's secrets. */
-function connectorEnv(): NodeJS.ProcessEnv {
-  const keep = ['PATH', 'HOME', 'TMPDIR', 'NOTA_BENE_HOME', 'NOTA_BENE_ALLOW_SHARED_HOME',
-    ...(process.platform === 'win32' ? ['SystemRoot', 'windir', 'USERPROFILE', 'TEMP', 'TMP', 'LOCALAPPDATA', 'APPDATA'] : [])];
-  return Object.fromEntries(keep.filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k]]));
-}
-
-function device(d: Msg): RemoteDevice {
-  return {
-    id: String(d.id), ...(typeof d.name === 'string' ? { name: d.name } : {}), fingerprint: String(d.fingerprint),
-    online: d.online === true, pairedAt: typeof d.pairedAt === 'number' ? d.pairedAt : 0,
-  };
-}
-
-const HOST_STATES = new Set<string>(['online', 'connecting', 'failing', 'revoked']);
-
-function host(h: Msg): RemoteHost {
-  return {
-    id: String(h.id), ...(typeof h.name === 'string' ? { name: h.name } : {}), fingerprint: String(h.fingerprint),
-    state: HOST_STATES.has(String(h.state)) ? h.state as RemoteHostState : 'connecting', pairedAt: typeof h.pairedAt === 'number' ? h.pairedAt : 0,
-  };
-}
-
-/** A saved computer as the tab shows it while no connector says how its link is. */
+const savedDevice = (d: Device): RemoteDevice => ({ id: d.id, ...(d.name ? { name: d.name } : {}), fingerprint: fingerprint(fromB64u(d.pub, 32)), online: false, pairedAt: d.addedAt });
 const savedHost = (h: Host): RemoteHost => ({ id: h.id, ...(h.name ? { name: h.name } : {}), fingerprint: fingerprint(fromB64u(h.pub, 32)), state: 'connecting', pairedAt: h.addedAt });
+
+/** A state file's list; a broken file (reported where it is used) lists nothing. */
+function listed<T>(read: () => T[]): T[] {
+  try {
+    return read();
+  } catch {
+    return [];
+  }
+}
 
 /** The relay the connector should be a host on: none while access is off. */
 const hostRelay = (c: RemoteConfig): string | null => (c.enabled !== false ? c.relay ?? null : null);
 
-export type KeeperOptions = {
-  /** the package's version: a managed connector of another one is replaced */
-  version?: string;
-  /** the protocol this code speaks (default PROTOCOL): a managed connector of an older one is replaced */
-  protocol?: number;
-  /** the launcher to start (`<package>/bin/nota-bene.mjs`); the default `spawn` needs it */
-  entry?: string;
-  /** starts a connector (tests start one in-process) */
-  spawn?: () => void;
-  pollMs?: number;
-  spawnWaitMs?: number;
-  now?: () => number;
-};
-
-/** Events: `state(RemoteState)` when it changes, `pair(PairOutcome)` for the pairing this window started, `warn(message)`. */
+/** Events: `state(RemoteState)` when it changes, `pair(PairOutcome)`, `warn(message)`. */
 export class RemoteKeeper extends EventEmitter {
-  #o: KeeperOptions & { pollMs: number; spawnWaitMs: number; now: () => number };
+  #pollMs: number;
+  #now: () => number;
+  #port = 0;
   #timer: NodeJS.Timeout | undefined;
   #pass: Promise<RemoteState> | undefined;
   #state: RemoteState = {
     configured: false, enabled: true, running: false, online: false, relay: null, hostFingerprint: null, devices: [],
-    pairing: null, legacy: false, lastError: null, startFailed: false, accessKey: false, hosts: [],
+    pairing: null, lastError: null, startError: null, accessKey: false, hosts: [], elsewhere: null,
   };
   #last = '';
   #warned = '';
+  #held = false;
+  /** the port of the server that holds remote access, when another one does */
+  #elsewhere: number | null = null;
+  #connector: Connector | undefined;
+  /** the relay the connector is a host on */
+  #relay: string | null = null;
   #failures = 0;
   #retryAt = 0;
-  #startFailed = false;
-  #wasRunning = false;
-  #pairClient: ControlClient | undefined;
+  #startError: string | null = null;
   #stopped = false;
 
-  constructor(o: KeeperOptions = {}) {
+  constructor(o: { pollMs?: number; now?: () => number } = {}) {
     super();
-    this.#o = { ...o, pollMs: o.pollMs ?? ENSURE_MS, spawnWaitMs: o.spawnWaitMs ?? SPAWN_WAIT_MS, now: o.now ?? Date.now };
+    this.#pollMs = o.pollMs ?? ENSURE_MS;
+    this.#now = o.now ?? Date.now;
   }
 
-  start(): void {
+  /** `port`: this server's, which the lock names. */
+  start(port: number): void {
+    this.#port = port;
     this.#stopped = false;
     void this.refresh();
-    this.#timer = setInterval(() => void this.refresh(), this.#o.pollMs);
+    this.#timer = setInterval(() => void this.refresh(), this.#pollMs);
     this.#timer.unref();
   }
 
-  /** Stops looking; the connector goes on (it serves the other windows, and exits by itself after the last one). */
+  /** Stops the connector and lets another server take remote access. */
   stop(): void {
-    this.#stopped = true; // a pass still under way starts nothing now
+    this.#stopped = true;
     clearInterval(this.#timer);
-    this.#pairClient?.close();
-    this.#pairClient = undefined;
+    this.#stopConnector();
+    if (!this.#held) return;
+    this.#held = false;
+    const l = readLock(hostLock());
+    if (l && l !== 'stale' && l.pid === process.pid && l.version === String(this.#port)) fs.rmSync(hostLock(), { force: true });
   }
 
   state(): RemoteState {
     return this.#state;
   }
 
-  /** One pass now: ask, start the connector if it should run, and compute the state (concurrent calls share a pass). */
+  /** One pass now: take the lock if it is free, run or stop the connector as the settings say, and compute the state. */
   refresh(): Promise<RemoteState> {
     this.#pass ??= this.#ensure().finally(() => (this.#pass = undefined));
     return this.#pass;
   }
 
-  /**
-   * Saves the relay, the switch and the access key, then acts on them: off, or another relay, stops the running connector
-   * (a managed one comes back for the new relay); a new access key makes it reconnect with it. `stopped` says whose
-   * connector was stopped: a terminal's (`hand`) is worth telling.
-   */
-  async setConfig(c: RemoteConfig & { accessKey?: string | null }): Promise<{ state: RemoteState; stopped: 'hand' | 'managed' | null }> {
+  /** Saves the relay, the switch and the access key, then acts on them: a new access key reconnects at once. */
+  async setConfig(c: RemoteConfig & { accessKey?: string | null }): Promise<{ state: RemoteState }> {
     const { accessKey, ...cfg } = c;
     if (cfg.relay !== undefined) checkRelay(cfg.relay);
     if (typeof accessKey === 'string') parseAccessKey(accessKey);
     await this.#pass;
-    const st = await this.#ask({ op: 'status' });
-    // the connector is a host on another relay than it should be now (off, another relay, on again after a client-only run)
-    const replace = !!st && hostRelay({ ...readConfig(), ...cfg }) !== (st.relay ?? null);
-    // a connector from before access keys neither reads nor reconnects with one
-    if ((replace || (accessKey !== undefined && !!st)) && st!.version === undefined) throw new LegacyConnector();
+    this.#refuseElsewhere();
     if (Object.keys(cfg).length) writeConfig({ ...readConfig(), ...cfg });
     if (accessKey !== undefined) writeAccessKey(accessKey);
     clearLastError();
     this.#failures = 0;
     this.#retryAt = 0;
-    this.#startFailed = false;
-    let stopped: 'hand' | 'managed' | null = null;
-    if (replace) {
-      await this.#stopConnector();
-      stopped = st.managed === true ? 'managed' : 'hand';
-    } else if (accessKey !== undefined && st) {
-      // a connector of the release before access keys has a version but neither reads the key nor knows `reconnect`
-      const r = await this.#ask({ op: 'reconnect' });
-      if (r?.ok !== true) {
-        // stopped, as the switch stops it: a window's connector of this version comes up with the key
-        await this.#stopConnector();
-        stopped = st.managed === true ? 'managed' : 'hand';
-      }
-    }
-    return { state: await this.refresh(), stopped };
+    this.#startError = null;
+    if (accessKey !== undefined) this.#connector?.reconnect();
+    return { state: await this.refresh() };
   }
 
-  /** Starts a pairing (a running one of this window is replaced). Its outcome comes as `pair`. */
+  /** Starts a pairing (a running one is replaced). Its outcome comes as `pair`. */
   async pair(): Promise<PairCode> {
-    this.cancelPair();
-    let cl: ControlClient;
-    try {
-      cl = await controlClient();
-    } catch {
-      throw new NotRunning();
-    }
-    let code: Msg;
-    try {
-      cl.send({ op: 'pair' });
-      code = await cl.next((m) => m.t === 'code' || m.t === 'error', ASK_MS);
-      // no host side (access off, or no relay): `noRelay`, issue 507
-      if (code.t === 'error') throw typeof code.code === 'string' ? new Refusal(code.code as RemoteRefusalCode, String(code.message)) : new Error(String(code.message));
-    } catch (e) {
-      cl.close();
-      throw e;
-    }
-    this.#pairClient = cl;
-    void this.#follow(cl);
+    const code = this.#running().pair();
     void this.refresh();
-    const uri = String(code.uri);
     // dark on its own white in every theme, with a quiet zone a phone camera finds
-    return { uri, qr: renderSVG(uri, { border: 2 }), hostFingerprint: String(code.hostFingerprint), expiresAt: Number(code.expiresAt) };
+    return { ...code, qr: renderSVG(code.uri, { border: 2 }) };
   }
 
-  /** Withdraws this window's code (the connector ends a pairing whose client went). */
   cancelPair(): void {
-    const cl = this.#pairClient;
-    if (!cl) return;
-    this.#pairClient = undefined;
-    cl.close();
+    this.#connector?.cancelPair();
     void this.refresh();
   }
 
-  /** Pairs with another computer by its code (issue 297), saves it, and has the connector link it (started if none runs). */
+  /** Pairs with another computer by its code (issue 297), saves it, and links it. */
   async connect(code: string): Promise<RemoteHost> {
+    this.#refuseElsewhere();
     let h: Host;
     try {
       h = await pairHost(code);
     } finally {
       // also after a failure: a link that gave up (revoked, then paired again) starts over
-      await this.#ask({ op: 'hosts' });
+      this.#syncHosts();
     }
-    await this.refresh();
-    return this.#state.hosts?.find((x) => x.id === h.id) ?? savedHost(h);
+    const s = await this.refresh();
+    return s.hosts?.find((x) => x.id === h.id) ?? savedHost(h);
   }
 
   /** Forgets a paired computer; its link stops. */
   async forget(id: string): Promise<{ ok: boolean; error?: string }> {
+    this.#refuseElsewhere();
     let h: Host | null;
     try {
       h = removeHost(id);
@@ -255,149 +177,146 @@ export class RemoteKeeper extends EventEmitter {
       return { ok: false, error: (e as Error).message };
     }
     if (!h) return { ok: false, error: `no paired computer ${id}` };
-    await this.#ask({ op: 'hosts' });
     await this.refresh();
     return { ok: true };
   }
 
-  /** The paired computers online and their windows (issue 297), for the switcher; none without a paired computer. */
+  /** The paired computers online and their windows (issue 297), for the switcher. */
   async computers(): Promise<Computer[]> {
-    if (readHosts().length === 0) return [];
-    const r = await this.#ask({ op: 'computers' });
-    return Array.isArray(r?.computers) ? r.computers as Computer[] : [];
+    return this.#connector?.computers() ?? [];
   }
 
   /** A desktop proxy of that window of a paired computer (proxy.ts): the URL that logs a tab in there, or why not. */
-  async openWindow(host: string, port: number, agent?: string): Promise<{ url: string } | { error: string }> {
-    const r = await this.#ask({ op: 'open', host, port, ...(agent ? { agent } : {}) });
-    if (!r) throw new NotRunning();
-    return typeof r.url === 'string' ? { url: r.url } : { error: typeof r.error === 'string' ? r.error : 'no such window' };
+  openWindow(host: string, port: number, agent?: string): Promise<{ url: string } | { error: string }> {
+    return this.#running().openProxy(host, port, agent);
   }
 
-  async revoke(id: string): Promise<{ ok: boolean; error?: string }> {
-    const r = await this.#ask({ op: 'revoke', id });
-    if (!r) throw new NotRunning();
+  async revoke(id: string): Promise<{ ok: true; device: RemoteDevice } | { ok: false; error: string }> {
+    const r = this.#running().revoke(id);
     void this.refresh();
-    return r.ok === true ? { ok: true } : { ok: false, error: String(r.error) };
+    return r;
   }
 
-  async #follow(cl: ControlClient): Promise<void> {
+  #running(): Connector {
+    if (!this.#connector) throw new NotRunning();
+    return this.#connector;
+  }
+
+  /** What another server holds is changed there: its connector would not act on it here. */
+  #refuseElsewhere(): void {
+    if (!this.#held && this.#elsewhere !== null) throw new NotRunning();
+  }
+
+  #syncHosts(): void {
     try {
-      for (;;) {
-        const m = await cl.next((x) => x.t !== 'code', 24 * 3600_000);
-        if (this.#pairClient !== cl) return;
-        if (m.t === 'refused') this.emit('pair', { result: 'refused', fingerprint: String(m.fingerprint) } satisfies PairOutcome);
-        else if (m.t === 'paired' || m.t === 'expired' || m.t === 'cancelled') {
-          this.emit('pair', { result: m.t, ...(m.t === 'paired' ? { device: device(m.device as Msg) } : {}) } satisfies PairOutcome);
-          this.#pairClient = undefined;
-          cl.close();
-          void this.refresh();
-          return;
-        } else if (m.t === 'error') this.#warn(`pairing: ${String(m.message)}`);
-      }
-    } catch {
-      // the connector went (or this window cancelled): the code is over
-      if (this.#pairClient === cl) {
-        this.#pairClient = undefined;
-        this.emit('pair', { result: 'cancelled' } satisfies PairOutcome);
-        void this.refresh();
-      }
+      this.#connector?.syncHosts();
+    } catch (e) {
+      this.#warn((e as Error).message);
     }
-  }
-
-  /** One message to the connector and its answer; null when none runs. */
-  async #ask(m: Msg): Promise<Msg | null> {
-    let cl: ControlClient;
-    try {
-      cl = await controlClient();
-    } catch {
-      return null;
-    }
-    try {
-      cl.send(m);
-      return await cl.next(undefined, ASK_MS);
-    } catch {
-      return null;
-    } finally {
-      cl.close();
-    }
-  }
-
-  async #stopConnector(): Promise<void> {
-    await this.#ask({ op: 'stop' });
-    const until = Date.now() + this.#o.spawnWaitMs;
-    while (await running()) {
-      if (Date.now() >= until) throw new Error('nota-bene remote did not stop');
-      await sleep(POLL_MS);
-    }
-  }
-
-  #backOff(): void {
-    this.#failures++;
-    this.#retryAt = this.#o.now() + BACKOFF_MS[Math.min(this.#failures - 1, BACKOFF_MS.length - 1)]!;
   }
 
   async #ensure(): Promise<RemoteState> {
-    let cfg: RemoteConfig = {};
     try {
-      // never set up: nothing to ask, and nothing is created (remote/, and on Windows the pipe's secret) by asking.
-      // A connector needs a saved relay or a paired computer, so none runs without one of these files.
       const dir = path.join(stateBaseDir(), 'remote');
-      if (!fs.existsSync(path.join(dir, 'config.json')) && !fs.existsSync(path.join(dir, 'hosts.json'))) {
-        this.#wasRunning = false;
-        this.#publish(this.#compute(cfg, null, []));
-        return this.#state;
-      }
-      cfg = readConfig();
-      let st = await this.#ask({ op: 'status' });
-      // a managed connector of an older version or protocol (the package was updated; a checkout, whose version stays, pulled):
-      // replaced by one of this code. Only older: a window of the previous code still open must not replace the new one back,
-      // every few seconds; a protocol it does not report is older (issue 581)
-      // or one that is a host on another relay than the saved one says (`nota-bene remote --relay` while it ran as a client)
-      const olderCode = (this.#o.version && olderVersion(st?.version, this.#o.version)) || (typeof st?.protocol === 'number' ? st.protocol : 0) < (this.#o.protocol ?? PROTOCOL);
-      if (st && st.managed === true && (olderCode || (st.version !== undefined && hostRelay(cfg) !== (st.relay ?? null)))) {
-        await this.#stopConnector();
-        st = null;
-      }
-      // it was running and it is gone, the relay's refusal left behind: it exited for good, so wait before the next one
-      if (!st && this.#wasRunning && readLastError()) this.#backOff();
-      if (!st && !this.#stopped && (hostRelay(cfg) || readHosts().length > 0) && this.#o.now() >= this.#retryAt) {
-        if (await this.#start()) {
-          st = await this.#ask({ op: 'status' });
-          this.#failures = 0;
-          this.#startFailed = false;
-        } else {
-          this.#backOff();
-          this.#startFailed = !readLastError();
-        }
-      }
-      this.#wasRunning = !!st;
-      this.#publish(this.#compute(cfg, st));
+      // never set up: nothing to run, and nothing is created by asking (a connector needs a saved relay or a paired computer)
+      const setUp = fs.existsSync(path.join(dir, 'config.json')) || fs.existsSync(path.join(dir, 'hosts.json'));
+      if (setUp && this.#port && !this.#held && !this.#stopped) await this.#claim();
+      const cfg = setUp ? readConfig() : {};
+      if (this.#held && !this.#stopped) await this.#run(cfg);
+      this.#publish(this.#compute(cfg, setUp));
     } catch (e) {
       this.#warn((e as Error).message);
     }
     return this.#state;
   }
 
-  #compute(cfg: RemoteConfig, st: Msg | null, none?: []): RemoteState {
-    const pairing = st?.pairing as { expiresAt?: unknown } | null | undefined;
-    const devices = none ?? (st
-      ? ((st.devices as Msg[]) ?? []).map(device)
-      : readDevices().map((d) => ({ id: d.id, ...(d.name ? { name: d.name } : {}), fingerprint: fingerprint(fromB64u(d.pub, 32)), online: false, pairedAt: d.addedAt })));
+  /** Takes the lock, unless a live server of this home holds it: then `#elsewhere` is that one's port. */
+  async #claim(): Promise<void> {
+    const lock = hostLock();
+    for (let tries = 0; tries < 2; tries++) {
+      if (takeLockFile(lock, String(this.#port))) {
+        this.#held = true;
+        this.#elsewhere = null;
+        return;
+      }
+      let seen: string;
+      try { seen = fs.readFileSync(lock, 'utf8'); } catch { continue; }
+      const l = readLock(lock);
+      const port = l && l !== 'stale' ? Number(l.version) : NaN;
+      if (!Number.isInteger(port) || port <= 0) return; // being written: the next pass
+      if (port !== this.#port && await proveListener({ dial: port, timeoutMs: PROVE_MS }) !== null) {
+        this.#elsewhere = port;
+        return;
+      }
+      // its pid lives, but no server of this home answers on its port: a pid reused since that server ended
+      breakLock(lock, seen);
+    }
+  }
+
+  /** Runs the connector the settings ask for: none, one for the links only, or a host on the saved relay. */
+  async #run(cfg: RemoteConfig): Promise<void> {
+    const relay = hostRelay(cfg);
+    const wanted = !!relay || readHosts().length > 0;
+    if (this.#connector && (!wanted || this.#relay !== relay)) this.#stopConnector();
+    if (this.#connector) return this.#syncHosts();
+    if (!wanted || this.#now() < this.#retryAt) return;
+    const c = new Connector(relay ? { relay } : {});
+    c.on('log', (m: string) => console.log(`remote: ${m}`));
+    c.on('warn', (m: string) => this.#warn(m));
+    c.on('pair', (o: PairOutcome) => {
+      this.emit('pair', o);
+      void this.refresh();
+    });
+    for (const ev of ['online', 'offline']) c.on(ev, () => void this.refresh());
+    c.on('fatal', () => {
+      if (this.#connector !== c) return;
+      this.#stopConnector();
+      this.#backOff();
+      void this.refresh();
+    });
+    this.#connector = c;
+    this.#relay = relay;
+    try {
+      await c.start();
+      this.#failures = 0;
+      this.#startError = null;
+    } catch (e) {
+      if (this.#connector === c) this.#stopConnector();
+      this.#startError = (e as Error).message;
+      this.#backOff();
+    }
+  }
+
+  #stopConnector(): void {
+    const c = this.#connector;
+    if (!c) return;
+    this.#connector = undefined;
+    this.#relay = null;
+    c.stop().catch((e: Error) => this.#warn(e.message));
+  }
+
+  #backOff(): void {
+    this.#failures++;
+    this.#retryAt = this.#now() + BACKOFF_MS[Math.min(this.#failures - 1, BACKOFF_MS.length - 1)]!;
+  }
+
+  #compute(cfg: RemoteConfig, setUp: boolean): RemoteState {
+    const c = this.#connector;
     return {
       configured: !!cfg.relay,
       enabled: cfg.enabled !== false,
-      running: !!st,
-      online: st?.online === true,
-      relay: typeof st?.relay === 'string' ? st.relay : cfg.relay ?? null,
-      hostFingerprint: typeof st?.hostFingerprint === 'string' ? st.hostFingerprint : null,
-      devices,
-      pairing: pairing && typeof pairing.expiresAt === 'number' ? { expiresAt: pairing.expiresAt, mine: !!this.#pairClient } : null,
-      legacy: !!st && st.version === undefined,
-      lastError: none ? null : readLastError(),
-      startFailed: this.#startFailed,
+      running: !!c,
+      online: c?.online ?? false,
+      relay: this.#relay ?? cfg.relay ?? null,
+      hostFingerprint: c?.hostFingerprint ?? null,
+      devices: !setUp ? [] : listed(() => (c ? c.devices() : readDevices().map(savedDevice))),
+      pairing: c?.pairing ?? null,
+      // online, a refusal is stale: one another connector wrote as it was replaced (a `nota-bene remote` of an older release)
+      lastError: setUp && !c?.online ? readLastError() : null,
+      startError: this.#startError,
       accessKey: hasAccessKey(),
-      hosts: none ?? (Array.isArray(st?.hosts) ? (st.hosts as Msg[]).map(host) : readHosts().map(savedHost)),
+      hosts: !setUp ? [] : listed(() => (c ? c.hosts() : readHosts().map(savedHost))),
+      elsewhere: this.#held ? null : this.#elsewhere,
     };
   }
 
@@ -413,52 +332,5 @@ export class RemoteKeeper extends EventEmitter {
     if (m === this.#warned) return; // once per message, not every few seconds
     this.#warned = m;
     this.emit('warn', m);
-  }
-
-  /** Nobody answers: start a connector under the spawn lock and wait for it. True once one answers. */
-  async #start(): Promise<boolean> {
-    const lock = path.join(remoteDir(), 'spawn.lock');
-    const token = `remote.${process.pid}.${randomBytes(6).toString('hex')}`;
-    const until = Date.now() + this.#o.spawnWaitMs;
-    while (!takeLockFile(lock, token)) {
-      if (await running()) return true; // another window started it
-      if (Date.now() >= until) return false;
-      await sleep(POLL_MS);
-    }
-    try {
-      if (await running()) return true;
-      if (this.#stopped) return false; // the window is closing: the next window's pass starts one
-      try {
-        (this.#o.spawn ?? (() => this.#spawn()))();
-      } catch (e) {
-        this.#warn((e as Error).message);
-        return false;
-      }
-      while (!(await running())) {
-        if (Date.now() >= until) return false;
-        await sleep(POLL_MS);
-      }
-      return true;
-    } finally {
-      const l = readLock(lock);
-      if (l && l !== 'stale' && l.version === token) fs.rmSync(lock, { force: true });
-    }
-  }
-
-  /** `nota-bene remote --managed`, detached; its output in remote/connector.log, the previous start's in connector.log.1. */
-  #spawn(): void {
-    const entry = this.#o.entry;
-    if (!entry || !fs.existsSync(entry)) throw new Error(`there is no launcher to start nota-bene remote from (${entry ?? 'none given'})`);
-    const dir = remoteDir();
-    const logFile = path.join(dir, 'connector.log');
-    try { renameRetry(logFile, `${logFile}.1`); } catch { /* the first start */ }
-    const log = fs.openSync(logFile, 'w', 0o600);
-    try {
-      const child = spawnChild(process.execPath, [entry, 'remote', '--managed'], { detached: true, stdio: ['ignore', log, log], env: connectorEnv(), cwd: dir, ...HIDDEN });
-      child.on('error', (e) => this.#warn(`nota-bene remote could not be started: ${e.message}`));
-      child.unref();
-    } finally {
-      fs.closeSync(log);
-    }
   }
 }

@@ -31,7 +31,7 @@ const REFUSAL = {
   notPairCode: 'remoteErrNotPairCode', pairCodeVersion: 'remoteErrPairCodeVersion', ownPairCode: 'remoteErrOwnPairCode',
   hostSilent: 'remoteErrHostSilent', codeRefused: 'remoteErrCodeRefused', hostOffline: 'remoteErrHostOffline', hostFull: 'remoteErrHostFull',
   relayUnreachable: 'remoteErrRelayUnreachable', notUrl: 'remoteErrNotUrl', relayNotWss: 'remoteErrRelayNotWss',
-  phoneCodeNotKey: 'remoteErrPhoneCodeNotKey', badAccessKey: 'remoteErrBadAccessKey', noRelay: 'remoteErrNoRelay', legacy: 'remoteLegacy',
+  phoneCodeNotKey: 'remoteErrPhoneCodeNotKey', badAccessKey: 'remoteErrBadAccessKey', noRelay: 'remoteErrNoRelay',
   notRunning: 'remoteErrNotRunning', unavailable: 'remoteErrUnavailable',
 } as const satisfies Record<RemoteRefusalCode, Parameters<typeof t>[0]>;
 /** A known refusal in the UI language (issue 507); anything else as the server or the browser said it. */
@@ -41,7 +41,7 @@ const errText = (e: unknown): string => {
 };
 
 /** The relay address: shown with Edit, or a field with Save (and Cancel when there is one to go back to). */
-function RelayField({ relay, onSaved }: { relay: string | null; onSaved: (stoppedHand: boolean) => void }) {
+function RelayField({ relay }: { relay: string | null }) {
   const t = useT();
   const [editing, setEditing] = useState(relay === null);
   const [value, setValue] = useState(relay ?? '');
@@ -60,9 +60,8 @@ function RelayField({ relay, onSaved }: { relay: string | null; onSaved: (stoppe
     setBusy(true);
     setError(null);
     try {
-      const r = await saveRemote({ relay: value.trim() });
+      await saveRemote({ relay: value.trim() });
       setEditing(false);
-      onSaved(r.stopped === 'hand');
     } catch (e) {
       setError(errText(e));
     } finally {
@@ -83,7 +82,7 @@ function RelayField({ relay, onSaved }: { relay: string | null; onSaved: (stoppe
 }
 
 /** The access key: a password field with Save while none is saved; "saved" with Change and Remove once one is. */
-function AccessKeyField({ saved, legacy, onSaved }: { saved: boolean; legacy: boolean; onSaved: (stoppedHand: boolean) => void }) {
+function AccessKeyField({ saved }: { saved: boolean }) {
   const t = useT();
   const [editing, setEditing] = useState(!saved);
   const [value, setValue] = useState('');
@@ -94,8 +93,7 @@ function AccessKeyField({ saved, legacy, onSaved }: { saved: boolean; legacy: bo
     setBusy(true);
     setError(null);
     try {
-      const r = await saveRemote({ accessKey });
-      onSaved(r.stopped === 'hand');
+      await saveRemote({ accessKey });
       setValue('');
       setEditing(accessKey === null);
     } catch (e) {
@@ -110,8 +108,8 @@ function AccessKeyField({ saved, legacy, onSaved }: { saved: boolean; legacy: bo
       <span className="flex flex-col gap-1.5">
         <span className="flex flex-wrap items-center gap-2">
           <span id="remoteKeySaved" className="text-success">{t('remoteKeySaved')}</span>
-          <Button type="button" variant="ghost" size="xs" disabled={busy || legacy} onClick={() => { setError(null); setEditing(true); }}>{t('remoteKeyChange')}</Button>
-          <Button type="button" variant="ghost" size="xs" disabled={busy || legacy} onClick={() => void send(null)}>{t('remoteKeyRemove')}</Button>
+          <Button type="button" variant="ghost" size="xs" disabled={busy} onClick={() => { setError(null); setEditing(true); }}>{t('remoteKeyChange')}</Button>
+          <Button type="button" variant="ghost" size="xs" disabled={busy} onClick={() => void send(null)}>{t('remoteKeyRemove')}</Button>
         </span>
         {err}
       </span>
@@ -122,7 +120,7 @@ function AccessKeyField({ saved, legacy, onSaved }: { saved: boolean; legacy: bo
       <span className="flex flex-wrap items-center gap-2">
         <input id="remoteAccessKey" type="password" aria-label={t('remoteKey')} value={value} placeholder="nbk1_…" spellCheck={false} autoComplete="off"
           onChange={(e) => setValue(e.target.value)} className={input} />
-        <Button type="submit" size="sm" disabled={busy || legacy || !value.trim()}>{t('remoteSave')}</Button>
+        <Button type="submit" size="sm" disabled={busy || !value.trim()}>{t('remoteSave')}</Button>
         {saved && <Button type="button" variant="ghost" size="sm" onClick={() => { setValue(''); setEditing(false); }}>{t('remoteCancel')}</Button>}
       </span>
       <span className="text-xs text-muted-foreground">{t('remoteKeyHint')}</span>
@@ -134,7 +132,7 @@ function AccessKeyField({ saved, legacy, onSaved }: { saved: boolean; legacy: bo
 function Pairing({ ready }: { ready: boolean }) {
   const t = useT();
   const d = useAppDispatch();
-  const { state, pair } = useAppSelector(selectRemote);
+  const { pair } = useAppSelector(selectRemote);
   const [code, setCode] = useState<PairCode | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -189,7 +187,6 @@ function Pairing({ ready }: { ready: boolean }) {
       </div>
     );
   }
-  if (state?.pairing && !state.pairing.mine) return <div className="text-[0.8125rem] text-muted-foreground">{t('remotePairElsewhere')}</div>;
   return (
     <div className="flex flex-col gap-2">
       {outcome}
@@ -307,13 +304,25 @@ export function RemoteView() {
   const [switching, setSwitching] = useState(false);
   if (!supported) return <div className="nb-prose mx-auto mt-6 text-[0.8125rem] text-muted-foreground">{t('remoteOldServer')}</div>;
   const ind = indicator(state);
+  // another server runs remote access: changed there
+  if (ind === 'elsewhere') {
+    return (
+      <div className="pb-8">
+        <Section id="remoteAccess" title={t('remoteAccess')}>
+          <Row label={t('remoteAccess')}>
+            <span id="remoteStateWord" data-state={ind} className={TONE[ind]}>{t(WORD[ind])}</span>
+            <span className="ml-2 font-mono text-xs text-muted-foreground">127.0.0.1:{state?.elsewhere}</span>
+          </Row>
+        </Section>
+      </div>
+    );
+  }
   const configured = !!state?.configured;
   const toggle = async (enabled: boolean) => {
     setSwitching(true);
     setNote(null);
     try {
-      const r = await saveRemote({ enabled });
-      if (r.stopped === 'hand') setNote(t('remoteHandStopped'));
+      await saveRemote({ enabled });
     } catch (e) {
       setNote(t('remoteFailed', errText(e)));
     } finally {
@@ -333,11 +342,8 @@ export function RemoteView() {
         {configured && (
           <>
             <Row label={t('remoteSwitch')}>
-              <span className="flex flex-col gap-1">
-                <input id="remoteSwitch" type="checkbox" aria-label={t('remoteSwitch')} checked={state.enabled} disabled={switching || state.legacy}
-                  onChange={(e) => void toggle(e.target.checked)} className="size-3.5 accent-primary" />
-                {state.legacy && <span id="remoteLegacy" className="text-xs text-warn">{t('remoteLegacy')}</span>}
-              </span>
+              <input id="remoteSwitch" type="checkbox" aria-label={t('remoteSwitch')} checked={state.enabled} disabled={switching}
+                onChange={(e) => void toggle(e.target.checked)} className="size-3.5 accent-primary" />
             </Row>
             <Row label={t('remoteAccess')}>
               <span id="remoteStateWord" data-state={ind} className={TONE[ind]}>{t(WORD[ind])}</span>
@@ -346,11 +352,11 @@ export function RemoteView() {
           </>
         )}
         <Row label={t('remoteRelay')}>
-          <RelayField key={state?.relay ?? ''} relay={state?.relay ?? null} onSaved={(hand) => setNote(hand ? t('remoteHandStopped') : null)} />
+          <RelayField key={state?.relay ?? ''} relay={state?.relay ?? null} />
         </Row>
         {keys && (
           <Row label={t('remoteKey')}>
-            <AccessKeyField saved={!!state?.accessKey} legacy={!!state?.legacy} onSaved={(hand) => setNote(hand ? t('remoteHandStopped') : null)} />
+            <AccessKeyField saved={!!state?.accessKey} />
           </Row>
         )}
         {state?.hostFingerprint && <Row label={t('remoteHostFp')}><span className="font-mono">{state.hostFingerprint}</span></Row>}

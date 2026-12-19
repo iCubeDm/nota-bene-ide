@@ -1,26 +1,25 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { PROTOCOL } from '@nota-bene/shared';
-import { Connector } from './connector.ts';
-import { closeControl, controlClient, serveControl, write } from './control.ts';
-import { Windows } from './discover.ts';
-import { BACKOFF_MS, LegacyConnector, olderVersion, RemoteKeeper, type PairOutcome } from './keeper.ts';
-import { generateKeyPair } from './noise.ts';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeBackend } from '../agent/fake.ts';
+import { verifiedBearer } from '../auth.ts';
+import { launchServer } from '../testing.ts';
+import { remoteMain } from './cli.ts';
 import { pairHost } from './hostLink.ts';
-import { addHost, b64u, hostKey, pairProof, pairTicket, pairUri, parsePairUri, readAccessKey, readHosts, readConfig, readLastError, Refusal, remoteDir, writeConfig, writeLastError } from './store.ts';
+import { BACKOFF_MS, hostLock, RemoteKeeper, type PairOutcome } from './keeper.ts';
+import { generateKeyPair } from './noise.ts';
+import { RelayClient } from './relayClient.ts';
+import {
+  addHost, b64u, hostKey, pairProof, pairTicket, pairUri, parsePairUri, readAccessKey, readConfig, readHosts, readLastError, Refusal, remoteDir, writeConfig,
+} from './store.ts';
 import { relayPhone } from './testPhone.ts';
-import { startRelay, type TestRelay } from './testRelay.ts';
+import { inviteMember, startRelay, type TestRelay } from './testRelay.ts';
 
 let relay: TestRelay;
 let tmp: string;
 const prevHome = process.env.NOTA_BENE_HOME;
 const closers: (() => Promise<void> | void)[] = [];
-/** the connectors started in this test, last one last */
-const started: Connector[] = [];
-/** stopped first: a keeper's pass must not start a connector while the test's connectors go */
-const keepers: RemoteKeeper[] = [];
 
 beforeAll(async () => {
   relay = await startRelay();
@@ -30,12 +29,13 @@ afterAll(async () => {
 });
 beforeEach(() => {
   tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nbk-')));
+  for (const d of ['dist', 'proj']) fs.mkdirSync(path.join(tmp, d));
+  fs.writeFileSync(path.join(tmp, 'dist', 'index.html'), '<h1>shell</h1>');
   process.env.NOTA_BENE_HOME = path.join(tmp, 'h');
 });
 afterEach(async () => {
-  for (const k of keepers.splice(0)) k.stop();
   while (closers.length) await closers.pop()!();
-  started.length = 0;
+  vi.restoreAllMocks();
   if (prevHome === undefined) delete process.env.NOTA_BENE_HOME; else process.env.NOTA_BENE_HOME = prevHome;
   fs.rmSync(tmp, { recursive: true, force: true });
 });
@@ -48,302 +48,203 @@ const until = async (cond: () => boolean | Promise<boolean>, ms = 5000) => {
   }
 };
 
-/** A connector in this process, as `nota-bene remote` would run: it stops when asked to exit. */
-async function connector(o: { managed?: boolean; version?: string; relay?: string | null } = {}): Promise<Connector> {
-  const { relay: url, ...rest } = o;
-  const c = new Connector({
-    ...(url === null ? {} : { relay: url ?? readConfig().relay ?? relay.url }), backoff: { minMs: 50, maxMs: 200 }, windows: new Windows(), idleExitMs: 3_600_000, ...rest,
-  });
-  c.on('exit', () => void c.stop());
-  await c.start();
-  started.push(c);
-  closers.push(() => c.stop());
-  return c;
+/** A keeper on its own, as a server on `port` would start it. */
+function keeper(o: { now?: () => number; port?: number } = {}): RemoteKeeper {
+  const k = new RemoteKeeper({ pollMs: 3_600_000, ...(o.now ? { now: o.now } : {}) });
+  k.start(o.port ?? 1);
+  closers.push(() => k.stop());
+  return k;
 }
 
-function keeper(o: { version?: string; protocol?: number; spawn?: () => void; now?: () => number } = {}) {
-  const spawns: number[] = [];
-  const k = new RemoteKeeper({
-    version: '9.9.9', spawnWaitMs: 1500, pollMs: 3_600_000,
-    spawn: () => {
-      spawns.push(Date.now());
-      if (o.spawn) o.spawn();
-      // a real process takes a moment to bind its socket: a window that does not wait on the lock would start a second one
-      else setTimeout(() => void connector({ managed: true, version: '9.9.9' }), 200);
-    },
-    ...(o.now ? { now: o.now } : {}),
-    ...(o.version ? { version: o.version } : {}),
-    ...(o.protocol ? { protocol: o.protocol } : {}),
-  });
-  keepers.push(k);
-  return { k, spawns };
+/** A server with remote access, as main.ts starts a supervised one; `remote(path, body?)` calls its routes as the CLI does. */
+async function server() {
+  const k = new RemoteKeeper({ pollMs: 3_600_000 });
+  const s = await launchServer({ cwd: path.join(tmp, 'proj'), port: 0, backend: fakeBackend([]), webDist: path.join(tmp, 'dist'), exit: () => {}, remote: k });
+  let closed = false;
+  const close = async () => {
+    if (closed) return;
+    closed = true;
+    await s.close();
+  };
+  closers.push(close);
+  const port = Number(new URL(s.url).port);
+  const bearer = (await verifiedBearer(port, 2000))!;
+  const remote = (p: string, body?: unknown) => fetch(`${s.url}${p}`, body === undefined ? { headers: { authorization: bearer } }
+    : { method: 'POST', headers: { authorization: bearer, origin: s.url }, body: JSON.stringify(body) });
+  return { k, port, remote, close };
 }
 
-describe('remote keeper', () => {
-  it('a stopped keeper starts nothing (the window is closing)', async () => {
+/** A phone presenting a pairing code through the relay. */
+function present(uri: string, name = 'Test phone') {
+  const { relay: url, hostPub, secret } = parsePairUri(uri);
+  const key = generateKeyPair();
+  const p = relayPhone({ url, hostPub, key, ticket: pairTicket(secret), hello: { v: 1, name, pair: b64u(pairProof(secret, key.pub)) } });
+  closers.push(() => p.ws.terminate());
+  return p;
+}
+
+const io = () => {
+  const out: string[] = [];
+  return { out, io: { out: (s: string) => void out.push(s), err: (s: string) => void out.push(s) } };
+};
+
+describe('remote access in the server', () => {
+  it('the server that takes host.lock runs the connector and its routes reach it; a second one runs none and names the first, until it goes', async () => {
     writeConfig({ relay: relay.url });
-    const { k, spawns } = keeper();
+    const a = await server();
+    expect(await a.k.refresh()).toMatchObject({ running: true, elsewhere: null });
+    expect(JSON.parse(fs.readFileSync(hostLock(), 'utf8'))).toMatchObject({ version: String(a.port), pid: process.pid });
+    await until(async () => (await a.k.refresh()).online);
+    const b = await server();
+    expect(await b.k.refresh()).toMatchObject({ running: false, online: false, elsewhere: a.port });
+
+    const st = await a.remote('/remote');
+    expect(await st.json()).toMatchObject({ running: true, online: true, relay: relay.url });
+    const code = await a.remote('/remote/pair', {});
+    expect(code.status).toBe(200);
+    expect(await code.json()).toMatchObject({ uri: expect.stringMatching(/^nbremote:\/\/pair\?/) });
+    const refused = await b.remote('/remote/pair', {});
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ code: 'notRunning' });
+    expect((await b.remote('/remote/config', { enabled: false })).status).toBe(409);
+    expect(readConfig().enabled).toBeUndefined();
+    expect(fs.readdirSync(remoteDir()).filter((f) => /control|sock/.test(f))).toEqual([]); // no control socket
+
+    await a.close();
+    expect(fs.existsSync(hostLock())).toBe(false);
+    expect(await b.k.refresh()).toMatchObject({ running: true, elsewhere: null });
+    await until(async () => (await b.k.refresh()).online);
+  }, 30_000);
+
+  it('a lock whose pid lives on but whose port proves no server of this home is taken over (a pid reused since)', async () => {
+    writeConfig({ relay: relay.url });
+    fs.writeFileSync(hostLock(), JSON.stringify({ version: '1', pid: process.pid }), { mode: 0o600 });
+    const k = keeper({ port: 2 });
+    expect(await k.refresh()).toMatchObject({ running: true, elsewhere: null });
+    expect(JSON.parse(fs.readFileSync(hostLock(), 'utf8'))).toMatchObject({ version: '2' });
+  });
+
+  it('a stopped keeper starts nothing and leaves the lock', async () => {
+    writeConfig({ relay: relay.url });
+    const k = keeper();
     k.stop();
     expect(await k.refresh()).toMatchObject({ running: false });
-    expect(spawns).toEqual([]);
+    expect(fs.existsSync(hostLock())).toBe(false);
   });
 
-  it('no relay saved: nothing is started, access reads as not set up', async () => {
-    const { k, spawns } = keeper();
-    const s = await k.refresh();
-    expect(spawns).toEqual([]);
-    expect(s).toMatchObject({ configured: false, running: false });
-    expect(fs.existsSync(path.join(process.env.NOTA_BENE_HOME!, 'remote'))).toBe(false); // asking created nothing
+  it('a home never set up: nothing runs, nothing is created, access reads as not set up', async () => {
+    const k = keeper();
+    expect(await k.refresh()).toMatchObject({ configured: false, running: false, accessKey: false, elsewhere: null });
+    expect(fs.existsSync(path.join(tmp, 'h', 'remote'))).toBe(false);
   });
 
-  it('a saved relay starts one connector, which goes online', async () => {
+  it('a saved relay runs one connector, which goes online; off stops it, on starts it again', async () => {
     writeConfig({ relay: relay.url });
-    const { k, spawns } = keeper();
-    expect(await k.refresh()).toMatchObject({ configured: true, enabled: true, running: true, relay: relay.url, legacy: false });
-    expect(spawns).toHaveLength(1);
+    const k = keeper();
+    expect(await k.refresh()).toMatchObject({ configured: true, enabled: true, running: true, relay: relay.url });
     await until(async () => (await k.refresh()).online);
     expect(k.state().hostFingerprint).toMatch(/^[a-z2-7]{4}(-[a-z2-7]{4}){3}$/);
-  });
-
-  it('two windows finding nobody at the same moment start one connector between them', async () => {
-    writeConfig({ relay: relay.url });
-    const a = keeper();
-    const b = keeper();
-    const [sa, sb] = await Promise.all([a.k.refresh(), b.k.refresh()]);
-    expect(a.spawns.length + b.spawns.length).toBe(1);
-    expect(sa.running && sb.running).toBe(true);
-  });
-
-  it('a connector started by hand is reused', async () => {
-    writeConfig({ relay: relay.url });
-    await connector({ version: '9.9.9' });
-    const { k, spawns } = keeper();
-    expect(await k.refresh()).toMatchObject({ running: true, legacy: false });
-    expect(spawns).toEqual([]);
-  });
-
-  it('off stops a connector started by hand, and no window starts another', async () => {
-    writeConfig({ relay: relay.url });
-    const hand = await connector({ version: '9.9.9' });
-    const exits: string[] = [];
-    hand.on('exit', (w: string) => exits.push(w));
-    const { k, spawns } = keeper();
-    await k.refresh();
-    const r = await k.setConfig({ enabled: false });
-    expect(exits).toEqual(['stop']);
-    expect(r.stopped).toBe('hand');
-    expect(r.state).toMatchObject({ enabled: false, running: false });
-    expect(await k.refresh()).toMatchObject({ running: false });
-    expect(spawns).toEqual([]);
+    const off = await k.setConfig({ enabled: false });
+    expect(off.state).toMatchObject({ enabled: false, running: false, online: false, hostFingerprint: null });
+    expect(readConfig().enabled).toBe(false);
     const on = await k.setConfig({ enabled: true });
     expect(on.state.running).toBe(true);
-    expect(spawns).toHaveLength(1);
+    await until(async () => (await k.refresh()).online);
   });
 
-  it('a connector of an older version that predates the switches is reused and reported, never stopped', async () => {
-    writeConfig({ relay: relay.url });
-    await connector(); // no version: what `status` of an older release answers
-    const { k, spawns } = keeper();
-    expect(await k.refresh()).toMatchObject({ running: true, legacy: true });
-    await expect(k.setConfig({ enabled: false })).rejects.toBeInstanceOf(LegacyConnector);
-    await expect(k.setConfig({ accessKey: `nbk1_${b64u(Buffer.alloc(32, 7))}` })).rejects.toBeInstanceOf(LegacyConnector);
-    expect(readAccessKey()).toBeNull();
-    expect(readConfig().enabled).toBeUndefined();
-    expect(spawns).toEqual([]);
-  });
-
-  it('versions: only an older release is older', () => {
-    expect(olderVersion('1.10.0', '1.11.0')).toBe(true);
-    expect(olderVersion('1.9.9', '1.10.0')).toBe(true);
-    expect(olderVersion('1.11.0-rc.1', '1.11.0')).toBe(true);
-    expect(olderVersion('1.11.0', '1.11.0')).toBe(false);
-    expect(olderVersion('1.12.0', '1.11.0')).toBe(false);
-    expect(olderVersion(undefined, '1.11.0')).toBe(false);
-    expect(olderVersion('dev', '1.11.0')).toBe(false);
-  });
-
-  it('a newer managed connector is kept by a window of the previous release', async () => {
-    writeConfig({ relay: relay.url });
-    const newer = await connector({ managed: true, version: '10.0.0' });
-    const exits: string[] = [];
-    newer.on('exit', (w: string) => exits.push(w));
-    const { k, spawns } = keeper();
-    expect(await k.refresh()).toMatchObject({ running: true });
-    expect(exits).toEqual([]);
-    expect(spawns).toEqual([]);
-  });
-
-  it('a managed connector of an older version is replaced', async () => {
-    writeConfig({ relay: relay.url });
-    const old = await connector({ managed: true, version: '0.0.1' });
-    const exits: string[] = [];
-    old.on('exit', (w: string) => exits.push(w));
-    const { k, spawns } = keeper();
-    expect(await k.refresh()).toMatchObject({ running: true });
-    expect(exits).toEqual(['stop']);
-    expect(spawns).toHaveLength(1);
-  });
-
-  it('a managed connector of the same version but an older protocol is replaced (a checkout updated, issue 581)', async () => {
-    writeConfig({ relay: relay.url });
-    const old = await connector({ managed: true, version: '9.9.9' });
-    const exits: string[] = [];
-    old.on('exit', (w: string) => exits.push(w));
-    const { k, spawns } = keeper({ protocol: PROTOCOL + 1 });
-    expect(await k.refresh()).toMatchObject({ running: true });
-    expect(exits).toEqual(['stop']);
-    expect(spawns).toHaveLength(1);
-  });
-
-  it('a window of an older protocol keeps a newer managed connector (issue 581)', async () => {
-    writeConfig({ relay: relay.url });
-    const newer = await connector({ managed: true, version: '9.9.9' });
-    const exits: string[] = [];
-    newer.on('exit', (w: string) => exits.push(w));
-    const { k, spawns } = keeper({ protocol: PROTOCOL - 1 });
-    expect(await k.refresh()).toMatchObject({ running: true });
-    expect(exits).toEqual([]);
-    expect(spawns).toEqual([]);
-  });
-
-  it('a relay refusal is shown, and the next start waits; a change in the tab starts at once', async () => {
+  it('a relay refusal for good is shown and the next start waits; a change in the tab starts at once', async () => {
     writeConfig({ relay: relay.url });
     let now = 1_000_000;
-    // the connector of a host the relay refuses: it writes why and exits before its socket ever answers
-    const { k, spawns } = keeper({ now: () => now, spawn: () => writeLastError({ code: 4402, message: 'the relay does not admit this host', at: now }) });
-    const s = await k.refresh();
-    expect(s).toMatchObject({ running: false, lastError: { code: 4402 }, startFailed: false });
-    expect(spawns).toHaveLength(1);
+    const k = keeper({ now: () => now });
+    await until(async () => (await k.refresh()).online);
+    // another host with this key: the relay closes ours with 4409, which must not reconnect
+    const other = new RelayClient({ url: relay.url, key: hostKey(), devices: () => [], ticket: () => null });
+    closers.push(() => other.stop());
+    other.start();
+    await until(async () => !(await k.refresh()).running);
+    expect(k.state()).toMatchObject({ lastError: { code: 4409 }, startError: null });
     now += BACKOFF_MS[0]! - 1000;
-    await k.refresh();
-    expect(spawns).toHaveLength(1);
+    expect(await k.refresh()).toMatchObject({ running: false });
     now += 2000;
-    await k.refresh();
-    expect(spawns).toHaveLength(2);
-    await k.refresh(); // the second failure waits longer
-    now += BACKOFF_MS[0]! + 1000;
-    await k.refresh();
-    expect(spawns).toHaveLength(2);
+    expect(await k.refresh()).toMatchObject({ running: true });
+    await other.stop();
+    await until(async () => (await k.refresh()).online);
     const r = await k.setConfig({ relay: relay.url });
-    expect(spawns).toHaveLength(3);
-    expect(r.state.lastError).toMatchObject({ code: 4402 }); // written again by this start
+    expect(r.state).toMatchObject({ running: true, lastError: null });
   });
 
-  it('a connector that went online and was then refused for good is not started again at once', async () => {
+  it('a connector that cannot start says why, and waits before it tries again', async () => {
     writeConfig({ relay: relay.url });
-    let now = 1_000_000;
-    const { k, spawns } = keeper({ now: () => now });
-    expect(await k.refresh()).toMatchObject({ running: true });
-    await until(async () => (await k.refresh()).online); // going online clears a refusal: it comes after that
-    // what a refused connector does: it writes why and exits
-    writeLastError({ code: 4402, message: 'the relay does not admit this host', at: now });
-    await started.pop()!.stop();
-    expect(await k.refresh()).toMatchObject({ running: false, lastError: { code: 4402 } });
-    expect(spawns).toHaveLength(1);
-    now += BACKOFF_MS[0]! + 1000;
-    expect(await k.refresh()).toMatchObject({ running: true });
-    expect(spawns).toHaveLength(2);
+    fs.writeFileSync(path.join(remoteDir(), 'hosts.json'), 'not json', { mode: 0o600 });
+    const k = keeper();
+    expect(await k.refresh()).toMatchObject({ running: false, startError: expect.stringMatching(/hosts\.json/), lastError: null });
+    fs.rmSync(path.join(remoteDir(), 'hosts.json'));
+    expect(await k.refresh()).toMatchObject({ running: false });
+    expect((await k.setConfig({ relay: relay.url })).state).toMatchObject({ running: true, startError: null });
   });
 
-  it('a connector that does not come up is reported, with its log', async () => {
+  it('pairs a phone: the code as a QR, the outcome as an event, the phone in the list; revoke', async () => {
     writeConfig({ relay: relay.url });
-    const { k } = keeper({ spawn: () => {} });
-    expect(await k.refresh()).toMatchObject({ running: false, startFailed: true, lastError: null });
-    expect(fs.existsSync(path.join(remoteDir(), 'spawn.lock'))).toBe(false);
-  });
-
-  it('pairs a phone: the code as a QR, the outcome as an event, the phone in the list', async () => {
-    writeConfig({ relay: relay.url });
-    const { k } = keeper();
-    await k.refresh();
+    const k = keeper();
     await until(async () => (await k.refresh()).online);
     const outcomes: PairOutcome[] = [];
     k.on('pair', (o: PairOutcome) => outcomes.push(o));
     const code = await k.pair();
     expect(code.qr).toMatch(/^<svg/);
     expect(code.uri).toMatch(/^nbremote:\/\/pair\?/);
-    expect((await k.refresh()).pairing).toMatchObject({ mine: true });
-    const { relay: url, hostPub, secret } = parsePairUri(code.uri);
-    const key = generateKeyPair();
-    const p = relayPhone({ url, hostPub, key, ticket: pairTicket(secret), hello: { v: 1, name: 'Test phone', pair: b64u(pairProof(secret, key.pub)) } });
-    closers.push(() => p.ws.terminate());
+    expect((await k.refresh()).pairing).toEqual({ expiresAt: code.expiresAt });
+    const p = present(code.uri);
     await p.phone.ready;
     await until(() => outcomes.length === 1);
     expect(outcomes[0]).toMatchObject({ result: 'paired', device: { name: 'Test phone' } });
     expect(outcomes[0]!.device!.fingerprint).toMatch(/^[a-z2-7]{4}(-[a-z2-7]{4}){3}$/);
     await until(async () => (await k.refresh()).devices.length === 1);
     expect(k.state().pairing).toBeNull();
+    expect(k.state().devices[0]).toMatchObject({ online: true });
     const id = k.state().devices[0]!.id;
-    expect(await k.revoke(id)).toEqual({ ok: true });
+    expect(await k.revoke(id)).toMatchObject({ ok: true });
     expect(await k.revoke(id)).toMatchObject({ ok: false });
   });
 
-  it('cancel withdraws the code', async () => {
+  it('cancel withdraws the code; a new code cancels the previous one', async () => {
     writeConfig({ relay: relay.url });
-    const { k } = keeper();
-    await k.refresh();
+    const k = keeper();
+    await until(async () => (await k.refresh()).online);
+    const outcomes: PairOutcome[] = [];
+    k.on('pair', (o: PairOutcome) => outcomes.push(o));
     await k.pair();
+    await k.pair();
+    expect(outcomes).toEqual([{ result: 'cancelled' }]);
     expect((await k.refresh()).pairing).not.toBeNull();
     k.cancelPair();
-    await until(async () => (await k.refresh()).pairing === null);
+    expect((await k.refresh()).pairing).toBeNull();
   });
 
-  it('the access key: saved, shown only as set, removed; a running connector reconnects with it', async () => {
+  it('the access key: saved, shown only as set, removed', async () => {
     const code = `nbk1_${b64u(Buffer.alloc(32, 7))}`;
     writeConfig({ relay: relay.url });
-    const { k } = keeper();
+    const k = keeper();
     await until(async () => (await k.refresh()).online);
     expect(k.state().accessKey).toBe(false);
-    const c = started.at(-1)!;
-    const logs: string[] = [];
-    c.on('log', (m: string) => logs.push(m));
     await expect(k.setConfig({ accessKey: 'nbremote://pair?v=1' })).rejects.toThrow(/phone pairing code/);
     const r = await k.setConfig({ accessKey: code });
-    expect(r).toMatchObject({ state: { accessKey: true, running: true }, stopped: null });
+    expect(r.state).toMatchObject({ accessKey: true, running: true });
     expect(JSON.stringify(r.state)).not.toContain(code.slice(5));
     expect(readAccessKey()).toEqual(Buffer.alloc(32, 7));
     expect(readConfig()).toEqual({ relay: relay.url });
-    await until(() => logs.some((m) => /reconnecting with the saved access key/.test(m)));
     expect((await k.setConfig({ accessKey: null })).state.accessKey).toBe(false);
   });
 
-  it('a connector the relay refused for lack of a key is started again as soon as one is saved', async () => {
-    writeConfig({ relay: relay.url });
-    let now = 1_000_000;
-    let refuse = true;
-    const { k, spawns } = keeper({
-      now: () => now,
-      spawn: () => {
-        if (refuse) writeLastError({ code: 4402, message: 'the relay does not admit this host: the access key is missing, unknown or revoked', at: now });
-        else setTimeout(() => void connector({ managed: true, version: '9.9.9' }), 50);
-      },
-    });
-    expect(await k.refresh()).toMatchObject({ running: false, lastError: { code: 4402 } });
-    expect(spawns).toHaveLength(1);
-    refuse = false;
-    const r = await k.setConfig({ accessKey: `nbk1_${b64u(Buffer.alloc(32, 9))}` });
-    expect(spawns).toHaveLength(2); // not after the back-off
-    expect(r.state).toMatchObject({ running: true, accessKey: true, lastError: null });
-    expect(readLastError()).toBeNull();
-  });
-
-  it('a computer paired and no relay of its own: a connector runs for the link; off keeps it; forget (issue 297)', async () => {
+  it('a computer paired and no relay of its own: a connector runs for the link; off keeps it; forgetting the last one stops it (issue 297)', async () => {
     const h = addHost({ relay: relay.url, pub: generateKeyPair().pub, name: 'Studio' });
-    // as `nota-bene remote --managed` would run: a host only with a relay saved and access on
-    const { k, spawns } = keeper({ spawn: () => setTimeout(() => {
-      const cfg = readConfig();
-      void connector({ managed: true, version: '9.9.9', relay: cfg.enabled === false ? null : cfg.relay ?? null });
-    }, 50) });
-    const s = await k.refresh();
-    expect(spawns).toHaveLength(1);
-    expect(s).toMatchObject({ configured: false, running: true, online: false, hosts: [expect.objectContaining({ id: h.id, name: 'Studio' })] });
+    const k = keeper();
+    expect(await k.refresh()).toMatchObject({ configured: false, running: true, online: false, hosts: [expect.objectContaining({ id: h.id, name: 'Studio' })] });
     // nobody is the host behind that key: the relay says it is offline, and the link keeps trying
     await until(async () => (await k.refresh()).hosts?.[0]?.state === 'failing');
     // no host side to pair a device with (issue 507)
     await expect(k.pair()).rejects.toMatchObject({ code: 'noRelay', message: /not reachable through a relay/ });
     // a relay saved: the client-only connector is replaced by one that is a host too
-    const on = await k.setConfig({ relay: relay.url });
-    expect(on.stopped).toBe('managed');
+    await k.setConfig({ relay: relay.url });
     await until(async () => (await k.refresh()).online);
     expect(k.state().hosts).toHaveLength(1);
     // access off: a host no more, but still the computer's link
@@ -352,39 +253,36 @@ describe('remote keeper', () => {
     await expect(k.forget('zzzzzzzz')).resolves.toMatchObject({ ok: false });
     expect(await k.forget(h.id)).toEqual({ ok: true });
     expect(readHosts()).toEqual([]);
-    expect(k.state().hosts).toEqual([]);
+    expect(k.state()).toMatchObject({ running: false, hosts: [] });
     await expect(k.connect('nbremote://pair?v=2')).rejects.toThrow(Refusal);
   });
 
-  it('a client-only managed connector is replaced once a relay is saved outside the tab (issue 297)', async () => {
-    addHost({ relay: relay.url, pub: generateKeyPair().pub });
-    const { k, spawns } = keeper({ spawn: () => setTimeout(() => {
-      const cfg = readConfig();
-      void connector({ managed: true, version: '9.9.9', relay: cfg.enabled === false ? null : cfg.relay ?? null });
-    }, 50) });
-    expect(await k.refresh()).toMatchObject({ running: true, hostFingerprint: null });
-    writeConfig({ relay: relay.url }); // as `nota-bene remote --relay` does before it finds one running
-    await until(async () => (await k.refresh()).online);
-    expect(spawns).toHaveLength(2);
-  });
-
-  it('a failed connect still has the connector restart a link that gave up (issue 297)', async () => {
+  it('a failed connect still restarts a link that gave up (issue 297)', async () => {
     writeConfig({ relay: relay.url });
-    const { k } = keeper();
-    await k.refresh();
-    await until(async () => (await k.refresh()).online);
     const logs: string[] = [];
-    started.at(-1)!.on('log', (m: string) => logs.push(m));
+    vi.spyOn(console, 'log').mockImplementation((m: unknown) => void logs.push(String(m)));
+    const k = keeper();
+    await until(async () => (await k.refresh()).online);
     // this very host does not list this device: the relay refuses the link, which gives up
     const h = addHost({ relay: relay.url, pub: hostKey().pub });
-    const cl = await controlClient();
-    cl.send({ op: 'hosts' });
-    await cl.next();
-    cl.close();
-    const revoked = () => logs.filter((l) => l === `computer ${h.id}: revoked`).length;
+    await k.refresh();
+    const revoked = () => logs.filter((l) => l.endsWith(`computer ${h.id}: revoked`)).length;
     await until(() => revoked() === 1);
     await expect(k.connect('nbremote://nope')).rejects.toThrow(Refusal);
     await until(() => revoked() === 2);
+  });
+
+  it('a broken hosts.json is reported; the connector goes on (issue 297)', async () => {
+    writeConfig({ relay: relay.url });
+    const k = keeper();
+    const warns: string[] = [];
+    k.on('warn', (m: string) => warns.push(m));
+    await until(async () => (await k.refresh()).online);
+    fs.writeFileSync(path.join(remoteDir(), 'hosts.json'), 'not json', { mode: 0o600 });
+    await k.refresh();
+    expect(warns).toEqual([expect.stringMatching(/hosts\.json/)]);
+    fs.rmSync(path.join(remoteDir(), 'hosts.json'));
+    expect(await k.refresh()).toMatchObject({ running: true, online: true, hosts: [] });
   });
 
   it('its own pairing code is refused before the relay; with no host key, none is made (issue 505)', async () => {
@@ -397,29 +295,91 @@ describe('remote keeper', () => {
     await expect(pairHost(pairUri({ relay: relay.url, hostPub: generateKeyPair().pub, secret: Buffer.alloc(32, 7) }))).rejects.toThrow(/not connected to its relay/);
     expect(fs.existsSync(path.join(remoteDir(), 'host.key'))).toBe(false);
   });
+});
 
-  it('a home never set up: the state says no key and nothing is created', async () => {
-    const { k } = keeper();
-    expect((await k.refresh()).accessKey).toBe(false);
-    expect(fs.existsSync(path.join(tmp, 'h', 'remote'))).toBe(false);
+describe('a refusal for lack of an access key', () => {
+  let keyed: TestRelay;
+  let dir: string;
+  let alice: string;
+  beforeAll(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nb-members-'));
+    const file = path.join(dir, 'members.json');
+    alice = await inviteMember(file, 'alice', 1);
+    keyed = await startRelay({ members: file });
+  }, 120_000);
+  afterAll(async () => {
+    await keyed?.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it('a terminal connector of the release before access keys: saving a key stops it, as the switch does', async () => {
-    writeConfig({ relay: relay.url });
-    // what `nota-bene remote` of that release answers: a version, but no `reconnect`
-    let srv: Awaited<ReturnType<typeof serveControl>> | undefined;
-    srv = await serveControl((m, sock) => {
-      const reply = (o: Record<string, unknown>) => write(sock, o);
-      if (m.op === 'status') reply({ online: true, relay: relay.url, hostFingerprint: 'aaaa-bbbb-cccc-dddd', windows: 1, devices: [], version: '1.10.0', managed: false, pairing: null });
-      else if (m.op === 'stop') { reply({ ok: true }); const s = srv; srv = undefined; if (s) void closeControl(s); }
-      else reply({ ok: false, error: 'unknown op' });
-    });
-    closers.push(async () => { if (srv) await closeControl(srv); });
-    const { k } = keeper();
-    expect(await k.refresh()).toMatchObject({ running: true, legacy: false });
-    const r = await k.setConfig({ accessKey: `nbk1_${b64u(Buffer.alloc(32, 7))}` });
-    expect(r.stopped).toBe('hand');
-    expect(srv).toBeUndefined();
+  it('is shown, and the connector starts again as soon as a key is saved, not after the back-off', async () => {
+    writeConfig({ relay: keyed.url });
+    const k = keeper();
+    await until(async () => (await k.refresh()).lastError?.code === 4402);
+    expect(k.state().running).toBe(false);
+    const r = await k.setConfig({ accessKey: alice });
+    expect(r.state).toMatchObject({ running: true, accessKey: true, lastError: null });
+    await until(async () => (await k.refresh()).online);
+  });
+});
+
+describe('nota-bene remote', () => {
+  it('with no server holding remote access: devices, revoke, pair and status say so; key, connect, computers and forget work on the files', async () => {
+    const { out, io: o } = io();
+    for (const cmd of [['devices'], ['revoke', 'abcd'], ['pair'], ['status']]) expect(await remoteMain(cmd, o)).toBe(1);
+    expect(out.join('')).toMatch(/no Nota Bene server runs remote access/);
+    const h = addHost({ relay: relay.url, pub: generateKeyPair().pub, name: 'Studio' });
+    out.length = 0;
+    expect(await remoteMain(['computers'], o)).toBe(0);
+    expect(out.join('')).toMatch(new RegExp(`^${h.id}\\s+Studio\\s+.*not running`));
+    expect(await remoteMain(['forget', h.id], o)).toBe(0);
+    expect(readHosts()).toEqual([]);
+    expect(await remoteMain(['forget', h.id], o)).toBe(1);
+    const err: string[] = [];
+    const bad = { out: () => {}, err: (s: string) => void err.push(s), input: async () => ' nbremote://nope ' };
+    expect(await remoteMain(['connect', 'nbremote://pair?v=1'], bad)).toBe(2); // never in argv (ps, shell history)
+    expect(await remoteMain(['connect'], bad)).toBe(1);
+    expect(err.join('')).toMatch(/not a pairing code/);
+    const key = `nbk1_${b64u(Buffer.alloc(32, 7))}`;
+    expect(await remoteMain(['key'], { ...o, input: async () => 'nbremote://pair?v=1' })).toBe(1);
+    expect(out.join('')).toMatch(/phone pairing code/);
+    expect(await remoteMain(['key'], { ...o, input: async () => `  ${key}\n` })).toBe(0);
     expect(readAccessKey()).toEqual(Buffer.alloc(32, 7));
+    expect(out.join('')).not.toContain(key);
+    expect(await remoteMain(['key', '--clear'], o)).toBe(0);
+    expect(readAccessKey()).toBeNull();
+    expect(await remoteMain(['--relay', 'http://x'], o)).toBe(1);
+    writeConfig({ relay: relay.url, enabled: false });
+    expect(await remoteMain(['--relay', relay.url], o)).toBe(0);
+    expect(readConfig()).toEqual({ relay: relay.url }); // and access on again
   });
+
+  it('talks to the server that holds remote access: pair, devices, status, revoke, key', async () => {
+    writeConfig({ relay: relay.url });
+    const a = await server();
+    await until(async () => (await a.k.refresh()).online);
+    const { out, io: o } = io();
+    const lines: string[] = [];
+    const pairing = remoteMain(['pair'], { out: (s) => {
+      lines.push(s);
+      const uri = /^(nbremote:\/\/pair\?\S+)$/m.exec(s)?.[1];
+      if (uri) void present(uri).phone.ready;
+    }, err: (s) => void lines.push(s) });
+    expect(await pairing).toBe(0);
+    expect(lines.join('')).toMatch(/Paired Test phone: id \w+/);
+    expect(await remoteMain(['devices'], o)).toBe(0);
+    expect(out.join('')).toContain('Test phone');
+    const id = a.k.state().devices[0]!.id;
+    out.length = 0;
+    expect(await remoteMain(['status'], o)).toBe(0);
+    expect(out.join('')).toMatch(new RegExp(`relay ${relay.url.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}: online`));
+    expect(await remoteMain(['revoke', 'zzzz'], o)).toBe(1);
+    expect(await remoteMain(['revoke', id], o)).toBe(0);
+    expect(out.join('')).toContain(`revoked ${id}`);
+    const key = `nbk1_${b64u(Buffer.alloc(32, 9))}`;
+    expect(await remoteMain(['key'], { ...o, input: async () => key })).toBe(0);
+    expect((await a.k.refresh()).accessKey).toBe(true);
+    expect(await remoteMain(['--relay', relay.url], o)).toBe(0);
+    expect(readLastError()).toBeNull();
+  }, 30_000);
 });

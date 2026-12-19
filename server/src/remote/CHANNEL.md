@@ -1,6 +1,6 @@
 # Nota Bene end-to-end channel, version 1
 
-The phone and the host connector (`nota-bene remote`) talk through the relay
+The phone and the host connector (in the Nota Bene server) talk through the relay
 (`relay/PROTOCOL.md`), which forwards their binary frames without reading
 them. This document is the contract for what those frames contain: the
 handshake, the pairing, the streams. The Node side lives in this folder; the
@@ -31,7 +31,7 @@ here of the phone holds for it, and message 1 carries that computer's name.
 
 ## Pairing
 
-`nota-bene remote pair` shows a QR code holding this URI:
+`nota-bene remote pair` or the Remote tab shows a QR code holding this URI:
 
 `nbremote://pair?v=1&r=<relay URL, percent-encoded>&h=<hostId>&s=<pairing secret>`
 
@@ -207,7 +207,7 @@ or starts with `//`, one that holds anything but printable ASCII
 (percent-encode the rest, as in a URL), `\` or `#`, and any path under these
 prefixes (case-insensitive):
 
-- `/control`: the connector's own control routes.
+- `/control`: the server's own control routes.
 - `/remote`: pairing, revoking and switching access stay on the computer.
 - `/system/projects`, `/system/folders`, `/system/agents`: the project
   switcher starts windows, creates folders and hands out other windows' logins

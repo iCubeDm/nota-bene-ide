@@ -2258,10 +2258,10 @@ final class RemoteState implements _Json {
     this.hostFingerprint,
     required this.devices,
     this.pairing,
-    required this.legacy,
     this.lastError,
     required this.accessKey,
-    required this.startFailed,
+    this.startError,
+    this.elsewhere,
     this.hosts,
   });
 
@@ -2275,10 +2275,10 @@ final class RemoteState implements _Json {
       hostFingerprint: json['hostFingerprint'] as String?,
       devices: _list(json['devices'], _obj(RemoteDevice.fromJson)),
       pairing: _opt(json['pairing'], _obj(RemoteStatePairing.fromJson)),
-      legacy: json['legacy'] as bool,
       lastError: _opt(json['lastError'], _obj(RemoteStateLastError.fromJson)),
       accessKey: json['accessKey'] as bool,
-      startFailed: json['startFailed'] as bool,
+      startError: json['startError'] as String?,
+      elsewhere: json['elsewhere'] as num?,
       hosts: _listOrNull(json['hosts'], _obj(RemoteHost.fromJson)),
     );
   }
@@ -2291,10 +2291,10 @@ final class RemoteState implements _Json {
   final String? hostFingerprint;
   final List<RemoteDevice> devices;
   final RemoteStatePairing? pairing;
-  final bool legacy;
   final RemoteStateLastError? lastError;
   final bool accessKey;
-  final bool startFailed;
+  final String? startError;
+  final num? elsewhere;
   final List<RemoteHost>? hosts;
 
   @override
@@ -2308,10 +2308,10 @@ final class RemoteState implements _Json {
       'hostFingerprint': hostFingerprint,
       'devices': _jsonList(devices),
       'pairing': pairing?.toJson(),
-      'legacy': legacy,
       'lastError': lastError?.toJson(),
       'accessKey': accessKey,
-      'startFailed': startFailed,
+      'startError': startError,
+      'elsewhere': elsewhere,
       if (hosts != null) 'hosts': _jsonList(hosts),
     };
   }
@@ -2343,21 +2343,17 @@ final class RemoteStateLastError implements _Json {
 }
 
 final class RemoteStatePairing implements _Json {
-  const RemoteStatePairing({required this.expiresAt, required this.mine});
+  const RemoteStatePairing({required this.expiresAt});
 
   factory RemoteStatePairing.fromJson(Map<String, Object?> json) {
-    return RemoteStatePairing(
-      expiresAt: json['expiresAt'] as num,
-      mine: json['mine'] as bool,
-    );
+    return RemoteStatePairing(expiresAt: json['expiresAt'] as num);
   }
 
   final num expiresAt;
-  final bool mine;
 
   @override
   Map<String, Object?> toJson() {
-    return {'expiresAt': expiresAt, 'mine': mine};
+    return {'expiresAt': expiresAt};
   }
 }
 

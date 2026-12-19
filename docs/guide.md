@@ -638,11 +638,11 @@ A dot on the gear shows remote access: none (off), amber (connecting), green (on
 - **Devices**: each paired phone or computer with **Revoke** (immediate).
 - **Connect to a computer**: paste the code another computer shows under *Pair a device*; this one becomes its device. Each paired computer shows online, connecting, not reachable or revoked, with **Forget** (here only: the other computer lists this one until it revokes it). It needs no relay or access key of its own.
 
-With a relay saved and access on, or a computer paired, the first window starts the connector and others share it, so the link stays up while any window is open. Only the computer can pair, revoke or switch access.
+With a relay saved and access on, or a computer paired, the Nota Bene server runs the connector, so the link stays up while Nota Bene runs. Only the computer can pair, revoke or switch access.
 
 <details><summary>More</summary>
 
-The connector stops a minute after the last window closes (and the last tab of another computer's window); log: `remote/connector.log`. A lasting refusal is retried after 1, 2, 5, then 10 minutes; a change in the tab retries at once. Only the pairing window shows the code.
+When the server restarts, phones and other computers reconnect by themselves. A second server started with `--port` has no remote access of its own: its Remote tab says *In another server*, and it takes over when that one stops. A lasting refusal is retried after 1, 2, 5, then 10 minutes; a change in the tab retries at once. Only the tab that paired shows the code.
 
 </details>
 
@@ -664,17 +664,17 @@ Both computers need this release or a later one; with the other computer offline
 A relay may admit only invited computers: its operator gives you a key (`nbk1_…`). Enter it in the Remote tab or with `nota-bene remote key`; it stays on this computer (`remote/access-key`, yours only) and signs every connection. A key works on a few computers at once (3 by default).
 
 - *The relay does not admit this computer*: the key is missing, mistyped or revoked.
-- *This access key is already used on the most computers allowed*: close Nota Bene elsewhere (its connector stops a minute later); this one then connects by itself.
+- *This access key is already used on the most computers allowed*: close Nota Bene elsewhere; this one then connects by itself.
 
 Running your own relay: `relay/README.md`, Access keys. A relay without `-members` admits anyone.
 
 ### From a terminal
 
-`nota-bene remote` runs the connector in the foreground; windows use it. It turns access back on; the window's switch or a new relay stops it.
+`nota-bene remote` talks to the running Nota Bene server. With none running, `key`, `--relay`, `connect`, `computers` and `forget` change the saved settings, which the next server uses.
 
 ```sh
-nota-bene remote --relay wss://relay.example.com   # run it (relay saved; later just `nota-bene remote`)
-nota-bene remote pair                             # another terminal: a QR code, valid 5 minutes
+nota-bene remote --relay wss://relay.example.com   # save the relay and turn access on
+nota-bene remote pair                             # a QR code, valid 5 minutes
 nota-bene remote devices                          # paired devices: id, name, fingerprint, online
 nota-bene remote revoke <id>                      # unpair; cut off at once
 nota-bene remote connect                          # pair with another computer as its device (paste its code)
@@ -687,7 +687,7 @@ nota-bene remote key                              # save the access key (hidden 
 - It reaches every window of every agent with their own credentials, which never leave the computer.
 - `pair` prints both fingerprints; compare with the app. A new `pair`, Ctrl+C or 5 minutes end the code.
 - **A paired device is fully trusted**: it can do what a tab can. A paired computer counts against the 32 devices.
-- One connector per user ("already running"); it also stops if the relay reports another with the same key.
+- One connector per user; it also stops if the relay reports another with the same key.
 - A project folder named `remote` opens with `nota-bene ./remote`.
 
 ### The Android app (prototype)
@@ -791,7 +791,7 @@ Everything is in `~/.nota-bene/` (`NOTA_BENE_HOME` to move it; `npm run dev` use
 | `update-check.json`, `runtime/` | the newest npm version; [updates](#updates) installed, with state and log |
 | `audit/YYYY-MM-DD.jsonl` | the [audit log](#audit-log) |
 | `usage/` | Usage counts and short labels (64 characters of a prompt, a subagent's description) |
-| `remote/` | `host.key` (delete to unpair every phone), `devices.json`, `config.json`, `access-key` (all mode 600), `control.sock` (Windows: a named pipe and `control-secret`) |
+| `remote/` | `host.key` (delete to unpair every phone), `devices.json`, `config.json`, `access-key` (all mode 600), `host.lock` (which server runs remote access) |
 | `whisper/`, `whisper-host/` | the model; the shared process's socket (Windows: pipe and `host-secret`), lock and log |
 
 On Windows `~` is `%USERPROFILE%` and the folder must stay inside it ([Windows](#windows)). The only things written into a project: `<project>/.nota-bene/marks/<comment id>/frame.jpg`, `layer.png` and, for a drawing with a mask, `mask.png`, and a page's snapshots in `.nota-bene/snapshots/`, with a `.nota-bene/.gitignore` of `*`.
@@ -805,7 +805,7 @@ Native, no WSL or Docker. Differences:
 - **`!` commands**: see [Shell commands with !](#shell-commands-with-).
 - **State folder**: no file modes, so your profile's access rights keep it private. It must be inside `%USERPROFILE%`; elsewhere (`D:\nb`) it is refused unless you restricted it yourself and set `NOTA_BENE_ALLOW_SHARED_HOME=1`. Links or junctions in place of private files are refused.
 - **Paths** show as `C:/Users/...`; `src\a.ts` and `src/a.ts` open the same file, `%TEMP%` images open in either form (elsewhere a backslash is part of a name); a drive-root project works. Tips name Ctrl.
-- **Voice and remote** use named pipes with secret files (`whisper-host/host-secret`, `remote/control-secret`); restart a running connector if `control-secret` is replaced.
+- **Voice** uses a named pipe with a secret file (`whisper-host/host-secret`).
 
 ## Troubleshooting
 

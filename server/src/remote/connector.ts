@@ -1,19 +1,16 @@
-// `nota-bene remote`: one per host user. As a host (while a relay is saved and access is on) it keeps the relay
-// connection, a DeviceChannel per device connection and the pairing in flight; devices.json is the source of truth for
-// who may connect, and the relay's filter is updated from it live. As a device of other computers (issue 297) it keeps a
-// HostLink per computer in hosts.json. And the control socket.
+// Remote access of this computer, run by the server that holds remote/host.lock (keeper.ts). As a host (while a relay is
+// saved and access is on) it keeps the relay connection, a DeviceChannel per device connection and the pairing in flight;
+// devices.json is the source of truth for who may connect, and the relay's filter is updated from it live. As a device of
+// other computers (issue 297) it keeps a HostLink per computer in hosts.json.
 //
 // Pairing: one code at a time (a new `pair` cancels the previous one). While a code is valid the relay holds its
 // ticket, so any phone presenting it reaches the host; the first valid proof is paired, and every later one is refused
-// in the handshake and announced. The code ends at expiry, when its `pair` client goes before it is used, or with a new
-// `pair`.
+// in the handshake and announced. The code ends at expiry, when it is withdrawn before it is used, or with a new `pair`.
 import { randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import type net from 'node:net';
-import { AGENT_ID, PROTOCOL, type HostWindow } from '@nota-bene/shared';
+import type { HostWindow, RemoteDevice, RemoteHost, RemotePairResult } from '@nota-bene/shared';
 import { DeviceChannel } from './device.ts';
 import { Windows } from './discover.ts';
-import { closeControl, running, serveControl, write, type Msg } from './control.ts';
 import { HostLink } from './hostLink.ts';
 import type { KeyPair } from './noise.ts';
 import { WindowProxy, type EnterTarget } from './proxy.ts';
@@ -23,18 +20,17 @@ import { PROVIDERS, type AgentProvider } from '../agent/provider.ts';
 import { KEY_LIMIT, KEY_LIMIT_MESSAGE, RelayClient } from './relayClient.ts';
 import {
   addDevice, b64u, clearLastError, deviceHash, deviceKey, fingerprint, fromB64u, hostKey, pairTicket, pairUri, readAccessKey, readDevices, readHosts, readLastError,
-  removeDevice, renameHost, writeLastError, type Device, type Host,
+  Refusal, removeDevice, renameHost, writeLastError, type Device, type Host,
 } from './store.ts';
 
 const MAX_DEVICES = 32; // the relay's limit for a device list
-/** How long a connector the windows started stays with no window to serve (a window restarting within it keeps the phone). */
-export const IDLE_EXIT_MS = 60_000;
 
-type Pairing = { secret: Buffer; expiresAt: number; used: boolean; client: net.Socket | undefined; timer: NodeJS.Timeout };
+type Pairing = { secret: Buffer; expiresAt: number; used: boolean; timer: NodeJS.Timeout };
+export type PairOutcome = { result: RemotePairResult; device?: RemoteDevice; fingerprint?: string };
 
 /**
- * Events: `log(message)` (never content), `online`, `offline(code)`, `fatal(message)`, `exit(reason)`: the connector asks
- * its runner to stop, `stop` (a window turned access off or replaced it) or `idle` (a managed one with no window left).
+ * Events: `log(message)` (never content), `warn(message)` (for the person), `online`, `offline(code)`, `fatal(message)`
+ * (the relay refused this host for good: its host side stopped), `pair(PairOutcome)`.
  */
 export class Connector extends EventEmitter {
   readonly windows: Windows;
@@ -45,30 +41,17 @@ export class Connector extends EventEmitter {
   #key!: KeyPair;
   #relay: RelayClient | undefined;
   #keyWarned = false;
-  #server: net.Server | undefined;
   #channels = new Map<number, { ch: DeviceChannel; hash: string }>();
   #pairing: Pairing | undefined;
-  #pairClients = new Set<net.Socket>();
-  #managed: boolean;
-  #version: string | undefined;
-  #idleMs: number;
-  #idleSince: number | undefined;
-  #idleTimer: NodeJS.Timeout | undefined;
   #links = new Map<string, { link: HostLink; host: Host }>();
-  /** the desktop proxies of the paired computers' windows (proxy.ts): each keeps this connector up */
+  /** the desktop proxies of the paired computers' windows (proxy.ts) */
   #proxies = new Set<WindowProxy>();
   #lingerMs: number | undefined;
+  #stopped = false;
 
-  /** `managed`: started by a window (`--managed`), so it exits with no window to serve. `version`: the package's, for `status`. */
-  constructor(o: {
-    relay?: string; windows?: Windows; pairTtlMs?: number; backoff?: { minMs: number; maxMs: number };
-    managed?: boolean; version?: string; idleExitMs?: number; lingerMs?: number;
-  }) {
+  constructor(o: { relay?: string; windows?: Windows; pairTtlMs?: number; backoff?: { minMs: number; maxMs: number }; lingerMs?: number }) {
     super();
     this.#relayUrl = o.relay;
-    this.#managed = o.managed ?? false;
-    this.#version = o.version;
-    this.#idleMs = o.idleExitMs ?? IDLE_EXIT_MS;
     this.windows = o.windows ?? new Windows();
     this.#ttl = o.pairTtlMs ?? 5 * 60_000;
     this.#backoff = o.backoff;
@@ -84,21 +67,26 @@ export class Connector extends EventEmitter {
     return this.#relayUrl ? fingerprint(this.#key.pub) : null;
   }
 
+  /** the pairing code in flight, until it is used */
+  get pairing(): { expiresAt: number } | null {
+    const p = this.#pairing;
+    return p && !p.used ? { expiresAt: p.expiresAt } : null;
+  }
+
   async start(): Promise<void> {
-    if (await running()) throw new Error('nota-bene remote is already running');
     this.windows.on('warn', (m: string) => this.#log(m));
     await this.windows.start();
-    // a broken key file or hosts.json refuses the start before anything listens
+    if (this.#stopped) return void this.windows.stop(); // stopped while it started
+    // a broken key file or hosts.json refuses the start before the relay is reached
     if (this.#relayUrl) this.#key = hostKey();
-    this.#syncHosts();
-    this.#server = await serveControl((m, sock) => this.#control(m, sock));
-    if (this.#managed) {
-      this.#idleTimer = setInterval(() => this.#idleCheck(), Math.max(10, this.#idleMs / 4));
-      this.#idleTimer.unref();
-      this.windows.on('change', () => this.#idleCheck());
-      this.#idleCheck();
-    }
+    this.syncHosts();
     if (this.#relayUrl) this.#startHost(this.#relayUrl);
+  }
+
+  /** A new access key: connect with it now. */
+  reconnect(): void {
+    this.#log('reconnecting with the saved access key');
+    this.#relay?.reconnect();
   }
 
   #startHost(url: string): void {
@@ -127,7 +115,7 @@ export class Connector extends EventEmitter {
     // the key limit is no longer why it is offline (the relay is down, say): the windows stop saying so
     relay.on('retry', () => { if (readLastError()?.code === KEY_LIMIT) clearLastError(); });
     relay.on('fatal', (code: number, message: string) => {
-      writeLastError({ code, message, at: Date.now() }); // the windows say why, and wait before they start another
+      writeLastError({ code, message, at: Date.now() }); // the windows say why, and the server waits before it tries again
       this.#log(message);
       this.emit('fatal', message);
     });
@@ -144,7 +132,7 @@ export class Connector extends EventEmitter {
    * Brings the links in line with hosts.json: a forgotten computer's link stops, a new one starts, and one whose relay
    * changed or that gave up (revoked, paired again since) starts over.
    */
-  #syncHosts(): void {
+  syncHosts(): void {
     const hosts = readHosts();
     for (const [id, l] of [...this.#links]) {
       const h = hosts.find((x) => x.id === id);
@@ -154,11 +142,6 @@ export class Connector extends EventEmitter {
       }
       l.link.stop();
       this.#links.delete(id);
-    }
-    // a managed connector with no host side and no computer left (the last one forgotten) has nothing to do
-    if (hosts.length === 0 && this.#managed && !this.#relayUrl && this.#server) {
-      this.#log('no relay and no paired computer; exiting');
-      setImmediate(() => this.emit('exit', 'idle'));
     }
     if (hosts.length === 0) return;
     const key = deviceKey();
@@ -210,10 +193,7 @@ export class Connector extends EventEmitter {
         return { running: [...own.running.map(bareRow), ...rows.map((r) => (r.remote?.host === host ? r : bareRow(r)))], recent: [], hidden: [] };
       },
       enter: (to) => this.#enter(to),
-      onClose: () => {
-        this.#proxies.delete(p);
-        if (this.#server) this.#idleCheck();
-      },
+      onClose: () => void this.#proxies.delete(p),
       ...(this.#lingerMs !== undefined ? { lingerMs: this.#lingerMs } : {}),
     });
     await p.start();
@@ -228,41 +208,31 @@ export class Connector extends EventEmitter {
     return enterUrl({ provider: to.provider as AgentProvider, port: to.port, root: to.root, ...(to.agent ? { agent: to.agent } : {}) });
   }
 
-  #hostView(h: Host): Msg {
-    return {
+  /** The computers this one is paired with, and how each link is. */
+  hosts(): RemoteHost[] {
+    return readHosts().map((h) => ({
       id: h.id, ...(h.name ? { name: h.name } : {}), fingerprint: fingerprint(fromB64u(h.pub, 32)),
       state: this.#links.get(h.id)?.link.state ?? 'connecting', pairedAt: h.addedAt,
-    };
+    }));
   }
 
-  #idleCheck(): void {
-    if (!this.#managed) return;
-    if (this.windows.list().length > 0 || this.#proxies.size > 0) return void (this.#idleSince = undefined);
-    const now = Date.now();
-    this.#idleSince ??= now;
-    if (now - this.#idleSince < this.#idleMs) return;
-    clearInterval(this.#idleTimer);
-    this.#log(`no window for ${Math.round(this.#idleMs / 1000)} s; exiting`);
-    this.emit('exit', 'idle');
+  /** The paired devices, each online while a channel of its key is up. */
+  devices(): RemoteDevice[] {
+    return readDevices().map((d) => this.#view(d));
   }
 
   async stop(): Promise<void> {
-    clearInterval(this.#idleTimer);
+    this.#stopped = true;
+    const relay = this.#relay?.stop(); // first: the relay closing a host that stops is no refusal
     if (this.#pairing) clearTimeout(this.#pairing.timer);
     this.#pairing = undefined;
     for (const { ch } of this.#channels.values()) ch.close();
     this.#channels.clear();
-    for (const s of this.#pairClients) s.destroy();
     for (const { link } of this.#links.values()) link.stop();
     this.#links.clear();
-    if (this.#server) {
-      const srv = this.#server;
-      this.#server = undefined;
-      await closeControl(srv);
-    }
     for (const p of [...this.#proxies]) p.close();
     this.windows.stop();
-    await this.#relay?.stop();
+    await relay;
   }
 
   #log(m: string): void {
@@ -273,7 +243,7 @@ export class Connector extends EventEmitter {
     return readDevices().slice(0, MAX_DEVICES).map((d) => deviceHash(fromB64u(d.pub, 32)));
   }
 
-  #view(d: Device): Msg {
+  #view(d: Device): RemoteDevice {
     const online = [...this.#channels.values()].some((c) => c.ch.devicePub !== undefined && b64u(c.ch.devicePub) === d.pub);
     return { id: d.id, ...(d.name ? { name: d.name } : {}), fingerprint: fingerprint(fromB64u(d.pub, 32)), online, pairedAt: d.addedAt };
   }
@@ -301,19 +271,19 @@ export class Connector extends EventEmitter {
     if (p.used) {
       const fp = fingerprint(pub);
       this.#log(`refused a second phone presenting the pairing code that was already used (fingerprint ${fp})`);
-      for (const s of this.#pairClients) write(s, { t: 'refused', fingerprint: fp });
+      this.emit('pair', { result: 'refused', fingerprint: fp } satisfies PairOutcome);
       return false;
     }
     if (readDevices().length >= MAX_DEVICES) {
       this.#log(`refused pairing: ${MAX_DEVICES} phones are paired already; revoke one first`);
-      if (p.client) write(p.client, { t: 'error', message: `${MAX_DEVICES} phones are paired already; revoke one first` });
+      this.emit('warn', `pairing: ${MAX_DEVICES} phones are paired already; revoke one first`);
       return false;
     }
     p.used = true;
     const d = addDevice(pub, name);
     this.#relay!.setDevices(this.#hashes());
     this.#log(`paired ${d.name ?? 'a phone'} (id ${d.id}, fingerprint ${fingerprint(pub)})`);
-    if (p.client) write(p.client, { t: 'paired', device: { ...this.#view(d), online: true } });
+    this.emit('pair', { result: 'paired', device: { ...this.#view(d), online: true } } satisfies PairOutcome);
     return true;
   }
 
@@ -322,21 +292,27 @@ export class Connector extends EventEmitter {
     clearTimeout(p.timer);
     this.#pairing = undefined;
     this.#relay?.setTicket(null);
-    if (notice && !p.used && p.client) write(p.client, { t: notice });
+    if (notice && !p.used) this.emit('pair', { result: notice } satisfies PairOutcome);
   }
 
-  #startPairing(client: net.Socket): Msg {
-    if (!this.#relayUrl) return { t: 'error', code: 'noRelay', message: 'this computer is not reachable through a relay: save a relay and turn access on' };
+  /** A pairing code (the previous one is cancelled); its outcome comes as `pair`. */
+  pair(): { uri: string; hostFingerprint: string; expiresAt: number } {
+    if (!this.#relayUrl) throw new Refusal('noRelay', 'this computer is not reachable through a relay: save a relay and turn access on');
     if (this.#pairing) this.#endPairing(this.#pairing, 'cancelled');
     const secret = randomBytes(32);
     const expiresAt = Date.now() + this.#ttl;
-    const p: Pairing = { secret, expiresAt, used: false, client, timer: setTimeout(() => this.#endPairing(p, 'expired'), this.#ttl) };
+    const p: Pairing = { secret, expiresAt, used: false, timer: setTimeout(() => this.#endPairing(p, 'expired'), this.#ttl) };
     this.#pairing = p;
     this.#relay!.setTicket(pairTicket(secret));
-    return { t: 'code', uri: pairUri({ relay: this.#relayUrl, hostPub: this.#key.pub, secret }), hostFingerprint: this.hostFingerprint, expiresAt };
+    return { uri: pairUri({ relay: this.#relayUrl, hostPub: this.#key.pub, secret }), hostFingerprint: fingerprint(this.#key.pub), expiresAt };
   }
 
-  revoke(id: string): Msg {
+  /** Withdraws the code, unless it was used: that one stays until it expires, to refuse and announce later presenters. */
+  cancelPair(): void {
+    if (this.#pairing && !this.#pairing.used) this.#endPairing(this.#pairing, undefined);
+  }
+
+  revoke(id: string): { ok: true; device: RemoteDevice } | { ok: false; error: string } {
     let d: Device | null;
     try {
       d = removeDevice(id);
@@ -366,61 +342,6 @@ export class Connector extends EventEmitter {
       if (!this.#keyWarned) this.#log((e as Error).message);
       this.#keyWarned = true;
       return null;
-    }
-  }
-
-  #control(m: Msg, sock: net.Socket): void {
-    try {
-      this.#answer(m, sock);
-    } catch (e) {
-      // a broken state file (devices.json, hosts.json): said, and the connector goes on
-      this.#log((e as Error).message);
-      write(sock, { ok: false, error: (e as Error).message });
-    }
-  }
-
-  #answer(m: Msg, sock: net.Socket): void {
-    switch (m.op) {
-      case 'status':
-        return write(sock, {
-          online: this.online, relay: this.#relayUrl ?? null, hostFingerprint: this.hostFingerprint,
-          windows: this.windows.list().length, devices: readDevices().map((d) => this.#view(d)), hosts: readHosts().map((h) => this.#hostView(h)),
-          ...(this.#version ? { version: this.#version } : {}), protocol: PROTOCOL, managed: this.#managed,
-          pairing: this.#pairing && !this.#pairing.used ? { expiresAt: this.#pairing.expiresAt } : null,
-        });
-      case 'reconnect':
-        // a new access key: connect with it now
-        write(sock, { ok: true });
-        this.#log('reconnecting with the saved access key');
-        return void this.#relay?.reconnect();
-      case 'stop':
-        write(sock, { ok: true });
-        this.#log('asked to stop over the control socket');
-        return void setImmediate(() => this.emit('exit', 'stop'));
-      case 'devices':
-        return write(sock, { devices: readDevices().map((d) => this.#view(d)) });
-      case 'revoke':
-        return write(sock, typeof m.id === 'string' ? this.revoke(m.id) : { ok: false, error: 'revoke needs an id' });
-      case 'hosts':
-        // hosts.json changed (a computer paired or forgotten, by a window or the CLI)
-        this.#syncHosts();
-        return write(sock, { hosts: readHosts().map((h) => this.#hostView(h)) });
-      case 'computers':
-        return write(sock, { computers: this.computers() });
-      case 'open':
-        if (typeof m.host !== 'string' || !Number.isInteger(m.port) || (m.agent !== undefined && (typeof m.agent !== 'string' || !AGENT_ID.test(m.agent)))) return write(sock, { error: 'bad request' });
-        return void this.openProxy(m.host, m.port as number, m.agent as string | undefined).then((r) => write(sock, r), (e: Error) => write(sock, { error: e.message }));
-      case 'pair': {
-        this.#pairClients.add(sock);
-        sock.once('close', () => {
-          this.#pairClients.delete(sock);
-          const p = this.#pairing;
-          if (p?.client === sock && !p.used) this.#endPairing(p, undefined);
-        });
-        return write(sock, this.#startPairing(sock));
-      }
-      default:
-        return write(sock, { ok: false, error: 'unknown op' });
     }
   }
 }

@@ -1,5 +1,5 @@
-// The whole path as the app will use it: a real relay, a window, the connector, pairing over the control socket, then
-// the phone's streams; the relay restarting under it; and nothing of the content or the secret in any log.
+// The whole path as the app will use it: a real relay, a window, the connector, pairing, then the phone's streams; the
+// relay restarting under it; and nothing of the content or the secret in any log.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,7 +8,6 @@ import { fakeBackend } from '../agent/fake.ts';
 import { agentServer } from '../testing.ts';
 import { registerWindow } from '../windows.ts';
 import { Connector } from './connector.ts';
-import { controlClient } from './control.ts';
 import { generateKeyPair } from './noise.ts';
 import { b64u, pairProof, pairTicket, parsePairUri } from './store.ts';
 import { relayPhone } from './testPhone.ts';
@@ -58,16 +57,13 @@ describe('remote end to end', () => {
     await c.windows.refresh();
     await until(() => c.online);
 
-    const cl = await controlClient();
-    closers.push(() => cl.close());
-    cl.send({ op: 'pair' });
-    const code = await cl.next((m) => m.t === 'code');
-    const { relay: url, hostPub, secret } = parsePairUri(String(code.uri));
+    const paired = new Promise((r) => c.on('pair', (o: { result: string }) => { if (o.result === 'paired') r(o); }));
+    const { relay: url, hostPub, secret } = parsePairUri(c.pair().uri);
     const key = generateKeyPair();
     const p = relayPhone({ url, hostPub, key, ticket: pairTicket(secret), hello: { v: 1, name: 'Test phone', pair: b64u(pairProof(secret, key.pub)) } });
     closers.push(() => p.ws.terminate());
     await p.phone.ready;
-    await cl.next((m) => m.t === 'paired');
+    await paired;
 
     const host = p.phone.host();
     await until(() => host.lists.length > 0);
