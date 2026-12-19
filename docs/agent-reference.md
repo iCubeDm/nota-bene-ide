@@ -33,10 +33,10 @@ beside the published package's Nota Bene.
 
 **Launcher** (`bin/nota-bene.mjs [dir] [--port N] [--resume ID [--fork]] [--new] [--detach] [--no-open]`). It rebuilds a
 stale `web/dist` at launch and before a restart, opens the browser and supervises the server. One server (epic 383):
-a launch takes the server-wide lock (`<base>/locks/server`), gives way to a window already serving the folder (up to 10 s
-for one in its restart gap), else opens the folder in a running server that answers `POST /control/open`
-(`server/src/attach.ts`: each registry entry proved with the token; an older server's 404 is
-passed over) and only then starts one. `--port N` never attaches. The server keeps its extra agents in
+a launch takes the server-wide lock (`<base>/locks/server`), waits for a server in its restart gap (up to 10 s, longer
+while it rebuilds `web/dist`), gives way to a window already serving the folder, else opens the folder in a running
+server that answers `POST /control/open` (`server/src/attach.ts`: each registry entry proved with the token; an older
+server's 404 is passed over) and only then starts one. `--port N` never attaches. The server keeps its extra agents in
 `windows/<port>.agents.json`; a relaunch with the same launcher pid (a crash) or nonce (a restart, an update) reopens them
 under their ids, each on its folder's last session; a fresh launch ignores and replaces the file.
 Exit codes: 75 relaunches at once with `--continue`; 77 hands over to a newer version ([In-app update](#in-app-update));

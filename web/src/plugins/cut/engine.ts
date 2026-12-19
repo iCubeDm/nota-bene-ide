@@ -3,9 +3,9 @@
 // <img> per video track. Every element's sound goes through Web Audio: element → clip gain (its dB × the fades as linear
 // ramps) → track gain (dB, mute, solo) → master. The sums are playback.ts's; this file only applies them. The master
 // also feeds the level meter (issue 410): an analyser per channel, read by Meter.tsx while playing.
-import { cutDuration, isPhotoSrc, type Cut, type CutClip, type CutTrack } from '@nota-bene/shared/cut';
+import { audible, clipEnd, cutDuration, isPhotoSrc, type Cut, type CutClip, type CutTrack } from '@nota-bene/shared/cut';
 import { peakOf } from './metering.ts';
-import { activeClips, audible, clipEnd, clipLevel, fadeRamp, gainAt, lastFrame, layerOpacity, nextClip, sourceTime, syncAction, trackLevel } from './playback.ts';
+import { activeClips, clipLevel, fadeRamp, gainAt, lastFrame, layerOpacity, nextClip, sourceTime, syncAction, trackLevel } from './playback.ts';
 
 /** What the controls draw: a new object on each change, so it can be a useStored snapshot. */
 export type PlayerState = { t: number; playing: boolean; duration: number; /** an edit to play (none while it has problems) */ ready: boolean; /** counts the seeks */ seeks: number };
