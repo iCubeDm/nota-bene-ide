@@ -40,7 +40,7 @@ export type ProjectsList = { running: RunningRow[]; recent: (RecentEntry & { run
 export type ProbedInfo = {
   root: string; session?: string | null; title?: string | null; busy?: boolean; pending?: boolean; clients?: number;
   unseen?: number; last?: LastMessage | null; /** epic 383: its agent id */ agent?: string; asks?: OpenAsk[]; /** issue 776 */ profile?: ProfileTag;
-  /** epic 383: the other agents of that server, each its own /a/<id>/info (probeWith) */
+  /** epic 383: the agents of that server, each its own /a/<id>/info (probeWith) */
   extra?: (ProbedInfo & { agent: string; provider: AgentProvider })[];
 };
 export type Probe = (port: number, token: string) => Promise<ProbedInfo | null>;
@@ -54,7 +54,7 @@ export const probeWith: Probe = async (port, token) => {
   const bearer = `Bearer ${helperCredential(token, port, n)}`;
   const { top, agents } = await serverAgents(port, bearer);
   if (!rooted(top)) return null;
-  return { ...top, extra: agents.flatMap(({ id, provider, info }) => (id !== top.agent && rooted(info) ? [{ ...info, agent: id, provider }] : [])) };
+  return { ...top, extra: agents.flatMap(({ id, provider, info }) => (rooted(info) ? [{ ...info, agent: id, provider }] : [])) };
 };
 
 /** `{ profile }` for a tag, `{}` for none (a row has no key then). */
@@ -106,12 +106,11 @@ export async function listProjects(own: Own, probe: Probe = probeWith, warn: (m:
       ...tagged(i?.profile ?? profiles.tagOf(root)),
     });
     // its agents, each its own row (issue 639: the top is the server's home): as they answer, or while it restarts the
-    // ones it keeps (they come back with it). The server's own row only for a server that is not answering, or an older
-    // one whose top is its first agent
+    // ones it keeps (they come back with it). The server's own row only for a server that is not answering
     const kept = alive ? null : readKeptAgents(port);
     // only its launcher's: the file outlives a Stop, and a later launch on this port does not reopen them
     const back = kept && kept.launcherPid === w.launcherPid ? kept.agents : [];
-    if (live ? typeof live.agent === 'string' : !back.length) rows.push(row(SERVER_PROVIDER, w.root, live, !alive ? 'restarting' : !live ? 'silent' : stateOf(live)));
+    if (!live && !back.length) rows.push(row(SERVER_PROVIDER, w.root, live, !alive ? 'restarting' : !live ? 'silent' : stateOf(live)));
     if (live) for (const x of live.extra ?? []) rows.push(row(x.provider, x.root, x, stateOf(x), x.agent));
     for (const x of back) rows.push(row(x.provider, x.root, null, 'restarting', x.id));
   }));

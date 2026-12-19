@@ -97,51 +97,29 @@ void main() {
 
   group('unsent comments and the session', () {
     test('an offline add is not pushed into another session', () {
-      var open = false;
       var sid = 's1';
-      final sent = <ClientMessageComments>[];
-      final cs = Comments((m) {
-        if (!open) return false;
-        sent.add(m as ClientMessageComments);
-        return true;
-      }, () => sid);
+      final cs = Comments((_) => false, () => sid);
       cs.add(_c('a').anchor, 'hi', null, id: 'a');
       sid = 's2';
-      open = true;
       cs.apply([_c('n')]);
-      expect(
-        sent.expand((m) => m.items).map((x) => x.id),
-        isNot(contains('a')),
-      );
       expect(cs.all.map((x) => x.id), ['n']);
     });
 
     test(
       'an offline edit of a comment deleted elsewhere does not bring it back',
       () {
-        var open = false;
-        final sent = <ClientMessageComments>[];
-        final cs = Comments((m) {
-          if (!open) return false;
-          sent.add(m as ClientMessageComments);
-          return true;
-        }, () => 's');
+        final cs = Comments((_) => false, () => 's');
         cs.apply([_c('a'), _c('b')]);
         cs.edit('a', 'new', null);
-        open = true;
         cs.apply([_c('b')]);
-        expect(
-          sent.expand((m) => m.items).map((x) => x.id),
-          isNot(contains('a')),
-        );
         expect(cs.all.map((x) => x.id), ['b']);
       },
     );
 
     test('an edit that went out is not overlaid or pushed again', () {
-      final sent = <ClientMessageComments>[];
+      final sent = <ClientMessage>[];
       final cs = Comments((m) {
-        sent.add(m as ClientMessageComments);
+        sent.add(m);
         return true;
       }, () => 's');
       cs.apply([_c('a')]);

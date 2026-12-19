@@ -250,32 +250,6 @@
         },
         {
           "properties": {
-            "items": {
-              "items": {
-                "$ref": "#/definitions/Comment"
-              },
-              "type": "array"
-            },
-            "sessionId": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "type": {
-              "const": "comments",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "sessionId",
-            "items"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
             "opId": {
               "type": "string"
             },

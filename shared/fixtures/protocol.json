@@ -153,346 +153,370 @@
       "lang": "ru"
     },
     {
-      "type": "comments",
+      "type": "comment-op",
+      "opId": "fx-add-1",
       "sessionId": "0b1c2d3e-4f50-4a61-8b72-93a4b5c6d7e8",
-      "items": [
+      "ops": [
         {
-          "id": "c1",
-          "anchor": {
-            "source": {
-              "kind": "file",
-              "path": "src/a.ts"
+          "op": "add",
+          "comment": {
+            "id": "c1",
+            "anchor": {
+              "source": {
+                "kind": "file",
+                "path": "src/a.ts"
+              },
+              "start": 4,
+              "end": 9,
+              "quote": "hello",
+              "prefix": "say ",
+              "suffix": " world"
             },
-            "start": 4,
-            "end": 9,
-            "quote": "hello",
-            "prefix": "say ",
-            "suffix": " world"
-          },
-          "text": "rename this",
-          "label": "clarify",
-          "status": "pending",
-          "createdAt": 1700000000000,
-          "voice": [
-            {
-              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-              "ms": 3200,
-              "wave": [
-                0,
-                1,
-                2,
-                3,
-                4,
-                5,
-                6,
-                7,
-                8,
-                9,
-                10,
-                11,
-                12,
-                13,
-                14,
-                15,
-                16,
-                17,
-                18,
-                19,
-                20,
-                21,
-                22,
-                23,
-                24,
-                25,
-                26,
-                27,
-                28,
-                29,
-                30,
-                31,
-                0,
-                1,
-                2,
-                3,
-                4,
-                5,
-                6,
-                7,
-                8,
-                9,
-                10,
-                11,
-                12,
-                13,
-                14,
-                15
-              ],
-              "text": "said"
-            }
-          ]
+            "text": "rename this",
+            "label": "clarify",
+            "status": "pending",
+            "createdAt": 1700000000000,
+            "voice": [
+              {
+                "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "ms": 3200,
+                "wave": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5,
+                  6,
+                  7,
+                  8,
+                  9,
+                  10,
+                  11,
+                  12,
+                  13,
+                  14,
+                  15,
+                  16,
+                  17,
+                  18,
+                  19,
+                  20,
+                  21,
+                  22,
+                  23,
+                  24,
+                  25,
+                  26,
+                  27,
+                  28,
+                  29,
+                  30,
+                  31,
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5,
+                  6,
+                  7,
+                  8,
+                  9,
+                  10,
+                  11,
+                  12,
+                  13,
+                  14,
+                  15
+                ],
+                "text": "said"
+              }
+            ]
+          }
         },
         {
-          "id": "c2",
-          "anchor": {
-            "kind": "media",
-            "source": {
-              "kind": "file",
-              "path": "media/clip.mp4",
-              "ref": "main"
+          "op": "add",
+          "comment": {
+            "id": "c2",
+            "anchor": {
+              "kind": "media",
+              "source": {
+                "kind": "file",
+                "path": "media/clip.mp4",
+                "ref": "main"
+              },
+              "width": 640,
+              "height": 360,
+              "time": 1.5,
+              "version": "etag-1",
+              "scale": 0.5,
+              "shapes": [
+                {
+                  "kind": "pen",
+                  "color": "#ff3b30",
+                  "points": [
+                    0.1,
+                    0.1,
+                    0.2,
+                    0.3
+                  ]
+                },
+                {
+                  "kind": "polygon",
+                  "color": "#ffcc00",
+                  "points": [
+                    0.1,
+                    0.1,
+                    0.9,
+                    0.1,
+                    0.5,
+                    0.9
+                  ]
+                },
+                {
+                  "kind": "ellipse",
+                  "color": "#34c759",
+                  "x": 0.1,
+                  "y": 0.2,
+                  "w": 0.3,
+                  "h": 0.4
+                },
+                {
+                  "kind": "rect",
+                  "color": "#0a84ff",
+                  "x": 0,
+                  "y": 0,
+                  "w": 1,
+                  "h": 1
+                },
+                {
+                  "kind": "arrow",
+                  "color": "#ffffff",
+                  "x1": 0,
+                  "y1": 0,
+                  "x2": 1,
+                  "y2": 1
+                }
+              ]
             },
-            "width": 640,
-            "height": 360,
-            "time": 1.5,
-            "version": "etag-1",
-            "scale": 0.5,
-            "shapes": [
-              {
-                "kind": "pen",
-                "color": "#ff3b30",
-                "points": [
-                  0.1,
-                  0.1,
-                  0.2,
-                  0.3
-                ]
+            "text": "too dark",
+            "status": "sent",
+            "createdAt": 1700000001000,
+            "sentIn": "u1",
+            "images": [
+              "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            ],
+            "genImages": 2
+          }
+        },
+        {
+          "op": "add",
+          "comment": {
+            "id": "c3",
+            "anchor": {
+              "kind": "page",
+              "source": {
+                "kind": "file",
+                "path": "docs/page.html"
               },
-              {
-                "kind": "polygon",
-                "color": "#ffcc00",
-                "points": [
-                  0.1,
-                  0.1,
-                  0.9,
-                  0.1,
-                  0.5,
-                  0.9
-                ]
-              },
-              {
-                "kind": "ellipse",
-                "color": "#34c759",
-                "x": 0.1,
-                "y": 0.2,
-                "w": 0.3,
-                "h": 0.4
-              },
-              {
-                "kind": "rect",
-                "color": "#0a84ff",
+              "selector": "div:nth-child(2) > p:nth-child(1)",
+              "trail": [
+                "div",
+                "p"
+              ],
+              "box": {
                 "x": 0,
                 "y": 0,
-                "w": 1,
-                "h": 1
+                "w": 10,
+                "h": 20
               },
-              {
-                "kind": "arrow",
-                "color": "#ffffff",
-                "x1": 0,
-                "y1": 0,
-                "x2": 1,
-                "y2": 1
+              "near": [
+                "title"
+              ]
+            },
+            "text": "wrong heading",
+            "status": "pending",
+            "createdAt": 1700000002000
+          }
+        },
+        {
+          "op": "add",
+          "comment": {
+            "id": "c5",
+            "anchor": {
+              "kind": "media",
+              "source": {
+                "kind": "file",
+                "path": "media/b.png"
+              },
+              "width": 800,
+              "height": 600,
+              "shapes": [
+                {
+                  "kind": "arrow",
+                  "color": "#ffcc00",
+                  "x1": 0.1,
+                  "y1": 0.1,
+                  "x2": 0.5,
+                  "y2": 0.5
+                }
+              ]
+            },
+            "text": "angle",
+            "status": "pending",
+            "createdAt": 1700000004000
+          }
+        },
+        {
+          "op": "add",
+          "comment": {
+            "id": "c4",
+            "anchor": {
+              "source": {
+                "kind": "message",
+                "id": "m1:0",
+                "agent": "toolu_01"
+              },
+              "start": 0,
+              "end": 5,
+              "quote": "Hello",
+              "prefix": "",
+              "suffix": " there"
+            },
+            "text": "from chat",
+            "status": "pending",
+            "createdAt": 1700000003000
+          }
+        },
+        {
+          "op": "add",
+          "comment": {
+            "id": "c8",
+            "anchor": {
+              "kind": "cut",
+              "source": {
+                "kind": "file",
+                "path": "edits/demo.nbcut.json"
+              },
+              "time": 8.25,
+              "clip": {
+                "id": "c4",
+                "track": "a1",
+                "trackName": "Voice",
+                "src": "media/voice.wav",
+                "srcTime": 5.5
               }
-            ]
-          },
-          "text": "too dark",
-          "status": "sent",
-          "createdAt": 1700000001000,
-          "sentIn": "u1",
-          "images": [
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
-          ],
-          "genImages": 2
+            },
+            "text": "the tail is cut off",
+            "status": "pending",
+            "createdAt": 1700000005000
+          }
         },
         {
-          "id": "c3",
-          "anchor": {
-            "kind": "page",
-            "source": {
-              "kind": "file",
-              "path": "docs/page.html"
+          "op": "add",
+          "comment": {
+            "id": "c9",
+            "anchor": {
+              "kind": "cut",
+              "source": {
+                "kind": "file",
+                "path": "edits/demo.nbcut.json"
+              },
+              "time": 2
             },
-            "selector": "div:nth-child(2) > p:nth-child(1)",
-            "trail": [
-              "div",
-              "p"
-            ],
-            "box": {
-              "x": 0,
-              "y": 0,
-              "w": 10,
-              "h": 20
-            },
-            "near": [
-              "title"
-            ]
-          },
-          "text": "wrong heading",
-          "status": "pending",
-          "createdAt": 1700000002000
-        },
-        {
-          "id": "c5",
-          "anchor": {
-            "kind": "media",
-            "source": {
-              "kind": "file",
-              "path": "media/b.png"
-            },
-            "width": 800,
-            "height": 600,
-            "shapes": [
-              {
-                "kind": "arrow",
-                "color": "#ffcc00",
-                "x1": 0.1,
-                "y1": 0.1,
-                "x2": 0.5,
-                "y2": 0.5
-              }
-            ]
-          },
-          "text": "angle",
-          "status": "pending",
-          "createdAt": 1700000004000
-        },
-        {
-          "id": "c4",
-          "anchor": {
-            "source": {
-              "kind": "message",
-              "id": "m1:0",
-              "agent": "toolu_01"
-            },
-            "start": 0,
-            "end": 5,
-            "quote": "Hello",
-            "prefix": "",
-            "suffix": " there"
-          },
-          "text": "from chat",
-          "status": "pending",
-          "createdAt": 1700000003000
-        },
-        {
-          "id": "c8",
-          "anchor": {
-            "kind": "cut",
-            "source": {
-              "kind": "file",
-              "path": "edits/demo.nbcut.json"
-            },
-            "time": 8.25,
-            "clip": {
-              "id": "c4",
-              "track": "a1",
-              "trackName": "Voice",
-              "src": "media/voice.wav",
-              "srcTime": 5.5
-            }
-          },
-          "text": "the tail is cut off",
-          "status": "pending",
-          "createdAt": 1700000005000
-        },
-        {
-          "id": "c9",
-          "anchor": {
-            "kind": "cut",
-            "source": {
-              "kind": "file",
-              "path": "edits/demo.nbcut.json"
-            },
-            "time": 2
-          },
-          "text": "",
-          "label": "clarify",
-          "status": "pending",
-          "createdAt": 1700000006000
+            "text": "",
+            "label": "clarify",
+            "status": "pending",
+            "createdAt": 1700000006000
+          }
         }
       ]
     },
     {
-      "type": "comments",
+      "type": "comment-op",
+      "opId": "fx-add-2",
       "sessionId": null,
-      "items": []
-    },
-    {
-      "type": "comments",
-      "sessionId": null,
-      "items": [
+      "ops": [
         {
-          "id": "c6",
-          "anchor": {
-            "kind": "attachment",
-            "image": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-            "width": 1200,
-            "height": 800,
-            "shapes": [
-              {
-                "kind": "rect",
-                "color": "#ff3b30",
-                "x": 0.1,
-                "y": 0.2,
-                "w": 0.3,
-                "h": 0.4
-              },
-              {
-                "kind": "pen",
-                "color": "#ffffff",
-                "points": [
-                  0,
-                  0,
-                  1,
-                  1
-                ]
-              }
-            ]
-          },
-          "text": "too dark",
-          "status": "pending",
-          "createdAt": 1700000003000,
-          "images": [
-            "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
-          ],
-          "genImages": 1
+          "op": "add",
+          "comment": {
+            "id": "c6",
+            "anchor": {
+              "kind": "attachment",
+              "image": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "width": 1200,
+              "height": 800,
+              "shapes": [
+                {
+                  "kind": "rect",
+                  "color": "#ff3b30",
+                  "x": 0.1,
+                  "y": 0.2,
+                  "w": 0.3,
+                  "h": 0.4
+                },
+                {
+                  "kind": "pen",
+                  "color": "#ffffff",
+                  "points": [
+                    0,
+                    0,
+                    1,
+                    1
+                  ]
+                }
+              ]
+            },
+            "text": "too dark",
+            "status": "pending",
+            "createdAt": 1700000003000,
+            "images": [
+              "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            ],
+            "genImages": 1
+          }
         },
         {
-          "id": "c7",
-          "anchor": {
-            "kind": "attachment",
-            "image": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-            "width": 1200,
-            "height": 800,
-            "scale": 0.5,
-            "shapes": [
-              {
-                "kind": "rect",
-                "color": "#ff3b30",
-                "x": 0.1,
-                "y": 0.2,
-                "w": 0.3,
-                "h": 0.4
-              },
-              {
-                "kind": "pen",
-                "color": "#ffffff",
-                "points": [
-                  0,
-                  0,
-                  1,
-                  1
-                ]
-              }
-            ]
-          },
-          "text": "too dark",
-          "status": "pending",
-          "createdAt": 1700000003000,
-          "images": [
-            "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
-          ],
-          "genImages": 1
+          "op": "add",
+          "comment": {
+            "id": "c7",
+            "anchor": {
+              "kind": "attachment",
+              "image": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "width": 1200,
+              "height": 800,
+              "scale": 0.5,
+              "shapes": [
+                {
+                  "kind": "rect",
+                  "color": "#ff3b30",
+                  "x": 0.1,
+                  "y": 0.2,
+                  "w": 0.3,
+                  "h": 0.4
+                },
+                {
+                  "kind": "pen",
+                  "color": "#ffffff",
+                  "points": [
+                    0,
+                    0,
+                    1,
+                    1
+                  ]
+                }
+              ]
+            },
+            "text": "too dark",
+            "status": "pending",
+            "createdAt": 1700000003000,
+            "images": [
+              "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            ],
+            "genImages": 1
+          }
         }
       ]
     },

@@ -325,7 +325,6 @@ sealed class ClientMessage implements _Json {
   factory ClientMessage.fromJson(Map<String, Object?> json) {
     return switch (json['type']) {
       'send' => ClientMessageSend.fromJson(json),
-      'comments' => ClientMessageComments.fromJson(json),
       'comment-op' => ClientMessageCommentOp.fromJson(json),
       'draft' => ClientMessageDraft.fromJson(json),
       'interrupt' => ClientMessageInterrupt.fromJson(json),
@@ -435,29 +434,6 @@ final class ClientMessageCommentOp extends ClientMessage {
       'opId': opId,
       'sessionId': sessionId,
       'ops': _jsonList(ops),
-    };
-  }
-}
-
-final class ClientMessageComments extends ClientMessage {
-  const ClientMessageComments({this.sessionId, required this.items});
-
-  factory ClientMessageComments.fromJson(Map<String, Object?> json) {
-    return ClientMessageComments(
-      sessionId: json['sessionId'] as String?,
-      items: _list(json['items'], _obj(Comment.fromJson)),
-    );
-  }
-
-  final String? sessionId;
-  final List<Comment> items;
-
-  @override
-  Map<String, Object?> toJson() {
-    return {
-      'type': 'comments',
-      'sessionId': sessionId,
-      'items': _jsonList(items),
     };
   }
 }
