@@ -4185,6 +4185,27 @@
       "description": "What reaches the clients (R-M7-14): every AgentEvent but the server-internal `init`, `rate-limit` and `commands`."
     }
   },
+  "x-constants": {
+    "COMMENT_OPS_MAX": 50,
+    "CUT_ID_MAX": 200,
+    "CUT_NAME_MAX": 300,
+    "CUT_SRC_MAX": 4096,
+    "DRAFT_MAX": 262144,
+    "FINISHED_CAP": 20,
+    "MARK_MAX_BYTES": 26214400,
+    "PAGE_LIST_MAX": 12,
+    "PAGE_SELECTOR_MAX": 2000,
+    "PAGE_TEXT_MAX": 300,
+    "PEN_MAX_VALUES": 20000,
+    "POLYGON_MAX_POINTS": 500,
+    "PROMPT_MAX": 32000,
+    "SHELL_CMD_MAX": 32000,
+    "SHELL_OUTPUT_CAP": 64000,
+    "VOICE_BARS": 48,
+    "VOICE_CLIP_TEXT_MAX": 20000,
+    "VOICE_MAX_CLIPS": 10,
+    "VOICE_MAX_MS": 602000
+  },
   "x-features": {
     "accessKeys": 21,
     "activity": 1,
