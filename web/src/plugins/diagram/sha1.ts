@@ -1,6 +1,6 @@
 /**
- * SHA-1 of the UTF-8 text as 40 hex chars. Synchronous on purpose: a diagram tab's id is made inside a reducer, and
- * crypto.subtle is async (and absent on plain http). It is an id, not a security boundary.
+ * SHA-1 of the UTF-8 text as 40 hex chars. Synchronous on purpose: a saved diagram tab gets its id while the tabs
+ * are read from storage, and crypto.subtle is async (and absent on plain http). It is an id, not a security boundary.
  */
 export function sha1(text: string): string {
   const bytes = new TextEncoder().encode(text);

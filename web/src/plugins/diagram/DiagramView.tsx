@@ -1,6 +1,7 @@
 import { type TabKinds, type TabView, useTheme } from '@/sdk';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { renderDiagram, svgSize, type Rendered } from './render.ts';
+import { loadDiagramTab } from './tab.ts';
 import { centered, fitView, zoomAt, type View } from './zoom.ts';
 
 /** A pointer that moved less than this between down and up is a click, not a drag. */
@@ -133,10 +134,12 @@ export function DiagramView({ tab, active }: { tab: TabKinds['diagram']; active:
   );
 }
 
-/** A diagram's tab: named by its source's first line. */
+/** A diagram's tab: named by its source's first line, saved with its source. */
 export const diagramTab: TabView<'diagram'> = {
   kind: 'diagram',
   label: (tab, t) => tab.title || t('diagramTab'),
   detail: (_tab, t) => t('diagramTab'),
   render: ({ tab, active, rootGen }) => <DiagramView key={rootGen} tab={tab} active={active} />,
+  save: ({ source, lang }) => ({ source, lang }),
+  load: loadDiagramTab,
 };
