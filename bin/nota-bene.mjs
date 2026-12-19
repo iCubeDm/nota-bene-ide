@@ -41,6 +41,7 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+/** @import { ChildProcess } from 'node:child_process' */
 import { SecretError, accessToken, isNonce, loginCredential, newNonce, proveListener, stateSecret } from '../server/src/auth.ts';
 import { HIDDEN, killTree, notAProject, npmSpec, realpathNative, samePath } from '../server/src/platform.ts';
 import { launcherOf, patchUpdateState, readCurrent, runtimeDir, writeCurrent } from '../server/src/runtime.ts';
@@ -112,20 +113,33 @@ export const packageVersion = () => ownVersion() ?? 'unknown';
 const PUBLISHED = process.env.NOTA_BENE_TEST_PUBLISHED === '1' || !fs.existsSync(path.join(REPO, '.git'));
 const INNER = process.env.NOTA_BENE_INNER === '1'; // started by an outer part: run the server here, return 77 to it
 
-/** The version to hand over to: `current` when it is a newer plain release and this launcher is published; else null. */
+/**
+ * The version to hand over to: `current` when it is a newer plain release and this launcher is published; else null.
+ * @param {{ own: string, current: string | null, published: boolean }} o
+ */
 export function handoverTarget({ own, current, published }) {
   return published && current !== null && RELEASE.test(own) && RELEASE.test(current) && isNewer(current, own) ? current : null;
 }
 
-const say = (msg) => process.stderr.write(`nota-bene: ${msg}\n`);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const realDir = (d) => fs.realpathSync.native(path.resolve(d));
+const say = (/** @type {string} */ msg) => process.stderr.write(`nota-bene: ${msg}\n`);
+const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
+const realDir = (/** @type {string} */ d) => fs.realpathSync.native(path.resolve(d));
 
+/**
+ * @typedef {{ dir?: string, port?: number, agent?: import('../server/src/agent/provider.ts').AgentProvider, resume?: string,
+ *   fork: boolean, new: boolean, continue: boolean, detach: boolean, open: boolean, help: boolean, version: boolean, fake?: string,
+ *   allowOrigins: string[], find?: string, last?: string, scan: boolean, url?: string, front?: string, app: boolean, home?: boolean }} Options
+ * @typedef {Options & { port: number, dir: string }} Launch
+ * @typedef {{ port: number, pid?: number, nonce?: string, updatedFrom?: string, handover?: boolean }} RunState
+ */
+
+/** @param {string[]} argv */
 export function parseArgs(argv) {
+  /** @type {Options} */
   const o = { dir: undefined, port: undefined, resume: undefined, fork: false, new: false, continue: false,
     detach: false, open: true, help: false, version: false, fake: undefined, allowOrigins: [], find: undefined, last: undefined,
     scan: false, url: undefined, front: undefined, app: false };
-  const value = (i) => {
+  const value = (/** @type {number} */ i) => {
     if (argv[i] === undefined) throw new Error(`${USAGE}\nMissing value for ${argv[i - 1]}`);
     return argv[i];
   };
@@ -168,9 +182,14 @@ export function parseArgs(argv) {
   return o;
 }
 
-/** The server's argv. A relaunch resumes what the server has now (--continue), never the original --resume/--fork/--new. */
+/**
+ * The server's argv. A relaunch resumes what the server has now (--continue), never the original --resume/--fork/--new.
+ * @param {Options} o
+ * @param {number} port
+ * @param {boolean} [relaunch]
+ */
 export function serverArgs(o, port, relaunch) {
-  const a = [...(o.home ? ['--home'] : [o.dir]), '--port', String(port)];
+  const a = [...(o.home ? ['--home'] : [/** @type {string} */ (o.dir)]), '--port', String(port)];
   if (o.agent) a.push('--agent', o.agent);
   if (relaunch) a.push('--continue');
   else {
@@ -187,8 +206,12 @@ export function serverArgs(o, port, relaunch) {
 /**
  * The server child's environment. Started through npx / npm run, we inherit npm's `npm_*` variables and a PATH that npm
  * prefixed with the package's node_modules/.bin (and node-gyp-bin); the server and the agent it runs must not see either.
+ * @param {NodeJS.ProcessEnv} base
+ * @param {number} launcherPid
+ * @param {{ handover?: boolean, updatedFrom?: string }} [opts]
  */
 export function serverEnv(base, launcherPid, { handover = false, updatedFrom } = {}) {
+  /** @type {NodeJS.ProcessEnv} */
   const env = { ...base, NOTA_BENE_SUPERVISED: '1', NOTA_BENE_LAUNCHER_PID: String(launcherPid) };
   // the server's permission to exit 77 and the version it was updated from: ours to give, never inherited
   delete env.NOTA_BENE_HANDOVER;
@@ -216,6 +239,8 @@ export function serverEnv(base, launcherPid, { handover = false, updatedFrom } =
  * launcher sets it from its own install (`own`: a plugin's install, or null), over one it inherited: '' says "not a plugin's", so
  * an inner launcher (a handover) keeps what its outer part passed on and asks `parent` only when that outer part is too old to
  * pass anything. The server's updater ignores ''.
+ * @param {NodeJS.ProcessEnv} env
+ * @param {{ inner: boolean, own: string | null, parent: () => string | null }} o
  */
 export function pluginOriginEnv(env, { inner, own, parent }) {
   if (!inner) {
@@ -244,11 +269,16 @@ export function candidatePorts(env = process.env) {
   return out;
 }
 
+/**
+ * @param {number} port
+ * @param {string} host
+ * @returns {Promise<boolean>}
+ */
 function canBind(port, host) {
   return new Promise((resolve) => {
     const s = net.createServer();
     // no such address on this machine (no IPv6): nobody can hold the port there
-    s.once('error', (e) => resolve(e.code === 'EADDRNOTAVAIL' || e.code === 'EAFNOSUPPORT'));
+    s.once('error', (/** @type {NodeJS.ErrnoException} */ e) => resolve(e.code === 'EADDRNOTAVAIL' || e.code === 'EAFNOSUPPORT'));
     s.listen({ port, host, exclusive: true }, () => s.close(() => resolve(true)));
   });
 }
@@ -256,6 +286,7 @@ function canBind(port, host) {
 /**
  * A real bind test (not a connect probe like the prototype's nc) on 127.0.0.1, 0.0.0.0 and ::1. The loopback test
  * alone is not enough: with SO_REUSEADDR, macOS lets 127.0.0.1:P bind while another app holds the wildcard *:P.
+ * @param {number} port
  */
 export async function portFree(port) {
   for (const host of ['127.0.0.1', '0.0.0.0', '::1']) if (!(await canBind(port, host))) return false;
@@ -278,6 +309,10 @@ const STAMP = 'web/dist/.nb-built';
 // the tree whose web/ is built (and whose lock names the build); only the tests move it, next to NOTA_BENE_BUILD_CMD
 const BUILD_ROOT = process.env.NOTA_BENE_BUILD_ROOT || REPO;
 
+/**
+ * @param {string} p
+ * @returns {number}
+ */
 function newestMtime(p) {
   let st;
   try {
@@ -291,7 +326,10 @@ function newestMtime(p) {
   return max;
 }
 
-/** web/dist/index.html is missing, or the stamp of the last successful build is missing or older than a source. */
+/**
+ * web/dist/index.html is missing, or the stamp of the last successful build is missing or older than a source.
+ * @param {string} repo
+ */
 export function needsBuild(repo) {
   // an installed package carries its web/dist and no sources: there is nothing to rebuild from, and nothing may be written
   if (!fs.existsSync(path.join(repo, 'web/src'))) return false;
@@ -306,15 +344,16 @@ export function needsBuild(repo) {
 }
 
 /** The mtime of the newest build input: a failed build is not retried until this moves. */
-export const newestSourceMtime = (repo) => Math.max(...SOURCES.map((p) => newestMtime(path.join(repo, p))));
+export const newestSourceMtime = (/** @type {string} */ repo) => Math.max(...SOURCES.map((p) => newestMtime(path.join(repo, p))));
 
-export const buildLock = (repo) =>
+export const buildLock = (/** @type {string} */ repo) =>
   path.join(os.tmpdir(), `nota-bene-build-${createHash('sha1').update(repo).digest('hex').slice(0, 12)}.lock`);
-const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const pause = (/** @type {number} */ ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 /**
  * One try at the build lock (an mkdir holding the owner's pid, as the launch lock does): 'got', 'held', or 'none' when
  * the lock cannot be made at all. A lock whose owner is dead (a SIGKILLed launcher) is broken at once.
+ * @param {string} lock
  */
 function tryBuildLock(lock) {
   for (let broke = 0; ; broke++) {
@@ -362,6 +401,10 @@ function tryBuildLock(lock) {
  * Two launchers never build at once (an mkdir lock; after lockWaitMs a lock is taken as stale and we build anyway).
  * The stamp gets the build's START time, and only if the build really wrote dist/index.html, so an edit made during
  * the build, or a stub command, still counts as stale. Returns the build output when stdio is 'pipe'.
+ * @param {string} repo
+ * @param {NodeJS.ProcessEnv} [env]
+ * @param {'inherit' | 'pipe' | 'ignore'} [stdio]
+ * @param {number} [lockWaitMs]
  */
 export function ensureBuild(repo, env = process.env, stdio = 'inherit', lockWaitMs = 60_000) {
   if (!needsBuild(repo)) return '';
@@ -395,7 +438,11 @@ export function ensureBuild(repo, env = process.env, stdio = 'inherit', lockWait
   }
 }
 
-/** Stamps a finished build: its START time, and only if the build really wrote dist/index.html. */
+/**
+ * Stamps a finished build: its START time, and only if the build really wrote dist/index.html.
+ * @param {string} repo
+ * @param {number} started
+ */
 function stampBuild(repo, started) {
   const index = path.join(repo, 'web/dist/index.html');
   if (fs.existsSync(index) && fs.statSync(index).mtimeMs >= started - 1000) {
@@ -408,9 +455,14 @@ function stampBuild(repo, started) {
  * ensureBuild for a running supervisor: the same stamp and lock, but nothing blocks the event loop, so a signal is
  * still handled. Returns { done, abort }: abort() stops the lock wait or kills the build (its process group), and
  * `done` then resolves quietly (an aborted build is not a failure); any other failure rejects.
+ * @param {string} repo
+ * @param {NodeJS.ProcessEnv} [env]
+ * @param {'inherit' | 'pipe' | 'ignore'} [stdio]
+ * @param {number} [lockWaitMs]
  */
 export function ensureBuildAsync(repo, env = process.env, stdio = 'inherit', lockWaitMs = 60_000) {
   let aborted = false;
+  /** @type {ChildProcess | null} */
   let child = null;
   const abort = () => {
     aborted = true;
@@ -419,7 +471,7 @@ export function ensureBuildAsync(repo, env = process.env, stdio = 'inherit', loc
     // a build that ignores SIGTERM must not hang the stop: the group gets SIGKILL after a short grace (Windows: only while
     // the leader lives, its pid may be reused once it is gone)
     const c = child;
-    setTimeout(() => { if (!WIN || c.exitCode === null) killTree(c.pid, 'SIGKILL'); }, 3000).unref();
+    setTimeout(() => { if (!WIN || c.exitCode === null) killTree(/** @type {number} */ (c.pid), 'SIGKILL'); }, 3000).unref();
   };
   const run = async () => {
     if (!needsBuild(repo)) return;
@@ -443,12 +495,14 @@ export function ensureBuildAsync(repo, env = process.env, stdio = 'inherit', loc
         ? spawn(cmd, { cwd: repo, env, stdio, shell: true, detached: true, ...HIDDEN })
         : spawn(npm.command, npm.args, { cwd: repo, env, stdio, detached: true, windowsVerbatimArguments: npm.windowsVerbatimArguments, ...HIDDEN });
       if (aborted) abort(); // the signal came between the checks and the spawn
+      const c = child;
+      /** @type {{ status: number | null, error?: Error }} */
       const r = await new Promise((resolve) => {
-        child.on('error', (error) => resolve({ status: null, error }));
-        child.on('exit', (status) => {
+        c.on('error', (error) => resolve({ status: null, error }));
+        c.on('exit', (status) => {
           // the leader is gone: a grandchild that ignored TERM must not outlive us. Windows: abort() killed the tree while
           // the leader lived; its pid may be reused now
-          if (aborted && !WIN) killTree(child.pid, 'SIGKILL');
+          if (aborted && !WIN) killTree(/** @type {number} */ (c.pid), 'SIGKILL');
           resolve({ status });
         });
       });
@@ -532,6 +586,10 @@ export async function acquireLaunchLock(waitMs = LOCK_WAIT_MS) {
 /**
  * What `look` finds, looked for again while a server of `gap()` is in its restart gap (up to RESTART_WAIT_MS), so a launch
  * finds the server that is coming back instead of starting a second one. undefined: nothing found.
+ * @template T
+ * @param {() => Promise<T | null | undefined>} look
+ * @param {() => { building: boolean }[]} gap
+ * @returns {Promise<T | undefined>}
  */
 async function acrossRestart(look, gap) {
   let end = Date.now() + RESTART_WAIT_MS;
@@ -557,7 +615,7 @@ async function acrossRestart(look, gap) {
 }
 
 /** A live server serving root (registry entries verified by /info; stale ones pruned), or undefined; one in its restart gap is waited for. */
-const serverFor = (root) => acrossRestart(
+const serverFor = (/** @type {string} */ root) => acrossRestart(
   async () => (await liveServers((p) => probeInfo(p))).find((w) => w.root === root),
   () => restartingServers().filter((w) => w.root === root),
 );
@@ -565,6 +623,7 @@ const serverFor = (root) => acrossRestart(
 /**
  * The launch re-check: the registry, else any port of the range whose /info serves root. The scan covers a server
  * whose registry write failed (the lock is released after /info answers either way) and prototype servers.
+ * @param {string} root
  */
 async function servingPort(root) {
   const hit = await serverFor(root);
@@ -575,6 +634,10 @@ async function servingPort(root) {
 
 // --- helpers for the /nb skill ---------------------------------------------------------------------------------
 
+/**
+ * @param {string} dir
+ * @param {boolean} [scan]
+ */
 async function find(dir, scan = false) {
   accessToken(); // a refused token file is an error to report, not "no server" (nothing may be probed without it)
   const root = realDir(dir);
@@ -584,7 +647,10 @@ async function find(dir, scan = false) {
   return 0;
 }
 
-/** `http://127.0.0.1:PORT` for a port, or a loopback http URL as given (the dev server's); null for anything else. */
+/**
+ * `http://127.0.0.1:PORT` for a port, or a loopback http URL as given (the dev server's); null for anything else.
+ * @param {string} what
+ */
 export function baseUrlOf(what) {
   if (/^\d{1,5}$/.test(what) && Number(what) > 0 && Number(what) < 65536) return `http://127.0.0.1:${Number(what)}`;
   const m = /^(http:\/\/(?:127\.0\.0\.1|localhost):\d{1,5})\/?$/.exec(what);
@@ -598,6 +664,8 @@ export function baseUrlOf(what) {
  * hence the proof first. A localhost base is the dev page (Vite proxies /hello to the backend, whose proof is bound to the
  * backend's port): the backend must prove itself directly and so must the page's port through the proxy. A program that relays
  * /hello to the real backend still passes; that is dev only, and what a proxy is.
+ * @param {string} base
+ * @param {string} [dir]
  */
 export async function loginTarget(base, dir) {
   const m = /^http:\/\/(127\.0\.0\.1|localhost):(\d+)$/.exec(base);
@@ -613,6 +681,7 @@ export async function loginTarget(base, dir) {
   return `${base}${agent ? agentPath(agent) : ''}/#t=${loginCredential(accessToken(), bound, n)}`;
 }
 
+/** @param {string} dir */
 function last(dir) {
   const root = realDir(dir);
   const id = lastSession(envAgentContext().stateDir, root);
@@ -621,7 +690,10 @@ function last(dir) {
   return 0;
 }
 
-/** Claude's transcripts of the folder's profile; main's (or a gone profile's) are the server's own. */
+/**
+ * Claude's transcripts of the folder's profile; main's (or a gone profile's) are the server's own.
+ * @param {string} root
+ */
 function claudeProjects(root) {
   let id;
   try { id = new ProfileStore().profileOf(root); } catch { id = 'missing'; } // an unreadable store knows no profile
@@ -639,6 +711,7 @@ const OPEN_PAGE_KEEP_MS = 30_000;
  * redirects to the login URL. Removed 30 s after if this process is still running; whatever is left (a launcher that exited
  * first) is swept at the next write once it is over 10 minutes old, so a page can outlive its launch by a while (same mode and
  * trust as the token file; the login value in it dies with the launch anyway). `url` is a loginTarget().
+ * @param {string} url
  */
 export function writeOpenPage(url) {
   const dir = path.join(serverStateDir(), 'open');
@@ -667,6 +740,8 @@ export function writeOpenPage(url) {
  * Opens (or brings to front) the server's page in the browser, logged in. `base` is `http://127.0.0.1:PORT`. A listener that cannot prove
  * itself gets the plain base (no login value in it): the page then says it is not logged in. Resolves when the opener has handed
  * the page over (bounded); callers that do not care just do not await it.
+ * @param {string} base
+ * @param {string} [dir]
  */
 async function openBrowser(base, dir) {
   let target = base;
@@ -681,7 +756,11 @@ async function openBrowser(base, dir) {
   return openPage(target);
 }
 
-/** Hands `target` (a page file or a plain URL) to the opener; resolves as `openBrowser` does. */
+/**
+ * Hands `target` (a page file or a plain URL) to the opener; resolves as `openBrowser` does.
+ * @param {string} target
+ * @returns {Promise<boolean>}
+ */
 function openPage(target) {
   const p = opener(target);
   // true: the opener took it (exit 0, or it did not answer within the bound); false: it failed to start or exited non-zero
@@ -697,20 +776,23 @@ function openPage(target) {
  * `xdg-open`; Windows `start` through cmd.exe, built as one verbatim line: the target in quotes, a `%` in it closed out of
  * them and caret-escaped (as server/src/platform.ts spawnSpec does for a file path; a path cannot hold a `"`).
  * TEST-ONLY: NOTA_BENE_TEST_OPENER names a script run with node instead, on Windows, where PATH cannot stub `start`.
+ * @param {string} target
  */
 function opener(target) {
+  /** @type {import('node:child_process').SpawnOptions} */
   const opts = { stdio: 'ignore', detached: true, ...HIDDEN };
   if (!WIN) return spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [target], opts);
   if (process.env.NOTA_BENE_TEST_OPENER) return spawn(process.execPath, [process.env.NOTA_BENE_TEST_OPENER, target], opts);
   return spawn('cmd.exe', ['/d', '/s', '/c', `"start "" "${target.replace(/%/g, '"^%"')}""`], { ...opts, windowsVerbatimArguments: true });
 }
 
-const entryOf = (port) => readServers()[String(port)];
+const entryOf = (/** @type {number} */ port) => readServers()[String(port)];
 
 /**
  * The detached launcher's log in $TMPDIR (a shared /tmp on Linux): opened without following a symlink and without blocking on a
  * FIFO (a FIFO would hang the open), and used only if it is a regular file of ours; then made 600 (an old 644 log becomes 600) and
  * emptied. Anything else: no log, one line saying so (stderr; stdout stays the one URL line). Returns the fd or null.
+ * @param {string} log
  */
 export function openLog(log) {
   let fd;
@@ -743,6 +825,10 @@ export function openLog(log) {
  * `--detach`: re-spawn this launcher in its own session with output to the log, wait for its server, print the URL.
  * The URL is printed only once the registry has the server (the entry of our detached launcher, verified by /info),
  * or, if the detached launcher gave way to a server already serving the folder, that server's verified entry.
+ * @param {Options} o
+ * @param {string[]} argv
+ * @param {boolean} autoPort
+ * @param {string} buildOutput
  */
 async function detach(o, argv, autoPort, buildOutput) {
   const log = path.join(os.tmpdir(), `nota-bene-${o.port}.log`);
@@ -780,7 +866,7 @@ async function detach(o, argv, autoPort, buildOutput) {
   }
   if (exitCode === undefined) {
     // timed out: stop the detached launcher and its server before our caller releases the launch lock
-    killTree(child.pid, 'SIGKILL');
+    killTree(/** @type {number} */ (child.pid), 'SIGKILL');
   }
   say(exitCode !== undefined
     ? `the server did not come up (launcher exited: ${exitCode}). Last log lines:`
@@ -789,6 +875,10 @@ async function detach(o, argv, autoPort, buildOutput) {
   return 1;
 }
 
+/**
+ * @param {string} text
+ * @param {number} [n]
+ */
 function tail(text, n = 15) {
   const lines = String(text).split('\n');
   if (lines.at(-1) === '') lines.pop();
@@ -798,6 +888,10 @@ function tail(text, n = 15) {
 /**
  * The supervisor loop. Resolves with the launcher's exit code; the server's registry entry goes with it, except on 77 (the
  * server goes on in another version). `init`: the launch nonce and the version the server was updated from (a handover).
+ * @param {Launch} o
+ * @param {boolean} autoPort
+ * @param {() => void} [release]
+ * @param {Partial<RunState>} [init]
  */
 async function run(o, autoPort, release = () => {}, init = {}) {
   const state = Object.assign(init, { port: o.port, pid: undefined }); // the caller reads port and nonce back
@@ -810,7 +904,11 @@ async function run(o, autoPort, release = () => {}, init = {}) {
   }
 }
 
-/** Removes the port's entry if it is this launcher's: its last child's, or an earlier child's kept through a restart. */
+/**
+ * Removes the port's entry if it is this launcher's: its last child's, or an earlier child's kept through a restart.
+ * @param {number} port
+ * @param {number} pid
+ */
 function dropEntry(port, pid) {
   try {
     const w = entryOf(port);
@@ -827,10 +925,12 @@ function dropEntry(port, pid) {
  * reparents an orphan) or its pid is dead (Windows never reparents; a reused pid only delays this, it never stops a
  * launcher whose parent lives). Not for a detached child (NOTA_BENE_LOCKED: its parent exits by design) or a launcher
  * already reparented at start (ppid 1). Returns the function that stops watching.
+ * @param {(sig: NodeJS.Signals) => void} onSignal
+ * @param {number} [everyMs]
  */
 function watchParent(onSignal, everyMs = 2000) {
   if (process.env.NOTA_BENE_LOCKED === '1') return () => {};
-  const gone = (what) => {
+  const gone = (/** @type {string} */ what) => {
     // the shell's output pipe may be gone with it: a failed write must not crash the shutdown
     for (const s of [process.stdout, process.stderr]) s.on('error', () => {});
     say(`${what} is gone — stopping`);
@@ -855,11 +955,13 @@ function watchParent(onSignal, everyMs = 2000) {
 /**
  * What stops a launcher: SIGINT, SIGTERM, SIGHUP, the outer part's stop message over IPC (Windows has no signals to pass
  * on, see `stopChild`), and its parent going away (`watchParent`). Returns the function that removes them all.
+ * @param {(sig: NodeJS.Signals) => void} onSignal
  */
 function onStopRequest(onSignal) {
+  /** @type {NodeJS.Signals[]} */
   const sigs = ['SIGINT', 'SIGTERM', 'SIGHUP'];
   for (const sig of sigs) process.on(sig, onSignal);
-  const onMessage = (m) => { if (m === STOP_MESSAGE) onSignal('SIGTERM'); };
+  const onMessage = (/** @type {unknown} */ m) => { if (m === STOP_MESSAGE) onSignal('SIGTERM'); };
   process.on('message', onMessage);
   const unwatch = watchParent(onSignal);
   return () => {
@@ -874,6 +976,8 @@ function onStopRequest(onSignal) {
  * none: ChildProcess.kill() is TerminateProcess, which skips the child's close() (its agent and `!` commands would be
  * left behind) and throws for SIGHUP. So the child gets STOP_MESSAGE and stops itself as on SIGTERM; a child still there
  * after STOP_GRACE_MS loses its tree hard.
+ * @param {ChildProcess} c
+ * @param {NodeJS.Signals} sig
  */
 function stopChild(c, sig) {
   if (!WIN) {
@@ -882,18 +986,27 @@ function stopChild(c, sig) {
   }
   if (c.exitCode !== null || c.signalCode !== null) return;
   if (c.connected) c.send(STOP_MESSAGE, () => {}); // a callback: a channel that closes meanwhile is no 'error' event
-  const t = setTimeout(() => killTree(c.pid), STOP_GRACE_MS);
+  const t = setTimeout(() => killTree(/** @type {number} */ (c.pid)), STOP_GRACE_MS);
   c.once('exit', () => clearTimeout(t)); // never a taskkill of a pid that may be reused
 }
 
+/**
+ * @param {Launch} o
+ * @param {boolean} autoPort
+ * @param {() => void} release
+ * @param {RunState} state
+ */
 async function supervise(o, autoPort, release, state) {
   let port = o.port;
   let dir = o.dir; // follows the server's in-app folder switches (its registry entry), so a relaunch reopens it
+  /** @type {ChildProcess | null} */
   let child = null;
   let stopping = false;
+  /** @type {(() => void) | null} */
   let wake = null; // cuts the crash pause short on a signal
+  /** @type {ReturnType<typeof ensureBuildAsync> | null} */
   let build = null; // the relaunch build in flight: a signal stops it
-  const onSignal = (sig) => {
+  const onSignal = (/** @type {NodeJS.Signals} */ sig) => {
     if (stopping) return;
     stopping = true;
     if (child) stopChild(child, sig);
@@ -904,14 +1017,17 @@ async function supervise(o, autoPort, release, state) {
   };
   onStopRequest(onSignal);
 
+  /** @type {number[]} */
   const crashes = [];
+  /** @type {number[]} */
   const restarts = [];
-  const recent = (list) => {
+  const recent = (/** @type {number[]} */ list) => {
     const now = Date.now();
     while (list.length && now - list[0] >= GUARD_WINDOW_MS) list.shift();
     list.push(now);
     return list.length;
   };
+  /** @type {number | undefined} */
   let failedSources; // the newest source mtime a build failed on: not retried until a source changes
   // A long-lived server must not keep serving a stale web/dist: its restart (exit 75) rebuilds first, a no-op when the
   // stamp is fresh. A crash relaunch never builds (a crash loop must reach its give-up). The registry entry still
@@ -923,7 +1039,7 @@ async function supervise(o, autoPort, release, state) {
       say('skipping the build: the sources have not changed since the failed one — relaunching with the old web/dist');
       return;
     }
-    const mark = (on) => {
+    const mark = (/** @type {boolean} */ on) => {
       try {
         setBuilding(port, process.pid, on);
       } catch {
@@ -976,6 +1092,7 @@ async function supervise(o, autoPort, release, state) {
     });
     child = c;
     state.pid = c.pid;
+    /** @type {Promise<{ code: number | null, signal: NodeJS.Signals | null }>} */
     const exited = new Promise((resolve) => c.on('exit', (code, signal) => resolve({ code, signal })));
     let done = false;
     void exited.then(() => (done = true));
@@ -985,7 +1102,7 @@ async function supervise(o, autoPort, release, state) {
       const got = await probeInfo(port);
       if (got && !done) {
         try {
-          registerWindow(port, got.root, c.pid, process.pid, version);
+          registerWindow(port, got.root, /** @type {number} */ (c.pid), process.pid, version);
         } catch (e) {
           say(`cannot register the window: ${e.message}`); // the server works without it; --find falls back
         }
@@ -1027,7 +1144,7 @@ async function supervise(o, autoPort, release, state) {
         return LISTEN_FAILED;
       }
       say(`port ${port} was taken meanwhile, retrying on ${next}`);
-      dropEntry(port, c.pid); // a holder's /info may have got us registered there
+      dropEntry(port, /** @type {number} */ (c.pid)); // a holder's /info may have got us registered there
       port = next;
       state.port = next;
       retried = true;
@@ -1038,7 +1155,7 @@ async function supervise(o, autoPort, release, state) {
     if (code === HANDOVER && mayHandOver) {
       // the entry stays: the outer part reads the port, the folder and this launch's nonce from it (the state dir is private)
       try {
-        registerWindow(port, dir, c.pid, process.pid, version, nonce);
+        registerWindow(port, dir, /** @type {number} */ (c.pid), process.pid, version, nonce);
       } catch (e) {
         say(`cannot update the window registry: ${e.message}`); // the outer part then hands over with a fresh nonce
       }
@@ -1059,14 +1176,14 @@ async function supervise(o, autoPort, release, state) {
       const how = code !== null ? `with code ${code}` : `by ${signal}`;
       if (n >= MAX_CRASHES) {
         say(`server exited ${how} (${n} crashes in the last minute) — crashing in a loop, giving up`);
-        return code ?? 128 + (os.constants.signals[signal] ?? 0);
+        return code ?? 128 + (os.constants.signals[/** @type {NodeJS.Signals} */ (signal)] ?? 0);
       }
       say(`server exited ${how} — relaunching (${n} crash(es) in the last minute)`);
       crashed = true;
-      await new Promise((r) => {
+      await /** @type {Promise<void>} */ (new Promise((r) => {
         wake = r;
         setTimeout(r, CRASH_PAUSE_MS);
-      });
+      }));
       wake = null;
       if (stopping) return 0;
     }
@@ -1075,6 +1192,7 @@ async function supervise(o, autoPort, release, state) {
   }
 }
 
+/** @param {string[]} argv */
 export async function main(argv) {
   // a command of its own, with its own arguments (server/src/remote/cli.ts): before the launch options are parsed
   if (argv[0] === 'remote') return (await import(pathToFileURL(REMOTE).href)).remoteMain(argv.slice(1));
@@ -1125,7 +1243,7 @@ export async function main(argv) {
     if (o.find !== undefined) return await find(o.find, o.scan);
     if (o.last !== undefined) return last(o.last);
     if (o.url !== undefined || o.front !== undefined) {
-      const base = baseUrlOf(o.url ?? o.front);
+      const base = baseUrlOf(/** @type {string} */ (o.url ?? o.front));
       if (!base) {
         say(`not a window port or a loopback URL: ${o.url ?? o.front}`);
         return 2;
@@ -1144,7 +1262,7 @@ export async function main(argv) {
       return 0;
     }
     // the home page's server has no project: its folder is one no project can be (notAProject)
-    given = o.home ? os.homedir() : path.resolve(o.dir);
+    given = o.home ? os.homedir() : path.resolve(/** @type {string} */ (o.dir));
     o.dir = realDir(given);
   } catch (e) {
     say(e.message);
@@ -1198,7 +1316,7 @@ export async function main(argv) {
       // a running server opens the folder as one of its agents: the one it has, or a new one. The server serving the folder
       // is asked too: its agent there may have been closed (issue 642). An explicit --port asks for a server of its own.
       if (port !== undefined || o.port === undefined) {
-        const open = () => attachAgent({ root: o.dir, provider: o.agent ?? 'claude', mode: o.new ? 'new' : 'resume', ...(port === undefined ? {} : { port }), ...(o.open ? {} : { show: false }), ...(o.resume ? { session: o.resume, fork: o.fork } : {}) });
+        const open = () => attachAgent({ root: /** @type {string} */ (o.dir), provider: o.agent ?? 'claude', mode: o.new ? 'new' : 'resume', ...(port === undefined ? {} : { port }), ...(o.open ? {} : { show: false }), ...(o.resume ? { session: o.resume, fork: o.fork } : {}) });
         let hit;
         try {
           // no server serves the folder: one in its restart gap is waited for, and opens it as the others do
@@ -1226,6 +1344,8 @@ export async function main(argv) {
 /**
  * The folder is an agent of a running server (attachAgent): the browser opened on it, unless a tab of that server shows it
  * now (`shown`: the tab moved there), then its URL (with the login for --detach).
+ * @param {Options} o
+ * @param {{ url: string, opened: boolean, shown: boolean }} hit
  */
 async function attached(o, hit) {
   if (o.open && !hit.shown && !(await openPage(writeOpenPage(hit.url)))) say('the browser could not be opened');
@@ -1238,6 +1358,7 @@ async function attached(o, hit) {
  * The agent for a bare launch in a terminal: the only one that can start here, or the user's pick from a menu on stderr (Enter
  * takes the one last used in the folder). undefined: none found, or the folder is unreadable (the launch reports it); null: the
  * user cancelled (Ctrl+C, Ctrl+D).
+ * @param {string} [dir]
  */
 async function chooseAgent(dir) {
   let root;
@@ -1253,9 +1374,11 @@ async function chooseAgent(dir) {
   const fallback = defaultChoice(usable, last);
   process.stderr.write(menu(found, fallback, last));
   const rl = readline.createInterface({ input: process.stdin, output: process.stderr });
+  /** @type {(answer: string | null) => void} */
   let answered = () => {};
   const cancel = () => answered(null);
   rl.on('SIGINT', cancel).on('close', cancel);
+  /** @type {(q: string) => Promise<string | null>} */
   const ask = (q) => new Promise((resolve) => {
     answered = resolve;
     rl.question(q, resolve);
@@ -1276,27 +1399,35 @@ async function chooseAgent(dir) {
   }
 }
 
+/**
+ * @param {Options} o
+ * @param {string[]} argv
+ * @param {string} buildOutput
+ * @param {() => void} release
+ */
 async function launch(o, argv, buildOutput, release) {
   const picked = o.port === undefined;
   // a detached launcher gets its port from the parent's pick (NOTA_BENE_AUTOPORT), so it may still retry once on a race
   const autoPort = picked || process.env.NOTA_BENE_AUTOPORT === '1';
   if (picked) {
-    o.port = await firstFreePort();
-    if (o.port === null) {
+    const port = await firstFreePort();
+    if (port === null) {
       say(`no free port in ${portRange().join('–')}`);
       return 1;
     }
+    o.port = port;
   }
+  const l = /** @type {Launch} */ (o);
   pluginOriginEnv(process.env, { inner: INNER, own: pluginInstallVersion(REPO), parent: () => parentPluginVersion(process.ppid) });
-  if (o.detach) return detach(o, argv, picked, buildOutput);
+  if (o.detach) return detach(l, argv, picked, buildOutput);
   if (INNER) {
     const from = process.env.NOTA_BENE_UPDATED_FROM;
-    return run(o, autoPort, release, {
+    return run(l, autoPort, release, {
       nonce: isNonce(process.env.NOTA_BENE_HANDOVER_NONCE) ? process.env.NOTA_BENE_HANDOVER_NONCE : undefined,
       updatedFrom: from && RELEASE.test(from) ? from : undefined,
     });
   }
-  return outer(o, autoPort, release);
+  return outer(l, autoPort, release);
 }
 
 /**
@@ -1305,12 +1436,16 @@ async function launch(o, argv, buildOutput, release) {
  * runs as a child (NOTA_BENE_INNER), stdio inherited, signals passed on, its exit code passed through. Every run keeps the
  * port and the launch nonce; after the first one the server continues its session and the browser is not opened again.
  * A handed-over version that fails (see the top of the file) is rolled back and not tried again by this outer part.
+ * @param {Launch} o
+ * @param {boolean} autoPort
+ * @param {() => void} release
  */
 async function outer(o, autoPort, release) {
   const own = packageVersion();
   let stopping = false;
+  /** @type {ChildProcess | null} */
   let inner = null;
-  const onSignal = (sig) => {
+  const onSignal = (/** @type {NodeJS.Signals} */ sig) => {
     stopping = true;
     if (inner) stopChild(inner, sig); // in its own process group, so a terminal's Ctrl-C reaches it only from here; in-process, supervise has its own
   };
@@ -1321,12 +1456,16 @@ async function outer(o, autoPort, release) {
     release();
   };
   let nonce = newNonce();
+  /** @type {string | undefined} */
   let from; // the version the server was just updated from (NOTA_BENE_UPDATED_FROM)
   let previous = own; // what the server ran before the next handover: a rollback goes back to it
   let retried = false;
+  /** @type {Set<string>} */
   const refused = new Set(); // rolled back: never handed over to again by this outer part
   let handingOver = true; // false once a loop or a refused release stopped it: the own version runs, its server may not exit 77
+  /** @type {number[]} */
   const handovers = [];
+  /** @type {Set<number | undefined>} */
   const innerPids = new Set();
   try {
     for (;;) {
@@ -1337,16 +1476,18 @@ async function outer(o, autoPort, release) {
       let code;
       let ran = own;
       if (target === null) {
+        /** @type {Partial<RunState>} */
         const state = { nonce, updatedFrom: from, handover: handingOver };
         code = await run(opts, up ? false : autoPort, registered, state);
         nonce = state.nonce ?? nonce;
-        o.port = state.port; // a first start may have moved on a lost port race
+        o.port = /** @type {number} */ (state.port); // a first start may have moved on a lost port race
         const w = entryOf(o.port);
         if (code === HANDOVER && w?.launcherPid === process.pid && fs.existsSync(w.root)) o.dir = w.root;
       } else {
         ran = target;
         // the inner launcher's own argv: no folder is its home page
         const args = [...serverArgs({ ...opts, agent: o.agent ?? 'claude' }, o.port, false).filter((a) => a !== '--home'), ...(opts.open ? [] : ['--no-open'])];
+        /** @type {NodeJS.ProcessEnv} */
         const env = { ...process.env, NOTA_BENE_INNER: '1', NOTA_BENE_HANDOVER_NONCE: nonce };
         delete env.NOTA_BENE_LOCKED; // the inner launcher watches us as its parent
         delete env.NOTA_BENE_AUTOPORT;
@@ -1358,12 +1499,14 @@ async function outer(o, autoPort, release) {
         const c = spawn(process.execPath, [launcherOf(target), ...args], { env, stdio: ['inherit', 'inherit', 'inherit', 'ipc'], detached: true, ...HIDDEN });
         inner = c;
         innerPids.add(c.pid);
+        /** @type {Promise<{ code: number | null, signal: NodeJS.Signals | null, error?: Error }>} */
         const exited = new Promise((resolve) => {
           c.on('exit', (code, signal) => resolve({ code, signal }));
           c.on('error', (e) => resolve({ code: null, signal: null, error: e }));
         });
         let done = false;
         void exited.then(() => (done = true));
+        /** @type {string | null} */
         let failed = null;
         let answered = false;
         while (!done && !stopping) {
@@ -1378,7 +1521,7 @@ async function outer(o, autoPort, release) {
         else if (!done && !stopping) {
           failed = `no answer on /info within ${HANDOVER_INFO_MS / 1000} s`;
           stopChild(c, 'SIGTERM');
-          if (!(await Promise.race([exited, sleep(5000).then(() => null)]))) killTree(c.pid, 'SIGKILL');
+          if (!(await Promise.race([exited, sleep(5000).then(() => null)]))) killTree(/** @type {number} */ (c.pid), 'SIGKILL');
         }
         const r = await exited;
         inner = null;
@@ -1402,7 +1545,7 @@ async function outer(o, autoPort, release) {
         if (failed) {
           // whatever of its group is left (a hung server). Windows: the leader is gone and its pid may be reused; the
           // server stops by itself once the dead launcher's IPC channel closed
-          if (!WIN) killTree(c.pid, 'SIGKILL');
+          if (!WIN) killTree(/** @type {number} */ (c.pid), 'SIGKILL');
           await portFreed(o.port, () => stopping);
           rollBack(target, previous, failed);
           refused.add(target);
@@ -1411,7 +1554,7 @@ async function outer(o, autoPort, release) {
           delete process.env.NOTA_BENE_TEST_CRASH;
           continue; // on the previous version, same port and nonce
         }
-        code = r.code ?? 128 + (os.constants.signals[r.signal] ?? 0);
+        code = r.code ?? 128 + (os.constants.signals[/** @type {NodeJS.Signals} */ (r.signal)] ?? 0);
         if (code === HANDOVER) {
           // the inner launcher kept its entry: the server's port and folder now; keep the port reserved by us for the gap
           const hit = Object.entries(readServers()).find(([, w]) => w.launcherPid === c.pid);
@@ -1455,13 +1598,23 @@ async function outer(o, autoPort, release) {
   }
 }
 
-/** Waits (bounded, and no longer once `stop()` says so) until a killed server's port is free again, so the next run does not fail to listen on it. */
+/**
+ * Waits (bounded, and no longer once `stop()` says so) until a killed server's port is free again, so the next run does not fail to listen on it.
+ * @param {number} port
+ * @param {() => boolean} [stop]
+ * @param {number} [ms]
+ */
 async function portFreed(port, stop = () => false, ms = 5000) {
   const end = Date.now() + ms;
   while (Date.now() < end && !stop() && !(await portFree(port))) await sleep(100);
 }
 
-/** `current` goes back to the version that ran before (only while it still names the failed one); the window says why. */
+/**
+ * `current` goes back to the version that ran before (only while it still names the failed one); the window says why.
+ * @param {string} failedVersion
+ * @param {string} back
+ * @param {string} reason
+ */
 function rollBack(failedVersion, back, reason) {
   say(`${failedVersion} did not come up (${reason}) — rolled back to ${back}`);
   try {
