@@ -19,7 +19,6 @@ import { AGENT_ID, agentContext, serverStateDir, stateBaseDir } from './state.ts
 import { ProfileStore, agentEnv, type ProfileId } from './profiles.ts';
 import { parseProvider, type AgentProvider } from './agent/provider.ts';
 import { pidAlive, realpathNative, samePath } from './platform.ts';
-import { packageVersion } from './version.ts';
 
 const USAGE =
   'Usage: node server/src/main.ts [dir | --home] [--agent claude|codex|omp] [--port N] [--resume ID [--fork]] [--new] [--continue] [--fake script.json] [--id AGENT_ID] [--allow-origin URL]';
@@ -207,9 +206,8 @@ async function main(): Promise<void> {
       ...(nonce ? { nonce } : {}),
       ...(pluginVersion ? { pluginVersion } : {}),
       audit: {},
-      // only a launcher's window is in the registry the connector serves: one outside it (npm run dev, a test server) would
-      // start a connector that finds no window and exits within a minute, again and again
-      ...(process.env.NOTA_BENE_SUPERVISED === '1' ? { remote: remoteKeeper(), keep: { launcherPid: Number(process.env.NOTA_BENE_LAUNCHER_PID) } } : {}),
+      // remote access is a launcher's server's: one outside it (npm run dev, a test server) must not take it over
+      ...(process.env.NOTA_BENE_SUPERVISED === '1' ? { remote: new RemoteKeeper(), keep: { launcherPid: Number(process.env.NOTA_BENE_LAUNCHER_PID) } } : {}),
     });
   } catch (e) {
     if ((e as NodeJS.ErrnoException).syscall !== 'listen') throw e;
@@ -262,14 +260,6 @@ export function watchLauncher(launcherPid: string | undefined, stop: () => void,
 }
 
 const self = fileURLToPath(import.meta.url);
-
-/** The window's remote-access keeper: it starts the package's own launcher (`bin/nota-bene.mjs remote --managed`), here and in
- * the package bundle alike two folders above this file, and tells the connector the package version. */
-function remoteKeeper(): RemoteKeeper {
-  const repo = fileURLToPath(new URL('../..', import.meta.url));
-  const version = packageVersion(); // none: a connector of another one is then not replaced
-  return new RemoteKeeper({ entry: path.join(repo, 'bin', 'nota-bene.mjs'), ...(version ? { version } : {}) });
-}
 if (process.argv[1] && samePath(realpathNative(process.argv[1]), realpathNative(self))) {
 
   // TEST-ONLY: bin/nota-bene.test.ts injects exit loops with it: exit with this code (1 = crash, 75 = restart) before

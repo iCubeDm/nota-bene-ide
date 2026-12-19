@@ -30,6 +30,7 @@ import { updater } from './updater.ts';
 import { runtimeDir } from './runtime.ts';
 import { hostClient } from './dictation/hostClient.ts';
 import type { PairOutcome, RemoteKeeper } from './remote/keeper.ts';
+import { remoteRoutes } from './remote/routes.ts';
 import { CHALLENGE_RE, accessToken, authenticated, isNonce, loginCredential, loginRoute, newNonce, proofFor } from './auth.ts';
 
 // Process-wide handlers are registered once.
@@ -390,6 +391,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       extra: {
         // the switcher's, the starter's: the home page lists the projects and opens them (issue 639)
         ...projectRoutes({ hub: homeHub, port: () => s.port(), self: s.self, profiles, ...(o.remote ? { computers: () => o.remote!.computers() } : {}) }),
+        ...remoteRoutes({ hub: homeHub, keeper: o.remote }), // `nota-bene remote` (remote/cli.ts)
         ...s.profileRoutes(homeHub),
         '/control/': controlRoute({
           hub: homeHub,
@@ -468,7 +470,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       keeper.on('state', remoteState);
       keeper.on('pair', remotePair);
       keeper.on('warn', remoteWarn);
-      keeper.start();
+      keeper.start(port);
     }
 
     close = () => (closing ??= (async () => {
@@ -478,7 +480,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       restart.stop();
       hostClient.close(); // the Whisper host drops this server's jobs
       if (keeper) {
-        keeper.stop(); // the connector goes on for the other windows
+        keeper.stop(); // before the port closes: another server takes remote access over
         keeper.off('state', remoteState);
         keeper.off('pair', remotePair);
         keeper.off('warn', remoteWarn);

@@ -3,16 +3,18 @@ import { useT, useAppDispatch, useAppSelector, openView, remotePage } from '@/sd
 import { DropdownMenuItem, MENU_ROW, ICONS, Svg } from '@/sdk/ui';
 import { indicator, selectRemote, type Indicator } from './slice.ts';
 
-const DOT: Record<Indicator, string> = { off: '', connecting: 'bg-warn', online: 'bg-success', trouble: 'bg-destructive' };
-export const TONE: Record<Indicator, string> = { off: 'text-muted-foreground', connecting: 'text-warn', online: 'text-success', trouble: 'text-destructive' };
-export const WORD = { off: 'remoteStateOff', connecting: 'remoteStateConnecting', online: 'remoteStateOnline', trouble: 'remoteStateTrouble' } as const satisfies Record<Indicator, string>;
+const DOT: Record<Indicator, string> = { off: '', connecting: 'bg-warn', online: 'bg-success', trouble: 'bg-destructive', elsewhere: '' };
+export const TONE: Record<Indicator, string> = { off: 'text-muted-foreground', connecting: 'text-warn', online: 'text-success', trouble: 'text-destructive', elsewhere: 'text-muted-foreground' };
+export const WORD = {
+  off: 'remoteStateOff', connecting: 'remoteStateConnecting', online: 'remoteStateOnline', trouble: 'remoteStateTrouble', elsewhere: 'remoteStateElsewhere',
+} as const satisfies Record<Indicator, string>;
 
 /** Why access is not working, in the person's terms: the relay's two refusals an access key explains, else its own words. */
 export function troubleWhy(s: RemoteState | null, t: ReturnType<typeof useT>): string {
   const code = s?.lastError?.code;
   if (code === 4402) return t('remoteNeedsKey');
   if (code === 4405) return t('remoteKeyLimit');
-  return s?.lastError?.message ?? t('remoteNotStarted');
+  return s?.lastError?.message ?? s?.startError ?? '';
 }
 
 /**
@@ -31,7 +33,7 @@ export function RemoteMenuRow() {
       <Svg size={15}>{ICONS.remote}</Svg>
       <span className="flex-1">{t('remoteMenu')}</span>
       <span className={`flex items-center gap-1.5 ${TONE[ind]}`}>
-        {ind !== 'off' && <span className={`size-1.5 rounded-full ${DOT[ind]}`} />}
+        {DOT[ind] && <span className={`size-1.5 rounded-full ${DOT[ind]}`} />}
         {t(WORD[ind])}
         {ind === 'online' && phones > 0 && <span data-phones className="tabular-nums">· {phones}</span>}
       </span>
@@ -43,6 +45,6 @@ export function RemoteMenuRow() {
 export function RemoteDot() {
   const { supported, state } = useAppSelector(selectRemote);
   const ind = indicator(state);
-  if (!supported || ind === 'off' || remotePage()) return null;
+  if (!supported || ind === 'off' || ind === 'elsewhere' || remotePage()) return null;
   return <span id="settingsDot" data-state={ind} className={`pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full ${DOT[ind]}`} />;
 }
