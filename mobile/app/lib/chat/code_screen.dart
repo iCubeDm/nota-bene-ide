@@ -10,7 +10,7 @@ import 'package:nb_protocol/nb_protocol.dart' show AnchorSourceFile, TextAnchor;
 
 import '../comments/anchor.dart';
 import '../comments/chat_anchor.dart';
-import '../comments/comment_sheet.dart';
+import '../comments/comment_strip.dart';
 import '../l10n/app_localizations.dart';
 import '../theme.dart';
 import '../ui/nb_icon.dart';
@@ -170,19 +170,13 @@ class _CodeScreenState extends State<CodeScreen> {
       );
       return;
     }
-    final res = await showCommentSheet(
-      context,
-      quote: r.text.substring(at.start, at.end),
-      tab: tab,
+    final a = makeAnchor(
+      AnchorSourceFile(path: path),
+      r.text,
+      at.start,
+      at.end,
     );
-    if (res is! SheetSave) return;
-    tab.comments.add(
-      makeAnchor(AnchorSourceFile(path: path), r.text, at.start, at.end),
-      res.text,
-      res.label,
-      voice: res.voice,
-      images: res.imageIds,
-    );
+    await commentOn(context, tab, a, a.quote);
   }
 
   Future<void> _comment() async {
@@ -210,19 +204,8 @@ class _CodeScreenState extends State<CodeScreen> {
       );
       return;
     }
-    final res = await showCommentSheet(
-      context,
-      quote: r.text.substring(at.start, at.end),
-      tab: tab,
-    );
-    if (res is! SheetSave) return;
-    tab.comments.add(
-      makeAnchor(source, r.text, at.start, at.end),
-      res.text,
-      res.label,
-      voice: res.voice,
-      images: res.imageIds,
-    );
+    final a = makeAnchor(source, r.text, at.start, at.end);
+    await commentOn(context, tab, a, a.quote);
   }
 
   /// The lines, built as they scroll.
