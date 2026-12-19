@@ -17,7 +17,6 @@ vi.mock('./agent/acp/rpc.ts', async (real) => ({ ...await real<object>(), AcpRpc
 
 const { backendFactory } = await import('./main.ts');
 const { MAIN, ProfileMissingError, ProfileStore, profileDirs } = await import('./profiles.ts');
-const { defaultProjectsDir } = await import('./sessions.ts');
 
 const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'nb-profile-agents-')));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -37,15 +36,14 @@ describe('issue 776: agents run with their folder\'s profile', () => {
   it("backends builds a Claude agent with the profile's CLAUDE_CONFIG_DIR", () => {
     const { base, project, store, dirs } = setup('claude');
     const backends = backendFactory(store, base);
-    expect(backends('claude', project).projectsDir).toBe(path.join(dirs.claude, 'projects'));
-    // what its `! cmd` runs and idle check read too
+    // what its sessions, its `! cmd` runs and its idle check read
     expect(backends('claude', project).env).toEqual({ CLAUDE_CONFIG_DIR: dirs.claude });
     expect(fs.statSync(dirs.claude).isDirectory()).toBe(true);
     // a folder in main runs in the server's own folders
     const other = path.join(base, 'personal');
     fs.mkdirSync(other);
     expect(store.profileOf(other)).toBe(MAIN);
-    expect(backends('claude', other).projectsDir).toBe(defaultProjectsDir());
+    expect(backends('claude', other).env).toEqual({});
   });
 
   it('codex gets CODEX_HOME, omp its folder variable, both on top of the server\'s environment', async () => {

@@ -165,14 +165,11 @@ export function compactOrder(o: {
     },
     moved: () => { if (!empty()) save(); }, // save() writes under the new id and removes the old file
     forget(id) {
-      if (!ID.test(id)) return;
-      if (id === written) {
-        rec = { compact: false, held: [] };
-        written = null;
-        arm();
-        o.changed();
-      }
-      try { fs.rmSync(file(id), { force: true }); } catch (e) { o.report(e); }
+      if (id !== written) return;
+      rec = { compact: false, held: [] };
+      written = null;
+      arm();
+      o.changed();
     },
     check,
     stop() {

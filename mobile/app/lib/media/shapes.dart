@@ -6,9 +6,6 @@ import 'dart:ui';
 
 import 'package:nb_protocol/nb_protocol.dart';
 
-/// the most values (x and y each count) a pen stroke may carry (`PEN_MAX_VALUES`)
-const penMaxValues = 20000;
-
 /// The desktop's colours, in its toolbar's order.
 const markColors = [
   MarkColor.v_ff3b30,

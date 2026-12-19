@@ -20,18 +20,10 @@ import 'bubbles.dart' show FeedItemView;
 import 'feed.dart';
 import 'window_tab.dart';
 
-/// The labels the bar shows before "⌄" (SelectionButton.tsx BAR), in the order of all of them. The paragraph bubble
-/// shows the same.
-const _bar = {
-  QuickLabelId.looksGood,
-  QuickLabelId.fire,
-  QuickLabelId.clarify,
-  QuickLabelId.verify,
-  QuickLabelId.outOfScope,
-};
+/// The labels the bar shows before "⌄", in the order of all of them. The paragraph bubble shows the same.
 List<QuickLabel> get barLabels => [
   for (final l in quickLabels)
-    if (_bar.contains(l.id)) l,
+    if (l.bar) l,
 ];
 const _chip = 44.0;
 const _row = 48.0;
@@ -187,12 +179,7 @@ class _MenuState extends State<_Menu> {
         ),
       ),
     );
-    final shown = _all
-        ? quickLabels
-        : [
-            for (final l in quickLabels)
-              if (_bar.contains(l.id)) l,
-          ];
+    final shown = _all ? quickLabels : barLabels;
     return _Panel(
       color: c.popover,
       border: c.border,

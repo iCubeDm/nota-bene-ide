@@ -31,6 +31,11 @@ export class HistoryArchive {
     this.report = o.report ?? ((e) => console.error('[archive]', e));
   }
 
+  /** A deleted session: its report-once mark goes (its file is sessionData.ts's). */
+  forget(sessionId: string): void {
+    this.reported.delete(sessionId);
+  }
+
   /** Appends one segment; returns its number, or 0 when nothing was left to store (no line is written). */
   append(sessionId: string, events: ServerEvent[]): number {
     return this.appendPages(sessionId, [events]);

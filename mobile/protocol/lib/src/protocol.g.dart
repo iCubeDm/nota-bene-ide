@@ -3,6 +3,63 @@
 
 const int protocolVersion = 46;
 
+/// `COMMENT_OPS_MAX`
+const int commentOpsMax = 50;
+
+/// `CUT_ID_MAX`
+const int cutIdMax = 200;
+
+/// `CUT_NAME_MAX`
+const int cutNameMax = 300;
+
+/// `CUT_SRC_MAX`
+const int cutSrcMax = 4096;
+
+/// `DRAFT_MAX`
+const int draftMax = 262144;
+
+/// `FINISHED_CAP`
+const int finishedCap = 20;
+
+/// `MARK_MAX_BYTES`
+const int markMaxBytes = 26214400;
+
+/// `PAGE_LIST_MAX`
+const int pageListMax = 12;
+
+/// `PAGE_SELECTOR_MAX`
+const int pageSelectorMax = 2000;
+
+/// `PAGE_TEXT_MAX`
+const int pageTextMax = 300;
+
+/// `PEN_MAX_VALUES`
+const int penMaxValues = 20000;
+
+/// `POLYGON_MAX_POINTS`
+const int polygonMaxPoints = 500;
+
+/// `PROMPT_MAX`
+const int promptMax = 32000;
+
+/// `SHELL_CMD_MAX`
+const int shellCmdMax = 32000;
+
+/// `SHELL_OUTPUT_CAP`
+const int shellOutputCap = 64000;
+
+/// `VOICE_BARS`
+const int voiceBars = 48;
+
+/// `VOICE_CLIP_TEXT_MAX`
+const int voiceClipTextMax = 20000;
+
+/// `VOICE_MAX_CLIPS`
+const int voiceMaxClips = 10;
+
+/// `VOICE_MAX_MS`
+const int voiceMaxMs = 602000;
+
 enum Feature {
   activity(1),
   modeAck(2),

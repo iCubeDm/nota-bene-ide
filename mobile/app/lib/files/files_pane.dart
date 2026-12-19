@@ -140,7 +140,7 @@ class _PaneHomeState extends State<_PaneHome> {
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
                 child: FolderTabs(
                   labels: [
-                    t.tabFiles,
+                    webString(WebKey.files, lang),
                     webString(WebKey.vcsChanges, lang),
                     t.tabLog,
                   ],

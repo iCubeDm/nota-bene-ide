@@ -37,6 +37,7 @@ export function codexBackend(options: {
     async close() { for (const s of sessions) s.close(); await Promise.all([...sessions].map((s) => s.rpc.closed)); await metadata?.close(); },
     async account() { const r = record(await rpc().request('account/read', {})); return { signedIn: !!r.account || r.requiresOpenaiAuth === false, required: r.requiresOpenaiAuth === true }; },
     async login() { const r = record(await rpc().request('account/login/start', { type: 'chatgpt' })); const url = string(r.authUrl); if (!/^https:\/\//.test(url)) throw new Error('Codex did not return a sign-in URL'); return { url }; },
+    resumable: async () => true,
     async listSessions() {
       const out: SessionListEntry[] = []; let cursor: string | undefined; const seen = new Set<string>();
       do {
