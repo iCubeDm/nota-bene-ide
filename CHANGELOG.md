@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A comment on a Codex action opens it after a subagent's card.** Clicking a comment's quote on an action that came after a Codex subagent's card left that action folded inside its "N actions" line.
 - **A tag named like a branch no longer hides the branch in Changes.** With a tag `main` beside the branch `main`, Changes called the branch `heads/main` and lost the base of every branch made from it. The header's branch list also marks a new file as `✗` now, as the header does, when the repository's config hides new files from `git status`.
 - **Codex: /clear offers to archive the cleared session.** The *new conversation* line offers **Archive previous session** after a `/clear` with Claude and omp; with Codex it never did. The server needs a restart.
 - **A deleted session and a removed project leave nothing behind.** A deleted session kept its read mark. A profile deleted with **Remove from the list** kept its sessions' prompts, drafts and pending compactions, and its folders still remembered their last session. All of it goes with the session now; a removed project's files go to `trash/`.
