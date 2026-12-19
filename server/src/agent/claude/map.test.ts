@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { AgentEvent } from '@nota-bene/shared';
-import { isWire, mapSdk } from './map.ts';
+import { isWire } from '../events.ts';
+import { mapSdk } from './map.ts';
 
 const f = (m: object) => m as unknown as SDKMessage;
 const map = (m: object): AgentEvent[] => mapSdk(f(m));
