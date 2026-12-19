@@ -12,6 +12,7 @@ import 'store/project_icons.dart';
 import 'hosts/hosts_screen.dart';
 import 'hosts/rename_host.dart';
 import 'l10n/app_localizations.dart';
+import 'comments/strings.g.dart';
 import 'notify/visible.dart';
 import 'store/hosts.dart';
 import 'store/unread.dart';
@@ -179,7 +180,7 @@ class _HomeState extends State<Home> {
             ),
           if (widget.onSettings != null)
             IconButton(
-              tooltip: t.settings,
+              tooltip: webString(WebKey.settings, t.localeName),
               icon: const Icon(Icons.settings_outlined),
               onPressed: widget.onSettings,
             ),

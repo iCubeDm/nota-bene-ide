@@ -9,6 +9,7 @@ import 'package:nb_protocol/nb_protocol.dart' show ImageRef;
 import '../chat/attach_sheet.dart';
 import '../chat/window_tab.dart';
 import '../l10n/app_localizations.dart';
+import '../comments/strings.g.dart';
 import '../theme.dart';
 import '../ui/nb_icon.dart';
 import 'attach.dart';
@@ -217,7 +218,7 @@ class ThumbStrip extends StatelessWidget {
                     top: -4,
                     right: -4,
                     child: IconButton(
-                      tooltip: t.attachRemove,
+                      tooltip: webString(WebKey.remove, t.localeName),
                       visualDensity: VisualDensity.compact,
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints.tightFor(

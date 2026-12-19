@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../comments/strings.g.dart';
 import 'agent_connection.dart' show AgentConnection;
 import '../media/fetch.dart';
 import '../theme.dart';
@@ -250,7 +251,9 @@ class _AudioClipState extends State<AudioClip> {
             mainAxisSize: MainAxisSize.min,
             children: [
               IconButton(
-                tooltip: playing ? t.voicePause : t.voicePlay,
+                tooltip: playing
+                    ? webString(WebKey.voicePause, t.localeName)
+                    : webString(WebKey.voicePlay, t.localeName),
                 onPressed: id == null ? null : toggle,
                 style: IconButton.styleFrom(
                   fixedSize: const Size.square(40),

@@ -64,40 +64,31 @@ describe('launch options', () => {
   });
 
   describe('launchTarget', () => {
-    const projects = fs.mkdtempSync(path.join(os.tmpdir(), 'nb-main-projects-'));
-    fs.mkdirSync(path.join(projects, 'p1'));
-    fs.writeFileSync(path.join(projects, 'p1', 'saved-id.jsonl'), '{}\n');
-    afterAll(() => fs.rmSync(projects, { recursive: true, force: true }));
     const args = (extra: string[] = []) => parseArgs(extra, cwd);
+    const kept = { resumable: async (id: string) => id === 'saved-id' };
 
-    it('default resumes the saved session when its transcript exists', () => {
+    it('default resumes the saved session while its agent can', async () => {
       saveSession(serverStateDir(), cwd, 'saved-id');
-      expect(launchTarget(args(), serverStateDir(), projects)).toEqual({ resume: 'saved-id' });
-      expect(launchTarget(args(['--continue']), serverStateDir(), projects)).toEqual({ resume: 'saved-id' });
+      expect(await launchTarget(args(), serverStateDir(), kept)).toEqual({ resume: 'saved-id' });
+      expect(await launchTarget(args(['--continue']), serverStateDir(), kept)).toEqual({ resume: 'saved-id' });
     });
 
-    it('default starts new when the transcript is gone, or nothing is saved', () => {
+    it('default starts new when the session is gone, or nothing is saved', async () => {
       saveSession(serverStateDir(), cwd, 'gone-id');
-      expect(launchTarget(args(), serverStateDir(), projects)).toEqual({});
+      expect(await launchTarget(args(), serverStateDir(), kept)).toEqual({});
       saveSession(serverStateDir(), cwd, null);
-      expect(launchTarget(args(), serverStateDir(), projects)).toEqual({});
+      expect(await launchTarget(args(), serverStateDir(), kept)).toEqual({});
     });
 
-    it('a native provider (Codex, omp) resumes its saved session with no Claude transcript to check', () => {
-      saveSession(serverStateDir(), cwd, 'gone-id');
-      expect(launchTarget({ ...args(), native: true }, serverStateDir(), projects)).toEqual({ resume: 'gone-id' });
-      expect(launchTarget({ ...args(['--new']), native: true }, serverStateDir(), projects)).toEqual({});
-    });
-
-    it('--new ignores the saved session', () => {
+    it('--new ignores the saved session', async () => {
       saveSession(serverStateDir(), cwd, 'saved-id');
-      expect(launchTarget(args(['--new']), serverStateDir(), projects)).toEqual({});
+      expect(await launchTarget(args(['--new']), serverStateDir(), kept)).toEqual({});
     });
 
-    it('--resume wins over the saved session, and --fork rides along', () => {
+    it('--resume wins over the saved session, and --fork rides along', async () => {
       saveSession(serverStateDir(), cwd, 'saved-id');
-      expect(launchTarget(args(['--resume', 'other']), serverStateDir(), projects)).toEqual({ resume: 'other' });
-      expect(launchTarget(args(['--resume', 'other', '--fork']), serverStateDir(), projects)).toEqual({ resume: 'other', fork: true });
+      expect(await launchTarget(args(['--resume', 'other']), serverStateDir(), kept)).toEqual({ resume: 'other' });
+      expect(await launchTarget(args(['--resume', 'other', '--fork']), serverStateDir(), kept)).toEqual({ resume: 'other', fork: true });
     });
   });
 });
