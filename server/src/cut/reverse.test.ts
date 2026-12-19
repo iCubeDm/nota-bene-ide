@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { findFfmpeg } from './ffmpeg.ts';
-import { CutReverse, ReverseError } from './reverse.ts';
+import { CutError, findFfmpeg } from './ffmpeg.ts';
+import { CutReverse } from './reverse.ts';
 
 let root: string;
 const made: CutReverse[] = [];
@@ -22,7 +22,7 @@ const refused = async (p: Promise<unknown>) => {
   try {
     await p;
   } catch (e) {
-    if (e instanceof ReverseError) return [e.status, e.code];
+    if (e instanceof CutError) return [e.status, e.code];
     throw e;
   }
   throw new Error('not refused');

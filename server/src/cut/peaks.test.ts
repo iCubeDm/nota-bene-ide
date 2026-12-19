@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CUT_PEAKS_RATE } from '@nota-bene/shared/cut';
-import { findFfmpeg } from './ffmpeg.ts';
-import { CutPeaks, PeaksError, peakSink } from './peaks.ts';
+import { CutError, findFfmpeg } from './ffmpeg.ts';
+import { CutPeaks, peakSink } from './peaks.ts';
 
 let root: string;
 const made: CutPeaks[] = [];
@@ -23,7 +23,7 @@ const refused = async (p: Promise<unknown>) => {
   try {
     await p;
   } catch (e) {
-    if (e instanceof PeaksError) return [e.status, e.code];
+    if (e instanceof CutError) return [e.status, e.code];
     throw e;
   }
   throw new Error('not refused');

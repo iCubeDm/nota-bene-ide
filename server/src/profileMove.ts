@@ -9,9 +9,8 @@ import { renameRetry, samePath } from './platform.ts';
 import { mainFolders, type MainFolders } from './profileCopy.ts';
 import { profileDirs, type ProfileId } from './profiles.ts';
 import { forgetRecent } from './recent.ts';
-import { forgetSeen } from './seen.ts';
+import { forgetSessions } from './sessionData.ts';
 import { stateBaseDir } from './state.ts';
-import { moveToTrash } from './system.ts';
 import { claudeSource, importUsage } from './usage/importer.ts';
 import { usageDir, UsageStore } from './usage/store.ts';
 
@@ -293,21 +292,15 @@ export function sessionsOf(root: string, id: ProfileId, o: Where = {}): { claude
 }
 
 /**
- * A removed project (a profile deleted with its projects): Nota Bene's records of its sessions go to the trash (compaction
- * archives, comments), their seen marks are dropped, and the folder leaves Recent. The recordings are content-addressed
- * attachments every session shares: Clean trashes them once no comment refers to them. Answers what could not be moved.
+ * A removed project (a profile deleted with its projects): Nota Bene's records of its sessions go to the trash, the lists
+ * forget them (sessionData.ts), and the folder leaves Recent. The recordings are content-addressed attachments every
+ * session shares: Clean trashes them once no comment refers to them. Answers what could not go.
  */
 export function forgetProject(root: string, sessions: { claude: string[]; codex: string[] }, base: string = stateBaseDir(), now = Date.now()): string[] {
   const errors: string[] = [];
   for (const provider of ['claude', 'codex'] as const) {
     const dir = providerStateDir(base, provider);
-    const ids = sessions[provider].filter((id) => SAFE_SESSION_ID.test(id));
-    if (!ids.length || !fs.existsSync(dir)) continue;
-    const trash = (kind: 'history' | 'comments', names: string[]) =>
-      errors.push(...moveToTrash(dir, kind, names.filter((n) => fs.existsSync(path.join(dir, kind, n))), now).errors);
-    trash('history', ids.map((id) => `${id}.jsonl`));
-    trash('comments', ids.flatMap((id) => [`${id}.json`, `${id}.v2.json`]));
-    forgetSeen(ids, dir);
+    if (sessions[provider].length && fs.existsSync(dir)) errors.push(...forgetSessions(dir, sessions[provider], now));
   }
   forgetRecent(base, root);
   return errors;

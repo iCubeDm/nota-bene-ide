@@ -11,6 +11,7 @@ import 'hosts/host_link.dart';
 import 'hosts/hosts_screen.dart';
 import 'hosts/link_life.dart';
 import 'l10n/app_localizations.dart';
+import 'comments/strings.g.dart';
 import 'l10n/locale.dart';
 import 'lock/lock.dart';
 import 'notify/background.dart';
@@ -148,7 +149,7 @@ class _AppRootState extends State<AppRoot> {
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: Text(t.notifyAskAllow),
+            child: Text(webString(WebKey.allow, t.localeName)),
           ),
         ],
       ),

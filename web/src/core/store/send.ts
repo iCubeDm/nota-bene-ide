@@ -53,7 +53,7 @@ export const send = (text = '', o: SendOptions = {}): AppThunk<SendResult> => (d
   };
   for (const p of registry.sendParts) {
     if (o.parts && !o.parts.includes(p.id)) continue;
-    const r = p.take(st, d, { voice: !!o.voice, registry });
+    const r = p.take(st, d, { voice: o.voice, registry });
     if (typeof r === 'string') return release(r);
     if (r) taken.push(r);
   }
@@ -110,7 +110,7 @@ export const sendListener = (start: StartListening, sent: SentParts): void => {
       if (ev.kind === 'send-refused') {
         const parts = sent.get(ev.id);
         sent.delete(ev.id);
-        for (const p of parts ?? []) p.released?.();
+        for (const p of parts ?? []) p.released?.(ev.reason);
       } else if (ev.kind === 'user' || ev.kind === 'send-held') sent.delete(ev.id);
       else if (ev.kind === 'replay') sent.clear();
     },

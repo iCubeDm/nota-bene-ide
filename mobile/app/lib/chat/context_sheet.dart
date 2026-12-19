@@ -113,7 +113,8 @@ class ContextSheet extends StatelessWidget {
                 gap,
                 Text(t.limitsTitle, style: label),
                 const SizedBox(height: 8),
-                if (five != null) LimitRow(t.limit5h, five, lang),
+                if (five != null)
+                  LimitRow(usageString(UsageKey.usageH5, lang), five, lang),
                 if (five != null && week != null) const SizedBox(height: 10),
                 if (week != null) LimitRow(t.limitWeek, week, lang),
               ],
@@ -193,7 +194,7 @@ class ContextSheet extends StatelessWidget {
                     Expanded(
                       child: SheetTile(
                         NbGlyph.clear,
-                        t.tileClear,
+                        webString(WebKey.clearBtn, lang),
                         tooltip: webString(WebKey.clearTip, lang),
                         enabled:
                             open &&
@@ -230,7 +231,6 @@ class ContextSheet extends StatelessWidget {
   );
 
   Future<void> _clear(BuildContext context) async {
-    final t = AppLocalizations.of(context);
     final lang = Localizations.localeOf(context).languageCode;
     final messenger = ScaffoldMessenger.maybeOf(outer);
     final ok = await showDialog<bool>(
@@ -241,7 +241,7 @@ class ContextSheet extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
-            child: Text(t.cancel),
+            child: Text(webString(WebKey.cancel, lang)),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(c, true),

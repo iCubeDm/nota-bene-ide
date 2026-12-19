@@ -43,6 +43,11 @@ export const WEB_KEYS: readonly string[] = [
   'agentSignInClaude', 'agentSignInTip', 'agentSignInCode', 'agentSignInSend',
   // a turn the server's stop cut off: the line under the resumed notice, its Continue and what Continue sends
   'turnCut', 'turnCutContinue', 'turnCutMessage',
+  // words the phone says where the desktop says them
+  'cancel', 'save', 'send', 'remove', 'del', 'settings', 'justNow', 'connecting', 'files', 'chat', 'comments',
+  'themesDark', 'themesLight', 'remoteHostFp', 'remoteForget', 'modelTip', 'markUp', 'sourceView', 'commentChangedElsewhere',
+  'allow', 'deny', 'allowSession', 'allowTurn', 'allowAlways', 'sendAnswers', 'codexPermissions', 'nativeMcpRequest',
+  'answerSent', 'profAskNew', 'voicePlay', 'voicePause', 'voiceTranscribing', 'voiceOff', 'voiceEmpty', 'voiceFailed',
 ];
 /**
  * Web strings that count (`nComments(n)`): kept as the forms of 1, 2 and 5 with the number as `{0}`, which
@@ -79,6 +84,8 @@ const TEMPLATE_KEYS: Record<string, ('n' | 'list')[]> = {
   vcsBigDiff: ['n'], vcsAgainst: ['n'], vcsOnlyUncommitted: ['n'], vcsLogCut: ['n'],
   // the background tasks (issue 573): a swarm's count, tokens, a workflow's name, a shell's and a subagent's reads
   taskGroupDone: ['n', 'n'], taskTokens: ['n'], taskWorkflow: ['n'], shellEarlier: ['n'], shellFailed: ['n'], shellStale: ['n'], agentFailed: ['n'],
+  // the /nb question about a conversation of another profile (MoveSessionAsk.ts)
+  profAskFrom: ['n'], profMoveTo: ['n'], profAskCopy: ['n'],
 };
 /**
  * The forms of the source names that drop a part when it is empty (a tool with no argument, a subagent with no name),
