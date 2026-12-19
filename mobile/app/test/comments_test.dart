@@ -105,6 +105,45 @@ void main() {
     });
   });
 
+  group('a mark on an attached image, made on the desktop', () {
+    final data =
+        jsonDecode(
+              File('test/fixtures/batch/attachment.json').readAsStringSync(),
+            )
+            as Map<String, Object?>;
+    final own = (data['composerImages'] as List).cast<String>();
+    Comment of(String k) => Comment.fromJson(
+      ((data['comments'] as Map)[k] as Map).cast<String, Object?>(),
+    );
+    test('is named as the desktop names it: its image and its size', () {
+      final mark = (data['cases'] as List).first as Map;
+      for (final e in (mark['out'] as Map).entries) {
+        final where = whereOf(of('mark'), Feed(), e.key as String, own: own);
+        expect((e.value as Map)['text'], contains('1. [$where]\n'));
+      }
+      expect(whereOf(of('mark'), Feed(), 'en', own: own), 'image 2 · 1200×800');
+    });
+    test('one whose image left the composer has no place', () {
+      expect(whereOf(of('gone'), Feed(), 'en', own: own), '');
+    });
+    test('its quote is the number of its shapes', () {
+      expect(quoteOf(of('mark'), 'en'), '1 shape');
+      expect(quoteOf(of('pasted'), 'ru'), 'фигур: 2');
+    });
+    test('an edit keeps its marked picture: the pasted ones follow it', () {
+      final out = <ClientMessage>[];
+      final cs = Comments((m) {
+        out.add(m);
+        return true;
+      }, () => 's1')..hello();
+      final x = of('pasted');
+      cs.apply([x]);
+      cs.edit(x.id, 'new', null, images: const []);
+      final edit = (out.last as ClientMessageCommentOp).ops.single;
+      expect((edit as CommentOpEdit).comment.images, [x.images!.first]);
+    });
+  });
+
   group('voice clips in a batch (web compose.ts)', () {
     test('the clips follow the typed text, each on a line of its own', () {
       final out = composeBatch('', [

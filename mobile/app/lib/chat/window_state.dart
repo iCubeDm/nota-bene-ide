@@ -148,15 +148,32 @@ class WindowState extends ChangeNotifier {
         feed.apply(e);
       case ServerEventServerError():
         _errors.add(e);
-      // the socket's and the comments' own: not the feed's
+      case ServerEventReplay() ||
+          ServerEventAgent() ||
+          ServerEventUser() ||
+          ServerEventShellStart() ||
+          ServerEventShellOut() ||
+          ServerEventShellEnd() ||
+          ServerEventPermission() ||
+          ServerEventPermissionDone() ||
+          ServerEventSession() ||
+          ServerEventResumed():
+        feed.apply(e);
+      // not the feed's: the socket's, the comments', the draft's, ones the phone has no use for, or newer than the app
       case ServerEventOccupied() ||
           ServerEventComments() ||
           ServerEventCommentAck() ||
           ServerEventCommentRefused() ||
-          ServerEventSendHeld():
+          ServerEventSendHeld() ||
+          ServerEventDraft() ||
+          ServerEventCommands() ||
+          ServerEventShellRefused() ||
+          ServerEventRemote() ||
+          ServerEventRemotePair() ||
+          ServerEventSeen() ||
+          ServerEventOpenAgent() ||
+          ServerEventUnknown():
         break;
-      default:
-        feed.apply(e);
     }
   }
 

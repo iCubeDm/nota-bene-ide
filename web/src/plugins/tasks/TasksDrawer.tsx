@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { shortModel } from '@nota-bene/shared';
-import { compact, useT, useAppDispatch, useAppSelector, openAgent, openShell, useFeature } from '@/sdk';
+import { compact, useT, useAppDispatch, useAppSelector, openAgent, openTab, useFeature } from '@/sdk';
+import { shellTabOf } from './ShellView.tsx';
 import { selectDrawerOpen, selectRunningCount, selectTaskControls, selectTaskRows, setDrawer, type Task } from './slice.ts';
 import { BackgroundButton, BTN, StopButton } from './TaskButtons.tsx';
 import { fmtElapsed, useNow } from './time.ts';
@@ -120,7 +121,7 @@ export function TasksDrawer() {
                     className={BTN}
                     onClick={() => {
                       if (task.kind === 'agent' && task.call) d(openAgent({ tool: task.call, title: task.desc }));
-                      else d(openShell({ task: id, title: task.desc }));
+                      else d(openTab(shellTabOf({ task: id, title: task.desc })));
                       d(setDrawer(false));
                     }}
                   >

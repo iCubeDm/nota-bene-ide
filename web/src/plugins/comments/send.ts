@@ -1,4 +1,4 @@
-import { anchorSource, generatedImages, isAttachmentAnchor, isCutAnchor, isMediaAnchor, type AnchorSource, type Comment, type ImageRef } from '@nota-bene/shared';
+import { anchorSource, byKind, generatedImages, isAttachmentAnchor, isCutAnchor, isMediaAnchor, type AnchorSource, type Comment, type ImageRef } from '@nota-bene/shared';
 import { mediaTypeOf, getLang, t, tIn, toast, type Lang, type RootState, chat, cutWhere, mediaTime, TOOL_SRC, type SendPart, instructionOf, labelOf, selectImages, agentName, itemsOf } from '@/sdk';
 import { composeBatch } from './compose.ts';
 import { createSelector } from '@reduxjs/toolkit';
@@ -69,17 +69,19 @@ export function whereOf(
   /** an attachment comment: the message-wide number of its image among the composer's (undefined = not in this send) */
   attNo?: (imageId: string) => number | undefined, lang: Lang = getLang(),
 ): string {
-  const src = anchorSource(c.anchor);
-  const a = c.anchor;
-  if (isMediaAnchor(a)) return `${whereOfFile(a.source)}${a.time !== undefined ? ` @ ${mediaTime(a.time)}` : ''} · ${a.width}×${a.height}`;
-  if (isCutAnchor(a)) return cutWhere(a, whereOfFile(a.source), lang);
-  if (isAttachmentAnchor(a)) return tIn(lang, 'srcAttachment', attNo?.(a.image) ?? 0, a.width, a.height);
-  if (!src) return t('srcChat');
-  if (src.kind === 'file') return whereOfFile(src);
-  // the batch text names a reply plainly: its number is the index in the CURRENT feed (restarts after a compaction, shifts when earlier history is shown); the quote is the locator
-  // a subagent's reply or action is named with the subagent (no numbers); one the loaded conversation does not hold still is not "chat"
-  if (src.agent) return (st && selectReplyLabel(st, src.id, true, src.agent)) ?? t('srcAgentReply', st ? agentName(st, src.agent) : '');
-  return (st && selectReplyLabel(st, src.id, true)) ?? t('srcChat');
+  return byKind(c.anchor, {
+    media: (a) => `${whereOfFile(a.source)}${a.time !== undefined ? ` @ ${mediaTime(a.time)}` : ''} · ${a.width}×${a.height}`,
+    cut: (a) => cutWhere(a, whereOfFile(a.source), lang),
+    attachment: (a) => tIn(lang, 'srcAttachment', attNo?.(a.image) ?? 0, a.width, a.height),
+    page: (a) => whereOfFile(a.source),
+    text: ({ source: src }) => {
+      if (src.kind === 'file') return whereOfFile(src);
+      // the batch text names a reply plainly: its number is the index in the CURRENT feed (restarts after a compaction, shifts when earlier history is shown); the quote is the locator
+      // a subagent's reply or action is named with the subagent (no numbers); one the loaded conversation does not hold still is not "chat"
+      if (src.agent) return (st && selectReplyLabel(st, src.id, true, src.agent)) ?? t('srcAgentReply', st ? agentName(st, src.agent) : '');
+      return (st && selectReplyLabel(st, src.id, true)) ?? t('srcChat');
+    },
+  }) ?? t('srcChat');
 }
 
 // keys sorted: the client and the server's echo build the same anchor with its keys in a different order
