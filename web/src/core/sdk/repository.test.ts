@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { events, stubRoutes, testStore } from '@/core/testing';
+import { stubRoutes, testStore } from '@/core/testing';
 import { connectionOf } from './connections.ts';
 import { defineResource, repositoryOf, send, useResource } from './repository.ts';
 
@@ -138,24 +138,6 @@ it('paused while the connection is not open; the reconnect reads at once', async
   stop();
 });
 
-it('an event of the kinds it names reads it again', async () => {
-  const pushed = defineResource<string, Item>({ key: (id) => id, route: (id) => `/thing?id=${id}`, events: ['session'] });
-  const { repo, conn } = setup();
-  const stop = repo.watch(pushed, 'x');
-  await flush(5000);
-  expect(asks()).toBe(1); // no `every`: never polled
-  conn.emit(events.user());
-  await flush();
-  expect(asks()).toBe(1);
-  conn.emit(events.session());
-  await flush();
-  expect(asks()).toBe(2);
-  stop();
-  conn.emit(events.session());
-  await flush();
-  expect(asks()).toBe(2);
-});
-
 it('the shortest period of its watchers wins, and a shorter one reads at once', async () => {
   const { repo } = setup();
   const slow = repo.watch(thing, 'x', { every: 10_000 });
@@ -240,30 +222,6 @@ it('a reconnect asks afresh: a request hung across the drop is not waited for', 
   expect(asks()).toBe(2);
   expect(repo.peek(thing, 'x').data).toEqual({ n: 2 });
   stop();
-});
-
-it('invalidate forgets the answer, drops one still on its way, and a watched entry reads again', async () => {
-  const { repo } = setup();
-  const stop = repo.watch(thing, 'x');
-  await flush();
-  let say!: (r: Response) => void;
-  answer = () => new Promise((res) => { say = res; });
-  void repo.load(thing, 'x');
-  await flush();
-  const hung = say;
-  answer = () => Response.json({ n: 3 });
-  repo.invalidate(thing, 'x');
-  expect(repo.peek(thing, 'x').data).toBeNull();
-  await flush();
-  expect(repo.peek(thing, 'x').data).toEqual({ n: 3 });
-  hung(Response.json({ n: 9 }));
-  await flush();
-  expect(repo.peek(thing, 'x').data).toEqual({ n: 3 });
-  stop();
-  repo.invalidate(thing);
-  await flush();
-  expect(repo.peek(thing, 'x').data).toBeNull();
-  expect(asks()).toBe(3); // an unwatched entry is not read again
 });
 
 it('the last stop clears the interval; an earlier one does not', async () => {

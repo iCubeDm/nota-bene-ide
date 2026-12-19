@@ -22,7 +22,7 @@ function useRestartInPause(pending: boolean): void {
   }, [pending, paused, switching, d]);
 }
 
-export const infoResource = defineResource<void, { supervised?: unknown; codeChanged?: unknown }>({ id: 'controls.info', key: () => '', route: routes.info, every: INFO_POLL_MS });
+const infoResource = defineResource<void, { supervised?: unknown; codeChanged?: unknown }>({ key: () => '', route: routes.info, every: INFO_POLL_MS });
 
 /**
  * `/info.supervised` and `.codeChanged`: read on load and after every reconnect (a relaunch may change them), on window
