@@ -37,11 +37,11 @@ const cm = (id: string): Comment => ({
   id, anchor: { source: { kind: 'message', id: 'u0' }, start: 0, end: 1, quote: 'q', prefix: '', suffix: '' }, text: 'note', status: 'pending', createdAt: 1,
 });
 
-function setup({ protocol = PROTOCOL, whisper = true, comments = [] as Comment[], dictationLang = undefined as string | undefined } = {}) {
+function setup({ whisper = true, comments = [] as Comment[], dictationLang = undefined as string | undefined } = {}) {
   const sent: ClientMessage[] = [];
   const store = makeStore({ url: 'ws://x', connect: ((_u: unknown, _e: unknown, onState: (s: 'open') => void) => (onState('open'), { send: (m: ClientMessage) => (sent.push(m), true), close() {} })) as never });
   const feed = (ev: Parameters<typeof serverEvent>[0]) => act(() => void store.dispatch(serverEvent(ev)));
-  feed({ kind: 'hello', protocol, ...(dictationLang ? { dictationLang } : {}), capabilities: { ...CLAUDE_CAPABILITIES, ...(whisper ? { dictation: 'whisper' } : {}) } } as never);
+  feed({ kind: 'hello', protocol: PROTOCOL, ...(dictationLang ? { dictationLang } : {}), capabilities: { ...CLAUDE_CAPABILITIES, ...(whisper ? { dictation: 'whisper' } : {}) } } as never);
   feed({ kind: 'user', id: 'u0', text: 'first', ts: 0, historic: true });
   feed({ kind: 'comments', items: comments });
   render(<Provider store={store}><TooltipProvider><Composer /></TooltipProvider></Provider>);
@@ -113,12 +113,6 @@ it('pending comments enable Send on an empty field and show their count as a bad
   expect(mic$()).toBeNull();
 });
 
-it('a server without voice (protocol 13) shows Send and no mic', () => {
-  setup({ protocol: 13 });
-  expect(mic$()).toBeNull();
-  expect(send$()).toBeInTheDocument();
-});
-
 it('the prompt history button is left of the field, the action button right of it', () => {
   const { box } = setup();
   const hist = screen.getByTestId('prompt-history');
@@ -129,7 +123,7 @@ it('the prompt history button is left of the field, the action button right of i
   expect(follows(mic$()!, screen.getByRole('button', { name: 'Stop the agent' }))).toBe(true);
 });
 
-it('a recording made with pending comments takes them along (protocol 16)', async () => {
+it('a recording made with pending comments takes them along', async () => {
   const { sent } = setup({ comments: [cm('c1')] });
   fireEvent.click(mic$()!);
   fireEvent.click(await screen.findByRole('button', { name: /Send the voice message/ }));
@@ -142,7 +136,7 @@ it('a recording made with pending comments takes them along (protocol 16)', asyn
 
 it('a recording that takes comments along asks for detection under Auto, and sends the pinned language otherwise', async () => {
   for (const [dictationLang, want] of [[undefined, { lang: 'en', detect: true }], ['de', { lang: 'de' }]] as const) {
-    const { sent } = setup({ protocol: 18, comments: [cm('c1')], dictationLang });
+    const { sent } = setup({ comments: [cm('c1')], dictationLang });
     fireEvent.click(mic$()!);
     fireEvent.click(await screen.findByRole('button', { name: /Send the voice message/ }));
     await waitFor(() => expect(sent.some((m) => m.type === 'send')).toBe(true));
@@ -152,14 +146,6 @@ it('a recording that takes comments along asks for detection under Auto, and sen
     if (!('detect' in want)) expect(m.detect).toBeUndefined();
     cleanup();
   }
-});
-
-it('below protocol 16 a recording goes alone and the comments stay pending', async () => {
-  const { sent } = setup({ protocol: 15, comments: [cm('c1')] });
-  fireEvent.click(mic$()!);
-  fireEvent.click(await screen.findByRole('button', { name: /Send the voice message/ }));
-  await waitFor(() => expect(sent.some((m) => m.type === 'send')).toBe(true));
-  expect(sent.find((x) => x.type === 'send')).toEqual({ type: 'send', id: expect.any(String), text: '', voice: VOICE, lang: 'en', force: false });
 });
 
 it('comments that rode along with a recording are not sendable again; a refusal gives them and the recording back', async () => {

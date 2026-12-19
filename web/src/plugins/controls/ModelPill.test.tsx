@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { ClientMessage, ModelOption, ServerEvent } from '@nota-bene/shared';
+import { PROTOCOL, CLAUDE_CAPABILITIES, type ClientMessage, type ModelOption, type ServerEvent } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { setLang } from '@/core/i18n/index.ts';
 import { makeStore } from '@/core/testing';
@@ -31,7 +31,7 @@ function setup() {
   render(<Provider store={store}><TooltipProvider><ModelPill /></TooltipProvider></Provider>);
   const emit = (...es: ServerEvent[]) => act(() => es.forEach(ev));
   const ready = (used = 120_000, turns = true) => emit(
-    { kind: 'hello', protocol: 6 }, { kind: 'models', models: MODELS }, { kind: 'model', model: 'claude-sonnet-5', effort: 'medium' },
+    { kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'models', models: MODELS }, { kind: 'model', model: 'claude-sonnet-5', effort: 'medium' },
     { kind: 'stats', stats: { context: { used, max: 200_000, pct: 60 }, limits: null, cost: null } },
     ...(turns ? [{ kind: 'user', id: 'u1', text: 'hi', ts: 1 } as ServerEvent] : []),
   );
@@ -53,9 +53,9 @@ it('shows the current model by its list name (the CLI reports the resolved id); 
   expect(pill()).toHaveAccessibleName(/^Sonnet 5 · Medium · Model and effort/);
 });
 
-it('without a list (an older server) it shows the reported name and is disabled', () => {
+it('without a list it shows the reported name and is disabled', () => {
   const { emit } = setup();
-  emit({ kind: 'hello', protocol: 5 }, { kind: 'session', id: null, root: '/p', title: null, model: 'claude-opus-5' });
+  emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'session', id: null, root: '/p', title: null, model: 'claude-opus-5' });
   expect(pill()).toHaveTextContent('claude-opus-5');
   expect(pill()).toBeDisabled();
 });
@@ -76,7 +76,7 @@ it('lists the models compactly: one row each with a check on the current one, an
 
 it('no effort row when the current model has no levels', async () => {
   const { emit } = setup();
-  emit({ kind: 'hello', protocol: 6 }, { kind: 'models', models: MODELS }, { kind: 'model', model: 'claude-haiku-5' });
+  emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'models', models: MODELS }, { kind: 'model', model: 'claude-haiku-5' });
   const menu = await open();
   expect(within(menu).queryByRole('group', { name: 'Effort' })).toBeNull();
 });
@@ -99,7 +99,7 @@ it('picking another model sends it (keeping the effort when the model has it); t
 it('two rows resolving to one id (default and opus): only the alias in use is current, the other can still be picked', async () => {
   const { sent, emit } = setup();
   const twin: ModelOption[] = [{ value: 'default', name: 'Default', description: 'd', resolved: 'claude-opus-5' }, { value: 'opus', name: 'Opus 5', description: 'o', resolved: 'claude-opus-5' }];
-  emit({ kind: 'hello', protocol: 6 }, { kind: 'models', models: twin }, { kind: 'model', model: 'claude-opus-5' });
+  emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'models', models: twin }, { kind: 'model', model: 'claude-opus-5' });
   expect(pill()).toHaveTextContent(/^Opus 5$/); // the CLI's default: the first row with that id, named by its sibling
   const menu = await open();
   await userEvent.click(within(menu).getByText('Opus 5'));
@@ -152,7 +152,7 @@ it('no warning with an empty context; the Russian text', async () => {
 
 it('the pill before the CLI reported a model: the pref\'s model, else "Default" (never the bare "Model")', () => {
   const { emit } = setup();
-  emit({ kind: 'hello', protocol: 6 }, { kind: 'models', models: MODELS }, { kind: 'model', model: null });
+  emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'models', models: MODELS }, { kind: 'model', model: null });
   expect(pill()).toHaveTextContent(/^Default$/);
   emit({ kind: 'model', model: 'opus', effort: 'max' });
   expect(pill()).toHaveTextContent(/^Opus 5$/);
@@ -162,17 +162,10 @@ it('the pill before the CLI reported a model: the pref\'s model, else "Default" 
   expect(screen.getByRole('button', { name: /Модель и усилие/ })).toHaveTextContent(/^По умолчанию$/);
 });
 
-it('is disabled and sends nothing for a server older than protocol 6', async () => {
-  const { sent, emit } = setup();
-  emit({ kind: 'hello', protocol: 5 }, { kind: 'models', models: MODELS }, { kind: 'model', model: 'sonnet' });
-  expect(pill()).toBeDisabled(); // protocol 5: the server would not know the message
-  expect(sent).toEqual([]);
-});
-
 it('M3: no warning when hovering a row that resolves to the model in use (default and opus); an unmatched model warns for any', async () => {
   const { emit } = setup();
   const twin: ModelOption[] = [{ value: 'default', name: 'Default', description: 'd', resolved: 'claude-opus-5' }, { value: 'opus', name: 'Opus 5', description: 'o', resolved: 'claude-opus-5' }, { value: 'haiku', name: 'Haiku 5', description: 'h', resolved: 'claude-haiku-5' }];
-  emit({ kind: 'hello', protocol: 6 }, { kind: 'models', models: twin }, { kind: 'model', model: 'claude-opus-5' }, { kind: 'stats', stats: { context: { used: 50_000, max: 200_000, pct: 25 }, limits: null, cost: null } }, { kind: 'user', id: 'u1', text: 'hi', ts: 1 });
+  emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'models', models: twin }, { kind: 'model', model: 'claude-opus-5' }, { kind: 'stats', stats: { context: { used: 50_000, max: 200_000, pct: 25 }, limits: null, cost: null } }, { kind: 'user', id: 'u1', text: 'hi', ts: 1 });
   let menu = await open();
   expect(within(menu).getByTestId('cache-warn')).toBeInTheDocument(); // neutral hint: Haiku would re-read
   await userEvent.hover(within(menu).getByText('Opus 5'));
@@ -192,7 +185,7 @@ it('13 rows are too long: aliases first, explicit ids under a collapsed "Other v
     { value: 'sonnet', name: 'Sonnet', description: 's', resolved: 'claude-sonnet-5-5' },
     { value: 'claude-sonnet-5', name: 'Sonnet 5', description: 'old', resolved: 'claude-sonnet-5' },
   ];
-  emit({ kind: 'hello', protocol: 6 }, { kind: 'models', models: list }, { kind: 'model', model: 'claude-sonnet-5-5' });
+  emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'models', models: list }, { kind: 'model', model: 'claude-sonnet-5-5' });
   const menu = await open();
   expect(within(menu).getByText('Sonnet')).toBeInTheDocument();
   expect(within(menu).queryByText('Sonnet 5')).toBeNull();
@@ -215,7 +208,7 @@ const ROUTER: ModelOption[] = [
 
 it('a router\'s list: grouped by provider, the provider in use first; it scrolls inside the menu', async () => {
   const { emit } = setup();
-  emit({ kind: 'hello', protocol: 6 }, { kind: 'models', models: ROUTER }, { kind: 'model', model: 'google/gemini-3-flash' });
+  emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'models', models: ROUTER }, { kind: 'model', model: 'google/gemini-3-flash' });
   const menu = await open();
   const groups = within(menu).getAllByRole('group').filter((g) => g.getAttribute('aria-label') !== 'Effort');
   expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['google', 'anthropic', 'openai']);
@@ -227,7 +220,7 @@ it('a router\'s list: grouped by provider, the provider in use first; it scrolls
 
 it('a long list has a search field, focused on open: every word must match the name, id or description', async () => {
   const { emit, sent } = setup();
-  emit({ kind: 'hello', protocol: 6 }, { kind: 'models', models: ROUTER }, { kind: 'model', model: 'anthropic/claude-opus-5' });
+  emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'models', models: ROUTER }, { kind: 'model', model: 'anthropic/claude-opus-5' });
   const menu = await open();
   const search = within(menu).getByRole('searchbox', { name: 'Search models' });
   await vi.waitFor(() => expect(search).toHaveFocus());
@@ -244,7 +237,7 @@ it('a long list has a search field, focused on open: every word must match the n
 
 it('search: nothing found says so; Esc clears the query first, then closes', async () => {
   const { emit } = setup();
-  emit({ kind: 'hello', protocol: 6 }, { kind: 'models', models: ROUTER }, { kind: 'model', model: 'anthropic/claude-opus-5' });
+  emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'models', models: ROUTER }, { kind: 'model', model: 'anthropic/claude-opus-5' });
   const menu = await open();
   const search = within(menu).getByRole('searchbox');
   await userEvent.type(search, 'zzz');
@@ -269,7 +262,7 @@ const SUFFIXED: ModelOption[] = [
 ];
 const suffixed = (model: string, models = SUFFIXED) => {
   const s = setup();
-  s.emit({ kind: 'hello', protocol: 6 }, { kind: 'models', models }, { kind: 'model', model, effort: 'high' });
+  s.emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'models', models }, { kind: 'model', model, effort: 'high' });
   return s;
 };
 
@@ -316,7 +309,7 @@ const slider = (menu: HTMLElement) => within(menu).getByRole('slider', { name: '
 
 it('the effort slider shows the current level and its stops, Auto first', async () => {
   const s = setup();
-  s.emit({ kind: 'hello', protocol: 6 }, { kind: 'models', models: WIDE }, { kind: 'model', model: 'claude-sonnet-5', effort: 'high' });
+  s.emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'models', models: WIDE }, { kind: 'model', model: 'claude-sonnet-5', effort: 'high' });
   const sl = slider(await open());
   expect(sl).toHaveAttribute('aria-valuetext', 'High');
   expect(sl).toHaveAttribute('aria-valuemax', '5');
@@ -325,7 +318,7 @@ it('the effort slider shows the current level and its stops, Auto first', async 
 
 it('the fill reaches the current stop: High of Auto/Low/Medium/High/Xhigh/Max is 3/5, Auto is empty', async () => {
   const s = setup();
-  s.emit({ kind: 'hello', protocol: 6 }, { kind: 'models', models: WIDE }, { kind: 'model', model: 'claude-sonnet-5', effort: 'high' });
+  s.emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'models', models: WIDE }, { kind: 'model', model: 'claude-sonnet-5', effort: 'high' });
   const menu = await open();
   const fill = () => slider(menu).querySelector<HTMLElement>('[data-fill]')!;
   expect(stopsOf(menu)).toHaveLength(6);
@@ -337,7 +330,7 @@ it('the fill reaches the current stop: High of Auto/Low/Medium/High/Xhigh/Max is
 
 it('ArrowRight from High picks Extra high through pickEffort, keeping the session model id', async () => {
   const s = setup();
-  s.emit({ kind: 'hello', protocol: 6 }, { kind: 'models', models: WIDE }, { kind: 'model', model: 'claude-sonnet-5[1m]', effort: 'high' });
+  s.emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'models', models: WIDE }, { kind: 'model', model: 'claude-sonnet-5[1m]', effort: 'high' });
   const sl = slider(await open());
   act(() => sl.focus());
   await userEvent.keyboard('{ArrowRight}');
@@ -359,7 +352,7 @@ it('Auto clears the effort: a model message with no effort', async () => {
 
 it('a click on a stop picks it, and the menu stays open', async () => {
   const s = setup();
-  s.emit({ kind: 'hello', protocol: 6 }, { kind: 'models', models: WIDE }, { kind: 'model', model: 'claude-sonnet-5', effort: 'high' });
+  s.emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'models', models: WIDE }, { kind: 'model', model: 'claude-sonnet-5', effort: 'high' });
   const menu = await open();
   await userEvent.click(stopsOf(menu)[1]!);
   expect(s.sent.at(-1)).toMatchObject({ type: 'model', model: 'sonnet', effort: 'low' });
@@ -377,7 +370,7 @@ it('left/right/home/end keep the focus on the slider', async () => {
 
 const wideSetup = (effort?: 'high') => {
   const s = setup();
-  s.emit({ kind: 'hello', protocol: 6 }, { kind: 'models', models: WIDE }, { kind: 'model', model: 'claude-sonnet-5', ...(effort && { effort }) });
+  s.emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'models', models: WIDE }, { kind: 'model', model: 'claude-sonnet-5', ...(effort && { effort }) });
   return s;
 };
 
@@ -439,7 +432,7 @@ const withDefault = (extra: ModelOption[], model = 'default', effort?: 'high' | 
     { value: 'sonnet', name: 'Sonnet 5', description: 's', resolved: 'claude-sonnet-5' },
     ...extra,
   ];
-  s.emit({ kind: 'hello', protocol: 6 }, { kind: 'models', models: list }, { kind: 'model', model, ...(effort && { effort }) });
+  s.emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'models', models: list }, { kind: 'model', model, ...(effort && { effort }) });
   return s;
 };
 
@@ -463,7 +456,7 @@ it('with no sibling, the default row is named by its resolved id (a short model 
 
 it('with no sibling and an id that is no Claude model, the default row keeps its name minus the trailing parenthetical', () => {
   const s = setup();
-  s.emit({ kind: 'hello', protocol: 6 }, { kind: 'models', models: [{ value: 'default', name: 'Default (recommended)', description: 'd', resolved: 'vendor-model-9' }] }, { kind: 'model', model: 'default' });
+  s.emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'models', models: [{ value: 'default', name: 'Default (recommended)', description: 'd', resolved: 'vendor-model-9' }] }, { kind: 'model', model: 'default' });
   expect(pill()).toHaveTextContent(/^Default$/);
   s.emit({ kind: 'models', models: [{ value: 'default', name: 'Default (recommended)', description: 'd' }] }, { kind: 'model', model: 'default' });
   expect(pill()).toHaveTextContent(/^Default$/);
@@ -471,7 +464,7 @@ it('with no sibling and an id that is no Claude model, the default row keeps its
 
 it('a Fable id is named too: claude-fable-5-2 is Fable 5.2', () => {
   const s = setup();
-  s.emit({ kind: 'hello', protocol: 6 }, { kind: 'models', models: [{ value: 'default', name: 'Default (recommended)', description: 'd', resolved: 'claude-fable-5-2' }] }, { kind: 'model', model: 'default' });
+  s.emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'models', models: [{ value: 'default', name: 'Default (recommended)', description: 'd', resolved: 'claude-fable-5-2' }] }, { kind: 'model', model: 'default' });
   expect(pill()).toHaveTextContent(/^Fable 5\.2$/);
 });
 
@@ -494,14 +487,14 @@ it('a sibling\'s trailing parenthetical is dropped: the 1M tag carries that', ()
 
 it('the 1M tag also follows a resolved id with the suffix (an alias such as default that resolves to a [1m] id)', () => {
   const s = setup();
-  s.emit({ kind: 'hello', protocol: 6 }, { kind: 'models', models: [{ value: 'default', name: 'Default (recommended)', description: 'd', resolved: 'claude-opus-5-5[1m]' }] }, { kind: 'model', model: 'default' });
+  s.emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'models', models: [{ value: 'default', name: 'Default (recommended)', description: 'd', resolved: 'claude-opus-5-5[1m]' }] }, { kind: 'model', model: 'default' });
   expect(pill()).toHaveTextContent(/^Opus 5\.5\s*1M$/);
   expect(within(pill()).getByTestId('model-1m')).toHaveTextContent('1M');
 });
 
 it('an effort that is not among the row\'s levels shows no bar and is not claimed in the accessible name or the tooltip', async () => {
   const s = setup();
-  s.emit({ kind: 'hello', protocol: 6 }, { kind: 'models', models: MODELS }, { kind: 'model', model: 'claude-haiku-5', effort: 'high' }); // Haiku has no levels
+  s.emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'models', models: MODELS }, { kind: 'model', model: 'claude-haiku-5', effort: 'high' }); // Haiku has no levels
   expect(effortBar()).toBeNull();
   expect(pill()).toHaveAttribute('aria-label', 'Haiku 5 · Model and effort');
   s.emit({ kind: 'model', model: 'claude-opus-5', effort: 'low' }); // Opus: High, Max
@@ -572,7 +565,7 @@ const DETAILED: ModelOption[] = [
 ];
 const detailed = () => {
   const s = setup();
-  s.emit({ kind: 'hello', protocol: 6 }, { kind: 'models', models: DETAILED }, { kind: 'model', model: 'claude-sonnet-5', effort: 'low' });
+  s.emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'models', models: DETAILED }, { kind: 'model', model: 'claude-sonnet-5', effort: 'low' });
   return s;
 };
 const detail = (menu: HTMLElement) => within(menu).getByTestId('model-detail');
@@ -632,7 +625,7 @@ it('a row stays truncated, yet its accessible name keeps the full description', 
 
 it('no detail line (no empty box) for an unknown model, before a model is reported, or for rows with no description', async () => {
   const s = setup();
-  s.emit({ kind: 'hello', protocol: 6 }, { kind: 'models', models: DETAILED }, { kind: 'model', model: 'claude-mystery-9' });
+  s.emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'models', models: DETAILED }, { kind: 'model', model: 'claude-mystery-9' });
   let menu = await open();
   expect(within(menu).queryByTestId('model-detail')).toBeNull(); // no row is the current one, nothing is under the pointer
   await userEvent.hover(within(menu).getByText('Haiku 5')); // a row under the pointer has text to show
@@ -649,7 +642,7 @@ it('no detail line (no empty box) for an unknown model, before a model is report
 
 it('typing in the search forgets the hovered row: neither the detail line nor the cache warning describe a filtered-out row', async () => {
   const { emit } = setup();
-  emit({ kind: 'hello', protocol: 6 }, { kind: 'models', models: ROUTER }, { kind: 'model', model: 'anthropic/claude-opus-5' },
+  emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'models', models: ROUTER }, { kind: 'model', model: 'anthropic/claude-opus-5' },
     { kind: 'stats', stats: { context: { used: 50_000, max: 200_000, pct: 25 }, limits: null, cost: null } }, { kind: 'user', id: 'u1', text: 'hi', ts: 1 });
   const menu = await open();
   await userEvent.hover(within(menu).getByText('gemini-3-pro'));

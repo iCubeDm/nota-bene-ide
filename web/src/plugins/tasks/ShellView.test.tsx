@@ -26,12 +26,11 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-async function setup(o: { active?: boolean; protocol?: number; running?: boolean } = {}) {
+async function setup(o: { active?: boolean; running?: boolean } = {}) {
   const sent: ClientMessage[] = [];
   const store = makeStore({ url: 'ws://x', connect: () => ({ send: (m) => (sent.push(m), true), close() {} }) });
   const ev = (e: ServerEvent) => act(() => void store.dispatch(serverEvent(e)));
   ev({ kind: 'session', id: 'S-1', root: '/p', title: null, model: null });
-  ev({ kind: 'hello', protocol: o.protocol ?? 8 });
   const task = (e: Task) => ev({ kind: 'agent', ts: Date.now(), e });
   if (o.running !== false) task({ t: 'task', phase: 'started', id: 'sh1', desc: tab.title, type: 'local_bash' });
   const ui = (active: boolean) => <Provider store={store}><ShellView tab={tab} active={active} /></Provider>;
@@ -125,12 +124,6 @@ it('a failed read keeps the last output and tries again', async () => {
   await s.tick(3000);
   expect(out()).toBe('back\n');
   expect(document.querySelector('[data-shell-stale]')).toBeNull();
-});
-
-it('a server older than protocol 8: no read, a line says why', async () => {
-  await setup({ protocol: 7 });
-  expect(urls).toHaveLength(0);
-  expect(document.querySelector('[data-kind="shell-status"]')).toHaveTextContent('server restart');
 });
 
 it('Stop in the header: running only; confirms, then sends task-stop', async () => {

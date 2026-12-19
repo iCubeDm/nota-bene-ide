@@ -29,9 +29,9 @@ const source = { kind: 'file' as const, path: 'e.nbcut.json' };
 
 setupCut(fixture);
 
-async function show({ protocol = 23, items = [] as Comment[] } = {}) {
+async function show({ items = [] as Comment[] } = {}) {
   const ui = (text: string) => <CutBody text={text} src="here" path="e.nbcut.json" tabId="file:e.nbcut.json" active />;
-  const r = renderWith(ui(disk.text), { hello: { protocol }, events: [{ kind: 'comments', items, rev: 1 }] });
+  const r = renderWith(ui(disk.text), { hello: {}, events: [{ kind: 'comments', items, rev: 1 }] });
   const { store, conn: { sent } } = r;
   await waitFor(() => expect(r.container.querySelector('[data-cut-tools]')).not.toBeNull());
   const pps = () => Number(r.container.querySelector('[data-timeline]')!.getAttribute('data-pps'));
@@ -79,11 +79,6 @@ it('M with the playhead off the selected clip pins it at its start; with nothing
   fireEvent.keyDown(document, { code: 'KeyM', key: 'm' });
   addNote('b');
   expect(cuts()[1]).toEqual({ kind: 'cut', source, time: 5 });
-});
-
-it('an older server (22) would refuse the comment: no Comment', async () => {
-  await show({ protocol: 22 });
-  expect(screen.queryByRole('button', { name: /^Comment/ })).toBeNull();
 });
 
 it('ticks: on the clip and on the ruler, the note on hover; a click seeks there and selects the clip', async () => {

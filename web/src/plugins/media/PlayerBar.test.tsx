@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { Comment, MediaAnchor, ServerEvent } from '@nota-bene/shared';
+import type { Comment, MediaAnchor } from '@nota-bene/shared';
 import { setFileVersion } from '@/plugins/files/slice.ts';
 import { setLang } from '@/core/i18n/index.ts';
 import { serverEvent } from '@/core/store/store.ts';
@@ -30,7 +30,7 @@ const comment = (id: string, time: number | undefined, o: Partial<Comment> = {})
 });
 
 /** A stub element: jsdom plays nothing, so state lives here and the events are fired by hand. */
-function setup(o: { tag?: 'video' | 'audio'; comments?: Comment[]; pip?: PipApi; protocol?: number } = {}) {
+function setup(o: { tag?: 'video' | 'audio'; comments?: Comment[]; pip?: PipApi } = {}) {
   const el = document.createElement(o.tag ?? 'video');
   const st = { time: 20, duration: 100, paused: true, ended: false, volume: 0.5, muted: false, rate: 1 };
   const def = (k: string, get: () => unknown, set?: (v: never) => void) => Object.defineProperty(el, k, { get, set, configurable: true });
@@ -48,7 +48,6 @@ function setup(o: { tag?: 'video' | 'audio'; comments?: Comment[]; pip?: PipApi;
   el.pause = pause;
   const store = makeStore({ url: 'ws://x', connect: () => ({ send: () => true, close() {} }), ...(o.pip && { pip: o.pip }) });
   act(() => {
-    store.dispatch(serverEvent({ kind: 'hello', protocol: o.protocol ?? 4 } as ServerEvent));
     store.dispatch(serverEvent({ kind: 'comments', items: o.comments ?? [] }));
   });
   const box = { current: document.createElement('div') as HTMLElement | null };
@@ -160,15 +159,12 @@ it('fullscreen goes to the container, not the video', () => {
   expect(fs).toHaveBeenCalledTimes(1);
 });
 
-it('the annotate button is the N key: pauses and turns the markup mode on; absent below protocol 4', () => {
+it('the annotate button is the N key: pauses and turns the markup mode on', () => {
   const s = setup();
   s.st.paused = false;
   fireEvent.click(screen.getByRole('button', { name: 'Annotate (N)' }));
   expect(s.pause).toHaveBeenCalled();
   expect(selectDraft(s.store.getState(), TAB).on).toBe(true);
-  cleanup();
-  setup({ protocol: 3 });
-  expect(screen.queryByRole('button', { name: 'Annotate (N)' })).toBeNull();
 });
 
 it('the PiP button goes through the PipApi; hidden when the browser has none', async () => {

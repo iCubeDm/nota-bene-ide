@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { CLAUDE_CAPABILITIES, type ClientMessage } from '@nota-bene/shared';
+import { CLAUDE_CAPABILITIES, PROTOCOL, type ClientMessage } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { setLang } from '@/core/i18n/index.ts';
 import { makeStore, setValue } from '@/core/testing';
@@ -58,10 +58,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function setup({ whisper = true, protocol = 14, prepare }: { whisper?: boolean; protocol?: number; prepare?: PendingComment['prepare'] } = {}) {
+function setup({ whisper = true, prepare }: { whisper?: boolean; prepare?: PendingComment['prepare'] } = {}) {
   const sent: ClientMessage[] = [];
   const store = makeStore({ url: 'ws://x', connect: ((_u: unknown, _e: unknown, onState: (s: 'open') => void) => (onState('open'), { send: (m: ClientMessage) => (sent.push(m), true), close() {} })) as never });
-  store.dispatch({ type: 'server/event', payload: { kind: 'hello', protocol, capabilities: { ...CLAUDE_CAPABILITIES, ...(whisper ? { dictation: 'whisper' } : {}) } } });
+  store.dispatch({ type: 'server/event', payload: { kind: 'hello', protocol: PROTOCOL, capabilities: { ...CLAUDE_CAPABILITIES, ...(whisper ? { dictation: 'whisper' } : {}) } } });
   const onClose = vi.fn();
   render(<Provider store={store}><TooltipProvider><CommentPopup pending={{ ...pending, ...(prepare && { prepare }) } as PendingComment} onClose={onClose} /></TooltipProvider></Provider>);
   return { store, onClose, comments: () => store.getState().comments.items };
@@ -73,11 +73,6 @@ async function record() {
   fireEvent.click(micBtn());
   fireEvent.click(await screen.findByRole('button', { name: 'Stop recording' }));
 }
-
-it('a protocol 13 server gets no mic in the popup', () => {
-  setup({ protocol: 13 });
-  expect(screen.queryByTestId('popup-mic')).toBeNull();
-});
 
 it('without Whisper the popup mic opens the Whisper prompt anchored to it, and Install starts the install', async () => {
   const posts: string[] = [];
@@ -117,7 +112,7 @@ it('click records, click on Stop adds a clip row that is transcribed; Add waits 
   expect(within(row).getAllByRole('button', { name: 'Play' })).toHaveLength(1);
   expect(within(row).getByText('Transcribing…')).toBeInTheDocument();
   expect(addBtn()).toBeDisabled();
-  expect(transcribeCalls[0]).toBe(`/voice/${idOf(1)}/text?lang=en`);
+  expect(transcribeCalls[0]).toBe(`/voice/${idOf(1)}/text?lang=en&detect=1`);
   release();
   expect(await within(row).findByText('water the plants')).toBeInTheDocument();
   await waitFor(() => expect(addBtn()).toBeEnabled());
@@ -212,12 +207,6 @@ it('a recorded clip keeps the mic (one more can be recorded) and Add stays reach
   expect(addBtn()).toBeEnabled();
 });
 
-it('without voice (protocol 13) Add is always shown', () => {
-  setup({ protocol: 13 });
-  expect(screen.queryByTestId('popup-mic')).toBeNull();
-  expect(addBtn()).toBeInTheDocument();
-});
-
 it('an attached image alone swaps the mic for Add', async () => {
   URL.createObjectURL = vi.fn(() => 'blob:x');
   URL.revokeObjectURL = vi.fn();
@@ -233,7 +222,7 @@ it('an attached image alone swaps the mic for Add', async () => {
 it('a drawing\'s Add saves it; the mic stays inside the field meanwhile', async () => {
   let done!: (r: { images: string[] }) => void;
   const prepare = () => new Promise<{ images: string[] }>((res) => { done = res; });
-  const { store } = setup({ prepare, protocol: 26 });
+  const { store } = setup({ prepare });
   const before = addBtn();
   fireEvent.click(before);
   await waitFor(() => expect(addBtn()).toHaveAttribute('aria-busy', 'true'));

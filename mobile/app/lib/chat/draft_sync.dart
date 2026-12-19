@@ -142,7 +142,7 @@ class DraftSync extends ChangeNotifier {
     _timer?.cancel();
     _timer = null;
     // below the floor (41) no window opens: `has` here means the window said hello
-    if (!_dirty || !_has(Feature.draft)) return;
+    if (!_dirty || !_has(Feature.looking)) return;
     final id = _put(_scope);
     if (id == null) return;
     _pending = id;

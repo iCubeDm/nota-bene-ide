@@ -59,18 +59,6 @@ describe('CommentStore', () => {
     s.adopt('sess');
     expect(s.get('sess').map((x) => [x.id, x.status, x.sentIn])).toEqual([['a', 'sent', 'u1'], ['b', 'sent', 'u0']]);
   });
-  it('merge keeps stored sent comments: a pending copy stays sent, a missing one is re-appended', () => {
-    const s = new CommentStore({ dir });
-    const sent = (id: string): Comment => ({ ...c(id), status: 'sent', sentIn: 'u1' });
-    s.set('m', [sent('a'), sent('b'), c('p')]);
-    const out = s.merge('m', [{ ...c('a'), text: 'stale' }, c('p'), c('n')]);
-    expect(out.map((x) => [x.id, x.status])).toEqual([['a', 'sent'], ['p', 'pending'], ['n', 'pending'], ['b', 'sent']]);
-    expect(out[0]).toEqual(sent('a'));
-    expect(s.get('m')).toEqual(out);
-    // the in-memory (pre-init) set follows the same rule
-    s.set(null, [sent('x')]);
-    expect(s.merge(null, [c('x')])).toEqual([sent('x')]);
-  });
   it('a non-ENOENT read error is rethrown, not read as []', () => {
     fs.mkdirSync(path.join(dir, 'dirasfile.json'));
     expect(() => new CommentStore({ dir }).get('dirasfile')).toThrow();
@@ -116,11 +104,11 @@ describe('CommentStore', () => {
   });
 });
 
-describe('CommentStore: ops and revisions (protocol 19)', () => {
+describe('CommentStore: ops and revisions', () => {
   const add = (x: Comment): CommentOp => ({ op: 'add', comment: x });
   const sent = (id: string): Comment => ({ ...c(id), status: 'sent', sentIn: 'u1' });
 
-  it('a legacy array reads as revision 0; the first change goes to the v2 file and leaves the legacy one as it was', () => {
+  it('a set stored before the v2 file reads as revision 0; the first change goes to the v2 file', () => {
     fs.writeFileSync(path.join(dir, 'old.json'), JSON.stringify([c('a')]));
     const s = new CommentStore({ dir });
     expect(s.state('old')).toEqual({ rev: 0, items: [c('a')], removed: [] });
@@ -219,15 +207,6 @@ describe('CommentStore: ops and revisions (protocol 19)', () => {
     expect(s.state('k')).toEqual(before);
   });
 
-  it('a whole set (before protocol 19) cannot bring back a deleted id, and what it leaves out counts as deleted', () => {
-    const s = new CommentStore({ dir });
-    s.set('k', [c('a'), c('b')]);
-    s.apply('k', [{ op: 'remove', id: 'a' }]);
-    expect(s.merge('k', [c('a'), c('b')])).toEqual([c('b')]);
-    s.merge('k', []);
-    expect(s.apply('k', [add(c('b'))])).toEqual({ reason: 'gone', id: 'b' });
-  });
-
   it('the null session keeps its deleted ids through adopt, and drops them with its set', () => {
     const s = new CommentStore({ dir });
     s.apply(null, [add(c('a')), { op: 'remove', id: 'a' }]);
@@ -259,7 +238,6 @@ it('every change of a stored set takes the session file\'s lock (issue 562): two
   LOCK.waitMs = 100;
   try {
     expect(() => s.set('abc-1', [])).toThrow(/lock/);
-    expect(() => s.merge('abc-1', [])).toThrow(/lock/);
     expect(() => s.apply('abc-1', [])).toThrow(/lock/);
     expect(() => s.markSent('abc-1', [], 'm')).toThrow(/lock/);
     expect(() => s.markPending('abc-1', 'm')).toThrow(/lock/);

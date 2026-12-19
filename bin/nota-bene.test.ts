@@ -14,7 +14,6 @@ import { MAIN, PALETTE, ProfileStore } from '../server/src/profiles.ts';
 import { recordRecent } from '../server/src/recent.ts';
 import { shellEnv } from '../server/src/session/shellText.ts';
 import { stateBaseDir } from '../server/src/state.ts';
-// @ts-expect-error plain ESM, no types
 import { acquireLaunchLock, buildLock, candidatePorts, ensureBuild, ensureBuildAsync, handoverTarget, needsBuild, pluginOriginEnv, portFree, serverEnv } from './nota-bene.mjs';
 
 const BIN = fileURLToPath(new URL('./nota-bene.mjs', import.meta.url));
@@ -235,7 +234,7 @@ async function stopWindow(port: number): Promise<void> {
 async function info(port: number): Promise<{ root: string; supervised: boolean; agents: { id: string; root: string }[] } | null> {
   try {
     const r = await fetch(`http://127.0.0.1:${port}/info`, { headers: authHeaders(), signal: AbortSignal.timeout(500) });
-    return r.ok ? ((await r.json()) as { root: string; supervised: boolean; agents: { id: string }[] }) : null;
+    return r.ok ? await r.json() : null;
   } catch {
     return null;
   }
@@ -453,7 +452,7 @@ describe('nota-bene launcher', () => {
     }));
     launch(['--port', '4792'], {}, fake);
     const first = await waitFor(() => windows()['4792']);
-    const ws = new WebSocket(`${(await agentAt(4792)).replace('http', 'ws')}/ws`, { headers: authHeaders() });
+    const ws = new WS(`${(await agentAt(4792)).replace('http', 'ws')}/ws`, { headers: authHeaders() });
     await new Promise((res, rej) => {
       ws.onopen = res;
       ws.onerror = rej;

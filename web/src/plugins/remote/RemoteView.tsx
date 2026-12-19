@@ -299,10 +299,9 @@ function Computers({ hosts }: { hosts: RemoteHost[] }) {
 /** The Remote tab: what `nota-bene remote` and its commands do, from the window. */
 export function RemoteView() {
   const t = useT();
-  const { supported, keys, computers, state } = useAppSelector(selectRemote);
+  const { state } = useAppSelector(selectRemote);
   const [note, setNote] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
-  if (!supported) return <div className="nb-prose mx-auto mt-6 text-[0.8125rem] text-muted-foreground">{t('remoteOldServer')}</div>;
   const ind = indicator(state);
   // another server runs remote access: changed there
   if (ind === 'elsewhere') {
@@ -354,11 +353,9 @@ export function RemoteView() {
         <Row label={t('remoteRelay')}>
           <RelayField key={state?.relay ?? ''} relay={state?.relay ?? null} />
         </Row>
-        {keys && (
-          <Row label={t('remoteKey')}>
-            <AccessKeyField saved={!!state?.accessKey} />
-          </Row>
-        )}
+        <Row label={t('remoteKey')}>
+          <AccessKeyField saved={!!state?.accessKey} />
+        </Row>
         {state?.hostFingerprint && <Row label={t('remoteHostFp')}><span className="font-mono">{state.hostFingerprint}</span></Row>}
       </Section>
       {configured && (
@@ -373,11 +370,9 @@ export function RemoteView() {
           ) : <div className="text-xs text-muted-foreground">{t('remoteNoPhones')}</div>}
         </Section>
       )}
-      {computers && (
-        <Section id="remoteComputers" title={t('remoteConnectTitle')}>
-          <Computers hosts={state?.hosts ?? []} />
-        </Section>
-      )}
+      <Section id="remoteComputers" title={t('remoteConnectTitle')}>
+        <Computers hosts={state?.hosts ?? []} />
+      </Section>
     </div>
   );
 }

@@ -20,11 +20,10 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-function setup(o: { protocol?: number; result?: boolean; task?: boolean; bg?: boolean } = {}) {
+function setup(o: { result?: boolean; task?: boolean; bg?: boolean } = {}) {
   const sent: ClientMessage[] = [];
   const store = makeStore({ url: 'ws://x', connect: () => ({ send: (m) => (sent.push(m), true), close() {} }) });
   const dispatch = (e: ServerEvent) => act(() => void store.dispatch(serverEvent(e)));
-  dispatch({ kind: 'hello', protocol: o.protocol ?? 8 });
   dispatch({ kind: 'session', id: 'S-1', root: '/r', title: null, model: null });
   dispatch(ev({ t: 'tool-call', id: 'toolu_A', name: 'Agent', input: { subagent_type: 'Explore', description: 'Look around' }, sub: false }));
   if (o.result) dispatch(ev({ t: 'tool-update', id: 'toolu_A', text: 'Async agent launched', isError: false }));
@@ -60,11 +59,8 @@ it('an agent already in the background (the CLI says so, or its call has a resul
   expect(items()!.querySelector('[data-task-background]')).toBeNull();
 });
 
-it('no menu for a finished subagent, a call with no task, or a server older than protocol 8; Esc and an outside click close it', async () => {
+it('no menu for a finished subagent or a call with no task; Esc and an outside click close it', async () => {
   setup({ task: false });
-  expect(menuBtn()).toBeNull();
-  cleanup();
-  setup({ protocol: 7 });
   expect(menuBtn()).toBeNull();
   cleanup();
   const { dispatch } = setup();
