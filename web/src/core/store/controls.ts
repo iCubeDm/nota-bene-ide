@@ -2,7 +2,7 @@
 // restart and the sends it holds. Core, not the controls plugin's: the composer, the feed, comments, voice, stats and
 // projects read it too, and plugins never import each other. The controls plugin draws it and registers its listener.
 import { createAction, type PayloadAction, createSlice } from '@reduxjs/toolkit';
-import { CLAUDE_CAPABILITIES, MODES, type Capabilities, type AgentEffort as EffortLevel, type HeldSend, type IdleCompact, type AgentMode as Mode, type ModelOption, type SlashCommand } from '@nota-bene/shared';
+import { CLAUDE_CAPABILITIES, MODES, type AgentCapabilities, type AgentEffort as EffortLevel, type HeldSend, type IdleCompact, type AgentMode as Mode, type ModelOption, type SlashCommand } from '@nota-bene/shared';
 import { getLang, t } from '../i18n/index.ts';
 import { toast } from '../shell/toast.ts';
 import { routes } from '../sdk/routes.ts';
@@ -42,7 +42,7 @@ export type ControlsState = { mode: Mode | null; modeBeforePlan: Mode | null; re
    * means Claude's full set, so nothing disappears against an old server. null until the first `hello`: the gated controls
    * (mode pill, meters, idle toggle) wait for it, so they do not flash and vanish. Kept over a dropped socket until the next `hello`.
    */
-  capabilities: Capabilities | null;
+  capabilities: AgentCapabilities | null;
   /** the host's spoken language for dictation, from `hello` / Settings: `auto` or an ISO 639 code; undefined = none chosen (auto) */
   dictationLang?: string;
   /** protocol 22: a server restart waits for the agent's pause (`restart-pending`; false on a dropped socket until the next one says) */
@@ -108,7 +108,8 @@ export const controlsSlice = createSlice({
       const ev = a.payload;
       if (ev.kind === 'hello') {
         s.protocol = ev.protocol;
-        s.capabilities = ev.capabilities ?? CLAUDE_CAPABILITIES;
+        // an older server's Claude names none of these, and can do both task actions
+        s.capabilities = ev.capabilities ? { provider: 'claude', taskBackground: true, taskOutput: true, ...ev.capabilities } : CLAUDE_CAPABILITIES;
         s.dictationLang = ev.dictationLang;
         const dirs = tmpDirsOf(ev.tmpDirs);
         if (dirs.join('\n') !== s.tmpDirs.join('\n')) s.tmpDirs = dirs;
@@ -171,8 +172,8 @@ const { restoreCleared, switchStarted, switchCleared, restartAccepted } = contro
 export const selectMode = (s: RootState): Mode | null => s.controls.mode;
 export const selectSuggestion = (s: RootState): string => s.controls.suggestion;
 /** null until `hello`: the controls that would flash and vanish wait; the others default to Claude's set */
-export const selectCapabilitiesKnown = (s: RootState): Capabilities | null => s.controls.capabilities;
-export const selectCapabilities = (s: RootState): Capabilities => s.controls.capabilities ?? CLAUDE_CAPABILITIES;
+export const selectCapabilitiesKnown = (s: RootState): AgentCapabilities | null => s.controls.capabilities;
+export const selectCapabilities = (s: RootState): AgentCapabilities => s.controls.capabilities ?? CLAUDE_CAPABILITIES;
 export const selectSwitching = (s: RootState): boolean => s.controls.switching !== null;
 export const selectRestarting = (s: RootState): boolean => s.controls.restarting;
 export const selectRestartPending = (s: RootState): boolean => s.controls.restartPending;

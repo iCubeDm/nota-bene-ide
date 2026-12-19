@@ -230,11 +230,8 @@ describe('idle compaction', () => {
     expect(idleUsers(a)).toHaveLength(0);
   });
 
-  it("issue 776: the settings that block it are the agent's profile's", async () => {
-    const config = path.join(home, 'profiles', 'w', 'claude');
-    fs.mkdirSync(config, { recursive: true });
-    fs.writeFileSync(path.join(config, 'settings.json'), '{"idleCompaction":false}');
-    const s = await agentServer({ insecureNoAuth: true, cwd: '/proj', port: 0, backend: { ...fakeBackend([big]), env: { CLAUDE_CONFIG_DIR: config } }, webDist: dist, idle });
+  it("the agent's own settings block it", async () => {
+    const s = await agentServer({ insecureNoAuth: true, cwd: '/proj', port: 0, backend: { ...fakeBackend([big]), idleCompactOff: () => true }, webDist: dist, idle });
     closers.push(s.close);
     const a = await connect(s.url);
     await until(() => states(a).length === 1);

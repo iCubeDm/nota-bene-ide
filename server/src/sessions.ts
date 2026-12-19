@@ -1,6 +1,4 @@
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import type { RequestListener } from 'node:http';
 import { isSessionId } from '@nota-bene/shared';
 import { SessionNotFoundError, type ProviderBackend as AgentBackend } from './agent/types.ts';
@@ -16,76 +14,6 @@ type Titled = { customTitle?: string; summary?: string; firstPrompt?: string };
 /** The first of customTitle, summary, firstPrompt that is non-empty and not a slash command (prototype titleOf). */
 export const titleOf = (x: Titled | null | undefined): string | null =>
   [x?.customTitle, x?.summary, x?.firstPrompt].find((t): t is string => !!t && !t.startsWith('/')) ?? null;
-
-/** The CLI's transcripts: <config>/projects/<project>/<id>.jsonl. */
-export function defaultProjectsDir(): string {
-  return path.join(process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude'), 'projects');
-}
-
-const HEAD = 262144;
-const CWD_RE = /"cwd":("(?:[^"\\]|\\.)*")/;
-const SAFE_ID = /^[\w-]{1,100}$/;
-// a session's cwd never changes, so a hit is kept for the process; a miss (no transcript yet, or no cwd in its
-// head yet) only for a minute. Keyed by projects dir and id
-const MISS_TTL_MS = 60_000;
-const cwdCache = new Map<string, { cwd: string | null; at: number }>();
-
-/** The session's working dir, read from the head of its transcript; null when there is none (cached too). */
-export function cwdOf(id: string, projectsDir: string = defaultProjectsDir()): string | null {
-  const key = `${projectsDir}\0${id}`;
-  const hit = cwdCache.get(key);
-  if (hit && (hit.cwd !== null || Date.now() - hit.at < MISS_TTL_MS)) return hit.cwd;
-  let found: string | null = null;
-  if (SAFE_ID.test(id)) {
-    let projects: string[] = [];
-    try {
-      projects = fs.readdirSync(projectsDir);
-    } catch {
-      // no projects dir: nothing to find
-    }
-    for (const p of projects) {
-      const file = path.join(projectsDir, p, `${id}.jsonl`);
-      let fd: number;
-      try {
-        fd = fs.openSync(file, 'r');
-      } catch {
-        continue;
-      }
-      try {
-        const buf = Buffer.alloc(HEAD);
-        const n = fs.readSync(fd, buf, 0, HEAD, 0);
-        const m = CWD_RE.exec(buf.subarray(0, n).toString('utf8'));
-        if (m) {
-          try {
-            const v: unknown = JSON.parse(m[1]!);
-            if (typeof v === 'string' && v) found = v;
-          } catch {
-            // a broken escape: treat as no cwd
-          }
-        }
-      } catch {
-        // unreadable: no cwd
-      } finally {
-        fs.closeSync(fd);
-      }
-      break;
-    }
-  }
-  cwdCache.set(key, { cwd: found, at: Date.now() });
-  return found;
-}
-
-/** True when some project holds <id>.jsonl (the id of a session that can still be resumed). */
-export function transcriptExists(id: string, projectsDir: string = defaultProjectsDir()): boolean {
-  if (!SAFE_ID.test(id)) return false;
-  let projects: string[];
-  try {
-    projects = fs.readdirSync(projectsDir);
-  } catch {
-    return false;
-  }
-  return projects.some((p) => fs.existsSync(path.join(projectsDir, p, `${id}.jsonl`)));
-}
 
 export type SessionsView = {
   current: string | null;
@@ -105,7 +33,7 @@ function realOr(p: string): string {
 
 /** GET /sessions: the sessions of every project of the window's profile; the ones without a cwd are dropped (they cannot be resumed in the right folder). */
 export async function listSessionsView(o: {
-  backend: Pick<AgentBackend, 'listSessions' | 'nativeSessions' | 'projectsDir'>;
+  backend: Pick<AgentBackend, 'listSessions'>;
   current: string | null;
   root: string;
   archived?: ReadonlySet<string>;
@@ -115,10 +43,9 @@ export async function listSessionsView(o: {
   const mine = (o.profiles ?? new ProfileStore()).sameAs(o.root); // another profile's session is not this window's (issue 776)
   const sessions: SessionsView['sessions'] = [];
   for (const x of list) {
-    const cwd = x.cwd || (o.backend.nativeSessions ? null : cwdOf(x.sessionId, o.backend.projectsDir));
-    if (!cwd || !mine(realOr(cwd))) continue;
+    if (!x.cwd || !mine(realOr(x.cwd))) continue;
     sessions.push({
-      id: x.sessionId, title: titleOf(x) ?? '', at: x.lastModified, size: x.fileSize ?? 0, cwd: wirePath(realOr(cwd)),
+      id: x.sessionId, title: titleOf(x) ?? '', at: x.lastModified, size: x.fileSize ?? 0, cwd: wirePath(realOr(x.cwd)),
       ...(o.archived?.has(x.sessionId) ? { archived: true as const } : {}),
     });
   }
@@ -208,18 +135,14 @@ export function deleteRoute(o: {
   });
 }
 
-/**
- * The session a launch opens in `args.dir`: the one named, a new one, or the folder's last one (`native`: Codex, omp).
- * `projectsDir`: Claude's transcripts, of the folder's profile (issue 776).
- */
-export function launchTarget(
-  args: { dir: string; resume?: string; fork?: boolean; new?: boolean; native?: boolean },
+/** The session a launch opens in `args.dir`: the one named, a new one, or the folder's last one while its agent can resume it. */
+export async function launchTarget(
+  args: { dir: string; resume?: string; fork?: boolean; new?: boolean },
   stateDir: string,
-  projectsDir?: string,
-): { resume?: string; fork?: boolean } {
+  backend: Pick<AgentBackend, 'resumable'>,
+): Promise<{ resume?: string; fork?: boolean }> {
   if (args.resume !== undefined) return { resume: args.resume, ...(args.fork ? { fork: true } : {}) };
   if (args.new) return {};
   const last = lastSession(stateDir, args.dir);
-  // Claude's transcript may be gone (deleted in the CLI); a native provider's history is its own to resume
-  return last && (args.native || transcriptExists(last, projectsDir)) ? { resume: last } : {};
+  return last && (await backend.resumable(last)) ? { resume: last } : {};
 }

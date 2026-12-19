@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { configureStore, type Middleware } from '@reduxjs/toolkit';
-import type { ClientMessage, ServerEvent } from '@nota-bene/shared';
+import { CLAUDE_CAPABILITIES, type ClientMessage, type ServerEvent } from '@nota-bene/shared';
 import { makeStore } from '@/core/testing';
 import { PLUGINS } from '../../plugins.ts';
 import { commentsSlice } from '../../plugins/comments/slice.ts';
@@ -138,6 +138,16 @@ it('hello.lang sets the UI language; a hello without it leaves the local choice'
   f.ev({ kind: 'hello', protocol: 9 });
   expect(getLang()).toBe('ru');
   setLang('en');
+});
+
+it("an older server's hello names none of the agent's own fields: its Claude, which can do both task actions", () => {
+  const f = fake();
+  const store = makeStore({ url: 'u', connect: f.connect });
+  const { provider: _p, taskBackground: _b, taskOutput: _o, ...older } = CLAUDE_CAPABILITIES;
+  f.ev({ kind: 'hello', protocol: 9, capabilities: older });
+  expect(store.getState().controls.capabilities).toMatchObject({ provider: 'claude', taskBackground: true, taskOutput: true });
+  f.ev({ kind: 'hello', protocol: 9, capabilities: { ...older, provider: 'codex', taskBackground: false, taskOutput: false } });
+  expect(store.getState().controls.capabilities).toMatchObject({ provider: 'codex', taskBackground: false, taskOutput: false });
 });
 
 it('the appended middleware: the core\'s toast, each plugin\'s in PLUGINS order (compactTiming, now feed\'s, after composer\'s), media last', () => {
