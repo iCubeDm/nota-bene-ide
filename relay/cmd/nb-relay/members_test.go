@@ -157,6 +157,21 @@ func TestLoadMembersRefusesBadFiles(t *testing.T) {
 	}
 }
 
+// A nil table would open the hub to every host.
+func TestEmptyMembersFileClosesTheRelay(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "members.json")
+	os.WriteFile(path, []byte(`{"members":[]}`), 0o600)
+	ms, err := loadMembers(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range [][]member{ms, nil} {
+		if tb := memberTable(m); tb == nil || len(tb) != 0 {
+			t.Fatalf("memberTable(%v) = %v, want a non-nil empty table", m, tb)
+		}
+	}
+}
+
 // lockedBuf is a log sink the test reads while the watcher writes.
 type lockedBuf struct {
 	mu sync.Mutex

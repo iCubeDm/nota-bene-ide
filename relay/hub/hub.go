@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"log/slog"
+	"maps"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -382,7 +383,7 @@ func (s *Server) memberLimit(member *[32]byte) (int, bool) {
 // admitted first.
 func (s *Server) SetMembers(members map[[32]byte]int) {
 	s.mu.Lock()
-	s.members = members
+	s.members = maps.Clone(members) // nil stays nil
 	cut := map[*host]websocket.StatusCode{}
 	byKey := map[[32]byte][]*host{}
 	for _, h := range s.hosts {

@@ -122,6 +122,35 @@ func TestOpenRelayIgnoresMember(t *testing.T) {
 	}
 }
 
+// An empty table admits no host; only nil opens the hub.
+func TestEmptyMembersCloseTheHub(t *testing.T) {
+	seed := seqBytes(0x41)
+	s, url := newTestServer(t, DefaultOptions())
+	a, _ := keyPair(t)
+	b, _ := keyPair(t)
+	keyless := dialHost(t, url, a, nil, nil)
+	keyed := dialMember(t, url, b, seed)
+
+	s.SetMembers(map[[32]byte]int{})
+	if code := closeCode(t, keyless.c); code != 4402 {
+		t.Fatalf("keyless host after an empty table: %d", code)
+	}
+	if code := closeCode(t, keyed.c); code != 4402 {
+		t.Fatalf("keyed host after an empty table: %d", code)
+	}
+	if code := closeCode(t, dialMemberNoWait(t, url, b, seed, nil).c); code != 4402 {
+		t.Fatalf("keyed hello on an empty table: %d", code)
+	}
+
+	table := map[[32]byte]int{MemberPub(seed): 1}
+	s.SetMembers(table)
+	delete(table, MemberPub(seed)) // the hub keeps its own copy
+	dialMember(t, url, b, seed)
+
+	s.SetMembers(nil)
+	dialHost(t, url, a, nil, nil)
+}
+
 func TestMemberHostLimit(t *testing.T) {
 	seed := seqBytes(0x41)
 	s, url := keyedServer(t, map[[32]byte]int{MemberPub(seed): 2})
