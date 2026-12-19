@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { Provider } from 'react-redux';
-import type { ServerEvent } from '@nota-bene/shared';
+import { PROTOCOL, CLAUDE_CAPABILITIES, type ServerEvent } from '@nota-bene/shared';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { textOf } from '@/core/anchors/text.ts';
 import { Markdown } from '@/core/components/markdown/Markdown.tsx';
@@ -281,7 +281,7 @@ it('a reply and a user message: a temp image in code becomes a ref when the fold
   const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>;
   const { container } = render(<Markdown text="saved to `/tmp/shot.png`" final />, { wrapper });
   expect(container.querySelector('code.ref')).toBeNull();
-  act(() => void store.dispatch(serverEvent({ kind: 'hello', protocol: 30, tmpDirs: ['/tmp'] } as ServerEvent)));
+  act(() => void store.dispatch(serverEvent({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES, tmpDirs: ['/tmp'] } as ServerEvent)));
   expect(container.querySelector<HTMLElement>('code.ref')?.dataset.path).toBe('/tmp/shot.png');
   const u = render(<Markdown text={escapeMentions('see [it](/tmp/b.png)')} final breaks noHtml mentions />, { wrapper });
   expect(u.container.querySelector<HTMLElement>('a.ref')?.dataset.path).toBe('/tmp/b.png');

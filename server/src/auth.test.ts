@@ -627,8 +627,8 @@ describe('the socket', () => {
     const s = await boot({ nonce: N1 });
     const first = await pageSocket(s);
     const second = await pageSocket(s);
-    expect(second.frame).not.toContain('occupied');
     expect(first.ws.readyState).toBe(WebSocket.OPEN);
+    expect(second.ws.readyState).toBe(WebSocket.OPEN);
   });
 });
 

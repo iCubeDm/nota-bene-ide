@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import type { RefObject } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { ClientMessage } from '@nota-bene/shared';
+import { PROTOCOL, CLAUDE_CAPABILITIES, type ClientMessage } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { setLang } from '@/core/i18n/index.ts';
 import { makeStore } from '@/core/testing';
@@ -19,7 +19,7 @@ afterEach(cleanup);
 
 it('the Whisper prompt anchors to the field once the mic is gone (text typed while it is open)', async () => {
   const store = makeStore({ url: 'ws://x', connect: ((_u: unknown, _e: unknown, onState: (s: 'open') => void) => (onState('open'), { send: (_m: ClientMessage) => true, close() {} })) as never });
-  store.dispatch({ type: 'server/event', payload: { kind: 'hello', protocol: 16 } }); // voice, but no Whisper
+  store.dispatch({ type: 'server/event', payload: { kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES } }); // voice, but no Whisper
   render(<Provider store={store}><TooltipProvider><Composer /></TooltipProvider></Provider>);
   fireEvent.click(screen.getByTestId('mic'));
   await userEvent.type(screen.getByRole('textbox'), 'x');

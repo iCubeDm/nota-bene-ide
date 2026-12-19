@@ -58,7 +58,7 @@ it('Comment on a drawing and Add: an attachment comment with the composite as it
   expect(c.text).toBe('this part');
   expect(prepare).toHaveBeenCalledTimes(1);
   expect(selectDraft(store.getState(), `attach:${ID}`).shapes).toEqual([]); // the shapes went into the comment
-  expect(sent.some((m) => m.type === 'comments')).toBe(true);
+  expect(sent.some((m) => m.type === 'comment-op')).toBe(true);
 });
 
 it('leaving the markup mode closes the overlay', async () => {

@@ -2,7 +2,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { PROTOCOL, SHELL_CMD_MAX, type ClientMessage, type Comment, type ServerEvent } from '@nota-bene/shared';
+import { CLAUDE_CAPABILITIES, PROTOCOL, SHELL_CMD_MAX, type ClientMessage, type Comment, type ServerEvent } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { Feed } from '@/plugins/feed/Feed.tsx';
 import { setLang } from '@/core/i18n/index.ts';
@@ -22,12 +22,12 @@ const cm = (id: string): Comment => ({
 });
 
 // the draft's writes are draftSync.test.ts's
-function setup(o: { protocol?: number; open?: boolean; comments?: Comment[] } = {}) {
+function setup(o: { open?: boolean; comments?: Comment[] } = {}) {
   const sent: ClientMessage[] = [];
   const open = o.open ?? true;
   const store = makeStore({ url: 'ws://x', connect: ((_u: unknown, _e: unknown, onState: (s: 'open') => void) => (open && onState('open'), { send: (m: ClientMessage) => (m.type === 'draft' || sent.push(m), true), close() {} })) as never });
   const feed = (ev: ServerEvent) => act(() => void store.dispatch(serverEvent(ev)));
-  feed({ kind: 'hello', protocol: o.protocol ?? PROTOCOL });
+  feed({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES });
   feed({ kind: 'user', id: 'u0', text: 'first', ts: 0, historic: true });
   feed({ kind: 'comments', items: o.comments ?? [] });
   render(
@@ -174,14 +174,6 @@ it('offline: nothing goes out and the draft stays', async () => {
   await userEvent.type(box, '!ls{Enter}');
   expect(sent).toHaveLength(0);
   expect(valueOf(box)).toBe('!ls');
-});
-
-it('against a server older than protocol 11 a ! draft is an ordinary message', async () => {
-  const { sent, box } = setup({ protocol: 10 });
-  await userEvent.type(box, '!ls');
-  expect(screen.queryByTestId('shell-cue')).toBeNull();
-  await userEvent.keyboard('{Enter}');
-  expect(sent).toMatchObject([{ type: 'send', text: '!ls' }]);
 });
 
 it('a leading space makes it a message that merely contains !', async () => {

@@ -71,7 +71,7 @@ it('an open list does not take Shift+Tab: it closes, nothing is inserted, and th
   await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
   expect(screen.queryByRole('listbox')).toBeNull();
   expect(valueOf(box)).toBe(':smi');
-  expect(sent.filter((m) => m.type === 'mode')).toEqual([{ type: 'mode', mode: 'default' }]);
+  expect(sent.filter((m) => m.type === 'mode')).toEqual([{ type: 'mode', mode: 'default', id: expect.any(String) }]);
 });
 
 it('only one list at a time: ":smi" after "@a" shows the emoji list, "@a" alone shows the mention list', async () => {

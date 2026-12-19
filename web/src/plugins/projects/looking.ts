@@ -1,7 +1,7 @@
 // The page tells its window whether the person looks at it (issue 174, `looking`): visible and focused. While any client
 // of the window looks, the server marks its session seen, so a reply read here is read on every client.
 import { useEffect } from 'react';
-import { has, type ClientMessage, type ServerEvent } from '@nota-bene/shared';
+import type { ClientMessage, ServerEvent } from '@nota-bene/shared';
 import { connection } from '@/sdk';
 
 /**
@@ -10,15 +10,15 @@ import { connection } from '@/sdk';
  */
 export const LOOK_CHECK_MS = 1000;
 
-type Conn = { hello(): { protocol: number } | null; send(m: ClientMessage): boolean; onEvent(fn: (ev: ServerEvent) => void): () => void };
+type Conn = { send(m: ClientMessage): boolean; onEvent(fn: (ev: ServerEvent) => void): () => void };
 
-/** Says `looking` on each change, and again at each `hello` (a new socket knows nothing of it); only to a server of 41. */
+/** Says `looking` on each change, and again at each `hello` (a new socket knows nothing of it). */
 export function startLooking(conn: Conn, doc: Document, win: Window): () => void {
   let told: boolean | null = null;
   let check: ReturnType<typeof setInterval> | undefined;
   const tell = (again: boolean) => {
     const on = !doc.hidden && doc.hasFocus();
-    if ((on !== told || again) && has(conn.hello()?.protocol, 'looking') && conn.send({ type: 'looking', on })) told = on;
+    if ((on !== told || again) && conn.send({ type: 'looking', on })) told = on;
     if (told === true) check ??= setInterval(change, LOOK_CHECK_MS);
     else if (check !== undefined) { clearInterval(check); check = undefined; }
   };

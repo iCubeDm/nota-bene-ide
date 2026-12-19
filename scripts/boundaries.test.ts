@@ -69,7 +69,7 @@ const IMPORTS = new RegExp(
   'g',
 );
 // A protocol gate: any relational comparison of `protocol` (also `(x.protocol ?? 0)`) or against a protocol constant
-// (`*_PROTOCOL`, Dart `*Protocol`). Issue 511 replaces them all with named features.
+// (`*_PROTOCOL`, Dart `*Protocol`). Issue 511 replaces them all with named features and the page's floor (`supportedServer`).
 const GATE = /\bprotocol\b\s*(?:\?\?\s*0\s*\)\s*)?[<>]=?(?![=>])|[<>]=?\s*\(?\s*\w*(?:_PROTOCOL|Protocol)\b/;
 
 // A value with its own listeners: read through `useStored({ … })`, or a listener set at module level.

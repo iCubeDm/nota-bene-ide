@@ -712,31 +712,6 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
               } else manager.send({ ...send, ...(msg.force ? { force: true } : {}) });
             }
             break;
-          case 'comments':
-            // R14: a set in flight across a switch (or a /clear) must not land in the session that replaced it
-            if (manager.switching() || msg.sessionId !== manager.info().id) {
-              reportError(hub, 'comments', new Error('stale session'));
-              break;
-            }
-            {
-              const id = manager.info().id;
-              let prev: Comment[];
-              let merged: Comment[];
-              try {
-                prev = store.get(id);
-                merged = store.merge(id, msg.items);
-                broadcastComments();
-              } catch (e) {
-                reportError(hub, 'comments', e); // nothing stored, nothing broadcast; the socket stays up
-                break;
-              }
-              try {
-                marks.sync(prev, merged); // a deleted media comment takes its frame/layer files along
-              } catch (e) {
-                reportError(hub, 'marks', e); // the merge stands
-              }
-            }
-            break;
           case 'comment-op':
             {
               // an op names the session it was made in, so work queued across a switch lands there; null is the

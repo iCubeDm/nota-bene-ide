@@ -1,7 +1,7 @@
 import { EnterFullscreenIcon, ExitFullscreenIcon, PauseIcon, PencilIcon, PipIcon, PlayIcon, ReplayIcon } from '@/sdk/ui';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
-import { useT, useAppDispatch, useAppSelector, useMedia, SEEK_STEPS, seekStep, useSeekStep, type SeekStepValue, useService, applyPlayerKey, type Flash, useFeature } from '@/sdk';
+import { useT, useAppDispatch, useAppSelector, useMedia, SEEK_STEPS, seekStep, useSeekStep, type SeekStepValue, useService, applyPlayerKey, type Flash } from '@/sdk';
 import { changedSince } from './markup/MediaMarks.tsx';
 import { BarButton, ChoiceMenu, SPEEDS, VolumeControl } from './PlayerControls.tsx';
 import { startAnnotate } from './playerKeys.ts';
@@ -97,7 +97,6 @@ export function PlayerBar({ media, box, tabId, path = '', refName, flash, onTick
   const ctl = useMedia();
   const video = media instanceof HTMLVideoElement;
   const state = useMediaState(media);
-  const offered = useFeature('mediaAnchors');
   const comments = useAppSelector((s) => selectMediaComments(s, path, refName));
   const files = useService('files');
   const version = useAppSelector((s) => files.selectFileVersion(s, path, refName));
@@ -143,7 +142,7 @@ export function PlayerBar({ media, box, tabId, path = '', refName, flash, onTick
           <span className="flex-1" />
           {!compact && <ChoiceMenu className={video ? '' : fits.step} label={t('pb_seekStep')} options={SEEK_STEPS} value={step} text={(v) => `±${v} ${unit}`} item={(v) => `${v} ${unit}`} onPick={(v) => seekStep.set(v as SeekStepValue)} onOpen={setMenu} />}
           {!compact && <ChoiceMenu className={video ? '' : fits.speed} label={t('pb_speed')} options={SPEEDS} value={state.rate} text={(r) => `${r}×`} onPick={(r) => void (media.playbackRate = r)} onOpen={setMenu} />}
-          {video && offered && tabId && <BarButton label={t('pb_annotate')} onClick={() => startAnnotate(dispatch, tabId, media)}><PencilIcon /></BarButton>}
+          {video && tabId && <BarButton label={t('pb_annotate')} onClick={() => startAnnotate(dispatch, tabId, media)}><PencilIcon /></BarButton>}
           {pip && <BarButton label={t('pb_pip')} onClick={() => void ctl.togglePip(media)}><PipIcon /></BarButton>}
           {video && <BarButton label={t(fs ? 'pb_exitFullscreen' : 'pb_fullscreen')} onClick={() => key('KeyF')}>{fs ? <ExitFullscreenIcon /> : <EnterFullscreenIcon />}</BarButton>}
         </div>

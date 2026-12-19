@@ -35,6 +35,10 @@ const c = (id: string, extra: Partial<Comment> = {}): Comment => ({
   anchor: { source: { kind: 'message', id: 'm1' }, quote: 'q', prefix: '', suffix: '', start: 0, end: 1 },
   ...extra,
 } as unknown as Comment);
+let opN = 0;
+/** a comment-op of `sessionId`'s set: these comments added, or these ids removed */
+const adds = (sessionId: string | null, ...items: Comment[]) => JSON.stringify({ type: 'comment-op', opId: `o${++opN}`, sessionId, ops: items.map((comment) => ({ op: 'add', comment })) });
+const removes = (sessionId: string | null, ...ids: string[]) => JSON.stringify({ type: 'comment-op', opId: `o${++opN}`, sessionId, ops: ids.map((id) => ({ op: 'remove', id })) });
 
 // Windows has no mode bits for these (chmod only flips the read-only flag, which a folder ignores): a folder in the file's
 // place fails its read (EISDIR), a folder in its temp file's place fails the write
@@ -104,7 +108,7 @@ describe('comment sync', () => {
   it('comments never enter the replay history', async () => {
     const s = await boot();
     const a = await connect(s.url);
-    a.ws.send(JSON.stringify({ type: 'comments', sessionId: null, items: [c('a')] }));
+    a.ws.send(adds(null, c('a')));
     await until(() => lastComments(a)?.length === 1);
     const b = await connect(s.url);
     await until(() => b.events.length >= 2);
@@ -118,7 +122,7 @@ describe('comment sync', () => {
     const a = await connect(s.url);
     const b = await connect(s.url);
     await until(() => lastComments(a) !== undefined && lastComments(b) !== undefined);
-    a.ws.send(JSON.stringify({ type: 'comments', sessionId: null, items: [c('a')] }));
+    a.ws.send(adds(null, c('a')));
     await until(() => lastComments(b)?.length === 1);
     expect(lastComments(b)).toEqual([c('a')]);
     expect(lastComments(a)).toEqual([c('a')]);
@@ -128,7 +132,7 @@ describe('comment sync', () => {
     const s = await boot();
     const a = await connect(s.url);
     const b = await connect(s.url);
-    a.ws.send(JSON.stringify({ type: 'comments', sessionId: null, items: [c('a'), c('b')] }));
+    a.ws.send(adds(null, c('a'), c('b')));
     await until(() => lastComments(b)?.length === 2);
     a.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'hi', commentIds: ['a'] }));
     await until(() => a.events.some(isResult));
@@ -154,7 +158,7 @@ describe('comment sync', () => {
       a.ws.send(JSON.stringify({ type: 'send', id: 'u0', text: 'start' }));
       await until(() => a.events.some(isResult));
       a.events.length = 0;
-      a.ws.send(JSON.stringify({ type: 'comments', sessionId: 'fake-session', items: [attComment(id), c('b')] }));
+      a.ws.send(adds('fake-session', attComment(id), c('b')));
       await until(() => lastComments(a)?.length === 2);
       return { a, id };
     };
@@ -217,7 +221,7 @@ describe('comment sync', () => {
   it('comments made before init are persisted under the session id after it', async () => {
     const s = await boot();
     const a = await connect(s.url);
-    a.ws.send(JSON.stringify({ type: 'comments', sessionId: null, items: [c('a')] }));
+    a.ws.send(adds(null, c('a')));
     await until(() => lastComments(a)?.length === 1);
     expect(store().get('fake-session')).toEqual([]);
     a.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'hi' }));
@@ -248,38 +252,6 @@ describe('comment sync', () => {
     a.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'hi' }));
     await until(() => lastComments(a)?.some((x) => x.id === 'o') === true);
   });
-  it('a racing client cannot turn a sent comment back to pending or drop it', async () => {
-    const s = await boot();
-    const a = await connect(s.url);
-    a.ws.send(JSON.stringify({ type: 'comments', sessionId: null, items: [c('a'), c('b')] }));
-    await until(() => lastComments(a)?.length === 2);
-    a.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'hi', commentIds: ['a'] }));
-    await until(() => lastComments(a)?.find((x) => x.id === 'a')?.status === 'sent');
-    // a stale full set from another window: 'a' still pending
-    a.ws.send(JSON.stringify({ type: 'comments', sessionId: 'fake-session', items: [c('a', { text: 'stale' }), c('b')] }));
-    await until(() => lastComments(a)?.find((x) => x.id === 'a')?.text === 't-a' && a.events.filter((e) => e.kind === 'comments').length >= 4);
-    expect(lastComments(a)!.find((x) => x.id === 'a')).toMatchObject({ status: 'sent', sentIn: 'u1', text: 't-a' });
-    // a set that lacks the sent comment keeps it
-    a.ws.send(JSON.stringify({ type: 'comments', sessionId: 'fake-session', items: [c('b')] }));
-    await until(() => a.events.filter((e) => e.kind === 'comments').length >= 5);
-    expect(lastComments(a)!.map((x) => [x.id, x.status])).toEqual([['b', 'pending'], ['a', 'sent']]);
-  });
-
-  it('a failing comments write is reported to the client and the server keeps serving', async () => {
-    store().set('sess-ro', [c('a')]);
-    const s = await boot({ resume: 'sess-ro' });
-    const a = await connect(s.url);
-    await until(() => lastComments(a) !== undefined);
-    unwritable('sess-ro');
-    a.ws.send(JSON.stringify({ type: 'comments', sessionId: 'sess-ro', items: [c('a'), c('b')] }));
-    await until(() => a.events.some((e) => e.kind === 'server-error'));
-    expect(a.events.find((e) => e.kind === 'server-error')).toMatchObject({ where: 'comments' });
-    expect(a.events.find((e) => e.kind === 'server-error')).not.toMatchObject({ message: 'stale session' });
-    expect(store().get('sess-ro')).toEqual([c('a')]);
-    a.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'hi' }));
-    await until(() => a.events.some(isResult));
-  });
-
   it('a failing markSent still delivers the send', async () => {
     store().set('sess-ro2', [c('a')]);
     const s = await boot({ resume: 'sess-ro2' });
@@ -309,7 +281,7 @@ describe('a voice send with comments', () => {
 });
 
 describe('mark files follow their comment', () => {
-  it('a media comment dropped from the set loses its folder in the project; a kept one and the merge stand', async () => {
+  it('a removed media comment loses its folder in the project; a kept one stays', async () => {
     const proj = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nb-csync-proj-')));
     closers.push(async () => fs.rmSync(proj, { recursive: true, force: true }));
     const s = await agentServer({ insecureNoAuth: true, cwd: proj, port: 0, backend: fakeBackend([{ text: 'hello' }]), webDist: dist });
@@ -320,19 +292,19 @@ describe('mark files follow their comment', () => {
       anchor: { kind: 'media', source: { kind: 'file', path: 'a.png' }, width: 4, height: 4, shapes: [{ kind: 'rect', color: '#ff3b30', x: 0, y: 0, w: 1, h: 1 }] },
     } as Partial<Comment>);
     const cl = await connect(s.url);
-    cl.ws.send(JSON.stringify({ type: 'comments', sessionId: null, items: [media(A), media(B)] }));
+    cl.ws.send(adds(null, media(A), media(B)));
     await until(() => lastComments(cl)?.length === 2);
     for (const id of [A, B]) {
       fs.mkdirSync(path.join(proj, '.nota-bene', 'marks', id), { recursive: true });
       fs.writeFileSync(path.join(proj, '.nota-bene', 'marks', id, 'frame.jpg'), 'x');
     }
-    cl.ws.send(JSON.stringify({ type: 'comments', sessionId: null, items: [media(B)] }));
+    cl.ws.send(removes(null, A));
     await until(() => lastComments(cl)?.length === 1);
     await until(() => !fs.existsSync(path.join(proj, '.nota-bene', 'marks', A)));
     expect(fs.existsSync(path.join(proj, '.nota-bene', 'marks', B, 'frame.jpg'))).toBe(true);
   });
 
-  it('a failing removal is reported and the merge still stands', async () => {
+  it('a failing removal of its folder is reported and the change still stands', async () => {
     const proj = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nb-csync-proj-')));
     const out = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nb-csync-out-')));
     closers.push(async () => { fs.rmSync(proj, { recursive: true, force: true }); fs.rmSync(out, { recursive: true, force: true }); });
@@ -345,9 +317,9 @@ describe('mark files follow their comment', () => {
       anchor: { kind: 'media', source: { kind: 'file', path: 'a.png' }, width: 4, height: 4, shapes: [{ kind: 'rect', color: '#ff3b30', x: 0, y: 0, w: 1, h: 1 }] },
     } as Partial<Comment>);
     const cl = await connect(s.url);
-    cl.ws.send(JSON.stringify({ type: 'comments', sessionId: null, items: [media] }));
+    cl.ws.send(adds(null, media));
     await until(() => lastComments(cl)?.length === 1);
-    cl.ws.send(JSON.stringify({ type: 'comments', sessionId: null, items: [] }));
+    cl.ws.send(removes(null, A));
     await until(() => lastComments(cl)?.length === 0);
     await until(() => cl.events.some((e) => e.kind === 'server-error' && e.where === 'marks'));
     expect(fs.existsSync(path.join(out, 'marks', A))).toBe(true); // never followed the symlink
@@ -355,7 +327,7 @@ describe('mark files follow their comment', () => {
 });
 
 describe('sent comments keep their mark files', () => {
-  it('a SENT media comment omitted from an incoming set keeps its folder, and DELETE /marks answers 409 for it', async () => {
+  it('a SENT media comment refuses its removal and keeps its folder, and DELETE /marks answers 409 for it', async () => {
     const proj = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nb-csync-proj-')));
     closers.push(async () => fs.rmSync(proj, { recursive: true, force: true }));
     const A = '0f8b2c4e-1a2b-4c3d-9e8f-0123456789ab'; // sent
@@ -373,9 +345,12 @@ describe('sent comments keep their mark files', () => {
     closers.push(s.close);
     const cl = await connect(s.url);
     await until(() => lastComments(cl)?.length === 2);
-    cl.ws.send(JSON.stringify({ type: 'comments', sessionId: 'sess-m', items: [] }));
+    cl.ws.send(removes('sess-m', B));
     await until(() => lastComments(cl)?.length === 1, 10_000); // the broadcast first: the folder removal races it under load
     await until(() => !fs.existsSync(path.join(proj, '.nota-bene', 'marks', B)), 10_000); // the pending one goes
+    cl.ws.send(removes('sess-m', A));
+    await until(() => cl.events.some((e) => e.kind === 'comment-refused'));
+    expect(cl.events.find((e) => e.kind === 'comment-refused')).toMatchObject({ reason: 'sent', id: A });
     expect(lastComments(cl)!.map((x) => [x.id, x.status])).toEqual([[A, 'sent']]);
     expect(fs.existsSync(path.join(proj, '.nota-bene', 'marks', A, 'frame.jpg'))).toBe(true);
     const d = await fetch(`${s.url}/marks/${A}`, { method: 'DELETE', headers: { origin: s.server } });
@@ -384,7 +359,7 @@ describe('sent comments keep their mark files', () => {
   });
 });
 
-describe('comment ops (protocol 19)', () => {
+describe('comment ops', () => {
   const op = (opId: string, sessionId: string | null, ops: unknown[]) => JSON.stringify({ type: 'comment-op', opId, sessionId, ops });
   const ack = (cl: Client, opId: string) => cl.events.find((e) => e.kind === 'comments' && e.ack?.includes(opId));
 

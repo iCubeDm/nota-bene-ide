@@ -412,7 +412,7 @@ describe('fix round 1', () => {
   it('a restart before the first init keeps the unsent comments', async () => {
     const s = await boot();
     const c = await connect(s.url);
-    c.ws.send(JSON.stringify({ type: 'comments', sessionId: null, items: [comment('c1')] }));
+    c.ws.send(JSON.stringify({ type: 'comment-op', opId: 'o1', sessionId: null, ops: [{ op: 'add', comment: comment('c1') }] }));
     await until(() => lastOf(c, 'comments')?.items.length === 1);
     const mark = c.events.length;
     c.ws.send(JSON.stringify({ type: 'restart' }));
@@ -440,25 +440,6 @@ describe('fix round 1', () => {
     c.ws.send(JSON.stringify({ type: 'switch', id: SB, dir: B }));
     await until(() => switched(c, SB));
     expect(errors(c)).toEqual([]);
-  });
-
-  it('a comments message during a switch is rejected as stale, even for the target id', async () => {
-    const store = new CommentStore({ dir: path.join(home, 'comments') });
-    store.set(SB, [comment('b1')]);
-    const backend = backendFor();
-    const history = backend.history;
-    backend.history = async (...a) => { await new Promise((r) => setTimeout(r, 200)); return history(...a); };
-    const s = await boot({ backend, resume: SA });
-    const c = await connect(s.url);
-    await until(() => lastOf(c, 'comments') !== undefined);
-    const mark = c.events.length;
-    c.ws.send(JSON.stringify({ type: 'switch', id: SB, dir: B }));
-    await until(() => c.events.slice(mark).some((e) => e.kind === 'replay')); // torn down, history still loading
-    c.ws.send(JSON.stringify({ type: 'comments', sessionId: SB, items: [comment('mid')] }));
-    await until(() => errors(c).length > 0);
-    expect(errors(c)[0]).toMatchObject({ where: 'comments', message: 'stale session' });
-    await until(() => switched(c, SB));
-    expect(store.get(SB)).toEqual([comment('b1')]);
   });
 
   it('a send during a switch gets send-refused on the asking socket only, never stored', async () => {
@@ -497,42 +478,11 @@ describe('fix round 1', () => {
   });
 });
 
-describe('R14: comments for another session', () => {
-  it('a push carrying the old session id after a switch is rejected and stores nothing', async () => {
-    const store = new CommentStore({ dir: path.join(home, 'comments') });
-    store.set(SB, [comment('b1')]);
-    const s = await boot({ resume: SA });
-    const c = await connect(s.url);
-    await until(() => lastOf(c, 'comments') !== undefined);
-    c.ws.send(JSON.stringify({ type: 'switch', id: SB, dir: B }));
-    await until(() => switched(c, SB));
-    expect(lastOf(c, 'comments')!.items).toEqual([comment('b1')]);
-    const count = c.events.filter((e) => e.kind === 'comments').length;
-    c.ws.send(JSON.stringify({ type: 'comments', sessionId: SA, items: [comment('stale')] }));
-    await until(() => errors(c).length > 0);
-    expect(errors(c)[0]).toMatchObject({ where: 'comments', message: 'stale session' });
-    expect(store.get(SA)).toEqual([]);
-    expect(store.get(SB)).toEqual([comment('b1')]);
-    expect(c.events.filter((e) => e.kind === 'comments')).toHaveLength(count);
-    // the current id is accepted
-    c.ws.send(JSON.stringify({ type: 'comments', sessionId: SB, items: [comment('b1'), comment('b2')] }));
-    await until(() => lastOf(c, 'comments')!.items.length === 2);
-    expect(store.get(SB).map((x) => x.id)).toEqual(['b1', 'b2']);
-  });
-
-  it('a null session id is rejected once the session has an id', async () => {
-    const s = await boot({ resume: SA });
-    const c = await connect(s.url);
-    await until(() => lastOf(c, 'comments') !== undefined);
-    c.ws.send(JSON.stringify({ type: 'comments', sessionId: null, items: [comment('x')] }));
-    await until(() => errors(c).length > 0);
-    expect(errors(c)[0]).toMatchObject({ where: 'comments', message: 'stale session' });
-  });
-
+describe('comments across a switch', () => {
   it('unsent comments of a new session do not follow the switch into another one', async () => {
     const s = await boot();
     const c = await connect(s.url);
-    c.ws.send(JSON.stringify({ type: 'comments', sessionId: null, items: [comment('n1')] }));
+    c.ws.send(JSON.stringify({ type: 'comment-op', opId: 'o1', sessionId: null, ops: [{ op: 'add', comment: comment('n1') }] }));
     await until(() => lastOf(c, 'comments')?.items.length === 1);
     c.ws.send(JSON.stringify({ type: 'switch', id: SB, dir: B }));
     await until(() => switched(c, SB));

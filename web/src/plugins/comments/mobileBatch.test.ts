@@ -120,8 +120,8 @@ it('the desktop side of the batch fixtures', () => {
 
 // the phone's comments_test checks that its own add makes the same JSON as these (issue 497)
 it('every fixture comment is one the server takes', () => {
-  const set = { type: 'comments', sessionId: null, items: Object.values(comments) };
-  expect(parseClientMessage(JSON.stringify(set))).toStrictEqual(set);
+  const op = { type: 'comment-op', opId: 'o1', sessionId: null, ops: Object.values(comments).map((comment) => ({ op: 'add', comment })) };
+  expect(parseClientMessage(JSON.stringify(op))).toStrictEqual(op);
 });
 
 // Comments on a composer image (protocol 17). Kept in a file of its own so the phone's media test is unaffected until its

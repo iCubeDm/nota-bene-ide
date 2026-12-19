@@ -2,10 +2,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { ClientMessage } from '@nota-bene/shared';
+import { CLAUDE_CAPABILITIES, PROTOCOL, type ClientMessage } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { setLang } from '@/core/i18n/index.ts';
-import { CLAUDE_CAPABILITIES } from '@nota-bene/shared';
 import { connState, serverEvent } from '@/core/store/store.ts';
 import { makeStore, valueOf } from '@/core/testing';
 import { mic, type Recorder, type RecorderOptions } from '@/plugins/voice/recorder.ts';
@@ -47,21 +46,16 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function setup({ protocol = 14, whisper = true }: { protocol?: number; whisper?: boolean } = {}) {
+function setup({ whisper = true }: { whisper?: boolean } = {}) {
   const sent: ClientMessage[] = [];
   const store = makeStore({ url: 'ws://x', connect: ((_u: unknown, _e: unknown, onState: (s: 'open') => void) => (onState('open'), { send: (m: ClientMessage) => (sent.push(m), true), close() {} })) as never });
-  store.dispatch({ type: 'server/event', payload: { kind: 'hello', protocol, capabilities: { ...CLAUDE_CAPABILITIES, ...(whisper ? { dictation: 'whisper' } : {}) } } });
+  store.dispatch({ type: 'server/event', payload: { kind: 'hello', protocol: PROTOCOL, capabilities: { ...CLAUDE_CAPABILITIES, ...(whisper ? { dictation: 'whisper' } : {}) } } });
   const off = installKeymap(store);
   const view = render(<Provider store={store}><TooltipProvider><Composer /></TooltipProvider></Provider>);
   return { sent, store, view, off };
 }
 const micBtn = () => screen.getByTestId('mic');
 const voiceSends = (sent: ClientMessage[]) => sent.filter((m) => m.type === 'send');
-
-it('a protocol 13 server gets no mic', () => {
-  setup({ protocol: 13 });
-  expect(screen.queryByTestId('mic')).toBeNull();
-});
 
 it('the mic names Alt+R in its tooltip', async () => {
   setup();
@@ -80,7 +74,7 @@ it('a click starts a locked recording; Send uploads the WAV and sends only the v
   await waitFor(() => expect(voiceSends(sent)).toHaveLength(1));
   expect(uploads[0]).toMatchObject({ url: '/voice', init: { method: 'POST' } });
   expect(new Headers(uploads[0]!.init.headers).get('content-type')).toBe('audio/wav');
-  expect(sent[0]).toEqual({ type: 'send', id: expect.any(String), text: '', voice: VOICE, lang: 'en', force: false });
+  expect(sent[0]).toEqual({ type: 'send', id: expect.any(String), text: '', voice: VOICE, lang: 'en', detect: true, force: false });
   // the draft stays
   expect(valueOf(screen.getByRole('textbox'))).toBe('half a thought');
   expect(fakes[0]!.recorder.stop).toHaveBeenCalled();
@@ -297,7 +291,7 @@ it('the live wave follows the input level', async () => {
 // ---- a voice message while the agent works behaves like a typed one: Send queues, the forced send asks first
 const busyNow = (store: ReturnType<typeof setup>['store']) => act(() => void store.dispatch({ type: 'server/event', payload: { kind: 'user', id: 'u1', text: 'x', ts: 0 } }));
 const lock = async () => { fireEvent.click(micBtn()); await screen.findByTestId('record-bar'); };
-const FORCED = { type: 'send', id: expect.any(String), text: '', voice: VOICE, lang: 'en', force: true };
+const FORCED = { type: 'send', id: expect.any(String), text: '', voice: VOICE, lang: 'en', detect: true, force: true };
 
 it('busy: Send queues the voice message (not forced)', async () => {
   const { sent, store } = setup();
@@ -305,7 +299,7 @@ it('busy: Send queues the voice message (not forced)', async () => {
   await lock();
   fireEvent.click(await screen.findByRole('button', { name: /Send the voice message/ }));
   await waitFor(() => expect(voiceSends(sent)).toHaveLength(1));
-  expect(sent[0]).toEqual({ type: 'send', id: expect.any(String), text: '', voice: VOICE, lang: 'en', force: false });
+  expect(sent[0]).toEqual({ type: 'send', id: expect.any(String), text: '', voice: VOICE, lang: 'en', detect: true, force: false });
 });
 
 it('busy: Enter queues it, Ctrl+Enter only asks and the second one forces', async () => {
