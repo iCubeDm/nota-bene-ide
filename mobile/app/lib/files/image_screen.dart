@@ -10,6 +10,7 @@ import 'package:nb_protocol/nb_protocol.dart';
 import '../chat/window_tab.dart';
 import '../comments/comment_sheet.dart';
 import '../l10n/app_localizations.dart';
+import '../comments/strings.g.dart';
 import '../media/fetch.dart';
 import '../media/markup.dart';
 import '../media/media_comment.dart';
@@ -408,11 +409,16 @@ class _ImageScreenState extends State<ImageScreen>
       child: Row(
         children: [
           if (_item.markable)
-            _action('act-markup', NbGlyph.pen, t.markUp, () {
-              // the zoom carries into marking: small marks are placed zoomed in
-              _glide.stop();
-              _markup.marking = true;
-            }),
+            _action(
+              'act-markup',
+              NbGlyph.pen,
+              webString(WebKey.markUp, t.localeName),
+              () {
+                // the zoom carries into marking: small marks are placed zoomed in
+                _glide.stop();
+                _markup.marking = true;
+              },
+            ),
           if (_item.markable)
             _action('act-comment', NbGlyph.comments, t.comment, _comment),
           _action('act-share', NbGlyph.share, t.share, _share),

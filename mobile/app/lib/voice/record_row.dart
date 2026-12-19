@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../comments/strings.g.dart';
 import '../theme.dart';
 import '../ui/nb_icon.dart';
 import 'record_session.dart';
@@ -32,7 +33,7 @@ class RecordRow extends StatelessWidget {
           return Row(
             children: [
               IconButton(
-                tooltip: t.voiceDelete,
+                tooltip: webString(WebKey.del, t.localeName),
                 icon: const NbIcon(NbGlyph.trash),
                 color: c.destructive,
                 onPressed: session.cancel,
@@ -93,7 +94,10 @@ class RecordRow extends StatelessWidget {
                               foregroundColor: c.accent,
                             ),
                             child: Text(
-                              t.voiceCancel.toUpperCase(),
+                              webString(
+                                WebKey.cancel,
+                                t.localeName,
+                              ).toUpperCase(),
                               maxLines: 1,
                               overflow: TextOverflow.fade,
                               softWrap: false,

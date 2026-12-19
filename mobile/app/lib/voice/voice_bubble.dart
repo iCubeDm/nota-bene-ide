@@ -9,6 +9,7 @@ import 'package:nb_protocol/nb_protocol.dart' show Voice, VoiceError;
 import '../chat/files.dart' show FileOpener;
 import '../chat/window_tab.dart';
 import '../l10n/app_localizations.dart';
+import '../comments/strings.g.dart';
 import '../store/voice_lang.dart';
 import '../theme.dart';
 import 'player.dart';
@@ -69,7 +70,9 @@ class _VoiceBlockState extends State<VoiceBlock> {
     final badge = done ? voiceBadgeLang(context, widget.lang) : null;
     final Widget status = switch (widget.stage) {
       VoiceStage.transcribed => const SizedBox.shrink(),
-      VoiceStage.transcribing => _Pulse(t.voiceTranscribing),
+      VoiceStage.transcribing => _Pulse(
+        webString(WebKey.voiceTranscribing, t.localeName),
+      ),
       VoiceStage.sending => _Pulse(t.voiceSending),
       VoiceStage.error || VoiceStage.sendFailed => Row(
         mainAxisSize: MainAxisSize.min,
@@ -78,11 +81,11 @@ class _VoiceBlockState extends State<VoiceBlock> {
             child: Text(
               widget.stage == VoiceStage.sendFailed
                   ? t.voiceSendFailed
-                  : switch (widget.error) {
-                      VoiceError.off => t.dictationHostOff,
-                      VoiceError.empty => t.voiceNothing,
-                      _ => t.voiceCouldNot,
-                    },
+                  : webString(switch (widget.error) {
+                      VoiceError.off => WebKey.voiceOff,
+                      VoiceError.empty => WebKey.voiceEmpty,
+                      _ => WebKey.voiceFailed,
+                    }, t.localeName),
               style: TextStyle(color: c.destructive, fontSize: 13),
             ),
           ),
@@ -101,7 +104,7 @@ class _VoiceBlockState extends State<VoiceBlock> {
                 visualDensity: VisualDensity.compact,
                 foregroundColor: c.mutedFg,
               ),
-              child: Text(t.voiceDelete),
+              child: Text(webString(WebKey.del, t.localeName)),
             ),
         ],
       ),

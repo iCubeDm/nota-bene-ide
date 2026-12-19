@@ -312,7 +312,7 @@ class _PageScreenState extends State<PageScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.code),
-            tooltip: t.pageSource,
+            tooltip: webString(WebKey.sourceView, t.localeName),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) =>

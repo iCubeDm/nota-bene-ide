@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../comments/strings.g.dart';
 import '../store/sizes.dart';
 import '../theme.dart';
 import '../ui/nb_icon.dart';
@@ -195,7 +196,7 @@ class _RecordButtonState extends State<RecordButton> {
       link: _link,
       child: sending
           ? Tooltip(
-              message: t.send,
+              message: webString(WebKey.send, t.localeName),
               child: GestureDetector(
                 key: const ValueKey('voice-send'),
                 onTap: _s.send,

@@ -10,7 +10,7 @@ import 'package:flutter/services.dart'
     show SystemChrome, SystemUiMode, SystemUiOverlay;
 
 import '../comments/comments.dart' show Comments;
-import '../comments/strings.g.dart' show modeLabel;
+import '../comments/strings.g.dart' show WebKey, modeLabel, webString;
 import '../l10n/app_localizations.dart';
 import '../ui/blur_band.dart';
 import '../ui/folder_tabs.dart';
@@ -469,14 +469,17 @@ class PaneStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = AppLocalizations.of(context);
     final lang = Localizations.localeOf(context).languageCode;
     return ListenableBuilder(
       listenable: Listenable.merge([page, pending, ?tab]),
       builder: (context, _) {
         final mode = tab == null ? null : shownMode(tab!);
         return FolderTabs(
-          labels: [t.tabFiles, t.tabChat, t.tabComments],
+          labels: [
+            webString(WebKey.files, lang),
+            webString(WebKey.chat, lang),
+            webString(WebKey.comments, lang),
+          ],
           at: page.hasClients && page.position.haveDimensions
               ? (page.page ?? 1.0)
               : 1.0,

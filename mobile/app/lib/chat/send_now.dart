@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:nb_protocol/nb_protocol.dart';
 
 import '../l10n/app_localizations.dart';
+import '../comments/strings.g.dart';
 import 'window_tab.dart';
 
 /// "Send now or after this turn", as [AskSendNow] answers it.
@@ -16,7 +17,10 @@ Future<bool?> askSendNow(BuildContext context) {
       title: Text(t.sendNowTitle),
       content: Text(t.sendNowBody),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(c), child: Text(t.cancel)),
+        TextButton(
+          onPressed: () => Navigator.pop(c),
+          child: Text(webString(WebKey.cancel, t.localeName)),
+        ),
         TextButton(
           onPressed: () => Navigator.pop(c, false),
           child: Text(t.sendAfter),
