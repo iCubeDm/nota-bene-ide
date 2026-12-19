@@ -130,7 +130,11 @@ export function takePluginVersion(env: NodeJS.ProcessEnv): string | undefined {
 export function backendFactory(store: ProfileStore, base: string = stateBaseDir()): (p: AgentProvider, cwd: string) => AgentBackend {
   return (p, cwd) => {
     const env = agentEnv(store.resolve(cwd), p, base);
-    return p === 'codex' ? codexBackend({ stateDir: agentContext(p).stateDir, env }) : p === 'omp' ? ompBackend(env) : sdkBackend({ env });
+    switch (p) {
+      case 'claude': return sdkBackend({ env });
+      case 'codex': return codexBackend({ stateDir: agentContext(p).stateDir, env });
+      case 'omp': return ompBackend(env);
+    }
   };
 }
 
@@ -177,7 +181,7 @@ async function main(): Promise<void> {
   }
   // --fake (the launcher's tests): every agent plays the same script
   const script = args.fake ? JSON.parse(fs.readFileSync(args.fake, 'utf8')) : undefined;
-  const backends = script ? () => fakeFromScript(script, args.dir) : backendFactory(profiles);
+  const backends = script ? (p: AgentProvider) => fakeFromScript(script, args.dir, p) : backendFactory(profiles);
   // the launcher's launch nonce (public, but it stays out of the agent's and the `!` commands' environment all the same)
   const nonce = isNonce(process.env.NOTA_BENE_NONCE) ? process.env.NOTA_BENE_NONCE : undefined;
   delete process.env.NOTA_BENE_NONCE;

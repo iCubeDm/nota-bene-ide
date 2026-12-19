@@ -9,7 +9,6 @@ import 'package:nb_protocol/nb_protocol.dart';
 import '../chat/window_tab.dart';
 import '../comments/strings.g.dart';
 import '../files/repository.dart' show FilesError;
-import '../l10n/app_localizations.dart';
 import '../ui/insets.dart';
 import 'format.dart';
 import '../ui/paper.dart';
@@ -48,9 +47,13 @@ class UsageScreen extends StatefulWidget {
 
 class _UsageScreenState extends State<UsageScreen> {
   late UsageProvider _provider =
-      widget.tab.windowState.capabilities?.provider == AgentProvider.codex
-      ? UsageProvider.codex
-      : UsageProvider.claude;
+      switch (widget.tab.windowState.capabilities?.provider) {
+        AgentProvider.codex => UsageProvider.codex,
+        AgentProvider.claude ||
+        AgentProvider.omp ||
+        AgentProvider.$unknown ||
+        null => UsageProvider.claude,
+      };
   var _period = UsagePeriod.trip;
   UsageReport? _report;
   String? _error;
@@ -105,7 +108,6 @@ class _UsageScreenState extends State<UsageScreen> {
 
   Future<void> _reset() async {
     final lang = _lang(context);
-    final t = AppLocalizations.of(context);
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
@@ -113,7 +115,7 @@ class _UsageScreenState extends State<UsageScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
-            child: Text(t.cancel),
+            child: Text(webString(WebKey.cancel, lang)),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(c, true),

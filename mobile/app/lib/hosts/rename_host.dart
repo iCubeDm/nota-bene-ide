@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../comments/strings.g.dart';
 import '../store/hosts.dart';
 
 Future<void> renameHostDialog(
@@ -65,11 +66,11 @@ class _RenameDialogState extends State<_RenameDialog> {
         ),
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: Text(t.cancel),
+          child: Text(webString(WebKey.cancel, t.localeName)),
         ),
         TextButton(
           onPressed: () => Navigator.pop(context, (name: _ctl.text)),
-          child: Text(t.save),
+          child: Text(webString(WebKey.save, t.localeName)),
         ),
       ],
     );

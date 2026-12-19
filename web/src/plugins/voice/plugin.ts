@@ -2,8 +2,7 @@ import type { FC, RefObject } from 'react';
 import type { Voice, VoiceError } from '@nota-bene/shared';
 import { definePlugin, type AppThunk } from '@/sdk';
 import { VoicePart } from './VoiceBubble.tsx';
-import { onVoiceRefused } from './inflight.ts';
-import { sendVoice, voiceSendListener } from './send.ts';
+import { onVoiceRefused, sendVoice, voicePart } from './send.ts';
 import { voiceSettings } from './DictationSettings.tsx';
 import { dictationResource } from './dictation.ts';
 import { useVoiceRecorder, type RecState, type VoiceRecorder } from './useVoiceRecorder.ts';
@@ -43,7 +42,7 @@ export interface VoiceService {
 }
 
 export const voicePlugin = definePlugin({
-  id: 'voice', listeners: voiceSendListener, userParts: [{ id: 'voice', order: 10, render: VoicePart }],
+  id: 'voice', sendParts: [voicePart], userParts: [{ id: 'voice', order: 10, render: VoicePart }],
   settings: voiceSettings, resources: [dictationResource],
   voice: { useRecorder: useVoiceRecorder, RecordBar, WhisperPrompt, ClipRow, transcribe: transcribeVoice, send: sendVoice, onRefused: onVoiceRefused },
 });

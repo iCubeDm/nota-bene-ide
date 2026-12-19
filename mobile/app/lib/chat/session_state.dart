@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../hosts/host_link.dart' show LinkState;
 import '../ui/time.dart';
 import '../l10n/app_localizations.dart';
+import '../comments/strings.g.dart';
 import 'feed.dart';
 import 'window_tab.dart';
 
@@ -85,10 +86,12 @@ String sessionLine(
 ) {
   switch (tab.connection.state) {
     case TabState.connecting:
-      return t.stateConnecting;
+      return webString(WebKey.connecting, locale);
     case TabState.offline:
       final l = tab.connection.link;
-      if (l.state == LinkState.connecting) return t.stateConnecting;
+      if (l.state == LinkState.connecting) {
+        return webString(WebKey.connecting, locale);
+      }
       return l.lastSeen == null
           ? t.stateOffline
           : t.stateOfflineSeen(ago(t, now.difference(l.lastSeen!)));

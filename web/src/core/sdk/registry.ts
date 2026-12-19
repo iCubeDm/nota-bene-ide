@@ -1,8 +1,8 @@
 import type { FC, MutableRefObject, Ref, SyntheticEvent } from 'react';
-import type { Anchor, Comment, ImageRef, ImageType, MediaAnchor, MediaPage, TextAnchor } from '@nota-bene/shared';
+import type { Anchor, Comment, ImageRef, ImageType, MediaAnchor, MediaPage, ServerEvent, TextAnchor } from '@nota-bene/shared';
 import type { I18nKey, Lang, t } from '../i18n/index.ts';
 import type { ru } from '../i18n/ru.ts';
-import type { AppDispatch, AppStore, AppThunk, RootState } from '../store/store.ts';
+import type { AppDispatch, AppStore, AppThunk, RootState, VoiceSend } from '../store/store.ts';
 import type { FeedItem } from '../store/feed.ts';
 import type { FileKind } from '../refs/kinds.ts';
 import type { DataKind, Tab, TabKinds } from '../tabs/slice.ts';
@@ -300,7 +300,7 @@ export type SendResult = 'detached' | 'empty' | 'blocked' | 'sent' | 'offline' |
 /** What a part knows of the send taking it. */
 interface TakeCtx {
   /** a recording's send: no draft, nothing waits */
-  voice: boolean;
+  voice: VoiceSend | undefined;
   registry: Registry;
 }
 
@@ -314,12 +314,15 @@ export interface Taken {
   compose(ctx: { s: RootState; lang: Lang; images: readonly ImageRef[] }): { text?: string; images?: ImageRef[]; commentIds?: string[] };
   /** the message went, as `id` */
   sent?(id: string): void;
-  /** the message did not go, or the server refused it: what was taken is the part's again */
-  released?(): void;
+  /**
+   * The message did not go (the send's result says why), or the server refused it after it went (`refused`: why, for the
+   * part to tell): what was taken is the part's again.
+   */
+  released?(refused?: Extract<ServerEvent, { kind: 'send-refused' }>['reason']): void;
 }
 
 /**
- * A part of the message a send collects (issue 511): the composer's draft, the comments riding along. Taken in
+ * A part of the message a send collects (issue 511): the composer's draft, the comments riding along, a recording. Taken in
  * ascending order at the click; a result instead of a `Taken` ends the send there (a `! cmd` run, a held /clear).
  */
 export interface SendPart {

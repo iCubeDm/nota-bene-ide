@@ -40,7 +40,7 @@ function RenameInput({ ref, done }: { ref: Ref<HTMLInputElement>; done: (back: b
 /** The chat's icon: its agent's vendor mark (issue 644), the chat's own icon until the hello names the agent. */
 function ChatIcon() {
   const caps = useAppSelector((s) => s.controls.capabilities);
-  return caps ? <AgentIcon provider={caps.provider ?? 'claude'} /> : <Svg>{ICONS.chat}</Svg>;
+  return caps ? <AgentIcon provider={caps.provider} /> : <Svg>{ICONS.chat}</Svg>;
 }
 
 /** The chat's tab: its agent's mark, the session's title, its sessions menu, and a rename of the session from the tab's menu. */

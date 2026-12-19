@@ -28,7 +28,6 @@ const unsynced = (s: RootState) => !selectFeature(s, 'draft') || s.composer.sync
 export const composerPlugin = definePlugin({
   id: 'composer',
   slices: [composerSlice, historySlice],
-  // the refusal first: it reads `composer.unconfirmed` before the history's record and the reducer drop it
   middleware: [refusedMiddleware, historyMiddleware],
   listeners: draftListeners,
   // no upload, no send on its way and no `! cmd` run; `draft`: a typed draft or attached images count as well, while the
