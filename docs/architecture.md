@@ -96,7 +96,7 @@ sequenceDiagram
 - **The launcher's secrets.** A per-launch nonce, kept by exit 75 and replaced after a crash ([Access token](agent-reference.md#access-token)).
 - **The window registry** `~/.nota-bene/windows/<port>.json` lists the running servers, whichever agent each was started as. A launch takes a per-folder lock (`locks/<hash>`), then gives way to a window already serving the folder, waiting up to 10 s for one that is in its restart gap.
 - **The Whisper host.** Dictation and voice messages share one detached `host.js` process per state folder (`server/src/dictation/hostMain.ts`), which holds the one Whisper model, takes every window's jobs over a private unix socket (Windows: a named pipe) in one round-robin queue, and exits after 10 minutes idle. A window that cannot use it runs the model itself. Details: [Whisper host](agent-reference.md#whisper-host).
-- **Control between servers.** A server (the project switcher's stop, the launcher) sends `POST 127.0.0.1:<port B>/control/<action>` with the token from `<stateDir>/control-token` (mode 600). `/control/*` rejects any request that has an `Origin` header, so only a server can reach it, never a page.
+- **Control between servers.** A server (the project switcher's stop, the launcher) sends `POST 127.0.0.1:<port B>/control/<action>` (`open`, `stop`, or an agent's `/a/<id>/control/close`) with the token from `<stateDir>/control-token` (mode 600). `/control/*` rejects any request that has an `Origin` header, so only a server can reach it, never a page.
 
 **Invoking-host lifetime.** Claude's `/nb` owns a background launcher tied to its
 calling session. The Codex skill uses an owned background process in CLI, or

@@ -4,10 +4,10 @@
 // `GET /cut/reverse?path=<source>&in=&out=[&sound=1]`: a reversed copy of that part for the preview (issue 492), reverse.ts.
 // `POST /cut/new {dir, cut}`: a new edit beside the files it was made from (issue 426), newEdit.ts.
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
+import { EXPORT_MODES, type ExportMode } from '@nota-bene/shared/cut';
 import { readCapped } from '../attachments.ts';
 import type { EventHub } from '../hub.ts';
 import { reportError } from '../errors.ts';
-import { EXPORT_MODES, type ExportMode } from './args.ts';
 import { CutExportError, type CutExporter } from './exporter.ts';
 import { createEdit } from './newEdit.ts';
 import { PeaksError, type CutPeaks } from './peaks.ts';

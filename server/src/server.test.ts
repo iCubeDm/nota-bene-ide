@@ -11,7 +11,7 @@ import { agentServer } from './testing.ts';
 import { tmpDirNames } from './tmpImage.ts';
 import { whisperDir } from './dictation/install.ts';
 import { WHISPER_MODEL, WHISPER_REVISION, WHISPER_VERSION } from './dictation/whisper.ts';
-import { setDictationLangPref, setWhisperPref } from './prefs.ts';
+import { setPref } from './prefs.ts';
 
 let home: string;
 let dist: string;
@@ -65,12 +65,12 @@ describe('server', () => {
       return (c.events.find((e) => e.kind === 'hello') as { capabilities: Capabilities }).capabilities.dictation;
     };
     expect(await dictation()).toBeUndefined();
-    setWhisperPref(true); // on, but not installed
+    setPref('whisper', true); // on, but not installed
     expect(await dictation()).toBeUndefined();
     fs.mkdirSync(whisperDir(), { recursive: true });
     fs.writeFileSync(path.join(whisperDir(), 'ready.json'), JSON.stringify({ version: WHISPER_VERSION, model: WHISPER_MODEL, revision: WHISPER_REVISION }));
     expect(await dictation()).toBe('whisper');
-    setWhisperPref(false);
+    setPref('whisper', false);
     expect(await dictation()).toBeUndefined();
   });
 
@@ -81,9 +81,9 @@ describe('server', () => {
       return c.events.find((e) => e.kind === 'hello') as { dictationLang?: string };
     };
     expect((await hello()).dictationLang).toBeUndefined();
-    setDictationLangPref('auto');
+    setPref('dictationLang', 'auto');
     expect((await hello()).dictationLang).toBe('auto');
-    setDictationLangPref('ru');
+    setPref('dictationLang', 'ru');
     expect((await hello()).dictationLang).toBe('ru');
   });
 

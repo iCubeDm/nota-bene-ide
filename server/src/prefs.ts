@@ -1,41 +1,72 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { EFFORT_LEVELS, ALL_MODES, isThemeId, isUiLang, isUiScale } from '@nota-bene/shared';
-import type { AgentEffort as EffortLevel, AgentMode as Mode, AgentProvider, ModelChoice, ThemeId, UiLang, UiScale } from '@nota-bene/shared';
+import type { AgentEffort as EffortLevel, AgentMode as Mode, AgentProvider, ModelChoice } from '@nota-bene/shared';
 import { withLock, writeJsonAtomic } from './atomicFile.ts';
 import { serverStateDir } from './state.ts';
 
-/** `idleCompact[prefsKey(provider, root)]`: idle compaction of that agent's sessions in a project dir; absent = on (the default) */
-/** `defaultMode`: the mode of a project with no entry in `modes` (Settings → Defaults; absent = auto) */
-/** `updateCheck`: asking npm for a newer version (Settings → Defaults; absent = on) */
-/** `audit`: the audit log of system events (Settings → Defaults; absent = on) */
-/** `sounds`: which events a tab nobody looks at sounds for (Settings → Defaults; absent = `ask` only) */
-/**
- * `models[prefsKey(provider, root)]`: the model (and effort) a project's next session of that agent starts with; absent = the
- * agent's default. Issue 662: an entry keyed by the folder alone (before it) is never read: it cannot say whose model it is
- */
-/** `modes[prefsKey(provider, root)]`: the mode that agent's sessions in a project dir start in; absent = `defaultMode` */
-/** `shell`: the shell of `! cmd` runs on Windows (Settings → Defaults; absent = auto); other systems run $SHELL whatever it says */
 /** ask: a permission, a plan or a question waits for the user; done: a turn ended (or failed). */
 export type Sounds = { ask: boolean; done: boolean };
 export const DEFAULT_SOUNDS: Sounds = { ask: true, done: false };
-export const isSounds = (v: unknown): v is Sounds => {
+const isSounds = (v: unknown): v is Sounds => {
   const s = v as Sounds;
   return !!s && typeof s === 'object' && typeof s.ask === 'boolean' && typeof s.done === 'boolean';
 };
 
-export type Prefs = { modes: Record<string, Mode>; models: Record<string, ModelChoice>; lang?: UiLang; uiScale?: UiScale; theme?: ThemeId; idleCompact: Record<string, boolean>; defaultMode?: Mode; updateCheck?: boolean; audit?: boolean; sounds?: Sounds; whisper?: boolean; dictationLang?: string; shell?: ShellChoice; /** the open projects in a rail on the left (absent = on) */ projectRail?: boolean };
-
 /** The choices for the shell of `! cmd` on Windows: `auto` takes Git Bash, else PowerShell 7, else Windows PowerShell 5.1. */
 export const SHELL_CHOICES = ['auto', 'git-bash', 'pwsh', 'powershell', 'cmd'] as const;
 export type ShellChoice = (typeof SHELL_CHOICES)[number];
-export const isShellChoice = (v: unknown): v is ShellChoice => (SHELL_CHOICES as readonly unknown[]).includes(v);
+const isShellChoice = (v: unknown): v is ShellChoice => (SHELL_CHOICES as readonly unknown[]).includes(v);
 
 /** `auto` or an ISO 639 language code, as Whisper takes it (en, ru, yue). */
 export const isDictationLang = (v: unknown): v is string => typeof v === 'string' && (v === 'auto' || /^[a-z]{2,3}$/.test(v));
 const isEffort = (v: unknown): v is EffortLevel => (EFFORT_LEVELS as readonly unknown[]).includes(v);
 const isMode = (v: unknown): v is Mode => (ALL_MODES as readonly unknown[]).includes(v);
+const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+const is = <T>(test: (v: unknown) => v is T) => (v: unknown): T | undefined => (test(v) ? v : undefined);
 let reported = false; // a broken file is reported once per process, not on every read
+
+/**
+ * The server-wide prefs, one for every agent (Settings → Defaults unless said): each one's check of a stored or posted
+ * value, which gives it back as it is kept, or undefined. The reader, `setPref` and POST /system/prefs follow this table.
+ */
+export const GLOBAL_PREFS = {
+  /** the mode of a project with no entry in `modes` (absent = auto) */
+  defaultMode: is(isMode),
+  /** the UI language, of every window of this user (not per project, not per port) */
+  lang: is(isUiLang),
+  /** the interface scale, like the language */
+  uiScale: is(isUiScale),
+  theme: is(isThemeId),
+  /** asking npm for a newer version (absent = on) */
+  updateCheck: is(isBool),
+  /** the audit log of system events (absent = on) */
+  audit: is(isBool),
+  /** which events a tab nobody looks at sounds for (absent = `ask` only) */
+  sounds: (v: unknown): Sounds | undefined => (isSounds(v) ? { ask: v.ask, done: v.done } : undefined),
+  /** dictation with Whisper on the host: on only after the install (dictation/routes.ts) */
+  whisper: is(isBool),
+  /** the spoken language of dictation and voice messages: `auto` (detect it) or an ISO 639 code (dictation/routes.ts) */
+  dictationLang: is(isDictationLang),
+  /** the shell of `! cmd` runs on Windows (absent = auto); other systems run $SHELL whatever it says */
+  shell: is(isShellChoice),
+  /** the open projects in a rail on the left (absent = on) */
+  projectRail: is(isBool),
+};
+export type GlobalPref = keyof typeof GLOBAL_PREFS;
+type GlobalPrefs = { [K in GlobalPref]?: NonNullable<ReturnType<(typeof GLOBAL_PREFS)[K]>> };
+
+export type Prefs = GlobalPrefs & {
+  /** `[prefsKey(provider, root)]`: the mode that agent's sessions in a project dir start in; absent = `defaultMode` */
+  modes: Record<string, Mode>;
+  /**
+   * `[prefsKey(provider, root)]`: the model (and effort) a project's next session of that agent starts with; absent = the
+   * agent's default. Issue 662: an entry keyed by the folder alone (before it) is never read: it cannot say whose model it is
+   */
+  models: Record<string, ModelChoice>;
+  /** `[prefsKey(provider, root)]`: idle compaction of that agent's sessions in a project dir; absent = on (the default) */
+  idleCompact: Record<string, boolean>;
+};
 
 /** The per-project settings are an agent's: a server holds agents of several providers on one folder. */
 export const PER_AGENT = ['modes', 'models', 'idleCompact'] as const;
@@ -66,7 +97,8 @@ export function readPrefs(): Prefs {
   try {
     const data: unknown = JSON.parse(raw);
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('prefs.json is not an object');
-    const { modes, models, lang, uiScale, theme, idleCompact, defaultMode, updateCheck, audit, sounds, whisper, dictationLang, shell, projectRail } = data as { modes?: unknown; models?: unknown; lang?: unknown; uiScale?: unknown; theme?: unknown; idleCompact?: unknown; defaultMode?: unknown; updateCheck?: unknown; audit?: unknown; sounds?: unknown; whisper?: unknown; dictationLang?: unknown; shell?: unknown; projectRail?: unknown };
+    const stored = data as Record<string, unknown>;
+    const { modes, models, idleCompact } = stored;
     const out: Prefs = { modes: {}, models: {}, idleCompact: {} };
     if (modes && typeof modes === 'object' && !Array.isArray(modes)) {
       for (const [k, v] of Object.entries(modes)) if (isMode(v)) out.modes[k] = v;
@@ -82,17 +114,10 @@ export function readPrefs(): Prefs {
     if (idleCompact && typeof idleCompact === 'object' && !Array.isArray(idleCompact)) {
       for (const [k, v] of Object.entries(idleCompact)) if (typeof v === 'boolean') out.idleCompact[k] = v;
     }
-    if (isDictationLang(dictationLang)) out.dictationLang = dictationLang;
-    if (isUiLang(lang)) out.lang = lang;
-    if (isUiScale(uiScale)) out.uiScale = uiScale;
-    if (isThemeId(theme)) out.theme = theme;
-    if (isMode(defaultMode)) out.defaultMode = defaultMode;
-    if (typeof updateCheck === 'boolean') out.updateCheck = updateCheck;
-    if (typeof audit === 'boolean') out.audit = audit;
-    if (isSounds(sounds)) out.sounds = { ask: sounds.ask, done: sounds.done };
-    if (typeof whisper === 'boolean') out.whisper = whisper;
-    if (isShellChoice(shell)) out.shell = shell;
-    if (typeof projectRail === 'boolean') out.projectRail = projectRail;
+    for (const k of Object.keys(GLOBAL_PREFS) as GlobalPref[]) {
+      const v = GLOBAL_PREFS[k](stored[k]);
+      if (v !== undefined) Object.assign(out, { [k]: v });
+    }
     return out;
   } catch (e) {
     if (!reported) {
@@ -161,58 +186,7 @@ export function updateRawPrefs(fn: (raw: Record<string, unknown>) => void): void
   });
 }
 
-/** Settings → Defaults: the mode a project without its own entry starts in. */
-export function setDefaultModePref(mode: Mode): void {
-  updateRawPrefs((raw) => void (raw.defaultMode = mode));
-}
-
-/** Settings → Defaults: one for every agent, like the language. */
-export function setUpdateCheckPref(on: boolean): void {
-  updateRawPrefs((raw) => void (raw.updateCheck = on));
-}
-
-/** Dictation with Whisper on the host: on only after the install; one for every agent. */
-export function setWhisperPref(on: boolean): void {
-  updateRawPrefs((raw) => void (raw.whisper = on));
-}
-
-/** The spoken language of dictation and voice messages: `auto` (detect it) or an ISO 639 code. One for every agent, like `whisper`. */
-export function setDictationLangPref(lang: string): void {
-  updateRawPrefs((raw) => void (raw.dictationLang = lang));
-}
-
-/** Settings → Defaults: the shell of `! cmd` on Windows, one for every agent, like the language. */
-export function setShellPref(shell: ShellChoice): void {
-  updateRawPrefs((raw) => void (raw.shell = shell));
-}
-
-/** Settings → Defaults: the sounds, one for every agent. */
-export function setSoundsPref(sounds: Sounds): void {
-  updateRawPrefs((raw) => void (raw.sounds = { ask: sounds.ask, done: sounds.done }));
-}
-
-/** Settings → Defaults: the open projects in a rail on the left, one for every agent. */
-export function setProjectRailPref(on: boolean): void {
-  updateRawPrefs((raw) => void (raw.projectRail = on));
-}
-
-/** Settings → Defaults: the audit log, one for every agent. */
-export function setAuditPref(on: boolean): void {
-  updateRawPrefs((raw) => void (raw.audit = on));
-}
-
-/** The UI language, one for every window of this user (not per project, not per port). */
-export function setLangPref(lang: UiLang, ifUnset = false): void {
-  // ifUnset (the migration of an old localStorage choice): decided inside the read-modify-write, so it can never overwrite
-  // a choice another window made a moment earlier
-  updateRawPrefs((raw) => void (ifUnset && isUiLang(raw.lang) ? undefined : (raw.lang = lang)));
-}
-
-/** The interface scale, one for every window of this user, like the language. */
-export function setUiScalePref(scale: UiScale): void {
-  updateRawPrefs((raw) => void (raw.uiScale = scale));
-}
-
-export function setThemePref(theme: ThemeId): void {
-  updateRawPrefs((raw) => void (raw.theme = theme));
+/** One of GLOBAL_PREFS, as its check gave it back. */
+export function setPref<K extends GlobalPref>(key: K, value: NonNullable<Prefs[K]>): void {
+  updateRawPrefs((raw) => void (raw[key] = value));
 }

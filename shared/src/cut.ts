@@ -78,6 +78,21 @@ export const CUT_PEAKS_RATE = 100;
 /** The edit's file name ending. */
 export const CUT_EXT = '.nbcut.json';
 
+/** What an edit exports to (`POST /cut/export {path, mode}`), each also its file's extension. */
+export const EXPORT_MODES = ['mp4', 'wav', 'm4a'] as const;
+export type ExportMode = (typeof EXPORT_MODES)[number];
+
+/** What a page learns of an edit's last export. `edit` and `output` are project-relative; `progress` is 0..1. */
+export type ExportJob = {
+  edit: string;
+  mode: ExportMode;
+  phase: 'running' | 'done' | 'failed' | 'cancelled';
+  progress: number;
+  output: string;
+  /** failed: ffmpeg's last stderr lines (or why it could not start) */
+  error?: string;
+};
+
 export { AUDIO, clipLength, clipTime, cutDuration, IMAGE, isCutPath, isPhotoSrc, PHOTO, srcMoment, validateCut, VIDEO, type CutCheck, type CutIssue } from './cutCheck.ts';
 
 /**
