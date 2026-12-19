@@ -1,11 +1,18 @@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { ensureSyntaxTree } from '@codemirror/language';
 import { EditorSelection, EditorState } from '@codemirror/state';
 import hljs from 'highlight.js';
 import { expect, it, vi } from 'vitest';
 import { previewRanges } from './livePreview.ts';
 
+// A new state parses for at most 20 ms of wall time, so on a busy machine its tree stops short of the doc;
+// the editor parses the rest later, a bare state never does.
+const parsed = (state: EditorState) => {
+  ensureSyntaxTree(state, state.doc.length, Infinity);
+  return state.update({}).state;
+};
 const at = (doc: string, caret = doc.length) => {
-  const state = EditorState.create({ doc, selection: EditorSelection.cursor(caret), extensions: [markdown({ base: markdownLanguage })] });
+  const state = parsed(EditorState.create({ doc, selection: EditorSelection.cursor(caret), extensions: [markdown({ base: markdownLanguage })] }));
   return previewRanges(state, [{ from: 0, to: doc.length }]);
 };
 const cls = (r: ReturnType<typeof at>) => r.marks.map((m) => m.cls);
@@ -60,7 +67,7 @@ it('code with a known language is highlighted', () => {
 
 it('only the visible ranges are decorated', () => {
   const doc = Array.from({ length: 2000 }, (_, i) => `**${i}**`).join('\n');
-  const state = EditorState.create({ doc, extensions: [markdown({ base: markdownLanguage })] });
+  const state = parsed(EditorState.create({ doc, extensions: [markdown({ base: markdownLanguage })] }));
   const r = previewRanges(state, [{ from: 0, to: 100 }]);
   expect(r.hide.length).toBeGreaterThan(0);
   expect(r.hide.every(([from]) => from <= 100)).toBe(true);
