@@ -3,6 +3,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { afterEach, expect, it } from 'vitest';
+import { parsed } from '@/core/testing/editor.ts';
 import { blockKeys, closeFence, enterInBlock, indent, newlineContinue } from './blockKeys.ts';
 
 let view: EditorView;
@@ -11,7 +12,7 @@ afterEach(() => view?.destroy());
 function open(doc: string, caret = doc.length) {
   view = new EditorView({
     parent: document.body,
-    state: EditorState.create({ doc, selection: EditorSelection.cursor(caret), extensions: [history(), markdown({ base: markdownLanguage }), blockKeys('Shift-Enter')] }),
+    state: parsed(EditorState.create({ doc, selection: EditorSelection.cursor(caret), extensions: [history(), markdown({ base: markdownLanguage }), blockKeys('Shift-Enter')] })),
   });
   return view;
 }

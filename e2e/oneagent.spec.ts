@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { apiGet, e2eControl } from './auth.ts';
 
-// Issue 661: one window, one agent. A second agent on the chat fixture's folder, opened in its server (/control/open; the
+// One window, one agent. A second agent on the chat fixture's folder, opened in its server (/control/open; the
 // launcher would start a server of its own beside a --port one), has a page of its own: its strip has the chat's tab only, no
 // tab of the folder's other agent and no +; ✕ in the chat's tab closes it and goes to the server's home. It closes only the
 // agent it opened, so the fixture's own agent stays for the other specs.

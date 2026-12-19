@@ -3,6 +3,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { afterEach, expect, it } from 'vitest';
+import { parsed } from '@/core/testing/editor.ts';
 import { codeBlock, formatting, link, toggleInline, toggleLines } from './format.ts';
 
 let view: EditorView;
@@ -13,7 +14,7 @@ function open(doc: string) {
   const from = doc.indexOf('['), to = doc.indexOf(']') - 1;
   view = new EditorView({
     parent: document.body,
-    state: EditorState.create({ doc: doc.replace('[', '').replace(']', ''), selection: EditorSelection.range(from, to), extensions: [history(), markdown({ base: markdownLanguage }), formatting] }),
+    state: parsed(EditorState.create({ doc: doc.replace('[', '').replace(']', ''), selection: EditorSelection.range(from, to), extensions: [history(), markdown({ base: markdownLanguage }), formatting] })),
   });
 }
 /** the text with the selection marked back */

@@ -48,7 +48,7 @@ describe('remote store', () => {
       expect(fs.statSync(remoteDir()).mode & 0o777).toBe(0o700);
     }
     expect(fs.readFileSync(file, 'utf8').trim()).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(fs.readdirSync(remoteDir()).filter((f) => f.includes('.new'))).toEqual([]);
+    expect(fs.readdirSync(remoteDir()).filter((f) => f.includes('.tmp'))).toEqual([]);
   });
 
   it.skipIf(WIN)('refuses a host key readable by others', () => { // no mode bits on Windows
@@ -66,13 +66,13 @@ describe('remote store', () => {
     expect(fs.readdirSync(target)).toEqual([]);
   });
 
-  for (const code of ['EPERM', 'ENOTSUP']) {
+  for (const code of ['EPERM', 'ENOTSUP', 'EXDEV']) {
     it(`no hard links (FAT, a share: link() -> ${code}): the host key is made with O_EXCL, once`, () => {
       const spy = vi.spyOn(fs, 'linkSync').mockImplementation(() => { throw Object.assign(new Error(code), { code }); });
       const a = hostKey();
       expect(spy).toHaveBeenCalled();
       expect(hostKey().priv.equals(a.priv)).toBe(true);
-      expect(fs.readdirSync(remoteDir()).filter((f) => f.includes('.new'))).toEqual([]);
+      expect(fs.readdirSync(remoteDir()).filter((f) => f.includes('.tmp'))).toEqual([]);
       // a key that appeared in between is never overwritten: the loser reads it
       const file = path.join(remoteDir(), 'host.key');
       fs.rmSync(file);

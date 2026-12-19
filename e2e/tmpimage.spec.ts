@@ -4,7 +4,7 @@ import nodePath from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { apiGet } from './auth.ts';
 
-// B1e: an image the agent left in a temp folder opens from the chat. The bytes come from /tmpimage, which the cookie alone
+// An image the agent left in a temp folder opens from the chat. The bytes come from /tmpimage, which the cookie alone
 // does not open (key tier), into a blob; /file stays inside the project.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 const composer = (page: Page) => page.getByRole('textbox', { name: /Message the agent|Сообщение агенту/ });
