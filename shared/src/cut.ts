@@ -93,7 +93,7 @@ export type ExportJob = {
   error?: string;
 };
 
-export { AUDIO, clipLength, clipTime, cutDuration, IMAGE, isCutPath, isPhotoSrc, PHOTO, srcMoment, validateCut, VIDEO, type CutCheck, type CutIssue } from './cutCheck.ts';
+export { audible, AUDIO, clipEnd, clipLength, clipTime, cutDuration, IMAGE, isCutPath, isPhotoSrc, PHOTO, srcMoment, validateCut, VIDEO, type CutCheck, type CutIssue } from './cutCheck.ts';
 
 /**
  * A new edit's file name in a folder that has `names` (issue 426): `edit.nbcut.json`, else `edit 2.nbcut.json` and on, the

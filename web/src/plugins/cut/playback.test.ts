@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import type { Cut } from '@nota-bene/shared/cut';
+import { audible, type Cut } from '@nota-bene/shared/cut';
 import {
-  activeClips, audible, clipEdges, lastFrame, clipLevel, dbGain, edgeStep, fadeAt, fadeRamp, frameStep, gainAt, layerOpacity, nextClip, sourceTime,
+  activeClips, clipEdges, lastFrame, clipLevel, dbGain, edgeStep, fadeAt, fadeRamp, frameStep, gainAt, layerOpacity, nextClip, sourceTime,
   syncAction, trackLevel,
 } from './playback.ts';
 
