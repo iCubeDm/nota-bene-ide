@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { reduceTasks, type ServerEvent } from '@nota-bene/shared';
-import { EventHub, REPORT_WAIT_MS } from './hub.ts';
+import { EventHub, PAGE_SIZE, REPORT_WAIT_MS } from './hub.ts';
 import { guard } from './errors.ts';
 
 const user = (id: string): Extract<ServerEvent, { kind: 'user' }> => ({ kind: 'user', id, text: id, ts: 1 });
@@ -154,7 +154,7 @@ describe('EventHub.cut (R-M7-1, R-M7-2)', () => {
     const hub = new EventHub();
     for (const ev of [user('a'), agent({ t: 'message', id: 'm1', text: 'x' }), user('/compact'), boundary, agent({ t: 'message', id: 'm2', text: 'y' })]) hub.emit(ev);
     const archived: ServerEvent[][] = [];
-    const cut = hub.cut({ archive: (evs) => { archived.push(evs); return 1; } });
+    const cut = hub.cut({ archive: (pages) => { archived.push(...pages); return 1; } });
     expect(cut).toEqual([user('a'), agent({ t: 'message', id: 'm1', text: 'x' }), user('/compact')]); // the /compact goes too
     expect(archived).toEqual([cut]);
     const r = replayOf(hub);
@@ -171,7 +171,8 @@ describe('EventHub.cut (R-M7-1, R-M7-2)', () => {
       ask('p2'), task('t1', 'progress'), task('t2', 'done'), session, user('b')];
     for (const ev of [...before, boundary]) hub.emit(ev);
     const archived: ServerEvent[][] = [];
-    const cut = hub.cut({ keep: (ev) => ev.kind === 'user' && ev.id === 'b', archive: (evs) => { archived.push(evs); return 1; } });
+    hub.keep = (ev) => ev.kind === 'user' && ev.id === 'b';
+    const cut = hub.cut({ archive: (pages) => { archived.push(...pages); return 1; } });
     expect(cut).toEqual(before); // segments are whole: the kept items are in it too (R-M7-12 ruling)
     expect(archived).toEqual([before]);
     // t2 finished: its started and end stay too (finished tasks replay like running ones)
@@ -195,34 +196,34 @@ describe('EventHub.cut (R-M7-1, R-M7-2)', () => {
   it('segments never overlap: a kept item is archived once, and dropped from the hub once nothing needs it', () => {
     const hub = new EventHub();
     const archived: ServerEvent[][] = [];
-    const archive = (evs: ServerEvent[]) => { archived.push(evs); return archived.length; };
+    const archive = (pages: ServerEvent[][]) => { archived.push(...pages); return archived.length; };
     let waiting = true;
-    const keep = (ev: ServerEvent) => waiting && ev.kind === 'user' && ev.id === 'u1';
+    hub.keep = (ev) => waiting && ev.kind === 'user' && ev.id === 'u1';
     const b2 = agent({ t: 'compacted', preTokens: 200 });
     const b3 = agent({ t: 'compacted', preTokens: 300 });
     for (const ev of [user('u1'), user('x'), boundary, user('y')]) hub.emit(ev);
-    hub.cut({ keep, archive });
+    hub.cut({ archive });
     hub.emit(b2);
-    hub.cut({ keep, archive });
+    hub.cut({ archive });
     expect(archived).toEqual([[user('u1'), user('x')], [boundary, user('y')]]);
     expect(replayOf(hub).events).toEqual([user('u1'), b2]);
     waiting = false; // its turn ended: the next cut drops it from the hub and writes nothing of it again
     hub.emit(b3);
-    hub.cut({ keep, archive });
+    hub.cut({ archive });
     expect(archived[2]).toEqual([b2]);
     expect(replayOf(hub).events).toEqual([b3]);
   });
 
   it('kept items are marked as archived only after the write returns: a failed cut leaves them for the next one', () => {
     const hub = new EventHub();
-    const keep = (ev: ServerEvent) => ev.kind === 'user' && ev.id === 'u1';
+    hub.keep = (ev) => ev.kind === 'user' && ev.id === 'u1';
     hub.emit(user('u1'));
     hub.emit(boundary);
-    expect(() => hub.cut({ keep, archive: () => { throw new Error('ENOSPC'); } })).toThrow('ENOSPC');
+    expect(() => hub.cut({ archive: () => { throw new Error('ENOSPC'); } })).toThrow('ENOSPC');
     const b2 = agent({ t: 'compacted', preTokens: 200 });
     hub.emit(b2);
     const written: ServerEvent[][] = [];
-    hub.cut({ keep, archive: (evs) => { written.push(evs); return 1; } });
+    hub.cut({ archive: (pages) => { written.push(...pages); return 1; } });
     expect(written).toEqual([[user('u1'), boundary]]);
   });
 
@@ -231,7 +232,7 @@ describe('EventHub.cut (R-M7-1, R-M7-2)', () => {
     let ts = 0;
     const task = (e: Omit<Extract<Stored, { kind: 'agent' }>['e'] & { t: 'task' }, 't'>): Stored => ({ kind: 'agent', e: { t: 'task', ...e }, ts: ++ts });
     const archived: ServerEvent[][] = [];
-    const archive = (evs: ServerEvent[]) => { archived.push(evs); return archived.length; };
+    const archive = (pages: ServerEvent[][]) => { archived.push(...pages); return archived.length; };
     const tasksOf = () => reduceTasks({}, replayOf(hub) as ServerEvent);
     hub.emit(task({ id: 'bg', phase: 'started', desc: 'build', type: 'local_agent' }));
     hub.emit(task({ id: 'bg', phase: 'updated', desc: 'build, step 2' }));
@@ -337,6 +338,159 @@ describe('EventHub.cut (R-M7-1, R-M7-2)', () => {
     hub.reset([boundary], { earlier: 3 });
     hub.reset();
     expect(replayOf(hub)).toEqual({ kind: 'replay', events: [] });
+  });
+});
+
+describe('EventHub: the history in pages', () => {
+  type Stored = Exclude<ServerEvent, { kind: 'replay' }>;
+  const agent = (e: Extract<ServerEvent, { kind: 'agent' }>['e']): Stored => ({ kind: 'agent', e, ts: 1 });
+  const boundary = agent({ t: 'compacted', preTokens: 100 });
+  /** half a page: every second one fills a page */
+  const big = (id: string): Stored => ({ kind: 'user', id, text: 'x'.repeat(PAGE_SIZE / 2), ts: 1, historic: true });
+  const replayOf = (hub: EventHub, paged = false) => { const s = { ...sock(), paged }; hub.attach(s); return JSON.parse(s.frames[0]!) as { events: ServerEvent[]; earlier?: number }; };
+  const ids = (evs: ServerEvent[]) => evs.map((e) => (e as { id?: string }).id ?? (e.kind === 'agent' ? e.e.t : e.kind));
+  /** 7 half pages: pages [1,2] [3,4] [5,6], then 7 */
+  const seven = () => { const hub = new EventHub(); for (let i = 1; i <= 7; i++) hub.emit(big(`${i}`)); return hub; };
+
+  it('a paged socket gets the last full page and what follows it; any other socket gets it all', () => {
+    const hub = seven();
+    expect(ids(replayOf(hub).events)).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+    expect(replayOf(hub).earlier).toBeUndefined();
+    const r = replayOf(hub, true);
+    expect(ids(r.events)).toEqual(['5', '6', '7']);
+    expect(r.earlier).toBe(2);
+  });
+
+  it('a history shorter than two pages goes whole to a paged socket', () => {
+    const hub = new EventHub();
+    for (const id of ['1', '2', '3']) hub.emit(big(id));
+    expect(replayOf(hub, true)).toEqual(replayOf(hub));
+  });
+
+  it('page(n) is the newest page below n, numbered after the archived segments', () => {
+    const hub = new EventHub();
+    hub.reset([], { earlier: 4 });
+    for (let i = 1; i <= 7; i++) hub.emit(big(`${i}`));
+    expect(replayOf(hub, true).earlier).toBe(6);
+    const p = hub.page(7)!;
+    expect([ids(p.events), p.segment, p.more]).toEqual([['3', '4'], 6, true]);
+    expect(ids(hub.page(6)!.events)).toEqual(['1', '2']);
+    expect(hub.page(6)).toMatchObject({ segment: 5, more: true }); // the archive has older ones
+    expect(hub.page(5)).toBeNull(); // the archive's
+    expect(hub.page(99)).toMatchObject({ segment: 7 }); // a number past the last: the newest
+    expect(new EventHub().page(1)).toBeNull();
+    const none = seven();
+    expect(none.page(2)).toMatchObject({ segment: 1, more: false });
+    // all: every page below n at once
+    const all = hub.page(7, true)!;
+    expect([ids(all.events), all.segment, all.more]).toEqual([['1', '2', '3', '4'], 5, true]);
+    expect(none.page(3, true)).toMatchObject({ segment: 1, more: false });
+  });
+
+  it('a later page does not move the numbers a socket already holds', () => {
+    const hub = seven();
+    const before = hub.page(3)!;
+    for (let i = 8; i <= 11; i++) hub.emit(big(`${i}`));
+    expect(hub.page(3)).toEqual(before);
+    expect(replayOf(hub, true).earlier).toBe(4);
+  });
+
+  it('what is still open where the paged replay begins stays in it, before the rest and in its order', () => {
+    const hub = new EventHub();
+    const session: Stored = { kind: 'session', id: 's1', root: '/r', title: null, model: null };
+    const call = (id: string): Stored => agent({ t: 'tool-call', id, name: 'Bash', input: {}, sub: false });
+    const result = (id: string): Stored => agent({ t: 'tool-update', id, text: 'out', isError: false });
+    const ask = (id: string): Stored => ({ kind: 'permission', id, toolName: 'Bash', input: {}, ts: 1 });
+    const task = (id: string, phase: 'started' | 'done'): Stored => agent({ t: 'task', id, phase });
+    hub.keep = (ev) => ev.kind === 'user' && ev.id === 'waiting';
+    const head: Stored[] = [
+      { ...session, title: 'old' }, session, user('answered'), agent({ t: 'turn-start' }), agent({ t: 'turn-end', stop: 'done', secs: 1, answers: 'all', queued: 0 }),
+      call('ended-with-its-turn'), agent({ t: 'turn-end', stop: 'interrupted', secs: 1, answers: 'all', queued: 0 }),
+      user('waiting'), agent({ t: 'turn-start' }), call('done'), result('done'), call('open'), ask('p-done'), { kind: 'permission-done', id: 'p-done', allow: true, ts: 1 }, ask('p-open'),
+      { kind: 'shell-start', id: 'sh-done', cmd: 'ls', ts: 1 }, { kind: 'shell-end', id: 'sh-done', cmd: 'ls', output: '', truncated: false, code: 0, ts: 1 }, { kind: 'shell-start', id: 'sh-open', cmd: 'sleep 9', ts: 1 },
+      task('t-open', 'started'),
+    ];
+    for (const ev of [...head, big('1'), big('2'), big('3'), big('4'), result('open'), big('5')]) hub.emit(ev);
+    const r = replayOf(hub, true);
+    expect(r.earlier).toBe(1);
+    expect(r.events).toEqual([session, user('waiting'), agent({ t: 'turn-start' }), call('open'), ask('p-open'), { kind: 'shell-start', id: 'sh-open', cmd: 'sleep 9', ts: 1 }, task('t-open', 'started'),
+      big('3'), big('4'), result('open'), big('5')]);
+    expect(hub.page(2)!.events).toEqual([...head, big('1'), big('2')]); // a page is whole: what stays is in it too
+  });
+
+  it('a page begins with what is still open before it, so its own events find their items: a result its call, a transcript its message', () => {
+    const hub = new EventHub();
+    const call = agent({ t: 'tool-call', id: 'x', name: 'Read', input: {}, sub: false });
+    const result = agent({ t: 'tool-update', id: 'x', text: 'out', isError: false });
+    const voice: Stored = { kind: 'user', id: 'v', text: '', ts: 1, voice: { id: 'v', ms: 1, wave: [] } };
+    const said: Stored = { kind: 'voice-text', id: 'v', text: 'hi', ts: 1 };
+    const told: Stored = { kind: 'user', id: 'old', text: '', ts: 1, voice: { id: 'old', ms: 1, wave: [] } };
+    for (const ev of [told, { kind: 'voice-text', id: 'old', text: 'x', ts: 1 } as Stored, big('1'), call, voice, big('2'), big('3'), result, said, big('4'), big('5'), big('6'), big('7')]) hub.emit(ev);
+    expect(hub.page(3)!.events).toEqual([call, voice, big('3'), result, said, big('4')]);
+    expect(ids(hub.page(4)!.events)).toEqual(['5', '6']); // nothing is open any more
+    expect(ids(hub.page(4, true)!.events)).toEqual(['old', 'old', '1', 'tool-call', 'v', '2', '3', 'tool-update', 'v', '4', '5', '6']); // all of it: nothing comes before
+  });
+
+  it('what a cut kept fills no page: a page is never empty, and the next cut archives it under the number it had', () => {
+    const hub = new EventHub();
+    const huge: Stored = { kind: 'user', id: 'huge', text: 'x'.repeat(PAGE_SIZE + 1), ts: 1 };
+    hub.keep = (ev) => ev.kind === 'user' && ev.id === 'huge';
+    const archived: ServerEvent[][] = [];
+    const archive = (pages: ServerEvent[][]) => { archived.push(...pages); return archived.length; };
+    hub.emit(huge);
+    hub.emit(boundary);
+    hub.cut({ archive });
+    for (let i = 1; i <= 5; i++) hub.emit(big(`${i}`));
+    const held = hub.page(3)!;
+    expect([ids(held.events), held.segment]).toEqual([['huge', 'compacted', '1', '2'], 2]);
+    hub.emit(agent({ t: 'compacted', preTokens: 200 }));
+    hub.cut({ archive });
+    expect(archived[held.segment - 1]).toEqual(held.events.slice(1)); // without what segment 1 already has
+  });
+
+  it('a page never ends inside a streamed block, whose chunks leave the history later', () => {
+    const hub = new EventHub();
+    hub.emit(big('1'));
+    hub.emit(agent({ t: 'message-start' }));
+    hub.emit(agent({ t: 'message-chunk', text: 'he' }));
+    hub.emit(big('2'));
+    hub.emit(big('3')); // a page is full, the block still open
+    hub.emit(agent({ t: 'message', id: 'm', text: 'hello' }));
+    for (const id of ['4', '5', '6']) hub.emit(big(id));
+    expect(ids(hub.page(2)!.events)).toEqual(['1', 'message-start', '2', '3', 'message']);
+    expect(ids(hub.page(3)!.events)).toEqual(['4', '5']);
+  });
+
+  it('a compaction archives the pages as segments of their own, so the numbers stay; what a cut already wrote is not written again', () => {
+    const hub = seven();
+    hub.keep = (ev) => ev.kind === 'user' && ev.id === '1';
+    const archived: ServerEvent[][] = [];
+    const archive = (pages: ServerEvent[][]) => { archived.push(...pages); return archived.length; };
+    const held = hub.page(3)!;
+    hub.emit(boundary);
+    hub.cut({ archive });
+    expect(archived.map(ids)).toEqual([['1', '2'], ['3', '4'], ['5', '6'], ['7']]);
+    expect(held.events).toEqual([big('1'), ...archived[held.segment - 1]!]); // the send still waiting, then the page as archived
+    expect(replayOf(hub, true)).toEqual({ kind: 'replay', events: [big('1'), boundary], earlier: 4 });
+    expect(hub.page(5)).toBeNull();
+    for (let i = 8; i <= 12; i++) hub.emit(big(`${i}`));
+    expect(ids(hub.page(6)!.events)).toEqual(['1', 'compacted', '8', '9']); // with the send still waiting, which segment 1 has
+    hub.emit(agent({ t: 'compacted', preTokens: 200 }));
+    hub.cut({ archive });
+    expect(archived.slice(4).map(ids)).toEqual([['compacted', '8', '9'], ['10', '11'], ['12']]);
+  });
+
+  it('a reset sends each socket its own replay', () => {
+    const hub = new EventHub();
+    const far = { ...sock(), paged: true };
+    const near = sock();
+    hub.attach(far);
+    hub.attach(near);
+    hub.reset([1, 2, 3, 4, 5].map((i) => big(`${i}`)), { earlier: 1 });
+    expect(ids((JSON.parse(far.frames[1]!) as { events: ServerEvent[] }).events)).toEqual(['3', '4', '5']);
+    expect(JSON.parse(far.frames[1]!)).toMatchObject({ earlier: 2 });
+    expect(ids((JSON.parse(near.frames[1]!) as { events: ServerEvent[] }).events)).toEqual(['1', '2', '3', '4', '5']);
+    expect(JSON.parse(near.frames[1]!)).toMatchObject({ earlier: 1 });
   });
 });
 

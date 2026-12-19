@@ -1,7 +1,10 @@
 import { reduceTasks, type ServerEvent, type Task, type TasksState } from '@nota-bene/shared';
 
-/** `buffered`: bytes accepted but not yet written to the peer (a WebSocket's bufferedAmount) */
-type Sock = { send(data: string): void; buffered?(): number };
+/**
+ * `buffered`: bytes accepted but not yet written to the peer (a WebSocket's bufferedAmount). `paged`: a socket of
+ * another device, whose replay holds the end of the history; the rest it asks for page by page (`page`).
+ */
+type Sock = { send(data: string): void; buffered?(): number; paged?: boolean };
 
 /**
  * How long after a background task's end (or the end of the turn it ended in) the agent is given to start the turn that
@@ -11,6 +14,9 @@ export const REPORT_WAIT_MS = 30_000;
 
 /** A socket this far behind does not get the frames that can be skipped (`lossy`): the next one carries all they did. */
 export const LOSSY_BACKLOG = 1024 * 1024;
+
+/** A page of the history, in characters of its JSON: a paged socket's replay is the last full page and what follows it. */
+export const PAGE_SIZE = 128 * 1024;
 
 type Unstamped<E> = E extends { ts: number } ? Omit<E, 'ts'> & { ts?: number } : E;
 export type EmitInput = Exclude<Unstamped<ServerEvent>, { kind: 'replay' }>;
@@ -26,6 +32,14 @@ export class EventHub {
    * which no segment has); a copy of an archived event put back would be written into a segment again.
    */
   private archived = new WeakSet<ServerEvent>();
+  /**
+   * A send still waiting (the façade's TurnLedger.inFlight): its event stays in a replay that leaves out the events
+   * around it (after a cut, to a paged socket), so a reload mid-turn shows the turn running.
+   */
+  keep: (ev: ServerEvent) => boolean = () => false;
+  /** where each page of the history after the first begins; the last one begins the part no page holds yet, `tail` its size */
+  private pages: number[] = [];
+  private tail = 0;
   /** what reduceTasks makes of the history, kept as the history grows (issue 471) */
   private tasks: TasksState = {};
   /** a background task ended and the agent has not started a turn since: the time the wait counts from */
@@ -46,7 +60,8 @@ export class EventHub {
   emit(ev: EmitInput, o: { store?: boolean; lossy?: boolean } = {}): boolean {
     let skipped = false;
     const stamped = this.stamp(ev);
-    if (o.store ?? true) this.store(stamped);
+    const frame = JSON.stringify(stamped);
+    if (o.store ?? true) this.store(stamped, frame.length);
     for (const fn of this.taps) {
       try {
         fn(stamped);
@@ -54,7 +69,6 @@ export class EventHub {
         this.taps.delete(fn);
       }
     }
-    const frame = JSON.stringify(stamped);
     for (const s of [...this.socks]) {
       if (o.lossy && (s.buffered?.() ?? 0) > LOSSY_BACKLOG) {
         skipped = true;
@@ -109,7 +123,7 @@ export class EventHub {
 
   attach(sock: Sock): () => void {
     try {
-      sock.send(this.replayFrame());
+      sock.send(this.replayFrame(sock.paged));
       this.socks.add(sock);
     } catch {
       // socket already dead: nothing to attach
@@ -126,10 +140,12 @@ export class EventHub {
     this.rebuild([...events]);
     this.earlier = o.earlier ?? 0;
     this.archived = new WeakSet();
-    const frame = this.replayFrame();
+    const frames = new Map<boolean, string>();
     for (const s of [...this.socks]) {
+      const paged = s.paged ?? false;
       try {
-        s.send(frame);
+        if (!frames.has(paged)) frames.set(paged, this.replayFrame(paged));
+        s.send(frames.get(paged)!);
       } catch {
         this.socks.delete(s);
       }
@@ -138,36 +154,40 @@ export class EventHub {
 
   /**
    * A compaction (R-M7-1, R-M7-2): every event before the last stored `compacted` event (the boundary, which stays
-   * with everything after it) goes to `archive` as one segment, which returns its number (the new `earlier`); when
-   * it throws, nothing changes. Segments never overlap: an event already written by an earlier cut is not written
-   * again. Some events are archived AND kept in the hub, in their order before the boundary, because a reloaded page
-   * still needs them: the last `session` event (the header), an ask with no answer yet, the events of the tasks the state holds, and whatever `keep` says (the façade: a send still waiting, so a reload mid-turn shows the turn
-   * running; the archived copy is the same event, same id, so a page that loads the segment can dedupe it). Returns
-   * what was written. No live socket hears of a cut: their feeds already hold all of it.
+   * with everything after it) goes to `archive`, each page a segment of its own (so the numbers a paged socket holds
+   * stay true), which returns the last one's number (the new `earlier`); when it throws, nothing changes. Segments
+   * never overlap: an event already written by an earlier cut is not written again. What a reloaded page still needs
+   * (`stillOpen`) is archived AND kept in the hub: the archived copy is the same event, same id, so a page that loads the
+   * segment can dedupe it. Returns what was written. No live socket hears of a cut: their feeds already hold all of it.
    */
-  cut(o: { keep?: (ev: ServerEvent) => boolean; archive?: (events: ServerEvent[]) => number } = {}): ServerEvent[] {
+  cut(o: { archive?: (pages: ServerEvent[][]) => number } = {}): ServerEvent[] {
     const at = this.history.findLastIndex((ev) => ev.kind === 'agent' && ev.e.t === 'compacted');
     if (at <= 0) return [];
-    const before = this.history.slice(0, at);
-    const lastSession = before.findLastIndex((ev) => ev.kind === 'session');
-    const answered = new Set(before.flatMap((ev) => (ev.kind === 'permission-done' ? [ev.id] : [])));
-    const taskKept = runningTasks(before);
-    // a `! cmd` run still going: its block stays, so a reload has it and its Stop
-    const shellEnded = new Set(this.history.flatMap((ev) => (ev.kind === 'shell-end' ? [ev.id] : [])));
-    const stays = (ev: ServerEvent, i: number) => i === lastSession
-      || (ev.kind === 'shell-start' && !shellEnded.has(ev.id))
-      || (ev.kind === 'permission' && !answered.has(ev.id))
-      || taskKept.has(i)
-      || (o.keep?.(ev) ?? false);
-    const kept = before.filter(stays);
-    const moved = before.filter((ev) => !this.archived.has(ev));
-    if (moved.length) {
-      const n = o.archive?.(moved) ?? 0;
+    const kept = stillOpen(this.history.slice(0, at), this.keep);
+    const bounds = [0, ...this.pages.filter((i) => i < at), at];
+    const pages = bounds.slice(1).map((end, i) => this.history.slice(bounds[i]!, end).filter((ev) => !this.archived.has(ev))).filter((p) => p.length);
+    if (pages.length) {
+      const n = o.archive?.(pages) ?? 0;
       if (n > 0) this.earlier = n;
       for (const ev of kept) this.archived.add(ev);
     }
     this.rebuild([...kept, ...this.history.slice(at)]);
-    return moved;
+    return pages.flat();
+  }
+
+  /**
+   * The newest page of the history numbered below `n` (the pages are numbered after the archived segments, as a
+   * paged socket's `earlier` counts them) and whether anything older exists; null when the archive has it. A page is
+   * read on its own, so it begins with what is still open before it (`stillOpen`; in the first page, what the last
+   * cut kept). `all`: with every page before it; `segment` is then the oldest of them.
+   */
+  page(n: number, all = false): { events: ServerEvent[]; segment: number; more: boolean } | null {
+    const i = Math.min(n - 1 - this.earlier, this.pages.length);
+    if (i < 1) return null;
+    const first = all ? 1 : i;
+    const from = this.pages[first - 2] ?? 0;
+    const events = [...stillOpen(this.history.slice(0, from), this.keep), ...this.history.slice(from, this.pages[i - 1]!)];
+    return { events, segment: this.earlier + first, more: first > 1 || this.earlier > 0 };
   }
 
   /**
@@ -199,8 +219,15 @@ export class EventHub {
    * without them builds the same feed (its `message-start` stays, holding the block's place and time). A turn's end
    * closes every open block with the text it has, so their chunks stay.
    */
-  private store(ev: ServerEvent): void {
+  private store(ev: ServerEvent, size = JSON.stringify(ev).length): void {
+    // a page ends between two events, never inside a streamed block: its chunks leave the history later, and the
+    // pages are held by index
+    if (this.tail >= PAGE_SIZE && this.open.length === 0) {
+      this.pages.push(this.history.length);
+      this.tail = 0;
+    }
     this.history.push(ev);
+    if (!this.archived.has(ev)) this.tail += size; // what a cut kept is in no page: it fills none
     const was = this.tasks;
     this.tasks = reduceTasks(this.tasks, ev);
     if (ev.kind !== 'agent') return;
@@ -226,18 +253,49 @@ export class EventHub {
     this.history = [];
     this.tasks = {};
     this.open = [];
+    this.pages = [];
+    this.tail = 0;
     for (const ev of events) this.store(ev);
     this.due = null; // the history's reports are told
   }
 
-  private replayFrame(): string {
-    return JSON.stringify({ kind: 'replay', events: this.history, ...(this.earlier > 0 ? { earlier: this.earlier } : {}) });
+  private replayFrame(paged = false): string {
+    const from = (paged && this.pages.at(-2)) || 0; // the last full page begins there
+    const events = from > 0 ? [...stillOpen(this.history.slice(0, from), this.keep), ...this.history.slice(from)] : this.history;
+    const earlier = this.earlier + (from > 0 ? this.pages.length - 1 : 0);
+    return JSON.stringify({ kind: 'replay', events, ...(earlier > 0 ? { earlier } : {}) });
   }
 
   private stamp(ev: EmitInput): ServerEvent {
     if (ev.kind === 'session' || ev.kind === 'resumed' || ev.kind === 'server-error' || ev.kind === 'send-refused' || ev.kind === 'shell-out' || ev.kind === 'shell-refused' || ev.kind === 'comments' || ev.kind === 'draft' || ev.kind === 'seen' || ev.kind === 'comment-ack' || ev.kind === 'comment-refused' || ev.kind === 'stats' || ev.kind === 'mode' || ev.kind === 'model' || ev.kind === 'models' || ev.kind === 'commands' || ev.kind === 'idle-compact' || ev.kind === 'hello' || ev.kind === 'occupied' || ev.kind === 'remote' || ev.kind === 'remote-pair' || ev.kind === 'restart-pending' || ev.kind === 'sign-in' || ev.kind === 'compact-pending' || ev.kind === 'send-held' || ev.kind === 'open-agent') return ev;
     return { ...ev, ts: ev.ts ?? Date.now() } as ServerEvent;
   }
+}
+
+/**
+ * What a replay or a page that begins after `before` still needs of it, in its order: the last `session` event (the
+ * header) and whatever is still open at its end: an ask with no answer, a `! cmd` run not ended (its block and its
+ * Stop), a tool call with no result in a turn not ended, a voice message with no transcript, the agent's own turn,
+ * the events of the tasks the state holds, a send still waiting (`keep`). Each is an event that makes no feed item or
+ * an item with an id, so a feed that later loads the page holding it does not show it twice.
+ */
+export function stillOpen(before: ServerEvent[], keep: (ev: ServerEvent) => boolean = () => false): ServerEvent[] {
+  const lastSession = before.findLastIndex((ev) => ev.kind === 'session');
+  const turnEnd = before.findLastIndex((ev) => ev.kind === 'agent' && ev.e.t === 'turn-end');
+  const turnStart = before.findLastIndex((ev) => ev.kind === 'agent' && ev.e.t === 'turn-start');
+  const answered = new Set(before.flatMap((ev) => (ev.kind === 'permission-done' ? [ev.id] : [])));
+  const shellEnded = new Set(before.flatMap((ev) => (ev.kind === 'shell-end' ? [ev.id] : [])));
+  const results = new Set(before.flatMap((ev) => (ev.kind === 'agent' && ev.e.t === 'tool-update' ? [ev.e.id] : [])));
+  const said = new Set(before.flatMap((ev) => (ev.kind === 'voice-text' ? [ev.id] : [])));
+  const tasks = runningTasks(before);
+  return before.filter((ev, i) => i === lastSession
+    || (ev.kind === 'shell-start' && !shellEnded.has(ev.id))
+    || (ev.kind === 'permission' && !answered.has(ev.id))
+    || (ev.kind === 'agent' && ev.e.t === 'tool-call' && i > turnEnd && !results.has(ev.e.id))
+    || (ev.kind === 'user' && !!ev.voice && !ev.historic && !said.has(ev.id)) // a replayed one has its transcript in it
+    || (i === turnStart && i > turnEnd)
+    || tasks.has(i)
+    || keep(ev));
 }
 
 /**

@@ -362,7 +362,10 @@ export type ServerEvent =
   | { kind: 'occupied' }
   /** right after the replay on every connection (servers before it send none: protocol 0) */
   | { kind: 'hello'; protocol: number; capabilities?: Capabilities; /** the UI language chosen on any window (server prefs.json); absent = none chosen yet */ lang?: UiLang; /** the interface scale chosen on any window, the same way; absent = none chosen (1) */ uiScale?: UiScale; /** the colour theme chosen on any window, the same way; absent = none chosen (the default theme) */ theme?: ThemeId; /** the temp folders (real and as named) whose images /tmpimage serves; the page links a path under one of them */ tmpDirs?: string[]; /** protocol 18: where the user chose the spoken language of dictation (server prefs.json): `auto` or an ISO 639 code; absent = none chosen (auto) */ dictationLang?: string }
-  /** `earlier`: how many segments of this conversation, from before its compactions, `/history` holds (R-M7-4); absent for none */
+  /**
+   * `earlier`: how many pages `/history` holds before these events (R-M7-4): the segments from before the conversation's
+   * compactions and, for a socket of another device, the pages of the history its replay left out; absent for none
+   */
   | { kind: 'replay'; events: ServerEvent[]; earlier?: number }
   /** what the agent said (R-M7-14); `init` and `rate-limit` are server-internal and never sent */
   | { kind: 'agent'; e: WireAgentEvent; ts: number }

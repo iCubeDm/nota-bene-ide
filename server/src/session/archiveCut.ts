@@ -1,4 +1,3 @@
-import type { ServerEvent } from '@nota-bene/shared';
 import type { HistoryArchive } from '../archive.ts';
 import type { EventHub } from '../hub.ts';
 
@@ -6,8 +5,6 @@ type Cut = {
   hub: EventHub; archive: HistoryArchive;
   /** the conversation's own id (SessionIdentity.ownId) */
   id: () => string | null;
-  /** a send or command still waiting (TurnLedger.inFlight): its event stays in the replay */
-  inFlight: (sendId: string) => boolean;
   report: (where: string, e: unknown) => void;
 };
 
@@ -24,7 +21,7 @@ export function archiveCut(o: Cut): { cut(): void; earlier(): number } {
       const id = o.id();
       if (!id) return;
       try {
-        o.hub.cut({ keep: (ev: ServerEvent) => ev.kind === 'user' && o.inFlight(ev.id), archive: (evs) => o.archive.append(id, evs) });
+        o.hub.cut({ archive: (pages) => o.archive.appendPages(id, pages) });
       } catch (e) {
         o.report('archive', e);
       }

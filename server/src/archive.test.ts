@@ -73,6 +73,66 @@ describe('HistoryArchive', () => {
     expect(a.before('nope', 5)).toBeNull();
   });
 
+  it('appendPages writes each page as a segment of its own in one write, and skips a page with nothing to store', () => {
+    const a = new HistoryArchive({ dir });
+    const writes = vi.spyOn(fs, 'writeSync');
+    const stream: ServerEvent = { kind: 'agent', e: { t: 'message-start' }, ts: 1 };
+    expect(a.appendPages('s1', [[user('a')], [stream], [user('b'), msg('m')]])).toBe(2);
+    expect(writes).toHaveBeenCalledTimes(1);
+    expect(a.segment('s1', 1)).toEqual([user('a')]);
+    expect(a.segment('s1', 2)).toEqual([user('b'), msg('m')]);
+    expect(a.appendPages('s1', [[stream], []])).toBe(0);
+    expect(a.count('s1')).toBe(2);
+  });
+
+  it('before(n, all) joins the pages one compaction archived; a segment written alone stays alone', () => {
+    const a = new HistoryArchive({ dir });
+    a.append('s1', [user('a')]);
+    a.append('s1', [user('b')]);
+    a.appendPages('s1', [[user('c')], [user('d')], [user('e')]]);
+    expect(a.before('s1', 6, true)).toEqual({ events: [user('c'), user('d'), user('e')], segment: 3, more: true });
+    expect(a.before('s1', 5, true)).toEqual({ events: [user('c'), user('d')], segment: 3, more: true });
+    expect(a.before('s1', 3, true)).toEqual({ events: [user('b')], segment: 2, more: true });
+    expect(a.before('s1', 2, true)).toEqual({ events: [user('a')], segment: 1, more: false });
+    expect(a.before('s1', 6)).toEqual({ events: [user('e')], segment: 5, more: true });
+    expect(a.before('s1', 1, true)).toBeNull();
+  });
+
+  it('a page read alone begins with what is still open in the pages it goes on from', () => {
+    const a = new HistoryArchive({ dir });
+    const call: ServerEvent = { kind: 'agent', e: { t: 'tool-call', id: 'x', name: 'Read', input: {}, sub: false }, ts: 1 };
+    const result: ServerEvent = { kind: 'agent', e: { t: 'tool-update', id: 'x', text: 'out', isError: false }, ts: 1 };
+    a.append('s1', [{ ...call, e: { ...call.e, id: 'other' } } as ServerEvent]); // another compaction's: not this page's
+    a.appendPages('s1', [[user('a'), call], [user('b'), result], [user('c')]]);
+    expect(a.before('s1', 4)).toEqual({ events: [call, user('b'), result], segment: 3, more: true });
+    expect(a.before('s1', 5)).toEqual({ events: [user('c')], segment: 4, more: true });
+    expect(a.before('s1', 3)).toEqual({ events: [user('a'), call], segment: 2, more: true });
+  });
+
+  it('count is the number the next segment goes after: a torn last line has one too', () => {
+    const a = new HistoryArchive({ dir, report: () => {} });
+    a.append('s1', [user('u1')]);
+    fs.appendFileSync(path.join(dir, 's1.jsonl'), '{"segment":2,"ev');
+    expect(a.count('s1')).toBe(2);
+    expect(a.append('s1', [user('u3')])).toBe(a.count('s1'));
+  });
+
+  it('a write that fails partway leaves no page behind', () => {
+    const a = new HistoryArchive({ dir });
+    a.append('s1', [user('u1')]);
+    const f = path.join(dir, 's1.jsonl');
+    const was = fs.readFileSync(f, 'utf8');
+    const real = fs.writeSync.bind(fs) as (fd: number, b: Buffer, off: number, len: number) => number;
+    let calls = 0;
+    vi.spyOn(fs, 'writeSync').mockImplementation(((fd: number, b: Buffer, off: number, len: number) => {
+      if (++calls > 1) throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' });
+      return real(fd, b, off, len - 5); // the first page whole, the second cut short
+    }) as never);
+    expect(() => a.appendPages('s1', [[user('a')], [user('b')]])).toThrow('ENOSPC');
+    vi.restoreAllMocks();
+    expect(fs.readFileSync(f, 'utf8')).toBe(was);
+  });
+
   it('a session id outside the pattern is refused, never turned into a path', () => {
     const a = new HistoryArchive({ dir });
     for (const bad of ['../x', 'a/b', '', 'x'.repeat(101), 'a.b']) {
