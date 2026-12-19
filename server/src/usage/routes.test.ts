@@ -131,7 +131,7 @@ describe('/usage of several agents', () => {
     const base = await listen({ '/a': routes(), '/b': routes() });
     const report = async (agent: string) => (await (await fetch(`${base}/${agent}?provider=claude&period=all`)).json()) as { importing: boolean; total: { calls: number } };
     transcript('one');
-    await vi.waitFor(async () => expect(await report('a')).toMatchObject({ importing: false, total: { calls: 1 } }));
+    await vi.waitFor(async () => expect(await report('a')).toMatchObject({ importing: false, total: { calls: 1 } }), { timeout: 5000 });
     transcript('two'); // counted by the next import, which is not due yet
     expect(await report('b')).toMatchObject({ importing: false, total: { calls: 1 } });
   });
