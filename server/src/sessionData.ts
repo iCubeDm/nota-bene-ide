@@ -2,11 +2,10 @@
 // are removed (agent.ts), those of a removed project's sessions go to the trash (profileMove.ts). Both read this one list.
 import fs from 'node:fs';
 import path from 'node:path';
-import { isSessionId } from '@nota-bene/shared';
-import { setArchived } from './archivedSessions.ts';
+import { forgetArchived } from './archivedSessions.ts';
 import { SAFE_SESSION_ID } from './comments.ts';
 import { forgetSeen } from './seen.ts';
-import { forgetSession } from './state.ts';
+import { forgetLastSessions } from './state.ts';
 import { moveToTrash } from './system.ts';
 
 /** A session's files, by their folder under the state folder: a store that keeps a file per session names it here. */
@@ -40,8 +39,8 @@ export function forgetSessions(dir: string, ids: string[], trashAt?: number): st
   }
   const lists: [string, () => void][] = [
     ['seen-sessions.json', () => forgetSeen(gone, dir)],
-    ['archived-sessions.json', () => { for (const id of gone.filter(isSessionId)) setArchived(id, false, dir); }],
-    ['sessions.json', () => { for (const id of gone) forgetSession(dir, id); }],
+    ['archived-sessions.json', () => forgetArchived(gone, dir)],
+    ['sessions.json', () => forgetLastSessions(dir, gone)],
   ];
   for (const [file, forget] of lists) {
     try { forget(); } catch (e) { errors.push(`${file}: ${e instanceof Error ? e.message : String(e)}`); }

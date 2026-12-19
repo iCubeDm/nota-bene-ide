@@ -13,6 +13,7 @@ import { MAIN, PALETTE, profileDirs, type ProfileId, type ProfileStore } from '.
 import { projectIconRoutes, type ProjectIconStore } from './projectIcon.ts';
 import { stateBaseDir } from './state.ts';
 import { moveToTrash, readJson } from './system.ts';
+import { forgetUsage } from './usage/routes.ts';
 
 function send(res: ServerResponse, status: number, type: string, body: string): void {
   res.writeHead(status, { 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-store' });
@@ -202,7 +203,7 @@ export function profileRoutes(o: {
               kept.push(...m.kept);
               if (!m.kept.length) o.profiles.assign(f, MAIN); // one that left something stays in the profile, with it
             } else {
-              errors.push(...forgetProject(f, sessionsOf(f, id, where), base));
+              errors.push(...forgetProject(f, id, o.profiles.list().map((p) => p.id).filter((p) => p !== id), where, base));
             }
           }
           if (kept.length) return json(res, 409, { kept, moved });
@@ -217,6 +218,7 @@ export function profileRoutes(o: {
           // forgotten folders lose their record only with the profile's end, in one write: a step that failed before leaves
           // them in the profile, so their agents come back under it, never under main
           o.profiles.remove(id, toMain ? [] : folders);
+          forgetUsage(id);
           done = true;
         } finally {
           for (const back of backs) await back(toMain || !done); // a delete that failed part-way leaves the profile: they come back
