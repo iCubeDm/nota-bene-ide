@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'react-redux';
-import { isAttachmentAnchor, isMediaAnchor, isTextAnchor, VOICE_MAX_CLIPS, type Anchor, type QuickLabelId, type Voice, type VoiceError } from '@nota-bene/shared';
+import { isTextAnchor, VOICE_MAX_CLIPS, type Anchor, type QuickLabelId, type Voice, type VoiceError } from '@nota-bene/shared';
 import { getLang, useT, useAppDispatch, useAppSelector, anchorLine, type Field, type PendingComment, type RootState, toast, clearPageSelections, selectCapabilities, selectSwitching, labelsFor, labelText, dictationAsk, insertPaths, hasFiles, ComposerFieldContext, type ImageEntry, useService, useFeature } from '@/sdk';
 import { Button, MessageInput, MicButton, Slots, Tooltip, TooltipTrigger } from '@/sdk/ui';
 import { LabelTip } from './LabelTip.tsx';
@@ -123,7 +123,7 @@ export function CommentPopup({ pending, onClose, onAdded, onBusy, hidden = false
       try {
         const r = await prepare();
         prepared = r.images;
-        if (r.anchor && (isMediaAnchor(anchor) || isAttachmentAnchor(anchor))) anchor = { ...anchor, ...r.anchor };
+        if (r.anchor) anchor = { ...anchor, ...r.anchor };
       } catch (e) {
         // prepare removed the folder; the popup and the drawing stay, so Add can be tried again
         const msg = t('markSaveFailed', e instanceof Error ? e.message : String(e));

@@ -584,17 +584,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
         ...systemRoutes({
           updater: win, newer,
           hub, root, stateDir: agent.stateDir, nativeSessions: a.backend.nativeSessions, modes: a.backend.capabilities.modes, port: () => s.port(), repoDir,
-          control: {
-            supervised,
-            exiting: s.exiting,
-            restartAgent: () => void manager.restart().catch(switchFailed),
-            restartServer: () => { if (requestRestart()) exitWith(RESTART); },
-            restartServerNow: () => exitWith(RESTART),
-            cancelRestart: () => void restart.cancel(),
-            stop: () => exitWith(0), // the launcher treats 0 as "stop" and unregisters the window
-            open: (b) => s.controlOpen(b),
-            close: () => s.closeAgent(a.id),
-          },
+          control: { exiting: s.exiting, close: () => s.closeAgent(a.id) },
         }),
       },
       webDist: o.webDist,
@@ -626,7 +616,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
     const refuse = (what: string) => reportError(hub, 'capability', new Error(`${what}: the agent does not support it`));
 
     // issue 174: every socket is attached (a page, the phone, another computer's page). Each is pinged; one whose last
-    // ping got no pong is ended (R-M7-7), so a dead one holds no update, fold or pending restart. `alive`: false while a ping waits
+    // ping got no pong is ended (R-M7-7), so a dead one holds no update or pending restart. `alive`: false while a ping waits
     const alive = new WeakMap<WebSocket, boolean>();
     const heartbeat = setInterval(() => {
       for (const ws of wss.clients) {

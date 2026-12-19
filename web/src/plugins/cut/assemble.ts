@@ -1,6 +1,6 @@
 // Files from the Files tree into an edit (issue 426): "Add to edit" appends them to an open edit, "New edit from selection"
 // lays them out in a new one. Pure: the lengths come from the caller (durations.ts), the clips from ops.ts.
-import { AUDIO, clipLength, PHOTO, VIDEO, type Cut, type CutTrack } from '@nota-bene/shared/cut';
+import { AUDIO, clipEnd, PHOTO, VIDEO, type Cut, type CutTrack } from '@nota-bene/shared/cut';
 import { addClip, addTrack, takes } from './ops.ts';
 
 /** A file to add, and how long its clip is (a photo's duration, a video's or sound's whole length), seconds; null unknown. */
@@ -36,7 +36,7 @@ export function appendMedia(cut: Cut, items: readonly MediaItem[]): { cut: Cut; 
       next = r.cut;
       track = r.id;
     }
-    const at = next.clips.filter((c) => c.track === track).reduce((m, c) => Math.max(m, c.at + clipLength(c)), 0);
+    const at = next.clips.filter((c) => c.track === track).reduce((m, c) => Math.max(m, clipEnd(c)), 0);
     const r = addClip(next, { track, src: it.src, at, len: it.len });
     if (!r) {
       skipped.push(it.src);

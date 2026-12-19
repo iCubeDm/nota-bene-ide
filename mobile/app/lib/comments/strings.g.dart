@@ -51,6 +51,7 @@ enum BatchKey {
   pageNear,
   pageElement,
   onPage,
+  srcAttachment,
   srcCut,
   cutClipQ,
   cutClipPhotoQ,
@@ -1886,6 +1887,14 @@ const _json = r'''
    "es": "en la página {0}: {1}",
    "pt": "na página {0}: {1}",
    "de": "auf der Seite {0}: {1}"
+  },
+  "srcAttachment": {
+   "en": "image {0} · {1}×{2}",
+   "ru": "картинка {0} · {1}×{2}",
+   "zh": "图片 {0} · {1}×{2}",
+   "es": "imagen {0} · {1}×{2}",
+   "pt": "imagem {0} · {1}×{2}",
+   "de": "Bild {0} · {1}×{2}"
   },
   "srcCut": {
    "en": "{0} · timeline {1}",

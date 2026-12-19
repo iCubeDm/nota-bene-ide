@@ -94,9 +94,9 @@ sequenceDiagram
 
 - **Supervision runs both ways.** The launcher restarts the server. The server exits by itself if the launcher is gone (`watchLauncher`): it is spawned with an IPC channel and stops when the channel closes, which also carries the launcher's stop message (Windows has no SIGTERM). A foreground launcher in turn stops when the shell that started it is gone (`watchParent`), unless it is a `--detach` child. Launcher environment variables that were not inherited from the direct parent are dropped (`dropInheritedLauncherEnv`), so a test server started from inside a window does not think it is supervised.
 - **The launcher's secrets.** A per-launch nonce, kept by exit 75 and replaced after a crash ([Access token](agent-reference.md#access-token)).
-- **The window registry** `~/.nota-bene/windows/<port>.json` lists the running servers, whichever agent each was started as. A launch takes a per-folder lock (`locks/<hash>`), then gives way to a window already serving the folder, waiting up to 10 s for one that is in its restart gap.
+- **The window registry** `~/.nota-bene/windows/<port>.json` lists the running servers, whichever agent each was started as. A launch takes the server-wide lock (`locks/server`), then opens the folder in a running server, waiting up to 10 s for one that is in its restart gap, and only then starts one.
 - **The Whisper host.** Dictation and voice messages share one detached `host.js` process per state folder (`server/src/dictation/hostMain.ts`), which holds the one Whisper model, takes every window's jobs over a private unix socket (Windows: a named pipe) in one round-robin queue, and exits after 10 minutes idle. A window that cannot use it runs the model itself. Details: [Whisper host](agent-reference.md#whisper-host).
-- **Control between servers.** A server (the project switcher's stop, the launcher) sends `POST 127.0.0.1:<port B>/control/<action>` with the token from `<stateDir>/control-token` (mode 600). `/control/*` rejects any request that has an `Origin` header, so only a server can reach it, never a page.
+- **Control between servers.** A server (the project switcher's stop, the launcher) sends `POST 127.0.0.1:<port B>/control/<action>` (`open`, `stop`, or an agent's `/a/<id>/control/close`) with the token from `<stateDir>/control-token` (mode 600). `/control/*` rejects any request that has an `Origin` header, so only a server can reach it, never a page.
 
 **Invoking-host lifetime.** Claude's `/nb` owns a background launcher tied to its
 calling session. The Codex skill uses an owned background process in CLI, or
@@ -463,7 +463,7 @@ thunks through their `extra`, other code with `registry(store)`.
 | `tools` | `ToolRenderer { match(item); render({ item, open, panelId, comments, busy, onToggle }) }` | The head of an action a plugin draws itself (the subagent's card); the feed keeps the fold and the commentable panel. First match wins. |
 | `userParts` | `UserPart { id; order; render({ item }) }` | A part of a user message: voice 10, text 20, images 30, comments 40. |
 | `fileViews` | `TextFileView { id; order; match(path, kind); label; tip; writes?; jump?(c); render({ ..., text, bar }) }` or `MediaFileView { media: true; holds?(s, tabId); render({ ..., media }) }` | How a file tab shows a file: `cut` 10, `page` 20, `media` 30, first match. The tab keeps the header, the one load, the ‹View \| Source› switch and the editor; a view gets the text or the loaded media. Text is the tab's own (every unmatched file, and a text view's ‹Source›). |
-| `anchorViews` | `AnchorView { kind; Card?; reveal?(c); orphan?; place?(c, root); composite?(members) }` | How a comment on one anchor kind shows in the UI: its card, reveal, orphan check, outline, and a frame's combined picture (media). A kind without one shows the core's `anchorLine`. What the agent reads of a comment stays core (`anchors/quote.ts`): the batch is a contract the phone mirrors. |
+| `anchorViews` | `AnchorView { kind; Card?; reveal?(c); orphan?; place?(c, root); composite?(members) }` | How a comment on one anchor kind shows in the UI: its card, reveal, orphan check, outline, and a frame's combined picture (media). A kind without one shows the core's `anchorLine`. What the agent reads of a comment stays core (`anchors/quote.ts`): the batch is a contract the phone mirrors. Whatever answers by kind (the quote, the batch's place and tail, the generated images) goes through the shared `byKind`, one entry per kind: a kind left out does not compile. |
 | `sendParts` | `SendPart { id; order; count?(s); waiting?(s); take(s, d, { voice, registry }) }` | A part of a message: the draft (composer, 10), the comments (30). See below. |
 | `settings` | `SettingsSection { id; order; title?; in?; render?({ active }); aside? }` | A section of the Settings tab, or with `in` a row of another section; the tab is the host (`SettingsContext`: one `post()`, one status line, one confirm). |
 | `resources` | `Resource` | The server data a plugin reads, by id, so a test answers it by id (`stubResources`). |
@@ -572,7 +572,7 @@ sequenceDiagram
 
 **Several clients of one window (issue 174):** every socket is attached as it connects and gets the `replay` and the
 state; there is no owner. A reload is a new socket like any other. Each socket is pinged every 30 s, and one whose last
-ping got no pong is ended, so a sleeping laptop holds no update, fold or pending restart. A second answer to an ask
+ping got no pong is ended, so a sleeping laptop holds no update or pending restart. A second answer to an ask
 gets `server-error {where:'permission'}` "already answered" on its socket only. A page that meets an older server's
 `occupied` shows a toast to restart the server and never sends `takeover`.
 

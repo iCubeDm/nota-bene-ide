@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Cut } from '@nota-bene/shared/cut';
-import { CutExporter, CutExportError, type ExportJob } from './exporter.ts';
+import type { Cut, ExportJob } from '@nota-bene/shared/cut';
+import { CutExporter, CutExportError } from './exporter.ts';
 import { findFfmpeg } from './ffmpeg.ts';
 
 // A stand-in for ffmpeg: it logs its argv and acts on the first input's text. OK writes the output after reporting

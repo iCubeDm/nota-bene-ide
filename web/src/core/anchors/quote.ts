@@ -1,6 +1,6 @@
 // How a comment's place reads, per kind of anchor (issue 511): in the batch the agent gets, on its card, in its popup and
 // under the sent message. Pure, over the protocol's anchors: the batch is a contract the phone keeps too.
-import { isAttachmentAnchor, isCutAnchor, isMediaAnchor, isPageAnchor, isTextAnchor, type Anchor, type CutAnchor, type CutAnchorClip, type MediaAnchor, type MediaPage, type MediaShape, type PageAnchor } from '@nota-bene/shared';
+import { byKind, type Anchor, type AttachmentAnchor, type CutAnchor, type CutAnchorClip, type MediaAnchor, type MediaPage, type MediaShape, type PageAnchor } from '@nota-bene/shared';
 import { isPhotoSrc } from '@nota-bene/shared/cut';
 import { tIn, type Lang } from '../i18n/index.ts';
 
@@ -94,26 +94,26 @@ export function pageLines(a: PageAnchor, lang: Lang): string[] {
 }
 
 /** The comment's place in one line, for its card, its popup and the sent message ('' for a kind this client does not know). */
-export function anchorLine(a: Anchor, lang: Lang): string {
-  return isMediaAnchor(a) ? mediaLine(a, (n) => tIn(lang, 'markShapes', n))
-    : isPageAnchor(a) ? pageQuote(a, lang)
-    : isCutAnchor(a) ? cutLine(a, lang)
-    : isAttachmentAnchor(a) ? tIn(lang, 'markShapes', a.shapes.length)
-    : isTextAnchor(a) ? a.quote
-    : '';
-}
+export const anchorLine = (a: Anchor, lang: Lang): string => byKind(a, {
+  text: (a) => a.quote,
+  media: (a) => mediaLine(a, (n) => tIn(lang, 'markShapes', n)),
+  page: (a) => pageQuote(a, lang),
+  cut: (a) => cutLine(a, lang),
+  attachment: (a) => tIn(lang, 'markShapes', a.shapes.length),
+}) ?? '';
 
 /** A marked picture's page: a snapshot of it (issue 764) and what the marks cover, or the picture's place on it (issue 754). */
 const onPageLines = (p: MediaPage, lang: Lang): string[] => (p.selector === 'body'
   ? [tIn(lang, 'onPageShot', p.source.path), ...(p.near?.length ? [tIn(lang, 'pageNear', p.near)] : [])]
   : [tIn(lang, 'onPage', p.source.path, p.trail.join(' › '))]);
 
+const shapeLines = (a: MediaAnchor | AttachmentAnchor): string[] => a.shapes.map((s) => describeShape(s, a.width, a.height));
+
 /** The quoted lines of a batch item, each `> `-prefixed; '' for a kind this client does not know (no quote). */
-export function batchQuote(a: Anchor, lang: Lang): string {
-  return isMediaAnchor(a) || isAttachmentAnchor(a)
-    ? [...(isMediaAnchor(a) && a.page ? onPageLines(a.page, lang) : []), ...a.shapes.map((s) => describeShape(s, a.width, a.height))].map((l) => '> ' + l).join('\n')
-    : isPageAnchor(a) ? pageLines(a, lang).map((l) => '> ' + l).join('\n')
-    : isCutAnchor(a) ? '> ' + cutQuote(a, lang)
-    : isTextAnchor(a) ? a.quote.split('\n').map((l) => '> ' + l).join('\n')
-    : '';
-}
+export const batchQuote = (a: Anchor, lang: Lang): string => (byKind(a, {
+  text: (a) => a.quote.split('\n'),
+  media: (a) => [...(a.page ? onPageLines(a.page, lang) : []), ...shapeLines(a)],
+  page: (a) => pageLines(a, lang),
+  cut: (a) => [cutQuote(a, lang)],
+  attachment: shapeLines,
+}) ?? []).map((l) => '> ' + l).join('\n');
