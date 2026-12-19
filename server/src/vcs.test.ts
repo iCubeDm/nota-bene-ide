@@ -83,6 +83,14 @@ describe('the range', () => {
     } finally { git(stacked, 'checkout', '-q', 'agent/stacked'); git(root, 'branch', '-D', 'agent/hop'); }
   });
 
+  it('a branch made outside a moment ago is the one shown, not the cached one', async () => {
+    expect(await diffOf(stacked, 'here', 'BASE')).toMatchObject({ branch: 'agent/stacked' });
+    git(stacked, 'checkout', '-q', '-b', 'agent/fresh');
+    try {
+      expect(await diffOf(stacked, 'here', 'BASE')).toMatchObject({ branch: 'agent/fresh', base: 'agent/stacked' });
+    } finally { git(stacked, 'checkout', '-q', 'agent/stacked'); git(root, 'branch', '-D', 'agent/fresh'); clearSourceCache(); }
+  });
+
   it('a clean folder shows nothing by default', async () => {
     expect(paths(await diffOf(root, await src('ref:agent/stacked'), null))).toEqual([]);
   });

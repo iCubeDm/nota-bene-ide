@@ -123,6 +123,7 @@ function untrackedPatch(cwd: string, rel: string): string {
 const headOf = async (cwd: string) => ((await tryText(cwd, ['rev-parse', '-q', '--verify', 'HEAD^{commit}'])) ? 'HEAD' : (await text(cwd, ['hash-object', '-t', 'tree', '/dev/null'])).trim());
 
 async function rangeOf(root: string, src: Source | 'here', override: string | null) {
+  await repo(root, true);
   const s = await spotOf(root, src);
   if (!s) return null;
   const { branches } = await repo(root);

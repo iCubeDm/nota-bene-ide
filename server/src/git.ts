@@ -57,6 +57,9 @@ const detachedRef = (dir: string) => `(detached) ${path.basename(dir)}`;
  * checked out in a live worktree is served from that folder (live, Range, reloads), otherwise from its blobs. So a
  * prunable worktree (its folder deleted) does not hide its branch: the branch falls back to blobs.
  */
+/** Git said no (an exit code) or is not there; a timeout or a full buffer said nothing, so the caller gets the error. */
+const answered = (e: unknown) => { const c = (e as { code?: unknown }).code; return typeof c === 'number' || c === 'ENOENT'; };
+
 async function scan(root: string): Promise<Repo> {
   const dir = path.resolve(root);
   const realDir = await realOr(dir);
@@ -69,7 +72,8 @@ async function scan(root: string): Promise<Repo> {
     top = out[0];
     prefix = out[1] ?? '';
     if (!top) throw new Error('no top level');
-  } catch {
+  } catch (e) {
+    if (!answered(e)) throw e;
     return { top: '', prefix: '', sources: [here], branches: [], checkouts: [] }; // not a repo, or no git
   }
   const realTop = await realOr(top);
@@ -100,8 +104,8 @@ async function scan(root: string): Promise<Repo> {
         worktrees.push({ id, kind: 'worktree', label: ref, ref, ...where });
       }
     }
-  } catch {
-    // an old git without `worktree`: branches only
+  } catch (e) {
+    if (!answered(e)) throw e; // an old git without `worktree`: branches only
   }
   const branches: Source[] = [];
   const names: string[] = [];
@@ -115,8 +119,8 @@ async function scan(root: string): Promise<Repo> {
       const s: Source = d ? { id: `ref:${name}`, kind: 'worktree', label: name, ref: name, ...d } : { id: `ref:${name}`, kind: 'branch', label: name, ref: name };
       (d ? worktrees : branches).push(s);
     }
-  } catch {
-    // an empty repo has no refs
+  } catch (e) {
+    if (!answered(e)) throw e; // an empty repo has no refs
   }
   return { top, prefix, sources: [here, ...worktrees, ...branches], branches: names, checkouts };
 }
@@ -130,11 +134,14 @@ export function forgetRepo(root: string): void {
   statusCache.delete(root);
 }
 
-export function repo(root: string): Promise<Repo> {
+/** `fresh`: ask git now (the Changes view, where a branch made outside must show at once); a failed scan is not kept. */
+export function repo(root: string, fresh = false): Promise<Repo> {
   const hit = cache.get(root);
-  if (hit && Date.now() - hit.at < TTL) return hit.p;
+  if (!fresh && hit && Date.now() - hit.at < TTL) return hit.p;
   const p = scan(root);
-  cache.set(root, { at: Date.now(), p });
+  const entry = { at: Date.now(), p };
+  cache.set(root, entry);
+  p.catch(() => { if (cache.get(root) === entry) cache.delete(root); });
   return p;
 }
 
