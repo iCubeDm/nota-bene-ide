@@ -1,10 +1,11 @@
 import fs from 'node:fs';
-import type { RequestListener, ServerResponse } from 'node:http';
+import type { RequestListener } from 'node:http';
 import path from 'node:path';
 import type { ServerEvent } from '@nota-bene/shared';
 import { SAFE_SESSION_ID } from './comments.ts';
 import { reportError } from './errors.ts';
 import { stillOpen, type EventHub } from './hub.ts';
+import { only, text } from './http.ts';
 
 /** `cont`: a page that goes on from the segment before it (one compaction archives its history page by page) */
 type Line = { segment: number; events: ServerEvent[]; cont?: true };
@@ -159,11 +160,6 @@ function parse(line: string): Line | null {
   }
 }
 
-function text(res: ServerResponse, status: number, body: string, headers: Record<string, string> = {}): void {
-  res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', ...headers });
-  res.end(body);
-}
-
 /**
  * `GET /history?session=<id>&before=<n>` (R-M7-4): one page per request, newest first: the pages of the history a
  * paged socket's replay left out (`hub.page`), then the archived segments. 200 `{events, segment, more}` for the
@@ -175,7 +171,7 @@ function text(res: ServerResponse, status: number, body: string, headers: Record
 export function historyRoutes(archive: HistoryArchive, current: () => string | null, hub: EventHub): Record<string, RequestListener> {
   return {
     '/history': (req, res) => {
-      if (req.method !== 'GET' && req.method !== 'HEAD') return text(res, 405, 'method not allowed', { allow: 'GET, HEAD' });
+      if (!only('GET', req, res)) return;
       const q = new URL(req.url ?? '/', 'http://x').searchParams;
       const session = q.get('session') ?? '';
       const raw = q.get('before') ?? '';

@@ -4,7 +4,7 @@
 // A folder opens as an agent of this server, which opens it itself (issue 691). The URL it answers carries the login: it
 // goes only into the answer to the page, never into a log or a report.
 import fs from 'node:fs';
-import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
+import type { RequestListener, ServerResponse } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { defaultChoice, detectAgents, rememberAgent } from './agent/choice.ts';
@@ -14,6 +14,7 @@ import { validName } from '@nota-bene/shared/paths';
 import { reportError } from './errors.ts';
 import { git } from './gitRun.ts';
 import type { EventHub } from './hub.ts';
+import { json, only, text } from './http.ts';
 import { notAProject } from './platform.ts';
 import { MAIN, ProfileMissingError, ProfileStore } from './profiles.ts';
 import { enterUrl, listProjects, remoteRows, sessionsOf, stopAt, stopOthers, type Computer, type Self } from './projects.ts';
@@ -58,20 +59,6 @@ function places(): { path: string; kind: 'home' | 'desktop' | 'recent' }[] {
   return out;
 }
 
-function json(res: ServerResponse, status: number, body: unknown): void {
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-  res.end(JSON.stringify(body));
-}
-function text(res: ServerResponse, status: number, body: string): void {
-  res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8' });
-  res.end(body);
-}
-const only = (method: string, req: IncomingMessage, res: ServerResponse): boolean => {
-  if (req.method === method || (method === 'GET' && req.method === 'HEAD')) return true;
-  res.writeHead(405, { 'content-type': 'text/plain; charset=utf-8', allow: method === 'GET' ? 'GET, HEAD' : method });
-  res.end('method not allowed');
-  return false;
-};
 const badBody = (e: unknown) => e instanceof SyntaxError || (e instanceof Error && e.message === 'body too large');
 
 export function projectRoutes(o: {
