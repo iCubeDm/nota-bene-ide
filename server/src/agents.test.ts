@@ -137,7 +137,7 @@ it('/control/open: an agent for a folder and provider, the one already open, or 
   expect(again).toMatchObject({ status: 200, body: { opened: true } });
   expect((again.body as { agent: string }).agent).not.toBe(id);
   expect(made).toEqual(['codex', 'codex']); // the third below resumes a named session
-  // the same session asked again (a window folding in that retries): the agent that has it, no second one
+  // the same session asked again: the agent that has it, no second one
   const sid = '55555555-5555-4555-8555-555555555555';
   const resumed = (await open({ root: b, provider: 'codex', session: sid })).body as { agent: string; opened: boolean };
   expect(resumed.opened).toBe(true);
@@ -389,6 +389,26 @@ describe('kept agents (2c-2, issue 639): a relaunch of the same launch reopens e
       let first: number | undefined;
       while (first === undefined) first = await fetch(`http://127.0.0.1:${port}/a/${b}/`).then((r) => r.status, () => undefined);
       expect(first).toBe(200);
+    } finally {
+      slow.ms = 0;
+      closers.push((await again).close);
+    }
+  });
+
+  it('an open of a kept agent\'s folder while it is still reopening answers with it, not a second one (a launch right after the restart)', async () => {
+    const s = await start(0, N1, 111);
+    const port = Number(new URL(s.url).port);
+    const b = await s.open({ provider: 'codex', cwd: path.join(tmp, 'b'), backend: fakeBackend([]) });
+    await s.close();
+    slow.ms = 300;
+    const again = start(port, N1, 111);
+    try {
+      let got: unknown;
+      while (got === undefined) {
+        got = await fetch(`http://127.0.0.1:${port}/control/open`, { method: 'POST', headers: { [CONTROL_HEADER]: controlToken() }, body: JSON.stringify({ root: path.join(tmp, 'b'), provider: 'codex' }) })
+          .then((r) => (r.ok ? r.json() : undefined), () => undefined);
+      }
+      expect(got).toEqual({ agent: b, opened: false });
     } finally {
       slow.ms = 0;
       closers.push((await again).close);
