@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PROVIDERS, providerStateDir } from './agent/provider.ts';
-import { breakLock, updateJson, writeAtomic } from './atomicFile.ts';
+import { tryLock, updateJson, writeAtomic } from './atomicFile.ts';
 import { HIDDEN, isWindows, killTree, npmSpec, resolveBin, spawnSpec, type SpawnSpec } from './platform.ts';
 import { stateBaseDir } from './state.ts';
 import { RELEASE } from './update.ts';
@@ -86,36 +86,18 @@ export function installing(): { version: string; pid: number } | null {
   return l && l !== 'stale' ? l : null;
 }
 
-/** Takes update.lock atomically (a complete tmp file hard-linked into place); false when a live install holds it. */
+/** Takes update.lock (tryLock); false when a live install holds it. */
 function takeLock(version: string): boolean {
   return takeLockFile(lockFile(), version);
 }
 
-/** The same atomic lock at any path (the Whisper installer has its own). */
+/** The same lock at any path (the Whisper installer has its own): stale by readLock, so a live holder keeps it however long. */
 export function takeLockFile(file: string, version: string): boolean {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const uniq = `${process.pid}.${Math.random().toString(36).slice(2)}`;
-  const tmp = `${file}.${uniq}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify({ version, pid: process.pid }), { mode: 0o600 });
-  try {
-    for (let tries = 0; tries < 3; tries++) {
-      try {
-        fs.linkSync(tmp, file);
-        return true;
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-      }
-      let seen: string;
-      try { seen = fs.readFileSync(file, 'utf8'); } catch { continue; }
-      const l = readLock(file);
-      if (l && l !== 'stale') return false;
-      // stale: removed only while it still holds what was judged (a newer owner's lock is never touched)
-      if (l) breakLock(file, seen);
-    }
-    return false;
-  } finally {
-    fs.rmSync(tmp, { force: true });
-  }
+  return tryLock(file, JSON.stringify({ version, pid: process.pid }), () => {
+    const l = readLock(file);
+    return l === null || l === 'stale';
+  }) !== null;
 }
 
 /** npm for `run`. Windows: the npm-cli.js of the running Node (no shell shim, see platform.ts npmSpec), else npm from

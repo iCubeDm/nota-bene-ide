@@ -41,6 +41,7 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { olderThan, tryLock } from '../server/src/atomicFile.ts';
 import { SecretError, accessToken, isNonce, loginCredential, newNonce, proveListener, stateSecret } from '../server/src/auth.ts';
 import { HIDDEN, killTree, notAProject, npmSpec, realpathNative, samePath } from '../server/src/platform.ts';
 import { launcherOf, patchUpdateState, readCurrent, runtimeDir, writeCurrent } from '../server/src/runtime.ts';
@@ -313,53 +314,20 @@ export const buildLock = (repo) =>
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 /**
- * One try at the build lock (an mkdir holding the owner's pid, as the launch lock does): 'got', 'held', or 'none' when
- * the lock cannot be made at all. A lock whose owner is dead (a SIGKILLed launcher) is broken at once.
+ * One try at the build lock (tryLock, as the launch lock): 'got', 'held', or 'none' when the lock cannot be made at all.
+ * A lock whose owner is dead (a SIGKILLed launcher) is broken at once.
  */
 function tryBuildLock(lock) {
-  for (let broke = 0; ; broke++) {
-    try {
-      fs.mkdirSync(lock);
-      try {
-        fs.writeFileSync(path.join(lock, 'pid'), String(process.pid));
-      } catch {
-        // an empty lock reads as owner unknown: waited for, then taken as stale
-      }
-      return 'got';
-    } catch (e) {
-      if (e.code !== 'EEXIST') return 'none';
-    }
-    const owner = () => {
-      try {
-        const n = Number(fs.readFileSync(path.join(lock, 'pid'), 'utf8').trim());
-        return Number.isInteger(n) && n > 0 ? n : undefined;
-      } catch {
-        return undefined; // between the owner's mkdir and its pid write, or no pid file: unknown, never "dead"
-      }
-    };
-    const pid = owner();
-    let age = 0;
-    try {
-      age = Date.now() - fs.statSync(lock).mtimeMs;
-    } catch {
-      continue; // gone meanwhile
-    }
-    // a dead owner, or a lock older than the stale limit (no pid file, a reused pid): broken
-    if (!((pid !== undefined && !pidAlive(pid)) || age > LOCK_STALE_MS) || broke >= 3) return 'held';
-    const gone = `${lock}.stale-${process.pid}`;
-    try {
-      // re-check the owner: of two builders breaking the same lock, the loser must not rename the winner's fresh one
-      if (owner() === pid) fs.renameSync(lock, gone);
-      fs.rmSync(gone, { recursive: true, force: true });
-    } catch {
-      // someone else broke it first
-    }
+  try {
+    return tryLock(lock, undefined, olderThan(LOCK_STALE_MS)) ? 'got' : 'held';
+  } catch {
+    return 'none';
   }
 }
 
 /**
  * Builds web/dist when stale: `npm run build -w web`, or NOTA_BENE_BUILD_CMD (a shell command; the tests stub it).
- * Two launchers never build at once (an mkdir lock; after lockWaitMs a lock is taken as stale and we build anyway).
+ * Two launchers never build at once (a lock file; after lockWaitMs a lock is taken as stale and we build anyway).
  * The stamp gets the build's START time, and only if the build really wrote dist/index.html, so an edit made during
  * the build, or a stub command, still counts as stale. Returns the build output when stdio is 'pipe'.
  */
@@ -466,7 +434,7 @@ export function ensureBuildAsync(repo, env = process.env, stdio = 'inherit', loc
 // --- one server -------------------------------------------------------------------------------------------------
 
 /**
- * The launch lock: an mkdir of <base state dir>/locks/server holding a pid file, one for every folder and provider (epic
+ * The launch lock: the file <base state dir>/locks/server (tryLock), one for every folder and provider (epic
  * 383: one server). Held from before the port pick until the server answers /info and is registered, so a second launch
  * waits, then finds that server and opens the folder there instead of starting another (two launchers' bind tests can
  * overlap, so the port alone is no arbiter).
@@ -475,52 +443,17 @@ export function ensureBuildAsync(repo, env = process.env, stdio = 'inherit', loc
  */
 export async function acquireLaunchLock(waitMs = LOCK_WAIT_MS) {
   const lock = path.join(stateBaseDir(), 'locks', 'server');
-  const pidFile = path.join(lock, 'pid');
-  const owner = () => {
-    try {
-      // empty (the holder is between its mkdir and its write) or garbage: unknown, never "dead"
-      const n = Number(fs.readFileSync(pidFile, 'utf8').trim());
-      return Number.isInteger(n) && n > 0 ? n : undefined;
-    } catch {
-      return undefined;
-    }
-  };
-  const age = () => {
-    try {
-      return Date.now() - fs.statSync(lock).mtimeMs;
-    } catch {
-      return 0;
-    }
-  };
   fs.mkdirSync(path.dirname(lock), { recursive: true });
   const end = Date.now() + waitMs;
   for (;;) {
+    let release;
     try {
-      fs.mkdirSync(lock);
-      fs.writeFileSync(pidFile, String(process.pid));
-      let held = true;
-      return () => {
-        if (held && owner() === process.pid) fs.rmSync(lock, { recursive: true, force: true });
-        held = false;
-      };
+      release = tryLock(lock, undefined, olderThan(LOCK_STALE_MS));
     } catch (e) {
-      if (e.code !== 'EEXIST') {
-        say(`cannot take the launch lock (${e.message}), going on without it`);
-        return () => {};
-      }
+      say(`cannot take the launch lock (${e.message}), going on without it`);
+      return () => {};
     }
-    const pid = owner(); // undefined for a moment between the holder's mkdir and its pid write
-    if ((pid !== undefined && !pidAlive(pid)) || age() > LOCK_STALE_MS) {
-      // rename first: of two launchers breaking the same stale lock, only one succeeds, and neither removes a fresh one
-      const gone = `${lock}.stale-${process.pid}`;
-      try {
-        if (owner() === pid) fs.renameSync(lock, gone);
-        fs.rmSync(gone, { recursive: true, force: true });
-      } catch {
-        // someone else broke it first
-      }
-      continue;
-    }
+    if (release) return release;
     if (Date.now() >= end) {
       say(`another launch holds the lock for over ${waitMs / 1000}s, going on without it`);
       return () => {};

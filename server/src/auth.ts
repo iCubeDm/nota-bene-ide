@@ -23,7 +23,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import fs from 'node:fs';
 import type { IncomingHttpHeaders, RequestListener } from 'node:http';
 import path from 'node:path';
-import { writeAtomic } from './atomicFile.ts';
+import { createOnce, settled, writeAtomic } from './atomicFile.ts';
 import { SecretError, serverStateDir } from './state.ts';
 
 export { SecretError };
@@ -98,69 +98,16 @@ const cap = (s: string): string => s[0]!.toUpperCase() + s.slice(1);
 /** Writes a private file whole: a tmp file (mode 600) in the same folder, then renamed over the old one. */
 export const writePrivateFile = (file: string, content: string): void => writeAtomic(file, content, 0o600);
 
-/** link() codes of a file system without hard links (as in marks.ts). */
-const NO_LINKS = new Set(['ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'ENOSYS']);
-
-/** `content` into a new `file` (O_EXCL: EEXIST when it is there, even as a symlink); a failed write removes it again. */
-function writeExclusive(file: string, content: string): void {
-  // Windows: CREATE_NEW follows a dangling symlink and creates its target; an lstat first keeps the symlink refused there
-  if (process.platform === 'win32' && fs.lstatSync(file, { throwIfNoEntry: false })) throw Object.assign(new Error(`EEXIST: file already exists, open '${file}'`), { code: 'EEXIST' });
-  const fd = fs.openSync(file, 'wx', 0o600);
-  try {
-    fs.writeSync(fd, content);
-  } catch (e) {
-    fs.closeSync(fd);
-    fs.rmSync(file, { force: true });
-    throw e;
-  }
-  fs.closeSync(fd);
-}
-
-/** `readSecret` of a file another process has just created with `writeExclusive`: an empty one is waited for (~1 s). */
-function settled(file: string): string | null {
-  for (let i = 0; ; i++) {
-    try {
-      return readSecret(file);
-    } catch (e) {
-      let empty = false;
-      try { empty = fs.lstatSync(file).size === 0; } catch { /* gone: the read says so */ }
-      if (!empty || i >= 40) throw e;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
-    }
-  }
-}
-
 /** A secret kept in `<stateDir>/<name>`: read, or created once (mode 600). Concurrent first callers get one value. */
 export function stateSecret(name: string): string {
-  const dir = serverStateDir();
-  const file = path.join(dir, name);
+  const file = path.join(serverStateDir(), name);
   const have = readSecret(file);
   if (have) return have;
   const t = randomBytes(32).toString('hex');
-  // written whole to a tmp file ('wx': never into an existing one), then linked in: the name appears only with its content
-  // (no reader sees it empty), and the link fails if another process got there first.
-  // Without hard links (FAT/exFAT, some network shares): created in place with O_EXCL, still once-only; a reader may then
-  // see it empty for a moment, so the loser of the race waits for the content (`settled`).
-  const tmp = `${file}.tmp${process.pid}-${randomBytes(4).toString('hex')}`;
-  fs.writeFileSync(tmp, t, { mode: 0o600, flag: 'wx' });
-  let linked = true;
-  try {
-    try {
-      fs.linkSync(tmp, file);
-    } catch (e) {
-      if (!NO_LINKS.has((e as NodeJS.ErrnoException).code ?? '')) throw e;
-      linked = false;
-      writeExclusive(file, t);
-    }
-    return t;
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-    const other = linked ? readSecret(file) : settled(file); // the other process's (throws if what is there is bad)
-    if (other) return other;
-    throw new SecretError(`${file} vanished while it was being created; try again`);
-  } finally {
-    fs.rmSync(tmp, { force: true });
-  }
+  if (createOnce(file, t, 0o600)) return t;
+  const other = settled(file, () => readSecret(file)); // the other process's (throws if what is there is bad)
+  if (other) return other;
+  throw new SecretError(`${file} vanished while it was being created; try again`);
 }
 
 /** The access token of this state dir. */
