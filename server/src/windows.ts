@@ -2,7 +2,7 @@
 // Written by the launcher (bin/nota-bene.mjs, which imports this file directly) when a server answers /info, and by
 // a supervised server itself when its root changes (a folder switch); read by `nota-bene --find`. One file per port
 // keeps writers of different ports from ever touching each other's entries; each file is replaced atomically.
-// An entry is only a hint: every reader verifies it (pid alive + /info.root), because a window can be killed
+// An entry is only a hint: every reader verifies it (pid alive + /info.root), because a server can be killed
 // without unregistering, and its port reused by another app.
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -15,51 +15,52 @@ import { withLock, writeJsonAtomic } from './atomicFile.ts';
 import { pidAlive } from './platform.ts';
 import { serverStateDir } from './state.ts';
 
-export type WindowEntry = {
+export type ServerEntry = {
   root: string;
-  /** the server process: its liveness is the window's */
+  /** the server process */
   pid: number;
   /** the supervising launcher (survives the server's relaunches) */
   launcherPid?: number;
   startedAt: number;
-  /** the release the launcher runs this window from (plain x.y.z), when it knows; absent in older entries */
+  /** the release the launcher runs this server from (plain x.y.z), when it knows; absent in older entries */
   version?: string;
-  /** the launch nonce, written by a launcher that exits 77: the outer part hands the window over with it (bin/nota-bene.mjs) */
+  /** the launch nonce, written by a launcher that exits 77: the outer part hands the server over with it (bin/nota-bene.mjs) */
   nonce?: string;
   /** the launcher is rebuilding web/dist before relaunching the server: a launch of the folder keeps waiting for it */
   building?: boolean;
 };
 
-/** A folder's short hash: names its launch lock (bin/nota-bene.mjs) and is the core of its windows' id. */
+/** A folder's short hash: the core of the host stream's window id. */
 export const rootHash = (root: string): string => createHash('sha1').update(root).digest('hex').slice(0, 16);
 
 /**
- * A window's stable id (issue 511): the same across restarts and port changes, no state kept. The host stream sends it
- * (remote/device.ts, which makes a second window of one folder and agent `<id>:<port>`); clients treat it as opaque.
+ * The stable id of a host-stream window (`HostWindow.id`, issue 511): the same across restarts and port changes, no state
+ * kept. The host stream sends it (remote/device.ts, which makes a second window of one folder and agent `<id>:<port>`);
+ * clients treat it as opaque.
  */
 export const windowKey = (provider: AgentProvider, root: string): string => `${provider}:${rootHash(root)}`;
 
 const dir = () => path.join(serverStateDir(), 'windows');
 const fileOf = (port: number | string) => path.join(dir(), `${port}.json`);
 
-function readEntry(port: number | string): WindowEntry | undefined {
+function readEntry(port: number | string): ServerEntry | undefined {
   try {
     const w: unknown = JSON.parse(fs.readFileSync(fileOf(port), 'utf8'));
-    return w && typeof w === 'object' && typeof (w as WindowEntry).root === 'string' ? (w as WindowEntry) : undefined;
+    return w && typeof w === 'object' && typeof (w as ServerEntry).root === 'string' ? (w as ServerEntry) : undefined;
   } catch {
     return undefined;
   }
 }
 
 /** The registry's entries, by port. */
-export function readWindows(): Record<string, WindowEntry> {
+export function readServers(): Record<string, ServerEntry> {
   let names: string[];
   try {
     names = fs.readdirSync(dir());
   } catch {
     return {};
   }
-  const out: Record<string, WindowEntry> = {};
+  const out: Record<string, ServerEntry> = {};
   for (const n of names) {
     const m = /^(\d+)\.json$/.exec(n);
     if (!m) continue;
@@ -71,7 +72,7 @@ export function readWindows(): Record<string, WindowEntry> {
 
 /** The entry's writers (the launcher and its server) take its lock (issue 562): a read and its write stay together. */
 function put(port: number, root: string, pid: number, launcherPid?: number, version?: string, nonce?: string): void {
-  const entry: WindowEntry = { root, pid, ...(launcherPid !== undefined ? { launcherPid } : {}), startedAt: Date.now(), ...(version !== undefined ? { version } : {}), ...(nonce !== undefined ? { nonce } : {}) };
+  const entry: ServerEntry = { root, pid, ...(launcherPid !== undefined ? { launcherPid } : {}), startedAt: Date.now(), ...(version !== undefined ? { version } : {}), ...(nonce !== undefined ? { nonce } : {}) };
   writeJsonAtomic(fileOf(port), entry, { space: 2 });
 }
 
@@ -84,7 +85,7 @@ export function registerWindow(port: number, root: string, pid: number, launcher
  * A server's own re-register after a folder switch: the new root, and the fields only its launcher knows (the release it
  * runs, which keeps that release from being pruned; the nonce) kept from the entry, when the entry is this server's.
  */
-export function moveWindow(port: number, root: string, pid: number, launcherPid?: number): void {
+export function moveServer(port: number, root: string, pid: number, launcherPid?: number): void {
   fs.mkdirSync(dir(), { recursive: true });
   withLock(fileOf(port), () => {
     const w = readEntry(port);
@@ -104,8 +105,8 @@ export function setBuilding(port: number, launcherPid: number, on: boolean): voi
   });
 }
 
-/** Removes the port's entry only if it is still this pid's (or unreadable): a newer window on the port keeps its own. */
-export function unregisterWindow(port: number, pid: number): void {
+/** Removes the port's entry only if it is still this pid's (or unreadable): a newer server on the port keeps its own. */
+export function unregisterServer(port: number, pid: number): void {
   if (!fs.existsSync(fileOf(port))) return;
   withLock(fileOf(port), () => {
     if (fs.existsSync(fileOf(port)) && (readEntry(port)?.pid ?? pid) === pid) fs.rmSync(fileOf(port), { force: true });
@@ -151,49 +152,49 @@ export async function probeInfo(port: number, timeoutMs = 500): Promise<{ root: 
     const own = (Array.isArray(agents) ? agents : []).filter((a): a is { id: string; root: string } => !!a && typeof a.id === 'string' && AGENT_ID.test(a.id) && typeof a.root === 'string');
     return typeof root === 'string' ? { root, agents: own.map(({ id, root }) => ({ id, root })) } : null;
   } catch (e) {
-    if (e instanceof SecretError) throw e; // not "no window": the user has to fix the token file
+    if (e instanceof SecretError) throw e; // not "no server": the user has to fix the token file
     return null;
   }
 }
 
 /**
- * A restarting window: its server is down (crashed, or exited 75) but its launcher is alive and relaunches it on the
+ * A restarting server: it is down (crashed, or exited 75) but its launcher is alive and relaunches it on the
  * same port. The launcher keeps the entry across relaunches, so the port stays reserved for it.
  */
-const restarting = (w: WindowEntry): boolean => !pidAlive(w.pid) && w.launcherPid !== undefined && pidAlive(w.launcherPid);
+const restarting = (w: ServerEntry): boolean => !pidAlive(w.pid) && w.launcherPid !== undefined && pidAlive(w.launcherPid);
 
 /** Written before this boot: its launcher is gone, whatever process has that pid now. */
-const beforeBoot = (w: WindowEntry): boolean => w.startedAt < Date.now() - os.uptime() * 1000;
+const beforeBoot = (w: ServerEntry): boolean => w.startedAt < Date.now() - os.uptime() * 1000;
 
-/** The entries of windows in a restart gap (see `restarting`): what a launch waits for, so never one left from before the boot. */
-export function restartingWindows(): { port: number; root: string; building: boolean }[] {
-  return Object.entries(readWindows())
+/** The entries of servers in a restart gap (see `restarting`): what a launch waits for, so never one left from before the boot. */
+export function restartingServers(): { port: number; root: string; building: boolean }[] {
+  return Object.entries(readServers())
     .filter(([, w]) => restarting(w) && !beforeBoot(w))
     .map(([key, w]) => ({ port: Number(key), root: w.root, building: w.building === true }))
     .sort((a, b) => a.port - b.port);
 }
 
 /**
- * The registered windows that are really there: pid alive and /info.root equal to the entry's root.
+ * The registered servers that are really there: pid alive and /info.root equal to the entry's root.
  * Proven-stale entries (dead pid and dead launcher, or the port answers with another root) are pruned; a restarting
  * entry is kept but not listed; an entry whose pid is alive but whose /info does not answer is skipped and kept
  * (a busy server is not proof of a stale entry).
  */
-export async function liveWindows(
+export async function liveServers(
   probe: (port: number) => Promise<{ root: string } | null>,
 ): Promise<{ port: number; root: string }[]> {
-  const entries = Object.entries(readWindows());
+  const entries = Object.entries(readServers());
   const live: { port: number; root: string }[] = [];
   await Promise.all(entries.map(async ([key, w]) => {
     const port = Number(key);
     if (!pidAlive(w.pid)) {
-      if (!restarting(w)) unregisterWindow(port, w.pid);
+      if (!restarting(w)) unregisterServer(port, w.pid);
       return;
     }
     const got = await probe(port);
     if (got === null) return;
     if (got.root === w.root) live.push({ port, root: w.root });
-    else unregisterWindow(port, w.pid);
+    else unregisterServer(port, w.pid);
   }));
   return live.sort((a, b) => a.port - b.port);
 }
