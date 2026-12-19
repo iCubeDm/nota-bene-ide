@@ -3,10 +3,10 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { CUT_EXT, isCutPath, isPhotoSrc, validateCut, type Cut, type CutIssue } from '@nota-bene/shared/cut';
+import { CUT_EXT, EXPORT_MODES, isCutPath, isPhotoSrc, validateCut, type Cut, type CutIssue, type ExportJob, type ExportMode } from '@nota-bene/shared/cut';
 import { resolveInRoot } from '../files.ts';
 import { HIDDEN, renameRetry } from '../platform.ts';
-import { cutEnd, exportArgs, tooLongToReverse, type ExportMode, type Sources } from './args.ts';
+import { cutEnd, exportArgs, tooLongToReverse, type Sources } from './args.ts';
 import { ffmpegEnv, findFfmpeg, isOldFfmpeg, probe as probeWith, readFfmpegVersion, type Probed } from './ffmpeg.ts';
 
 const TAIL_BYTES = 16384;
@@ -19,7 +19,7 @@ const DETAIL_ISSUES = 5;
 const PROBES = 4;
 /** a temp file of ours (`.<name>.<ext>.<8 hex>.part`) older than this is left over from a crash, and swept */
 const STALE_MS = 3600_000;
-const TEMP = /^\..+\.(?:mp4|wav|m4a)\.[0-9a-f]{8}\.part$/;
+const TEMP = new RegExp(`^\\..+\\.(?:${EXPORT_MODES.join('|')})\\.[0-9a-f]{8}\\.part$`);
 
 // every running ffmpeg of every exporter, killed when this process exits: one handler, there while any runs
 const live = new Set<ChildProcess>();
@@ -74,17 +74,6 @@ export async function readCut(file: string): Promise<Cut> {
   }
   return check.cut;
 }
-
-/** What a page learns of an export. `edit` and `output` are project-relative; `progress` is 0..1. */
-export type ExportJob = {
-  edit: string;
-  mode: ExportMode;
-  phase: 'running' | 'done' | 'failed' | 'cancelled';
-  progress: number;
-  output: string;
-  /** failed: ffmpeg's last stderr lines (or why it could not start) */
-  error?: string;
-};
 
 export type ExporterOptions = {
   /** read at each start: the root changes when the session switches to another project */

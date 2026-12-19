@@ -23,7 +23,7 @@ import { moveWindow, readKeptAgents, writeKeptAgents } from './windows.ts';
 import { pidAlive, samePath } from './platform.ts';
 import type { SelfAgent } from './projects.ts';
 import { controlRoute, controlToken, describeVersion } from './system.ts';
-import { RESTART, restartGate } from './restartGate.ts';
+import { restartGate } from './restartGate.ts';
 import { projectRoutes } from './projectRoutes.ts';
 import { updateCheck } from './update.ts';
 import { updater } from './updater.ts';
@@ -398,10 +398,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
         '/control/': controlRoute({
           hub: homeHub,
           control: {
-            supervised, exiting: () => exiting,
-            restartServer: () => { if (requestRestart()) exitWith(RESTART); },
-            restartServerNow: () => exitWith(RESTART),
-            cancelRestart: () => void restart.cancel(),
+            exiting: () => exiting,
             stop: () => exitWith(0), // the launcher treats 0 as "stop" and unregisters the window
             open: (b) => s.controlOpen(b),
           },
