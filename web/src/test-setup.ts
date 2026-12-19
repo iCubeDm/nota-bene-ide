@@ -6,6 +6,15 @@ const noRects = () => Object.assign([], { item: () => null }) as unknown as DOMR
 Range.prototype.getClientRects ??= noRects;
 Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 
+// The vmThreads pool gives each file jsdom's realm but Node's Response, shared by the worker's files: its blob() is not
+// this page's Blob, so FileReader refuses it, as no browser would. Subclassed per file; the shared prototype stays as is.
+globalThis.Response = class extends Response {
+  override async blob() {
+    const b = await super.blob();
+    return new Blob([await b.arrayBuffer()], { type: b.type });
+  }
+};
+
 // Typing into the message field as a browser does: user-event edits a contenteditable's DOM itself, and jsdom drops a
 // trailing space there. Its text input goes through the field instead (its input handlers first, as a keystroke would).
 document.addEventListener('beforeinput', (e) => {
