@@ -131,7 +131,11 @@ export function takePluginVersion(env: NodeJS.ProcessEnv): string | undefined {
 export function backendFactory(store: ProfileStore, base: string = stateBaseDir()): (p: AgentProvider, cwd: string) => AgentBackend {
   return (p, cwd) => {
     const env = agentEnv(store.resolve(cwd), p, base);
-    return p === 'codex' ? codexBackend({ stateDir: agentContext(p).stateDir, env }) : p === 'omp' ? ompBackend(env) : sdkBackend({ env });
+    switch (p) {
+      case 'claude': return sdkBackend({ env });
+      case 'codex': return codexBackend({ stateDir: agentContext(p).stateDir, env });
+      case 'omp': return ompBackend(env);
+    }
   };
 }
 
