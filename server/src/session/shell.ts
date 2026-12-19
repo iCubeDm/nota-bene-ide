@@ -344,13 +344,12 @@ export class ShellRunner {
     this.terminate(r, 'switch');
   }
 
-  /** What the agent is told of the runs finished since its last message, in front of `text`; `text` itself when there are none, or when a slash command (a block before it would stop it being one). */
-  take(text: string): string {
-    return this.takeFor(text).text;
-  }
-
-  /** `take`, with a way back: `restore` puts the runs it took where they were (the hand-over to the agent failed). */
-  takeFor(text: string): { text: string; restore(): void } {
+  /**
+   * What the agent is told of the runs finished since its last message, in front of `text`; `text` itself when there are none, or
+   * when a slash command (a block before it would stop it being one). `restore` puts the runs it took where they were (the
+   * hand-over to the agent failed).
+   */
+  take(text: string): { text: string; restore(): void } {
     if (!this.queue.length || isSlashCommand(text)) return { text, restore() {} };
     const taken = this.queue;
     this.queue = [];

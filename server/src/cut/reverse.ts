@@ -33,13 +33,6 @@ export type ReverseOptions = {
   ffmpeg: () => string | null;
   /** the server's state folder: a project whose `.nota-bene` is it (root = $HOME) gets no copies */
   stateDir?: () => string;
-  /** told on each copy started (tests count them) */
-  spawned?: () => void;
-  timeoutMs?: number;
-  /** ms after its last ask a waiting part is dropped; STALE_MS by default */
-  staleMs?: number;
-  /** copies kept; KEEP by default */
-  keep?: number;
 };
 
 const num = (n: number): string => String(Math.round(n * 1e6) / 1e6);
@@ -115,7 +108,7 @@ export class CutReverse {
     if (this.busy || this.disposed) return;
     let job = this.waiting.shift();
     // a part no longer asked for is dropped (asked again, it waits anew)
-    while (job && Date.now() - job.asked > (this.o.staleMs ?? STALE_MS)) {
+    while (job && Date.now() - job.asked > STALE_MS) {
       this.running.delete(job.key);
       job = this.waiting.shift();
     }
@@ -135,7 +128,7 @@ export class CutReverse {
     this.ffmpegs.close();
   }
 
-  // the newest `keep` copies stay; a copy's leftover part (a server killed mid-copy) goes once it is older than a copy may take
+  // the newest KEEP copies stay; a copy's leftover part (a server killed mid-copy) goes once it is older than a copy may take
   private trim(dir: string): void {
     const now = Date.now();
     let names: string[];
@@ -149,8 +142,8 @@ export class CutReverse {
       return st?.isFile() ? [{ n, t: st.mtimeMs }] : [];
     });
     const copies = files.filter((f) => !f.n.startsWith('.')).sort((a, b) => b.t - a.t);
-    const stale = files.filter((f) => f.n.startsWith('.') && now - f.t > (this.o.timeoutMs ?? TIMEOUT_MS) * 2);
-    for (const f of [...copies.slice(this.o.keep ?? KEEP), ...stale]) {
+    const stale = files.filter((f) => f.n.startsWith('.') && now - f.t > TIMEOUT_MS * 2);
+    for (const f of [...copies.slice(KEEP), ...stale]) {
       try {
         fs.rmSync(path.join(dir, f.n), { force: true });
       } catch { /* in use (Windows): the next trim takes it */ }
@@ -173,8 +166,7 @@ export class CutReverse {
       ...(has.audio ? ['-map', '0:a:0', '-af', 'areverse', '-c:a', 'aac', '-b:a', '192k'] : ['-an']),
       '-movflags', '+faststart', '-f', 'mp4', tmp];
     try {
-      this.o.spawned?.();
-      await this.ffmpegs.run(ffmpeg, args, { timeoutMs: this.o.timeoutMs ?? TIMEOUT_MS });
+      await this.ffmpegs.run(ffmpeg, args, { timeoutMs: TIMEOUT_MS });
       // a part at or past the source's end comes out without frames (ffmpeg still exits 0): such a copy names no
       // stream, and served it would only fail to load again and again
       const made = await probe(ffmpeg, tmp);

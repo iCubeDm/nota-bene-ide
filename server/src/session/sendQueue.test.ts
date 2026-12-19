@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ProviderSession as AgentSession } from '../agent/types.ts';
 import { SendQueue } from './sendQueue.ts';
+
+// the queue's steps are promises: a turn of the event loop later every step pushed so far has run
+const drained = () => new Promise((r) => setImmediate(r));
 
 function make(o: { interrupt?: () => Promise<void>; sendThrows?: boolean; interruptMs?: number } = {}) {
   const log: string[] = [];
@@ -29,7 +32,7 @@ describe('SendQueue lead', () => {
     const { q, log } = make();
     const taken: string[] = [];
     q.push({ id: 'A', text: 'a', lead: (t) => (taken.push(t), { text: `LEAD\n\n${t}`, restore: () => log.push('restored') }) });
-    await q.idle();
+    await drained();
     expect(taken).toEqual(['a']);
     expect(log).toEqual(['running A', 'send A:next']);
   });
@@ -37,7 +40,7 @@ describe('SendQueue lead', () => {
   it('a hand-over that throws gives the lead back', async () => {
     const { q, log } = make({ sendThrows: true });
     q.push({ id: 'A', text: 'a', lead: (t) => ({ text: t, restore: () => log.push('restored') }) });
-    await q.idle();
+    await drained();
     expect(log).toEqual(['running A', 'restored', 'fail A: send failed']);
   });
 
@@ -46,7 +49,7 @@ describe('SendQueue lead', () => {
     let asked = 0;
     q.push({ id: 'A', text: 'a', lead: (t) => (asked++, { text: t, restore() {} }) });
     bump();
-    await q.idle();
+    await drained();
     expect(asked).toBe(0);
   });
 });
@@ -57,14 +60,14 @@ describe('SendQueue', () => {
     q.push({ id: 'A', text: 'a' });
     q.push({ id: 'B', text: 'b', force: true });
     q.push({ id: 'C', text: 'c' });
-    await q.idle();
+    await drained();
     expect(log).toEqual(['running A', 'send A:next', 'interrupt', 'running B', 'send B:now', 'running C', 'send C:next']);
   });
 
   it('a failed interrupt is reported, the send still goes', async () => {
     const { q, log, errors } = make({ interrupt: () => Promise.reject(new Error('nope')) });
     q.push({ id: 'A', text: 'a', force: true });
-    await q.idle();
+    await drained();
     expect(errors).toEqual(['interrupt: nope']);
     expect(log).toContain('send A:now');
   });
@@ -73,8 +76,7 @@ describe('SendQueue', () => {
     const { q, log } = make({ interrupt: () => new Promise<void>(() => {}), interruptMs: 20 });
     q.push({ id: 'A', text: 'a', force: true });
     q.push({ id: 'B', text: 'b' });
-    await q.idle();
-    expect(log).toEqual(['interrupt', 'running A', 'send A:now', 'running B', 'send B:next']);
+    await vi.waitFor(() => expect(log).toEqual(['interrupt', 'running A', 'send A:now', 'running B', 'send B:next']));
   });
 
   it('an interrupt that fails because its agent died is not reported (the crash was); the send still goes', async () => {
@@ -84,7 +86,7 @@ describe('SendQueue', () => {
     await new Promise((r) => setTimeout(r, 0));
     die();
     fail();
-    await q.idle();
+    await drained();
     expect(errors).toEqual([]);
     expect(log).toContain('send A:now');
   });
@@ -92,7 +94,7 @@ describe('SendQueue', () => {
   it('a send the agent refuses is reported and answered with a failure', async () => {
     const { q, log, errors } = make({ sendThrows: true });
     q.push({ id: 'A', text: 'a' });
-    await q.idle();
+    await drained();
     expect(errors).toEqual(['send: send failed']);
     expect(log).toEqual(['running A', 'fail A: send failed']);
   });
@@ -105,7 +107,7 @@ describe('SendQueue', () => {
     await new Promise((r) => setTimeout(r, 0));
     bump();
     release();
-    await q.idle();
+    await drained();
     expect(log).toEqual(['interrupt']);
     expect(errors).toEqual([]);
   });
@@ -117,7 +119,7 @@ describe('SendQueue', () => {
     bump();
     q.reset();
     q.push({ id: 'B', text: 'b' });
-    await q.idle();
+    await drained();
     expect(log).toEqual(['interrupt', 'running B', 'send B:next']);
   });
 });
@@ -131,7 +133,7 @@ describe('SendQueue text later', () => {
     await new Promise((r) => setTimeout(r, 5));
     expect(log).toEqual([]);
     give('spoken');
-    await q.idle();
+    await drained();
     expect(log).toEqual(['running V', 'send V:next', 'running T', 'send T:next']);
   });
 
@@ -140,7 +142,7 @@ describe('SendQueue text later', () => {
     const { q } = make();
     (q as unknown as { o: { agent: () => unknown } }).o.agent = () => ({ send: (m: { text: string }) => texts.push(m.text) });
     q.push({ id: 'V', text: async () => 'spoken' });
-    await q.idle();
+    await drained();
     expect(texts).toEqual(['spoken']);
   });
 
@@ -148,7 +150,7 @@ describe('SendQueue text later', () => {
     const { q, log, errors } = make();
     q.push({ id: 'V', text: async () => { throw new Error('whisper down'); } });
     q.push({ id: 'T', text: 't' });
-    await q.idle();
+    await drained();
     expect(log).toEqual(['drop V', 'running T', 'send T:next']);
     expect(errors).toEqual([]);
   });
@@ -160,7 +162,7 @@ describe('SendQueue text later', () => {
     await new Promise((r) => setTimeout(r, 1));
     bump();
     give('spoken');
-    await q.idle();
+    await drained();
     expect(log).toEqual([]);
     expect(errors).toEqual([]);
   });

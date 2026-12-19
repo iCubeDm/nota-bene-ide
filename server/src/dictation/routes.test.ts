@@ -186,7 +186,7 @@ describe('dictation routes', () => {
   describe('POST /dictation/transcribe', () => {
     const wav = { 'content-type': 'audio/wav' };
     const setup = async (calls: string[] = []) => {
-      const base = await serve({ npm: '/fake/npm', spawn: npmOk, fetchModel: async () => {} }, async (_pcm, lang) => { calls.push(lang); return 'hi there'; });
+      const base = await serve({ npm: '/fake/npm', spawn: npmOk, fetchModel: async () => {} }, async (_pcm, lang) => { calls.push(lang); return { text: 'hi there', lang }; });
       return base;
     };
     const ready = async (base: string) => {
@@ -257,8 +257,8 @@ describe('dictation routes', () => {
       let begun!: () => void;
       const started = new Promise<void>((resolve) => { begun = resolve; });
       let calls = 0;
-      const base = await serve({ npm: '/fake/npm', spawn: npmOk, fetchModel: async () => {} }, async (_pcm, _lang, _detect, s) => {
-        if (++calls > 1) return 'next';
+      const base = await serve({ npm: '/fake/npm', spawn: npmOk, fetchModel: async () => {} }, async (_pcm, lang, _detect, s) => {
+        if (++calls > 1) return { text: 'next', lang };
         signal = s;
         begun();
         return new Promise((_, reject) => s!.addEventListener('abort', () => reject(s!.reason), { once: true }));
@@ -278,7 +278,7 @@ describe('dictation routes', () => {
     });
     it('a client that waits for its answer is not aborted when the answer is sent', async () => {
       let signal: AbortSignal | undefined;
-      const base = await serve({ npm: '/fake/npm', spawn: npmOk, fetchModel: async () => {} }, async (_pcm, _lang, _detect, s) => { signal = s; return 'done'; });
+      const base = await serve({ npm: '/fake/npm', spawn: npmOk, fetchModel: async () => {} }, async (_pcm, lang, _detect, s) => { signal = s; return { text: 'done', lang }; });
       await ready(base);
       const r = await fetch(`${base}/dictation/transcribe`, { method: 'POST', headers: wav, body: new Uint8Array(makeWav()) });
       expect(r.status).toBe(200);
@@ -288,7 +288,7 @@ describe('dictation routes', () => {
     it('runs requests one at a time', async () => {
       let active = 0; let peak = 0;
       const routes = dictationRoutes({ hub: new EventHub(), install: { npm: '/fake/npm', spawn: npmOk, fetchModel: async () => {} },
-        transcribe: async () => { active++; peak = Math.max(peak, active); await new Promise((r) => setTimeout(r, 30)); active--; return 'x'; } });
+        transcribe: async (_pcm, lang) => { active++; peak = Math.max(peak, active); await new Promise((r) => setTimeout(r, 30)); active--; return { text: 'x', lang }; } });
       server = http.createServer(((req, res) => routes[req.url!.split('?')[0]!]!(req, res)) as RequestListener);
       await new Promise<void>((done) => server!.listen(0, '127.0.0.1', done));
       const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
