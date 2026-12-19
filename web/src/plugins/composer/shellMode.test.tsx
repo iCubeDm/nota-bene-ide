@@ -1,19 +1,20 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished } from 'vitest';
 import { CLAUDE_CAPABILITIES, PROTOCOL, SHELL_CMD_MAX, type ClientMessage, type Comment, type ServerEvent } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { Feed } from '@/plugins/feed/Feed.tsx';
 import { setLang } from '@/core/i18n/index.ts';
 import { getToasts, resetToasts } from '@/core/shell/toast.ts';
 import { serverEvent } from '@/core/store/store.ts';
-import { makeStore, valueOf } from '@/core/testing';
+import { makeStore, noPrompts, stubRoutes, valueOf } from '@/core/testing';
 import { openFile } from '@/core/tabs/slice.ts';
 import { Composer } from './Composer.tsx';
 import { setDraft } from './slice.ts';
 import { addImage } from '@/core/store/message.ts';
 
+beforeEach(() => onTestFinished(stubRoutes({ '/prompts': noPrompts }).restore));
 beforeEach(() => { setLang('en'); localStorage.clear(); localStorage.setItem('panel:comments', '0'); resetToasts(); });
 afterEach(cleanup);
 

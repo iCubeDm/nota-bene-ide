@@ -9,6 +9,7 @@ import { MARK_MAX_BYTES } from '@nota-bene/shared';
 import { EventHub } from './hub.ts';
 import { httpHandler } from './http.ts';
 import { MarkFiles, markRoutes } from './marks.ts';
+import { quiet } from './quiet.ts';
 
 const ID = '0f8b2c4e-1a2b-4c3d-9e8f-0123456789ab';
 const ID2 = '1f8b2c4e-1a2b-4c3d-9e8f-0123456789ab';
@@ -285,6 +286,7 @@ describe('mark routes', () => {
   });
 
   it('a symlinked .nota-bene gives 500 with a fixed body (no paths) and nothing outside', async () => {
+    const printed = quiet();
     const out = path.join(dir, 'outside');
     fs.mkdirSync(out);
     fs.symlinkSync(out, path.join(root, '.nota-bene'));
@@ -295,6 +297,7 @@ describe('mark routes', () => {
     const d = await fetch(`${base}/marks/${ID}`, { method: 'DELETE', headers: { origin: base } });
     expect(d.status).toBe(500);
     expect(await d.text()).toBe('cannot remove mark');
+    expect(printed()).toEqual([expect.stringContaining('[/marks] not a directory (or a symlink)'), expect.stringContaining('[/marks] not a directory (or a symlink)')]);
   });
 
   it('a sent comment keeps its files: DELETE and POST answer 409', async () => {

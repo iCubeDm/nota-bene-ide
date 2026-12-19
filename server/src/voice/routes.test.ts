@@ -9,7 +9,7 @@ import { makeWav } from '../dictation/wavFixture.ts';
 import { EventHub } from '../hub.ts';
 import { ClientClosed, HostLost, WhisperBusy, WhisperOff } from '../dictation/hostClient.ts';
 import { queued } from '../dictation/transcribe.ts';
-import { transcribeVoice, VoiceBusy, VoiceFailure } from './transcribe.ts';
+import { transcribeVoice, VoiceBusy, VoiceFailure, type Transcribe } from './transcribe.ts';
 import { voiceRoutes } from './routes.ts';
 import { httpHandler } from '../http.ts';
 
@@ -26,9 +26,8 @@ afterEach(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-type Run = (pcm: Float32Array, lang: string, detect?: boolean, signal?: AbortSignal) => Promise<string | { text: string; lang: string }>;
-async function serve(o: { on?: boolean; run?: Run } = {}): Promise<string> {
-  const routes = voiceRoutes({ hub: new EventHub(), store, on: () => o.on ?? true, transcribe: o.run ?? (async () => 'hello') });
+async function serve(o: { on?: boolean; run?: Transcribe } = {}): Promise<string> {
+  const routes = voiceRoutes({ hub: new EventHub(), store, on: () => o.on ?? true, transcribe: o.run ?? (async (_pcm, lang) => ({ text: 'hello', lang })) });
   server = http.createServer(((req, res) => {
     const p = req.url!.split('?')[0]!;
     (routes[p] ?? routes['/voice/']!)(req, res);
@@ -93,7 +92,7 @@ describe('GET /voice/<id>', () => {
 describe('POST /voice/<id>/text', () => {
   it('transcribes a stored recording in the given language', async () => {
     const langs: string[] = [];
-    const base = await serve({ run: async (_p, lang) => { langs.push(lang); return ' said '; } });
+    const base = await serve({ run: async (_p, lang) => { langs.push(lang); return { text: ' said ', lang }; } });
     const id = store.put(makeWav({ seconds: 1 }), 'audio/wav');
     const r = await fetch(`${base}/voice/${id}/text?lang=ru`, { method: 'POST' });
     expect(r.status).toBe(200);
@@ -159,7 +158,7 @@ describe('transcribeVoice', () => {
       expect(pcm.length).toBeLessThanOrEqual(60 * 16000);
       await new Promise((r) => setTimeout(r, 5));
       running--;
-      return `p${++n}`;
+      return { text: `p${++n}`, lang: 'en' };
     });
     expect(text.text).toBe('p1 p2 p3');
     expect(most).toBe(1);
@@ -167,13 +166,13 @@ describe('transcribeVoice', () => {
   it('a failed part is tried once more, then the whole fails', async () => {
     const id = store.put(makeWav({ seconds: 1 }), 'audio/wav');
     let calls = 0;
-    expect((await transcribeVoice(store, id, 'en', async () => { if (++calls === 1) throw new Error('flake'); return 'ok'; })).text).toBe('ok');
+    expect((await transcribeVoice(store, id, 'en', async () => { if (++calls === 1) throw new Error('flake'); return { text: 'ok', lang: 'en' }; })).text).toBe('ok');
     await expect(transcribeVoice(store, id, 'en', async () => { throw new Error('down'); })).rejects.toThrow('down');
   });
   it('stops between parts once the caller is gone (a switch), without starting the next one', async () => {
     const id = store.put(makeWav({ seconds: 150 }), 'audio/wav');
     let alive = true, n = 0;
-    await expect(transcribeVoice(store, id, 'en', async () => { n++; alive = false; return 'x'; }, () => alive)).rejects.toBeInstanceOf(VoiceFailure);
+    await expect(transcribeVoice(store, id, 'en', async () => { n++; alive = false; return { text: 'x', lang: 'en' }; }, () => alive)).rejects.toBeInstanceOf(VoiceFailure);
     expect(n).toBe(1);
   });
   it('a caller that goes while a part waits for Whisper aborts it (the part queued at the host is cancelled)', async () => {
@@ -204,7 +203,7 @@ describe('transcribeVoice', () => {
     let polled!: () => void;
     const sawIt = new Promise<void>((resolve) => { polled = resolve; });
     let calls = 0;
-    const result = transcribeVoice(store, id, 'en', async () => { calls++; return 'x'; }, () => { if (gone) polled(); return !gone; });
+    const result = transcribeVoice(store, id, 'en', async () => { calls++; return { text: 'x', lang: 'en' }; }, () => { if (gone) polled(); return !gone; });
     const dropped = expect(result).rejects.toMatchObject({ why: 'failed', message: 'dropped' });
     gone = true;
     await sawIt; // the caller's `alive` has said no, and its part is aborted
@@ -236,14 +235,14 @@ describe('transcribeVoice', () => {
   it('a part is told its signal, and the signal does not abort while the caller is alive', async () => {
     const id = store.put(makeWav({ seconds: 1 }), 'audio/wav');
     let signal: AbortSignal | undefined;
-    await transcribeVoice(store, id, 'en', async (_pcm, _lang, _detect, s) => { signal = s; return 'x'; });
+    await transcribeVoice(store, id, 'en', async (_pcm, lang, _detect, s) => { signal = s; return { text: 'x', lang }; });
     expect(signal).toBeInstanceOf(AbortSignal);
     expect(signal!.aborted).toBe(false);
   });
   it('each part reaches Whisper as samples of -1..1', async () => {
     const id = store.put(makeWav({ seconds: 1 }), 'audio/wav');
     let peak = 0;
-    await transcribeVoice(store, id, 'en', async (pcm) => { peak = Math.max(...pcm); return 'x'; });
+    await transcribeVoice(store, id, 'en', async (pcm, lang) => { peak = Math.max(...pcm); return { text: 'x', lang }; });
     expect(peak).toBeGreaterThan(0.4);
     expect(peak).toBeLessThanOrEqual(1);
   });
@@ -260,12 +259,12 @@ describe('transcribeVoice', () => {
   it('without detect every part is in the asked language, and the answer says so', async () => {
     const id = store.put(makeWav({ seconds: 150 }), 'audio/wav');
     const calls: [string, boolean | undefined][] = [];
-    const out = await transcribeVoice(store, id, 'de', async (_pcm, lang, detect) => { calls.push([lang, detect]); return 'x'; });
+    const out = await transcribeVoice(store, id, 'de', async (_pcm, lang, detect) => { calls.push([lang, detect]); return { text: 'x', lang }; });
     expect(calls).toEqual([['de', false], ['de', false], ['de', false]]);
     expect(out.lang).toBe('de');
   });
   it('an unknown recording is a VoiceFailure', async () => {
-    await expect(transcribeVoice(store, '0'.repeat(64), 'en', async () => 'x')).rejects.toBeInstanceOf(VoiceFailure);
+    await expect(transcribeVoice(store, '0'.repeat(64), 'en', async (_pcm, lang) => ({ text: 'x', lang }))).rejects.toBeInstanceOf(VoiceFailure);
   });
 });
 
@@ -276,7 +275,7 @@ describe('through the window\'s http handler', () => {
     const hub = new EventHub();
     server = http.createServer(httpHandler({
       hub, webDist: dir, info: () => ({}), allowedHosts: hosts, allowedOrigins: origins,
-      extra: voiceRoutes({ hub, store, on: () => true, transcribe: async () => 'x' }),
+      extra: voiceRoutes({ hub, store, on: () => true, transcribe: async (_pcm, lang) => ({ text: 'x', lang }) }),
     }));
     await new Promise<void>((r) => server!.listen(0, '127.0.0.1', r));
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

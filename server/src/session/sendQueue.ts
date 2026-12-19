@@ -84,9 +84,4 @@ export class SendQueue {
   reset(): void {
     this.chain = Promise.resolve();
   }
-
-  /** resolves when everything queued so far has run (tests) */
-  idle(): Promise<void> {
-    return this.chain;
-  }
 }

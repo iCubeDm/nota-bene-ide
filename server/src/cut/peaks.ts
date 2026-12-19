@@ -64,10 +64,6 @@ export type PeaksOptions = {
   /** read at each ask: the root changes when the session switches to another project */
   root: () => string;
   ffmpeg: () => string | null;
-  /** told on each ffmpeg started (tests count them) */
-  spawned?: () => void;
-  /** ms before a decode is stopped; TIMEOUT_MS by default */
-  timeoutMs?: number;
   /** bytes of peaks kept; KEEP_BYTES by default */
   keepBytes?: number;
 };
@@ -158,8 +154,7 @@ export class CutPeaks {
     const args = ['-hide_banner', '-nostdin', '-loglevel', 'error', '-i', file, '-map', '0:a:0', '-vn', '-sn', '-dn',
       '-ac', '1', '-ar', String(SAMPLE_RATE), '-f', 's16le', '-acodec', 'pcm_s16le', 'pipe:1'];
     const sink = peakSink(PER);
-    this.o.spawned?.();
-    await this.ffmpegs.run(ffmpeg, args, { stdout: (d) => sink.push(d), timeoutMs: this.o.timeoutMs ?? TIMEOUT_MS }).catch((e: unknown) => {
+    await this.ffmpegs.run(ffmpeg, args, { stdout: (d) => sink.push(d), timeoutMs: TIMEOUT_MS }).catch((e: unknown) => {
       // no sound stream to map: a video without sound, a file that is not media after all
       throw e instanceof CutError && e.code === 'failed' ? new CutError(422, 'no-audio') : e;
     });

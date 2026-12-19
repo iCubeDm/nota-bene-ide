@@ -1,11 +1,11 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { ClientMessage } from '@nota-bene/shared';
 import { setLang } from '@/core/i18n/index.ts';
 import { historyPrepended } from '@/core/store/feed.ts';
 import { serverEvent } from '@/core/store/store.ts';
-import { makeStore } from '@/core/testing';
+import { makeStore, noPrompts, stubRoutes } from '@/core/testing';
 import { Feed } from './Feed.tsx';
 import { inputText, ToolLine } from './ToolLine.tsx';
 import { clockTime, fullTime } from './time.ts';
@@ -17,6 +17,7 @@ vi.mock('@/core/i18n/index.ts', async (orig) => {
   return { ...m, useT: () => (renders.n++, m.useT()) };
 });
 
+beforeEach(() => onTestFinished(stubRoutes({ '/prompts': noPrompts }).restore));
 beforeEach(() => setLang('en'));
 afterEach(cleanup);
 

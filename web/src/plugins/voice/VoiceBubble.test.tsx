@@ -1,11 +1,11 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { CLAUDE_CAPABILITIES, PROTOCOL, type ClientMessage, type ServerEvent } from '@nota-bene/shared';
 import { Feed } from '@/plugins/feed/Feed.tsx';
 import { setLang } from '@/core/i18n/index.ts';
 import { serverEvent } from '@/core/store/store.ts';
-import { makeStore } from '@/core/testing';
+import { makeStore, noPrompts, stubRoutes } from '@/core/testing';
 import { getToasts, resetToasts } from '@/core/shell/toast.ts';
 import { resetPlayer } from './player.ts';
 
@@ -21,6 +21,7 @@ class FakeAudio {
   pause() { if (!this.paused) { this.paused = true; this.emit('pause'); } }
 }
 
+beforeEach(() => onTestFinished(stubRoutes({ '/prompts': noPrompts }).restore));
 beforeEach(() => {
   setLang('en');
   FakeAudio.all = [];

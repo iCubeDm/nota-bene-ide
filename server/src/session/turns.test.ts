@@ -6,47 +6,47 @@ type TurnEnd = Extract<AgentEvent, { t: 'turn-end' }>;
 const end = (answers: TurnEnd['answers'], stop: TurnEnd['stop'] = 'done'): TurnEnd => ({ t: 'turn-end', stop, secs: 0, answers, queued: 0 });
 
 describe('TurnLedger: one send', () => {
-  it('queued → running → answered; waiting counts queued and running sends', () => {
+  it('queued → running → settled; waiting counts queued and running sends', () => {
     const t = new TurnLedger();
     t.sent('a');
-    expect(t.state('a')).toBe('queued');
+    expect(t.inFlight('a')).toBe(true);
     expect(t.waiting()).toBe(1);
     expect(t.running('a')).toBe(true);
-    expect(t.state('a')).toBe('running');
+    expect(t.inFlight('a')).toBe(true);
     expect(t.waiting()).toBe(1);
     t.turnEnd(end(['a']));
-    expect(t.state('a')).toBe('answered');
+    expect(t.inFlight('a')).toBe(false);
     expect(t.waiting()).toBe(0);
   });
 
-  it('a failed turn-end settles its sends as failed; an interrupted one as answered', () => {
+  it('a failed, an interrupted and a done turn-end each settle their sends', () => {
     const t = new TurnLedger();
-    t.sent('a'); t.running('a');
-    t.sent('b'); t.running('b');
+    for (const id of ['a', 'b', 'c']) { t.sent(id); t.running(id); }
     t.turnEnd(end(['a'], 'failed'));
     t.turnEnd(end(['b'], 'interrupted'));
-    expect(t.state('a')).toBe('failed');
-    expect(t.state('b')).toBe('answered');
+    t.turnEnd(end(['c']));
+    expect(t.waiting()).toBe(0);
   });
 
   it('a send the server could not hand over fails: from queued, or from running', () => {
     const t = new TurnLedger();
     t.sent('a');
     t.failed('a');
-    expect(t.state('a')).toBe('failed');
+    expect(t.running('a')).toBe(false);
     t.sent('b'); t.running('b');
     t.failed('b');
-    expect(t.state('b')).toBe('failed');
+    expect(t.inFlight('b')).toBe(false);
     expect(t.waiting()).toBe(0);
   });
 
-  it('failed() with no id fails every waiting send and leaves settled ones alone', () => {
+  it('failed() with no id fails every waiting send', () => {
     const t = new TurnLedger();
     t.sent('a'); t.running('a');
     t.sent('b');
     t.sent('c'); t.running('c'); t.turnEnd(end(['c']));
     t.failed();
-    expect([t.state('a'), t.state('b'), t.state('c')]).toEqual(['failed', 'failed', 'answered']);
+    expect(t.waiting()).toBe(0);
+    expect(t.running('b')).toBe(false);
   });
 
   it('cancelled: a waiting send is cancelled and no longer waits', () => {
@@ -54,7 +54,7 @@ describe('TurnLedger: one send', () => {
     t.sent('a'); t.running('a');
     t.sent('b'); t.running('b');
     t.cancelled('b');
-    expect(t.state('b')).toBe('cancelled');
+    expect(t.inFlight('b')).toBe(false);
     expect(t.waiting()).toBe(1);
   });
 
@@ -65,7 +65,8 @@ describe('TurnLedger: one send', () => {
     t.turnEnd(end('none'));
     expect(t.waiting()).toBe(2);
     t.turnEnd(end('all', 'failed'));
-    expect([t.state('a'), t.state('b')]).toEqual(['failed', 'failed']);
+    expect(t.waiting()).toBe(0);
+    expect(t.running('b')).toBe(false);
   });
 });
 
@@ -81,7 +82,7 @@ describe('TurnLedger: illegal steps throw (programmer errors)', () => {
   it('assertNew: throws for a known id, registers nothing', () => {
     const t = new TurnLedger();
     t.assertNew('a');
-    expect(t.state('a')).toBeUndefined();
+    expect(() => t.running('a')).toThrow(/unknown send/);
     t.sent('a');
     expect(() => t.assertNew('a')).toThrow(/already known/);
   });
@@ -99,26 +100,25 @@ describe('TurnLedger: what a real CLI does is tolerated, never thrown', () => {
     const t = new TurnLedger();
     t.sent('a'); t.running('a');
     expect(() => t.turnEnd(end(['ghost']))).not.toThrow();
-    expect(t.state('ghost')).toBeUndefined();
+    expect(() => t.running('ghost')).toThrow(/unknown send/);
     expect(t.waiting()).toBe(1);
   });
 
-  it('T2: a turn-end naming an already settled id (after "all", a cancel, a reset, or named twice) keeps the first settlement', () => {
+  it('T2: a turn-end naming an already settled id (after "all", a cancel, a reset, or named twice) is ignored', () => {
     const t = new TurnLedger();
     t.sent('a'); t.running('a');
     t.sent('b'); t.running('b');
     t.sent('c'); t.running('c');
     t.turnEnd(end('all', 'failed')); // an error naming none answers all
-    t.turnEnd(end(['a'])); // the CLI later answers it anyway
-    expect(t.state('a')).toBe('failed');
+    expect(() => t.turnEnd(end(['a']))).not.toThrow(); // the CLI later answers it anyway
     t.sent('d'); t.running('d');
     t.cancelled('d');
-    t.turnEnd(end(['d']));
-    expect(t.state('d')).toBe('cancelled');
+    expect(() => t.turnEnd(end(['d']))).not.toThrow();
     t.sent('e'); t.running('e');
     t.turnEnd(end(['e']));
-    t.turnEnd(end(['e'], 'failed')); // answered twice
-    expect(t.state('e')).toBe('answered');
+    expect(() => t.turnEnd(end(['e'], 'failed'))).not.toThrow(); // answered twice
+    expect(t.waiting()).toBe(0);
+    expect(['a', 'd', 'e'].map((id) => t.running(id))).toEqual([false, false, false]);
   });
 
   it('T3: running a send that was settled while it waited for its turn ("all", reset) is tolerated: false, it stays settled', () => {
@@ -126,7 +126,7 @@ describe('TurnLedger: what a real CLI does is tolerated, never thrown', () => {
     t.sent('a');
     t.failed(); // an error result answered all while 'a' waited behind a forced send's interrupt
     expect(t.running('a')).toBe(false);
-    expect(t.state('a')).toBe('failed');
+    expect(t.inFlight('a')).toBe(false);
     expect(t.waiting()).toBe(0);
   });
 
@@ -136,11 +136,10 @@ describe('TurnLedger: what a real CLI does is tolerated, never thrown', () => {
     t.sent('b');
     const e = t.crashed(new Error('boom'));
     expect(e).toMatchObject({ stop: 'failed', error: 'boom', answers: ['a'] });
-    expect([t.state('a'), t.state('b')]).toEqual(['failed', 'queued']);
+    expect(t.inFlight('a')).toBe(false);
     expect(t.waiting()).toBe(1);
     expect(t.running('b')).toBe(true);
     t.turnEnd(end(['b']));
-    expect(t.state('b')).toBe('answered');
     expect(t.waiting()).toBe(0);
   });
 
@@ -150,7 +149,7 @@ describe('TurnLedger: what a real CLI does is tolerated, never thrown', () => {
     const e = t.crashed('x');
     expect(e.answers).toEqual([]);
     t.turnEnd(e);
-    expect(t.state('b')).toBe('queued');
+    expect(t.running('b')).toBe(true); // still queued
   });
 
   it('T4: cancelled / failed naming an unknown or a settled id is ignored', () => {
@@ -158,10 +157,9 @@ describe('TurnLedger: what a real CLI does is tolerated, never thrown', () => {
     t.cancelled('ghost');
     t.failed('ghost'); // a command whose agent could not even start: never registered
     t.sent('a'); t.running('a'); t.turnEnd(end(['a']));
-    t.cancelled('a');
-    t.failed('a');
-    expect(t.state('a')).toBe('answered');
-    expect(t.state('ghost')).toBeUndefined();
+    expect(() => { t.cancelled('a'); t.failed('a'); }).not.toThrow();
+    expect(t.running('a')).toBe(false);
+    expect(() => t.running('ghost')).toThrow(/unknown send/);
   });
 });
 
@@ -200,9 +198,8 @@ describe('TurnLedger: store and arm', () => {
     t.sent('c', { command: 'clear' }); t.running('c');
     t.reset();
     expect(t.waiting()).toBe(0);
-    expect(t.state('c')).toBe('answered');
     expect(t.turnEnd(end(['c']))).toEqual({ store: false, arm: false });
-    expect(t.state('c')).toBe('answered'); // T2
+    expect(t.running('c')).toBe(false); // T2
     t.sent('a'); t.running('a');
     expect(t.turnEnd(end(['a']))).toEqual({ store: true, arm: true }); // only the one result after the reset
   });
@@ -232,7 +229,7 @@ describe('TurnLedger: store and arm', () => {
     t.compactBoundary();
     t.clear();
     expect(t.waiting()).toBe(0);
-    expect(t.state('c')).toBeUndefined();
+    expect(() => t.running('c')).toThrow(/unknown send/);
     t.sent('c'); // known no more
     t.running('c');
     t.reset(); // no clear pending any more
@@ -262,9 +259,9 @@ describe('TurnLedger: failure', () => {
     t.sent('a'); t.running('a');
     t.sent('b');
     expect(t.failure(new Error('gone'), 'b')).toEqual({ t: 'turn-end', stop: 'failed', secs: 0, error: 'gone', answers: ['b'], queued: 0 });
-    expect([t.state('a'), t.state('b')]).toEqual(['running', 'failed']);
+    expect([t.inFlight('a'), t.inFlight('b')]).toEqual([true, false]);
     expect(t.failure('')).toEqual({ t: 'turn-end', stop: 'failed', secs: 0, answers: 'all', queued: 0 });
-    expect(t.state('a')).toBe('failed');
+    expect(t.inFlight('a')).toBe(false);
   });
 });
 

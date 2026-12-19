@@ -1,16 +1,14 @@
 import type { AgentEvent } from '@nota-bene/shared';
 
-export type SendState = 'queued' | 'running' | 'answered' | 'cancelled' | 'failed';
+/** settled: answered, cancelled or failed, which nothing tells apart */
+type SendState = 'queued' | 'running' | 'settled';
 type TurnEnd = Extract<AgentEvent, { t: 'turn-end' }>;
-type Entry = {
-  state: SendState; /** a /compact or /clear whose first result has not come yet */ commandDue: boolean;
-  /** a /compact or /clear, not the user's prompt */ command: boolean;
-};
+type Entry = { state: SendState; /** a /compact or /clear whose first result has not come yet */ commandDue: boolean };
 
 const waits = (s: SendState) => s === 'queued' || s === 'running';
 
 /**
- * Every send of the current session (R-M7-17), each `queued → running → answered | cancelled | failed`, plus the
+ * Every send of the current session (R-M7-17), each `queued → running → settled`, plus the
  * turn-level facts the results depend on (a /clear's reset, a compaction inside the turn).
  *
  * Strict where the server itself drives the step: registering a known id, running an id it never registered, or
@@ -38,7 +36,7 @@ export class TurnLedger {
   /** a new send: queued; throws when the id is known */
   sent(id: string, o: { command?: 'compact' | 'clear' } = {}): void {
     this.assertNew(id);
-    this.sends.set(id, { state: 'queued', commandDue: !!o.command, command: !!o.command });
+    this.sends.set(id, { state: 'queued', commandDue: !!o.command });
     if (o.command) {
       this.clearSent = o.command === 'clear';
       this.clearResultDue = false;
@@ -59,10 +57,6 @@ export class TurnLedger {
     return true;
   }
 
-  state(id: string): SendState | undefined {
-    return this.sends.get(id)?.state;
-  }
-
   /** a send or a command still waiting for its result: a compaction's cut keeps its event (R-M7-12) */
   inFlight(id: string): boolean {
     const s = this.sends.get(id);
@@ -71,7 +65,7 @@ export class TurnLedger {
 
   /** applies a result frame: `store` false for a /clear's own result, `arm` whether idle compaction should arm */
   turnEnd(e: TurnEnd): { store: boolean; arm: boolean } {
-    this.settle(e.answers, e.stop === 'failed' ? 'failed' : 'answered');
+    this.settle(e.answers);
     this.agentTurn = false;
     const store = !this.clearResultDue;
     this.clearResultDue = false;
@@ -85,7 +79,7 @@ export class TurnLedger {
 
   /** The server answers for the agent: one send it could not hand over, or (no id) every waiting send. */
   failed(id?: string): void {
-    this.settle(id === undefined ? 'all' : [id], 'failed');
+    this.settle(id === undefined ? 'all' : [id]);
   }
 
   /** failed(id), and the failed turn-end that says so, as the mapper makes of an SDKResultError */
@@ -93,7 +87,7 @@ export class TurnLedger {
     if (typeof id !== 'string') this.agentTurn = false; // a crash, or an error answering every send, ends it too
     const message = e instanceof Error ? e.message : String(e);
     const ids = typeof id === 'string' ? [id] : id;
-    if (ids) this.settle(ids, 'failed'); else this.failed();
+    if (ids) this.settle(ids); else this.failed();
     return { t: 'turn-end', stop: 'failed', secs: 0, ...(message ? { error: message } : {}), answers: ids ?? 'all', queued: 0 };
   }
 
@@ -109,7 +103,7 @@ export class TurnLedger {
 
   /** a queued send the CLI cancelled: it never gets a result of its own */
   cancelled(id: string): void {
-    this.settle([id], 'cancelled');
+    this.settle([id]);
   }
 
   /** a compaction in this turn: its result does not arm (the next turn's does) */
@@ -120,7 +114,7 @@ export class TurnLedger {
   /** a conversation_reset: clears waiting; the next result is a /clear's own when a /clear was sent */
   reset(): void {
     this.agentTurn = false;
-    this.settle('all', 'answered'); // the CLI's result for a /clear follows the reset; waiting must not depend on it
+    this.settle('all'); // the CLI's result for a /clear follows the reset; waiting must not depend on it
     this.clearResultDue = this.clearSent;
     this.clearSent = false;
   }
@@ -157,10 +151,10 @@ export class TurnLedger {
     this.clearSent = this.clearResultDue = this.compactedInTurn = this.agentTurn = false;
   }
 
-  private settle(ids: TurnEnd['answers'], to: SendState): void {
+  private settle(ids: TurnEnd['answers']): void {
     if (ids === 'none') return;
     const hit = ids === 'all' ? [...this.sends.values()] : ids.map((id) => this.sends.get(id));
-    for (const s of hit) if (s && waits(s.state)) s.state = to;
+    for (const s of hit) if (s && waits(s.state)) s.state = 'settled';
   }
 
   private commandResult(id: string): boolean {

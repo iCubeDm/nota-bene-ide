@@ -21,6 +21,7 @@ export const fixture = {
 
 export let disk: { text: string; base: string };
 let ver: number;
+let load: { mockRestore(): void };
 let routes: ReturnType<typeof stubRoutes>;
 /** The requests the view made, as path and query. */
 export const requested = () => routes.calls.map((r) => { const u = new URL(r.url); return u.pathname + u.search; });
@@ -42,6 +43,7 @@ export function setupCut(start: object = fixture) {
       configurable: true, get(this: HTMLElement) { return this.hasAttribute('data-timeline-scroll') ? 1160 : 0; },
     });
     vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} unobserve() {} takeRecords() { return []; } });
+    load = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {}); // jsdom has no media to load
     routes = stubRoutes({
       '/cut/export': { ffmpeg: true, job: null },
       // setLang('en') above saves the choice; a refusal would leave it unsynced into the next test
@@ -61,6 +63,7 @@ export function setupCut(start: object = fixture) {
   afterEach(() => {
     cleanup();
     routes.restore();
+    load.mockRestore();
     vi.useRealTimers();
     vi.unstubAllGlobals();
     delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;

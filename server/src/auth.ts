@@ -24,6 +24,7 @@ import fs from 'node:fs';
 import type { IncomingHttpHeaders, RequestListener } from 'node:http';
 import path from 'node:path';
 import { createOnce, settled, writeAtomic } from './atomicFile.ts';
+import { only, text } from './http.ts';
 import { SecretError, serverStateDir } from './state.ts';
 
 export { SecretError };
@@ -222,11 +223,7 @@ export const sessionCookie = (token: string, port: number, nonce: string): strin
  */
 export function loginRoute(token: string | null, port: () => number, nonce: string): RequestListener {
   return (req, res) => {
-    const plain = (status: number, body: string, headers: Record<string, string> = {}) => {
-      res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', ...headers });
-      res.end(body);
-    };
-    if (req.method !== 'POST') return plain(405, 'method not allowed', { allow: 'POST' });
+    if (!only('POST', req, res)) return;
     let body = '';
     let tooBig = false;
     req.on('data', (d: Buffer) => {
@@ -239,12 +236,12 @@ export function loginRoute(token: string | null, port: () => number, nonce: stri
       try {
         given = (JSON.parse(body) as { login?: unknown }).login;
       } catch {
-        return plain(400, 'bad request');
+        return text(res, 400, 'bad request');
       }
-      if (token === null) return plain(200, '{"ok":true}', { 'content-type': 'application/json; charset=utf-8' });
+      if (token === null) return text(res, 200, '{"ok":true}', { 'content-type': 'application/json; charset=utf-8' });
       // the login value of THIS launch and port, never the raw token: a URL that leaked is good until the launcher exits
-      if (typeof given !== 'string' || !sameSecret(given, loginCredential(token, port(), nonce))) return plain(401, 'unauthorized');
-      plain(200, JSON.stringify({ ok: true, key: keyCredential(token, port(), nonce) }), { 'content-type': 'application/json; charset=utf-8', 'set-cookie': sessionCookie(token, port(), nonce), 'cache-control': 'no-store' });
+      if (typeof given !== 'string' || !sameSecret(given, loginCredential(token, port(), nonce))) return text(res, 401, 'unauthorized');
+      text(res, 200, JSON.stringify({ ok: true, key: keyCredential(token, port(), nonce) }), { 'content-type': 'application/json; charset=utf-8', 'set-cookie': sessionCookie(token, port(), nonce), 'cache-control': 'no-store' });
     });
   };
 }

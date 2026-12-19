@@ -12,6 +12,7 @@ import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { quiet } from '../quiet.ts';
 import { fakeBackend } from '../agent/fake.ts';
 import { accessToken, loginCredential, newNonce } from '../auth.ts';
 import { registerWindow } from '../windows.ts';
@@ -75,6 +76,7 @@ function req(port: number, p: string, o: { method?: string; host?: string; heade
 
 describe('another computer\'s window through this one', () => {
   it('lists, opens, serves with its own auth, carries the socket, refuses the rest, switches back unseen', async () => {
+    const logged = quiet('log'); // the link's own log: the other computer and its windows
     // A: one window of its own, whose server runs the connector its routes ask
     for (const d of ['dist', 'proj']) fs.mkdirSync(path.join(tmp, 'a-' + d));
     fs.writeFileSync(path.join(tmp, 'a-dist', 'index.html'), '<h1>a</h1>');
@@ -215,6 +217,7 @@ describe('another computer\'s window through this one', () => {
     expect(otherUrl.hostname).toBe('localhost');
     expect(Number(otherUrl.port)).not.toBe(port);
     ws.close();
+    expect(logged()).toContain(`remote: computer ${host.id}: online`);
   }, 90_000);
 });
 

@@ -5,6 +5,7 @@ import { SessionNotFoundError, type ProviderBackend as AgentBackend } from './ag
 import { reportError } from './errors.ts';
 import { ProfileStore } from './profiles.ts';
 import type { EventHub } from './hub.ts';
+import { NO_STORE, text } from './http.ts';
 import { wirePath } from './wirePath.ts';
 import { readJson } from './system.ts';
 import { lastSession } from './state.ts';
@@ -57,10 +58,7 @@ type Answer = [status: number, body: string];
 /** A JSON POST route of the Sessions menu (key tier, auth.ts): `handle` answers; a throw is a 500 with its message. */
 function postRoute(hub: EventHub, where: string, handle: (body: Record<string, unknown>) => Promise<Answer> | Answer): RequestListener {
   return (req, res) => {
-    const answer = ([status, body]: Answer) => {
-      res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
-      res.end(body);
-    };
+    const answer = ([status, body]: Answer) => text(res, status, body, NO_STORE);
     if (req.method !== 'POST') return answer([405, 'method not allowed']);
     readJson(req).then(async (b) => answer(await handle((b ?? {}) as Record<string, unknown>))).catch((e: unknown) => {
       if (e instanceof SyntaxError) return answer([400, 'bad json']);

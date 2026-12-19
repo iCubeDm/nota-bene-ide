@@ -7,7 +7,7 @@ import { getToasts } from '@/core/shell/toast.ts';
 import { makeStore } from '@/core/testing';
 import { page } from '@/core/net/local.ts';
 import type { ProjectsList, RunningRow } from './api.ts';
-import { enterFailure, nav, setProjectsMenu, setStarter } from './api.ts';
+import { enterFailure, nav, setProjectsMenu } from './api.ts';
 import userEvent from '@testing-library/user-event';
 import { ProjectSwitcher, ProjectTitle } from './ProjectSwitcher.tsx';
 
@@ -50,7 +50,10 @@ let enter: () => Response;
 let hidden: string[];
 let profiles: { id: string; name: string; colour: string; folder: string | null }[];
 let move: (body: Record<string, unknown>) => Response;
+// this window's /sessions, as its writes leave it
+let local: typeof LOCAL;
 beforeEach(() => {
+  local = structuredClone(LOCAL);
   setLang('en');
   calls = [];
   hidden = [];
@@ -74,14 +77,17 @@ beforeEach(() => {
     if (url === '/system/projects/forget') { hidden.push(String(body?.root)); return Response.json({ ok: true }); }
     if (url === '/system/projects/enter') return enter();
     if (url === '/system/projects/open') return Response.json({ url: URL_OK });
-    if (url === '/sessions') return Response.json(LOCAL);
+    if (url === '/sessions') return Response.json(local);
     if (url === '/system/agents') return Response.json({ agents: ['claude', 'codex'], default: 'claude' });
     if (url === '/system/projects/sessions') {
       return Response.json(body?.provider === 'codex'
         ? { current: S3, sessions: [{ id: S3, title: '', at: 30 }] }
         : { current: S2, sessions: [{ id: S2, title: 'Fix the login form', at: 40 }, { id: S4, title: 'Earlier on site', at: 10 }] });
     }
-    if (url === '/sessions/rename' || url === '/sessions/archive') return new Response('ok');
+    if (url === '/sessions/rename' || url === '/sessions/archive') {
+      local.sessions = local.sessions.map((x) => (x.id === body?.id ? { ...x, ...(url.endsWith('rename') ? { title: String(body.title) } : { archived: true }) } : x));
+      return new Response('ok');
+    }
     if (url === '/system/projects/stop') return body?.provider === 'codex' ? new Response('window not answering', { status: 409 }) : Response.json({ ok: true });
     return new Response('[]');
   }));
@@ -235,19 +241,12 @@ it('a restarting project is shown with its state and does not move', async () =>
 });
 
 it('Open folder and New project close the menu and open the starter in that mode', async () => {
-  const modes: string[] = [];
-  setStarter((m) => modes.push(m));
-  try {
-    await openMenu();
-    fireEvent.click(screen.getByRole('button', { name: t('projNew') }));
-    expect(modes).toEqual(['new']);
-    expect(current.getState().projects.menu).toBe(false);
-    act(() => void current.dispatch(setProjectsMenu(true)));
-    fireEvent.click(await screen.findByRole('button', { name: t('projOpenFolder') }));
-    expect(modes).toEqual(['new', 'open']);
-  } finally {
-    setStarter(null);
-  }
+  await openMenu();
+  fireEvent.click(screen.getByRole('button', { name: t('projNew') }));
+  expect(current.getState().projects).toMatchObject({ starter: 'new', menu: false });
+  act(() => void current.dispatch(setProjectsMenu(true)));
+  fireEvent.click(await screen.findByRole('button', { name: t('projOpenFolder') }));
+  expect(current.getState().projects.starter).toBe('open');
 });
 
 it('a session of this window asks first, then switches here', async () => {

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CutError, findFfmpeg } from './ffmpeg.ts';
 import { CutReverse } from './reverse.ts';
 
@@ -10,6 +10,7 @@ let root: string;
 const made: CutReverse[] = [];
 beforeEach(() => { root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nb-cut-reverse-'))); });
 afterEach(() => {
+  vi.useRealTimers();
   while (made.length) made.pop()!.dispose();
   fs.rmSync(root, { recursive: true, force: true });
 });
@@ -38,7 +39,7 @@ const until = async <T,>(f: () => Promise<T | null>, ms = 10_000): Promise<T> =>
 };
 
 // a stand-in ffmpeg: asked for a file's streams (no output) it names them by the file's text (AV, A; BIG: a 4K picture at 60 fps); making a copy it
-// logs the call and writes its arguments as the copy, or hangs (HANG) or fails (FAIL)
+// logs the call and writes its arguments as the copy, or hangs (HANG), fails (FAIL) or waits for a file `go` beside it (WAIT)
 const FAKE = `#!/usr/bin/env node
 const fs = require('fs'); const path = require('path');
 const a = process.argv.slice(2);
@@ -51,6 +52,7 @@ if (!a.includes('-f')) {
 fs.appendFileSync(path.join(__dirname, 'copies.log'), process.pid + '\\n');
 if (body.startsWith('HANG')) setInterval(() => {}, 1000);
 else if (body.startsWith('FAIL')) process.exit(1);
+else if (body.startsWith('WAIT')) { const t = setInterval(() => { if (fs.existsSync(path.join(__dirname, 'go'))) { clearInterval(t); fs.writeFileSync(a[a.length - 1], JSON.stringify(a)); } }, 10); }
 else fs.writeFileSync(a[a.length - 1], JSON.stringify(a));
 `;
 
@@ -105,10 +107,10 @@ describe('CutReverse', () => {
       expect(copies()).toBe(3);
     });
 
-    it('a sound gets an m4a without picture; a failed copy is remembered for that source version; the newest `keep` stay', async () => {
+    it('a sound gets an m4a without picture; a failed copy is remembered for that source version; the newest 24 stay', async () => {
       media('s.wav', 'A');
       media('bad.mp4', 'FAIL AV');
-      const r = make({ ffmpeg: () => bin, keep: 2 });
+      const r = make({ ffmpeg: () => bin });
       const s = await until(() => r.get('s.wav', 0, 1));
       expect(s).toMatch(/\.m4a$/);
       const args = JSON.parse(fs.readFileSync(path.join(root, s), 'utf8')) as string[];
@@ -118,19 +120,30 @@ describe('CutReverse', () => {
       expect(await until(() => refused(r.get('bad.mp4', 0, 1)).catch(() => null))).toEqual([422, 'failed']);
       expect(await refused(r.get('bad.mp4', 0, 1))).toEqual([422, 'failed']);
       expect(copies()).toBe(2);
+      // 23 older copies fill the folder up to 24: the next copy pushes out the oldest
+      const dir = path.join(root, '.nota-bene', 'reverse');
+      const hourAgo = Date.now() / 1000 - 3600;
+      for (let i = 0; i < 23; i++) {
+        fs.writeFileSync(path.join(dir, `old${i}.mp4`), '');
+        fs.utimesSync(path.join(dir, `old${i}.mp4`), hourAgo + i, hourAgo + i);
+      }
       await until(() => r.get('s.wav', 0, 2));
-      await until(() => r.get('s.wav', 0, 3));
-      expect(fs.readdirSync(path.join(root, '.nota-bene', 'reverse')).filter((n) => !n.startsWith('.'))).toHaveLength(2);
-      expect(fs.existsSync(path.join(root, s))).toBe(false); // the oldest
+      expect(fs.readdirSync(dir).filter((n) => !n.startsWith('.'))).toHaveLength(24);
+      expect(fs.existsSync(path.join(dir, 'old0.mp4'))).toBe(false);
+      expect(fs.existsSync(path.join(root, s))).toBe(true);
     });
 
     it('a waiting part no longer asked for is dropped: only the parts the page still polls are made', async () => {
-      media('slow.mp4', 'HANG AV');
+      vi.useFakeTimers({ toFake: ['Date'] });
+      media('slow.mp4', 'WAIT AV');
       media('b.mp4', 'AV');
-      const r = make({ ffmpeg: () => bin, timeoutMs: 300, staleMs: 100 });
+      const r = make({ ffmpeg: () => bin });
       await r.get('slow.mp4', 0, 1);
       for (const to of [1, 1.5, 2, 2.5, 3]) expect(await r.get('b.mp4', 0, to)).toBeNull();
+      vi.setSystemTime(Date.now() + 6000); // past the 5 s a waiting part lives without being asked for
       // two parts of one source still asked for (two halves of a split) are both made
+      for (const to of [2.5, 3]) expect(await r.get('b.mp4', 0, to)).toBeNull();
+      fs.writeFileSync(path.join(path.dirname(bin), 'go'), '');
       const [a, b] = await Promise.all([until(() => r.get('b.mp4', 0, 3)), until(() => r.get('b.mp4', 0, 2.5))]);
       expect([a, b].every((x) => /\.mp4$/.test(x))).toBe(true);
       expect(copies()).toBe(3); // the slow one and the two still asked for
@@ -152,12 +165,13 @@ describe('CutReverse', () => {
     it('one copy at a time; a copy that takes too long is stopped and answers timeout', async () => {
       media('slow.mp4', 'HANG AV');
       media('b.mp4', 'AV');
-      let spawns = 0;
-      const r = make({ ffmpeg: () => bin, timeoutMs: 300, spawned: () => { spawns++; } });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+      const r = make({ ffmpeg: () => bin });
       await r.get('slow.mp4', 0, 1);
       await r.get('b.mp4', 0, 1);
-      await until(async () => (spawns > 0 ? true : null)); // the first copy has started, however slow a cold start is
-      expect(spawns).toBe(1); // b waits
+      await until(async () => (copies() > 0 ? true : null)); // the first copy has started, however slow a cold start is
+      expect(copies()).toBe(1); // b waits
+      await vi.advanceTimersByTimeAsync(10 * 60_000); // a copy's time is up
       expect(await until(() => refused(r.get('slow.mp4', 0, 1)).catch(() => null))).toEqual([504, 'timeout']);
       expect(await until(() => r.get('b.mp4', 0, 1))).toMatch(/\.mp4$/);
     });
