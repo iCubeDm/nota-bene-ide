@@ -348,7 +348,7 @@ class _Tip extends StatelessWidget {
           ),
         if (b.extra > 0)
           Text(
-            'extra usage ${fmtTokens(b.extra, lang)}',
+            '${usageString(UsageKey.usageBarExtra, lang)} ${fmtTokens(b.extra, lang)}',
             style: _small(context),
           ),
         if (b.hit)

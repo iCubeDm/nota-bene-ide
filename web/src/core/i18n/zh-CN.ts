@@ -344,6 +344,7 @@ export const zhCN: Dict = {
   usageExtraMark: '橙色：extra usage',
   usageBarTotal: '总计',
   usageBarLimit: '限额内',
+  usageBarExtra: 'extra usage',
   usageByWindow: '5 小时窗口',
   usageByWeek: '周',
   usageWhen: '时间',
