@@ -35,12 +35,6 @@ export class CommentStore {
     this.dir = o.dir;
   }
 
-  /** A deleted session: its comments go (none is fine). */
-  forget(sessionId: string): void {
-    fs.rmSync(v2For(this.dir, sessionId), { force: true });
-    fs.rmSync(fileFor(this.dir, sessionId), { force: true });
-  }
-
   get(sessionId: string | null): Comment[] {
     return this.state(sessionId).items;
   }

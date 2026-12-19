@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Cut, ExportJob } from '@nota-bene/shared/cut';
-import { CutExporter, CutExportError } from './exporter.ts';
-import { findFfmpeg } from './ffmpeg.ts';
+import { CutExporter } from './exporter.ts';
+import { CutError, findFfmpeg } from './ffmpeg.ts';
 
 // A stand-in for ffmpeg: it logs its argv and acts on the first input's text. OK writes the output after reporting
 // progress; FAIL prints to stderr and exits 1; HANG reports half the length and never ends.
@@ -37,7 +37,7 @@ const until = async (cond: () => boolean, ms = 5000) => {
   }
 };
 const make = (o: Partial<ConstructorParameters<typeof CutExporter>[0]> = {}) => {
-  const e = new CutExporter({ root: () => root, ffmpeg: () => fake, probe: async () => ({ video: true, audio: true }), version: async () => null, graceMs: 200, ...o });
+  const e = new CutExporter({ root: () => root, ffmpeg: () => fake, probe: async () => ({ video: true, audio: true }), version: async () => null, ...o });
   exporters.push(e);
   return e;
 };
@@ -53,9 +53,9 @@ const media = (name: string, body: string) => {
   fs.mkdirSync(path.join(root, 'media'), { recursive: true });
   fs.writeFileSync(path.join(root, 'media', name), body);
 };
-const refusal = async (p: Promise<unknown>): Promise<{ status: number; code: string; detail: string; issues?: CutExportError['issues'] }> => {
+const refusal = async (p: Promise<unknown>): Promise<{ status: number; code: string; detail: string; issues?: CutError['issues'] }> => {
   try { await p; } catch (e) {
-    if (e instanceof CutExportError) return { status: e.status, code: e.code, detail: e.detail, issues: e.issues };
+    if (e instanceof CutError) return { status: e.status, code: e.code, detail: e.detail, issues: e.issues };
     throw e;
   }
   throw new Error('not refused');
@@ -207,8 +207,8 @@ describe('CutExporter', () => {
   it('dispose clears the pending kill timer; all exports share one process exit handler', async () => {
     media('a.mp4', 'HANG');
     const exits = process.listenerCount('exit');
-    const e = make({ graceMs: 60_000 });
-    const f = make({ graceMs: 60_000 });
+    const e = make();
+    const f = make();
     await e.start(edit('x.nbcut.json'), 'mp4');
     await e.start(edit('y.nbcut.json'), 'mp4');
     await f.start(edit('z.nbcut.json'), 'mp4');

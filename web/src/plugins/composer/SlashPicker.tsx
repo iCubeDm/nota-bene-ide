@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import type { SlashCommand } from '@nota-bene/shared';
-import { useT, useAppSelector, selectCommands, placeListFor, revealSelected, type Field } from '@/sdk';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useT, useAppSelector, selectCommands, type Field } from '@/sdk';
+import { PickerList } from '@/sdk/ui';
 import { highlight } from './MentionPicker.tsx';
 import { rankCommands, slashToken } from './slashRank.ts';
 
@@ -8,112 +8,71 @@ interface Open { q: string; sel: number }
 
 /**
  * `/command` menu for the composer: the session's skills and commands, offered while the caret is in the first word of a
- * draft that starts with `/`. Same key contract as MentionPicker: while open, keys are taken at WINDOW capture so
- * Enter/Tab/Esc never reach the composer's own handlers; Cmd/Ctrl+Enter passes through (send). Picking writes `/name `
- * and leaves the caret after it. No list yet (the agent is not up) or nothing matching: closed, and typing goes on as it was
- * (a command typed by hand that is not offered still runs). `suppress` keeps it shut while the draft is a recalled prompt.
+ * draft that starts with `/`. Picking writes `/name ` and leaves the caret after it. No list yet (the agent is not up) or
+ * nothing matching: closed, and typing goes on as it was (a command typed by hand that is not offered still runs).
+ * `suppress` keeps it shut while the draft is a recalled prompt.
  */
 export function SlashPicker({ target, suppress }: { target: RefObject<Field | null>; suppress?: () => boolean }) {
   const t = useT();
   const commands = useAppSelector(selectCommands);
   const [state, setState] = useState<Open | null>(null);
-  const live = useRef<{ open: Open | null; items: SlashCommand[] }>({ open: null, items: [] });
-  const menu = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const dismissed = useRef<string | null>(null); // Esc: shut for this word (while the first word is exactly it), until it changes or the caret leaves
   const items = useMemo(() => (state ? rankCommands(commands, state.q) : []), [commands, state?.q]);
-  const sel = state ? Math.min(state.sel, items.length - 1) : 0; // the list can shrink under the selection (a pushed list)
-  live.current = { open: state && items.length ? { ...state, sel } : null, items };
-  const pick = useRef<(c: SlashCommand) => void>(() => {});
+  const q = state?.q.toLowerCase() ?? '';
 
   useEffect(() => {
     const f = target.current;
     if (!f) return;
-    let dismissed: string | null = null; // Esc: shut for this word (while the first word is exactly it), until it changes or the caret leaves
-    const close = () => setState(null);
-    const refresh = () => {
+    // any caret move counts, also with the menu closed: an arrow key can move the caret into the word
+    return f.onUpdate(() => {
       // a prompt recalled from the history is not being typed: the menu must not take the arrows that walk the history
       if (suppress?.()) return setState(null);
       const text = f.text();
       const q = slashToken(text, f.selection().from);
       const word = q === null ? null : /^\/\S*/.exec(text)![0]; // the whole first word, wherever the caret is in it
-      if (word !== dismissed) dismissed = null; // another word, a cleared or sent draft: nothing to carry over
-      if (dismissed !== null) return;
+      if (word !== dismissed.current) dismissed.current = null; // another word, a cleared or sent draft: nothing to carry over
+      if (dismissed.current !== null) return;
       setState((s) => (q === null ? null : s && s.q === q ? s : { q, sel: 0 })); // the same word keeps the selection
-    };
-    pick.current = (c) => {
-      const text = f.text();
-      const word = /\s/.exec(text);
-      // the whole first word is replaced, wherever the caret was in it, with the one space after it
-      const end = word ? word.index + (text[word.index] === ' ' ? 1 : 0) : text.length;
-      close();
-      // the update that follows finds the caret past the space and keeps the menu closed
-      f.replace(0, end, `/${c.name} `);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      const { open, items: list } = live.current;
-      if (!open || e.target !== f.element || e.isComposing) return;
-      const plainEnter = e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey;
-      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) return close(); // send: let it through
-      if (e.key === 'Tab' && e.shiftKey) return close(); // the composer's mode cycle: close, let it through
-      let handled = true;
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        const d = e.key === 'ArrowDown' ? 1 : -1;
-        setState({ ...open, sel: (open.sel + d + list.length) % list.length });
-      } else if (plainEnter || e.key === 'Tab') pick.current(list[open.sel]);
-      else if (e.key === 'Escape') { dismissed = /^\/\S*/.exec(f.text())?.[0] ?? null; close(); }
-      else handled = false;
-      if (handled) { e.preventDefault(); e.stopPropagation(); }
-    };
-    // any caret move counts, also with the menu closed: an arrow key can move the caret into the word
-    const off = f.onUpdate(refresh);
-    f.element.addEventListener('blur', close);
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      off();
-      f.element.removeEventListener('blur', close);
-      window.removeEventListener('keydown', onKey, true);
-    };
+    });
   }, [target]);
 
-  const shown = !!state && items.length > 0;
-  // above the field when it fits, else the roomier side, height capped to that side (placeList)
-  useLayoutEffect(() => {
-    const f = target.current;
-    if (!shown || !f || !menu.current) return;
-    // never wider than the field: the menu stays in the chat column (the Comments panel sits to its right)
-    menu.current.style.width = `${Math.min(416, f.element.getBoundingClientRect().width)}px`;
-    setPos(placeListFor(menu.current, f.element));
-  }, [shown, items, target]);
-  useLayoutEffect(() => {
-    if (menu.current) revealSelected(menu.current);
-  }, [sel, items, pos]);
-
-  if (!shown) return null;
   return (
-    <div
-      ref={menu}
-      role="listbox"
-      aria-label={t('slashLabel')}
-      className="fixed z-20 max-h-[min(20rem,40vh)] overflow-y-auto overflow-x-hidden w-[26rem] max-w-[90vw] rounded-[10px] border border-border bg-popover p-1 shadow-[0_10px_32px_color-mix(in_oklch,var(--shade)_50%,transparent)]"
-      style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden' }}
-    >
-      {items.map((c, k) => (
-        <div
-          key={c.name}
-          role="option"
-          aria-selected={k === sel}
-          onMouseDown={(e) => e.preventDefault() /* keep focus in the field */}
-          onClick={() => { target.current?.focus(); pick.current(c); }}
-          className={`flex min-w-0 cursor-pointer flex-col gap-px rounded-md px-2 py-1 text-[0.78125rem] text-foreground ${k === sel ? 'bg-primary/15' : 'hover:bg-accent'}`}
-        >
+    <PickerList
+      field={target}
+      items={state && items.length ? items : null}
+      sel={state ? Math.min(state.sel, items.length - 1) : 0} // the list can shrink under the selection (a pushed list)
+      onSel={(sel) => state && setState({ ...state, sel })}
+      onPick={(c) => {
+        const f = target.current;
+        if (!f) return;
+        const text = f.text();
+        const word = /\s/.exec(text);
+        // the whole first word is replaced, wherever the caret was in it, with the one space after it
+        const end = word ? word.index + (text[word.index] === ' ' ? 1 : 0) : text.length;
+        setState(null);
+        // the update that follows finds the caret past the space and keeps the menu closed
+        f.replace(0, end, `/${c.name} `);
+      }}
+      onClose={(esc) => {
+        if (esc) dismissed.current = /^\/\S*/.exec(target.current?.text() ?? '')?.[0] ?? null;
+        setState(null);
+      }}
+      keyOf={(c) => c.name}
+      label={t('slashLabel')}
+      className="w-[26rem] max-w-[90vw] overflow-x-hidden"
+      rowClass="flex min-w-0 flex-col gap-px"
+      // never wider than the field: the menu stays in the chat column (the Comments panel sits to its right)
+      fit={(list, field) => { list.style.width = `${Math.min(416, field.getBoundingClientRect().width)}px`; }}
+      row={(c) => (
+        <>
           <div className="flex min-w-0 items-baseline gap-2">
-            <span className="min-w-0 shrink truncate font-mono">/{highlight(c.name, state.q.toLowerCase())}</span>
+            <span className="min-w-0 shrink truncate font-mono">/{highlight(c.name, q)}</span>
             {c.hint && <span className="min-w-0 shrink-[2] truncate font-mono text-[0.71875rem] text-muted-foreground">{c.hint}</span>}
             {c.builtin && <span className="ml-auto flex-none rounded bg-muted px-1 text-[0.65625rem] text-muted-foreground">{t('slashBuiltin')}</span>}
           </div>
           {c.description && <div className="truncate text-[0.71875rem] text-muted-foreground">{c.description}</div>}
-        </div>
-      ))}
-    </div>
+        </>
+      )}
+    />
   );
 }
