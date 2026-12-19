@@ -15,7 +15,7 @@ import type { EventHub } from './hub.ts';
 import { DEFAULT_SOUNDS, GLOBAL_PREFS, readPrefs, updateRawPrefs, type GlobalPref } from './prefs.ts';
 import { winShells } from './session/shell.ts';
 import { auditDir } from './audit.ts';
-import { defaultProjectsDir } from './sessions.ts';
+import { defaultProjectsDir } from './agent/claude/times.ts';
 import type { SessionFolder } from './sessionData.ts';
 import { profileDirs, profilesOnDisk } from './profiles.ts';
 import { HIDDEN, renameRetry } from './platform.ts';

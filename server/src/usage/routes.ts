@@ -101,6 +101,12 @@ function shared(provider: UsageProvider, profile: ProfileId): UsageService {
   return s;
 }
 
+/** A deleted profile: its services go, with the records they hold. */
+export function forgetUsage(profile: ProfileId): void {
+  const dir = usageDir(profile);
+  for (const key of services.keys()) if (key.endsWith(`\0${dir}`)) services.delete(key);
+}
+
 /**
  * `root`: the window's folder (it changes on a switch), whose profile a request without `profile` means. A folder whose profile cannot be resolved
  * has no default (never main's, issue 776) but may still ask for a profile by name.

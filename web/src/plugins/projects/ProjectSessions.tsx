@@ -12,6 +12,7 @@ import { agentName, useAgentClose } from './AgentClose.tsx';
 import { DOT } from './Tile.tsx';
 
 type Item = { id: string; title: string; at: number; window: RunningRow; mine?: true };
+const SWITCH_WARN = { claude: 'switchWarn', codex: 'switchWarnCodex', omp: 'switchWarnOmp' } as const satisfies Record<Provider, string>;
 const SHOWN = 8;
 const LIVE = new Set(['working', 'waiting', 'idle']);
 const ACTION = 'rounded px-1 text-xs text-muted-foreground hover:text-foreground';
@@ -171,7 +172,7 @@ export function ProjectSessions({ root, windows, local, setLocal, onDone }: {
         <ConfirmDialog
           title={t('newQ')}
           // a new session in this window replaces the open one here: the switch warning; elsewhere nothing is replaced
-          body={picked?.current ? t(pick === 'codex' ? 'switchWarnCodex' : pick === 'omp' ? 'switchWarnOmp' : 'switchWarn').trim() : ''}
+          body={picked?.current ? t(SWITCH_WARN[pick]).trim() : ''}
           confirm={t('projNewSessStart')}
           onConfirm={() => { const a = pick; setPick(null); void fresh(a); }}
           onCancel={() => setPick(null)}
@@ -189,7 +190,7 @@ export function ProjectSessions({ root, windows, local, setLocal, onDone }: {
       {ask && (
         <ConfirmDialog
           title={ask.id ? t('openQ', ask.title) : t('newQ')}
-          body={t(mine?.provider === 'codex' ? 'switchWarnCodex' : mine?.provider === 'omp' ? 'switchWarnOmp' : 'switchWarn').trim()}
+          body={t(SWITCH_WARN[mine?.provider ?? 'claude']).trim()}
           confirm={t('switchBtn')}
           onConfirm={() => {
             const id = ask.id;

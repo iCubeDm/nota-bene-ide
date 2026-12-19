@@ -6,17 +6,12 @@ import http from 'node:http';
 import { SessionNotFoundError } from './agent/types.ts';
 import { EventHub } from './hub.ts';
 import { PALETTE, ProfileStore } from './profiles.ts';
-import { archiveRoute, cwdOf, deleteRoute, listSessionsView, renameRoute, seenRoute, titleOf } from './sessions.ts';
+import { archiveRoute, deleteRoute, listSessionsView, renameRoute, seenRoute, titleOf } from './sessions.ts';
 import { wirePath } from './wirePath.ts';
 
 let dir: string;
 beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nb-sessions-')); });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
-
-const jsonl = (project: string, id: string, body: string) => {
-  fs.mkdirSync(path.join(dir, project), { recursive: true });
-  fs.writeFileSync(path.join(dir, project, `${id}.jsonl`), body);
-};
 
 describe('listSessionsView cwd', () => {
   it('normalises every cwd with the native realpath, keeping the raw value when it does not exist', async () => {
@@ -28,8 +23,7 @@ describe('listSessionsView cwd', () => {
         { sessionId: 'a', cwd: link, lastModified: 1, fileSize: 1 },
         { sessionId: 'b', cwd: '/nb-no-such-dir/x', lastModified: 2, fileSize: 1 },
       ],
-      projectsDir: dir,
-    } as never;
+    };
     const view = await listSessionsView({ backend, current: null, root: real });
     // in the wire form: `C:/...` on Windows, the path itself on POSIX
     expect(view.sessions.map((s) => s.cwd)).toEqual([wirePath(real), '/nb-no-such-dir/x']);
@@ -50,59 +44,15 @@ describe('titleOf', () => {
   });
 });
 
-describe('cwdOf', () => {
-  it('finds the cwd deep in a large head', () => {
-    const pad = `${JSON.stringify({ type: 'x', pad: 'p'.repeat(200 * 1024) })}\n`;
-    jsonl('-a-b', 'id-big', `${pad}{"type":"user","cwd":"/work/\\"q\\" dir"}\n`);
-    expect(cwdOf('id-big', dir)).toBe('/work/"q" dir');
-  });
-
-  it('gives null past the first 256 KB', () => {
-    const pad = `${JSON.stringify({ pad: 'p'.repeat(300 * 1024) })}\n`;
-    jsonl('-a', 'id-far', `${pad}{"cwd":"/late"}\n`);
-    expect(cwdOf('id-far', dir)).toBeNull();
-  });
-
-  it('caches a miss', () => {
-    expect(cwdOf('id-later', dir)).toBeNull();
-    jsonl('-x', 'id-later', '{"cwd":"/now"}\n');
-    expect(cwdOf('id-later', dir)).toBeNull();
-  });
-
-  it('forgets a miss after 60 s, keeps a hit', () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    try {
-      expect(cwdOf('id-ttl', dir)).toBeNull();
-      jsonl('-t', 'id-ttl', '{"cwd":"/first"}\n');
-      vi.setSystemTime(Date.now() + 59_000);
-      expect(cwdOf('id-ttl', dir)).toBeNull();
-      vi.setSystemTime(Date.now() + 2_000);
-      expect(cwdOf('id-ttl', dir)).toBe('/first');
-      fs.writeFileSync(path.join(dir, '-t', 'id-ttl.jsonl'), '{"cwd":"/second"}\n');
-      vi.setSystemTime(Date.now() + 120_000);
-      expect(cwdOf('id-ttl', dir)).toBe('/first');
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('refuses an id that is not a plain file name', () => {
-    expect(cwdOf('../etc', dir)).toBeNull();
-  });
-});
-
 describe('listSessionsView', () => {
-  it('drops entries without a cwd, falling back to the transcript', async () => {
-    jsonl('-p', 'from-file', '{"cwd":"/from/file"}\n');
+  it('drops entries without a cwd', async () => {
     // cwds that exist nowhere, so they come back as given: a real one would be realpathed (`/a` is `D:\a` on a CI runner)
     const backend = {
       listSessions: async () => [
         { sessionId: 'with-cwd', summary: 'A', lastModified: 10, fileSize: 100, cwd: '/nb-a' },
-        { sessionId: 'from-file', firstPrompt: 'B', lastModified: 20, fileSize: 200 },
         { sessionId: 'no-cwd', summary: 'C', lastModified: 30, fileSize: 300 },
         { sessionId: 'slash', summary: '/clear', lastModified: 40, fileSize: 400, cwd: '/nb-d' },
       ],
-      projectsDir: dir, // the agent's profile's transcripts (issue 776)
     };
     const view = await listSessionsView({ backend, current: 'with-cwd', root: '/nb-a' });
     expect(view).toEqual({
@@ -110,7 +60,6 @@ describe('listSessionsView', () => {
       root: '/nb-a',
       sessions: [
         { id: 'with-cwd', title: 'A', at: 10, size: 100, cwd: '/nb-a' },
-        { id: 'from-file', title: 'B', at: 20, size: 200, cwd: '/from/file' },
         { id: 'slash', title: '', at: 40, size: 400, cwd: '/nb-d' },
       ],
     });

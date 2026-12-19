@@ -1,11 +1,11 @@
-import { OMP_MODES, type AgentMode, type Capabilities } from '@nota-bene/shared';
+import { OMP_MODES, type AgentCapabilities, type AgentMode } from '@nota-bene/shared';
 import { agentOutput } from '../bin.ts';
 import { array, record } from '../json.ts';
 import { acpBackend, type AcpProfile, type ApprovalForm } from './backend.ts';
 import { OMP_MIN_VERSION } from '../versions.ts';
 
 export { OMP_MIN_VERSION };
-export const OMP_CAPABILITIES: Capabilities = {
+export const OMP_CAPABILITIES: AgentCapabilities = {
   provider: 'omp', compact: false, clear: true, fork: true, usage: true, fileSuggestions: false, idleCompact: false, models: true,
   modes: [...OMP_MODES], taskBackground: false, taskOutput: false,
 };

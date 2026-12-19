@@ -812,6 +812,20 @@ describe('nota-bene launcher', () => {
     expect(r.status).toBe(0);
     expect(r.stdout.trim()).toBe(id);
   });
+
+  it("--last looks for the transcript in the folder's profile", () => {
+    const id = '0123abcd-0000-4000-8000-000000000001';
+    const work = new ProfileStore(home).create({ name: 'Work', colour: PALETTE[1]! });
+    new ProfileStore(home).assign(project, work.id);
+    fs.writeFileSync(path.join(home, 'sessions.json'), JSON.stringify({ [project]: id }));
+    fs.mkdirSync(path.join(tmp, 'claude/projects/x'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'claude/projects/x', `${id}.jsonl`), '');
+    expect(bin(['--last', project]).status).toBe(1); // main's has it, the profile's not
+    const own = path.join(home, 'profiles', work.id, 'claude', 'projects', 'x');
+    fs.mkdirSync(own, { recursive: true });
+    fs.writeFileSync(path.join(own, `${id}.jsonl`), '');
+    expect(bin(['--last', project]).stdout.trim()).toBe(id);
+  });
 });
 
 describe('handoverTarget', () => {

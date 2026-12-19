@@ -12,7 +12,6 @@ import { CommandKeeper } from './session/commands.ts';
 import { archiveCut } from './session/archiveCut.ts';
 import { readHistory } from './session/history.ts';
 import { SessionIdentity } from './session/identity.ts';
-import { offInClaudeSettings } from './idle.ts';
 import { idleCompaction } from './session/idleWiring.ts';
 import { resolveImages } from './session/images.ts';
 import { ModeKeeper } from './session/mode.ts';
@@ -111,8 +110,7 @@ export async function createSessionManager(o: SessionOptions): Promise<SessionMa
     onError: (e) => report('stats', e),
   });
   const { idle, state: idleState } = idleCompaction({
-    // Claude's own settings: its profile's (issue 776)
-    config: o.idle, offInSettings: backend.nativeSessions ? () => false : o.idleOffInSettings ?? (() => offInClaudeSettings({ ...process.env, ...backend.env })),
+    config: o.idle, offInSettings: o.idleOffInSettings ?? (() => backend.idleCompactOff?.() ?? false),
     provider, root: () => who.root, capabilities: backend.capabilities,
     // no agent (it died): starting one only to compact, with nobody watching, is not ours to do
     busy: () => phase.kind !== 'live' || slot.agent === null || busy(),

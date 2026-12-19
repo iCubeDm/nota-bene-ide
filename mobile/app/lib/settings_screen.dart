@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'hosts/rename_host.dart';
 import 'l10n/app_localizations.dart';
+import 'comments/strings.g.dart';
 import 'notify/platform.dart';
 import 'store/hosts.dart';
 import 'store/notify_choice.dart';
@@ -117,11 +118,11 @@ class SettingsScreen extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
-            child: Text(t.cancel),
+            child: Text(webString(WebKey.cancel, t.localeName)),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(c, true),
-            child: Text(t.forget),
+            child: Text(webString(WebKey.remoteForget, t.localeName)),
           ),
         ],
       ),
@@ -134,7 +135,7 @@ class SettingsScreen extends StatelessWidget {
     final t = AppLocalizations.of(context);
     final c = Theme.of(context).extension<NbColors>()!;
     return Scaffold(
-      appBar: AppBar(title: Text(t.settings)),
+      appBar: AppBar(title: Text(webString(WebKey.settings, t.localeName))),
       body: Paper(
         child: ListenableBuilder(
           listenable: Listenable.merge([
@@ -161,7 +162,7 @@ class SettingsScreen extends StatelessWidget {
                   subtitle: Text(h.relay.host),
                   trailing: TextButton(
                     onPressed: () => _forget(context, h),
-                    child: Text(t.forget),
+                    child: Text(webString(WebKey.remoteForget, t.localeName)),
                   ),
                 ),
               ListTile(
@@ -241,7 +242,9 @@ class SettingsScreen extends StatelessWidget {
               for (final dark in [true, false]) ...[
                 ListTile(
                   title: Text(
-                    dark ? t.darkThemes : t.lightThemes,
+                    dark
+                        ? webString(WebKey.themesDark, t.localeName)
+                        : webString(WebKey.themesLight, t.localeName),
                     style: TextStyle(color: c.mutedFg, fontSize: 13),
                   ),
                 ),

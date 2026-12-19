@@ -232,7 +232,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
     parts.push({ name: 'backend-close', dispose: () => a.backend.close?.() }, { name: 'session', dispose: () => manager.close() });
     manager.onSessionId((id, prev) => each((p) => p.onId?.(id, prev)));
     manager.onSwitch((_id, { restart: same }) => each((p) => p.onSwitch?.(same)));
-    parts.push({ name: 'turn-marks', onId: () => turnMarks.schedule() });
+    parts.push({ name: 'turn-marks', onId: () => turnMarks.schedule() }, { name: 'archive', forget: (id) => archive.forget(id) });
     const store = new CommentStore({ dir: path.join(agent.stateDir, 'comments') });
     // comments are live state, not history: never stored in the replay, a new socket gets the set directly
     const currentComments = () => store.get(manager.info().id);

@@ -1,4 +1,4 @@
-import type { AgentEvent, AgentMode, AgentEffort, Interaction, InteractionAnswer, Capabilities, EffortLevel, ImageType, Mode, ModelOption, ServerEvent, SlashCommand, Stats, SubagentView } from '@nota-bene/shared';
+import type { AgentEvent, AgentMode, AgentEffort, Interaction, InteractionAnswer, AgentCapabilities, EffortLevel, ImageType, Mode, ModelOption, ServerEvent, SlashCommand, Stats, SubagentView } from '@nota-bene/shared';
 import type { AttachmentStore } from '../attachments.ts';
 
 export type SendImage = { mediaType: ImageType; data: string /* base64 */; label: string };
@@ -66,11 +66,9 @@ export type SessionInfo = { customTitle?: string; summary?: string; firstPrompt?
 
 export interface AgentBackend<M = Mode, E = EffortLevel> {
   /** what this agent can do; sent in `hello`, enforced by the server (R-M7-15) */
-  readonly capabilities: Capabilities;
-  /** Native metadata must not fall back to Claude transcript files. */
+  readonly capabilities: AgentCapabilities;
+  /** The agent keeps its sessions itself: the storage clean-up, which judges an archive by Claude's transcripts, leaves its archives alone. */
   nativeSessions?: boolean;
-  /** Claude's: the transcripts' folder, `<config folder>/projects`, of the agent's profile (issue 776); default the server's own. */
-  projectsDir?: string;
   /** What the agent runs with on top of the server's environment: its profile's folder variable (issue 776); none for main. */
   env?: Record<string, string>;
   close?(): Promise<void>;
@@ -83,17 +81,24 @@ export interface AgentBackend<M = Mode, E = EffortLevel> {
   /** Issue 769: the code the sign-in page showed; rejects with the agent's reason when it is not taken. */
   loginCode?(code: string): Promise<void>;
 
+  /** The agent's own settings turn idle compaction off; none: it has no such setting. */
+  idleCompactOff?(): boolean;
+
   start(o: StartOptions<M, E>): AgentSession<M, E>;
-  /** `attachments` receives the images found in the transcript; the events carry ImageRefs only. */
-  /** Every project's sessions, newest first (sdk: listSessions({ limit: 300 })). */
+  /** Every project's sessions, newest first (sdk: listSessions({ limit: 300 })); one without a `cwd` cannot be opened. */
   listSessions(): Promise<SessionListEntry[]>;
   /** The session's title fields when it belongs to `dir` (or one of its worktrees); null when it does not. */
   sessionInfo(id: string, dir: string): Promise<SessionInfo | null>;
+  /** Whether the stored session can still be resumed: a launch opens the folder's last one only then. */
+  resumable(id: string): Promise<boolean>;
   /** Sets the title of a stored session of any folder. Rejects when there is no such session. */
   renameSession(id: string, title: string): Promise<void>;
   /** Deletes a stored session for good (with `capabilities.deleteSession`). Rejects with SessionNotFoundError when there is no such session. */
   deleteSession?(id: string): Promise<void>;
-  /** The replay of a stored session: `user` events and `agent` events (message, tool-call, tool-update), ts 0. */
+  /**
+   * The replay of a stored session: `user` events and `agent` events (message, tool-call, tool-update), ts 0.
+   * `attachments` receives the images found in the transcript; the events carry ImageRefs only.
+   */
   history(sessionId: string, cwd: string, attachments: AttachmentStore, onError?: (e: unknown) => void): Promise<ServerEvent[]>;
   /**
    * The conversation of the subagent the Agent call `toolUseId` started in `sessionId` (read-only; its events are the

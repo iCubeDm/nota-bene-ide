@@ -321,3 +321,10 @@ describe('fake backend: slash commands', () => {
     s.close();
   });
 });
+
+it("resumes a saved session by its provider's rule: Claude's only while the transcript is there, Codex's and omp's always", async () => {
+  const id = '00000000-0000-4000-8000-00000000fa4e';
+  expect(await fakeFromScript([], '/proj').resumable(id)).toBe(false);
+  expect(await fakeFromScript([], '/proj', 'codex').resumable(id)).toBe(true);
+  expect(await fakeFromScript([], '/proj', 'omp').resumable(id)).toBe(true);
+});

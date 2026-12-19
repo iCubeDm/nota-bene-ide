@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type ComponentProps, type ReactNode } from 'react';
-import { USAGE_PERIODS, type ProfileTag, type UsageHit, type UsagePeriod, type UsageProvider, type UsageReport, type UsageTank, type UsageTaskRow } from '@nota-bene/shared';
+import { USAGE_PERIODS, type AgentProvider, type ProfileTag, type UsageHit, type UsagePeriod, type UsageProvider, type UsageReport, type UsageTank, type UsageTaskRow } from '@nota-bene/shared';
 import { useAppDispatch, useAppSelector, getLang, openView, useT, defineResource, routes, useResource, compact, compactParts, money, num, percent, type TabView, send } from '@/sdk';
 import { DropdownMenuItem, ICONS, MENU_ROW, ProfileMark, Svg, ViewPane } from '@/sdk/ui';
 
@@ -335,13 +335,15 @@ function Report({ r, ...spent }: { r: UsageReport } & SpentProps) {
 }
 
 const live = (r: UsageReport): boolean => r.total.calls > 0 || r.importing;
+/** The usage a window's agent opens on: omp has none of its own here. */
+const USAGE_OF: Record<AgentProvider, UsageProvider> = { claude: 'claude', codex: 'codex', omp: 'claude' };
 
 /** The Usage tab: exact token accounting from the transcripts of every project (the design note is in docs/superpowers/specs). */
 export function UsageView({ active }: { active: boolean }) {
   const t = useT();
   const windowProvider = useAppSelector((s) => s.controls.capabilities?.provider);
   const [choice, setChoice] = useState<UsageProvider | null>(null);
-  const provider: UsageProvider = choice ?? (windowProvider === 'codex' ? 'codex' : 'claude');
+  const provider: UsageProvider = choice ?? USAGE_OF[windowProvider ?? 'claude'];
   const [period, setPeriod] = useState<UsagePeriod>('trip');
   // issue 776: usage is per signed-in account; none chosen is the window's profile
   const [profileChoice, setProfileChoice] = useState<string | null>(null);

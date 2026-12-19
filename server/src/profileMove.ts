@@ -292,11 +292,14 @@ export function sessionsOf(root: string, id: ProfileId, o: Where = {}): { claude
 }
 
 /**
- * A removed project (a profile deleted with its projects): Nota Bene's records of its sessions go to the trash, the lists
- * forget them (sessionData.ts), and the folder leaves Recent. The recordings are content-addressed attachments every
- * session shares: Clean trashes them once no comment refers to them. Answers what could not go.
+ * A removed project (a profile deleted with its projects): Nota Bene's records of its sessions under profile `id` go to the
+ * trash, the lists forget them (sessionData.ts), and the folder leaves Recent. A session also under one of `others` (a
+ * `/nb fork` copies it, its id with it) lives on there with its records. The recordings are content-addressed attachments
+ * every session shares: Clean trashes them once no comment refers to them. Answers what could not go.
  */
-export function forgetProject(root: string, sessions: { claude: string[]; codex: string[] }, base: string = stateBaseDir(), now = Date.now()): string[] {
+export function forgetProject(root: string, id: ProfileId, others: readonly ProfileId[], o: Where = {}, base: string = stateBaseDir(), now = Date.now()): string[] {
+  const { claude, codex } = sessionsOf(root, id, o);
+  const sessions = { claude: claude.filter((s) => !sessionProfile(root, s, others, o)), codex };
   const errors: string[] = [];
   for (const provider of ['claude', 'codex'] as const) {
     const dir = providerStateDir(base, provider);

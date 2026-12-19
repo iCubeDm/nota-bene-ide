@@ -1,4 +1,4 @@
-import { UI_SCALES, type UiScale } from '@nota-bene/shared';
+import { UI_SCALES, type AgentProvider, type UiScale } from '@nota-bene/shared';
 import { defineResource, routes, useResource, useSettings, storage, systemPrefs, byteSize, percent, getLang, chooseLang, LANGS, useT, type Lang, shortWinHome, selectCapabilitiesKnown, useAppSelector, theme, THEME_GROUPS, THEME_NAMES, useTheme, uiScale, useUiScale, playCue, type Sounds, type SettingsSection } from '@/sdk';
 import { Button, SettingsFail, SettingsRow as Row } from '@/sdk/ui';
 
@@ -155,6 +155,8 @@ function Themes() {
   );
 }
 
+const NO_LOGS = { claude: 'aboutNoLogs', codex: 'aboutNoLogsCodex', omp: 'aboutNoLogsOmp' } as const satisfies Record<AgentProvider, string>;
+
 function AboutSection({ active }: { active: boolean }) {
   const t = useT();
   const capabilities = useAppSelector(selectCapabilitiesKnown);
@@ -167,7 +169,7 @@ function AboutSection({ active }: { active: boolean }) {
         <>
           <Row label={t('aboutVersion')}><span className="font-mono text-xs">{d.version}</span></Row>
           <Row label={t('aboutState')}><span className="font-mono text-xs">{short(d.stateDir)}</span></Row>
-          <Row label={t('aboutLogs')}>{d.logs.length ? <span className="font-mono text-xs">{d.logs.map(short).join(', ')}</span> : <span className="text-xs text-muted-foreground">{t(capabilities?.provider === 'codex' ? 'aboutNoLogsCodex' : capabilities?.provider === 'omp' ? 'aboutNoLogsOmp' : 'aboutNoLogs')}</span>}</Row>
+          <Row label={t('aboutLogs')}>{d.logs.length ? <span className="font-mono text-xs">{d.logs.map(short).join(', ')}</span> : <span className="text-xs text-muted-foreground">{t(NO_LOGS[capabilities?.provider ?? 'claude'])}</span>}</Row>
           <Row label={t('aboutNode')}><span className="font-mono text-xs">{d.node} · pid {d.pid}</span></Row>
         </>
       )}
