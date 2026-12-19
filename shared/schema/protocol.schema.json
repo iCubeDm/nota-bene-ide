@@ -250,32 +250,6 @@
         },
         {
           "properties": {
-            "items": {
-              "items": {
-                "$ref": "#/definitions/Comment"
-              },
-              "type": "array"
-            },
-            "sessionId": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "type": {
-              "const": "comments",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "sessionId",
-            "items"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
             "opId": {
               "type": "string"
             },
@@ -1800,18 +1774,6 @@
       "anyOf": [
         {
           "properties": {
-            "kind": {
-              "const": "occupied",
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
             "capabilities": {
               "$ref": "#/definitions/Capabilities"
             },
@@ -1843,7 +1805,8 @@
           },
           "required": [
             "kind",
-            "protocol"
+            "protocol",
+            "capabilities"
           ],
           "type": "object"
         },
@@ -4195,6 +4158,7 @@
     "DRAFT_MAX": 262144,
     "FINISHED_CAP": 20,
     "MARK_MAX_BYTES": 26214400,
+    "MIN_SERVER_PROTOCOL": 45,
     "PAGE_LIST_MAX": 12,
     "PAGE_SELECTOR_MAX": 2000,
     "PAGE_TEXT_MAX": 300,
@@ -4209,41 +4173,8 @@
     "VOICE_MAX_MS": 602000
   },
   "x-features": {
-    "accessKeys": 21,
-    "activity": 1,
-    "agentEvents": 5,
-    "attachmentAnchors": 17,
-    "camera": 9,
-    "commands": 10,
-    "commentOps": 19,
-    "compactOrder": 27,
-    "cutAnchors": 23,
-    "draft": 40,
-    "fireLabel": 3,
-    "heldSends": 27,
-    "imagesAlone": 26,
     "looking": 41,
-    "mediaAnchors": 4,
-    "modeAck": 2,
-    "models": 6,
-    "pageAnchors": 13,
-    "pageMedia": 43,
-    "pageSnapshot": 44,
-    "polygons": 24,
-    "projectIcon": 15,
-    "providerModes": 12,
-    "remote": 20,
-    "remoteHosts": 28,
-    "remoteProjects": 29,
-    "restartPending": 22,
-    "shellRun": 11,
-    "signIn": 45,
-    "subagentAnchors": 7,
-    "taskControl": 8,
-    "voice": 14,
-    "voiceComments": 16,
-    "voiceDetect": 18,
-    "wholePicture": 25
+    "pageMedia": 43
   },
   "x-protocol": 46
 }

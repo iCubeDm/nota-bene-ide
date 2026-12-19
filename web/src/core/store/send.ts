@@ -20,8 +20,8 @@ export const sendCount = (r: Registry, s: RootState): number => r.sendParts.redu
 export const sendWaiting = (r: Registry, s: RootState): boolean => r.sendParts.some((p) => p.waiting?.(s));
 
 /** After the wait: anything but 'sent' is told to the user, never silent. */
-const tell = (r: SendResult): void => {
-  if (r === 'offline') toast(t('offline'), '');
+const tell = (r: SendResult, s: RootState): void => {
+  if (r === 'offline') toast(t(s.controls.oldServer ? 'oldServer' : 'offline'), '');
   else if (r === 'switching') toast(t('switching'), '');
   else if (r === 'changed') toast(t('changedWhileSending'), '');
 };
@@ -89,7 +89,7 @@ export const send = (text = '', o: SendOptions = {}): AppThunk<SendResult> => (d
       clearTimeout(timer);
       d(sendBuilding(false));
       try {
-        tell(go());
+        tell(go(), getState());
       } catch (e) {
         release('changed'); // the parts are theirs again, nothing lost
         console.error('send after the composite failed', e);

@@ -2,9 +2,9 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { ClientMessage } from '@nota-bene/shared';
+import { CLAUDE_CAPABILITIES, MIN_SERVER_PROTOCOL, type ClientMessage, type ServerEvent } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
-import { setLang } from '@/core/i18n/index.ts';
+import { setLang, t } from '@/core/i18n/index.ts';
 import { makeStore, valueOf } from '@/core/testing';
 import { Composer } from './Composer.tsx';
 
@@ -52,6 +52,24 @@ it('Enter inside a code block does not send', async () => {
   await userEvent.keyboard('x{Enter}'); // keyboard, not type: type's click would move the caret out of the block
   expect(sent).toHaveLength(0);
   expect(valueOf(box)).toBe('```\nx\n\n```');
+});
+
+it('below the minimum protocol a send keeps its text and says the server is old, not offline', async () => {
+  const sent: ClientMessage[] = [];
+  let emit!: (e: ServerEvent) => void;
+  const store = makeStore({ url: 'ws://x', connect: ((_u: unknown, onEvent: (e: ServerEvent) => void, onState: (s: 'open') => void) => {
+    emit = onEvent;
+    onState('open');
+    return { send: (m: ClientMessage) => (sent.push(m), true), close() {} };
+  }) as never });
+  act(() => emit({ kind: 'hello', protocol: MIN_SERVER_PROTOCOL - 1, capabilities: CLAUDE_CAPABILITIES }));
+  render(<Provider store={store}><TooltipProvider><Composer /></TooltipProvider></Provider>);
+  const box = screen.getByRole('textbox');
+  await userEvent.type(box, 'hello{Enter}');
+  expect(sent).toEqual([]);
+  expect(valueOf(box)).toBe('hello');
+  expect(screen.getByText(t('oldServer'))).toBeInTheDocument();
+  expect(screen.queryByText(t('offline'))).toBeNull();
 });
 
 it('keeps text when send fails', async () => {

@@ -47,7 +47,7 @@ it('what the page asked for, never what it said', () => {
   a.client({ type: 'interrupt' }, 3);
   a.client({ type: 'shell-run', id: 's1', cmd: 'export TOKEN=hunter2' }, 3);
   a.client({ type: 'permission', id: 'p1', allow: true, response: { choice: 'my answer' } }, 3);
-  a.client({ type: 'comments', sessionId: 's', items: [] }, 3);
+  a.client({ type: 'comment-op', opId: 'o1', sessionId: 's', ops: [{ op: 'remove', id: 'c1' }] }, 3);
   a.client({ type: 'activity' }, 3);
   a.client({ type: 'draft', id: 'd1', sessionId: null, text: 'my secret draft' }, 3); // typing, never logged
   a.client({ type: 'looking', on: true }, 3); // presence, never logged
@@ -56,7 +56,7 @@ it('what the page asked for, never what it said', () => {
     { port: 4778, ev: 'client', conn: 3, type: 'interrupt' },
     { port: 4778, ev: 'client', conn: 3, type: 'shell-run', id: 's1', chars: 20 },
     { port: 4778, ev: 'client', conn: 3, type: 'permission', id: 'p1', allow: true },
-    { port: 4778, ev: 'client', conn: 3, type: 'comments', count: 0 },
+    { port: 4778, ev: 'client', conn: 3, type: 'comment-op', opId: 'o1', ops: 'remove' },
   ]);
   expect(raw()).not.toMatch(/secret|hunter2|my answer/);
 });

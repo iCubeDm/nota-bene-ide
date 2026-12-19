@@ -1,6 +1,6 @@
 import { createSelector, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { orderedTasks, type Task, type TaskStatus, type TasksState } from '@nota-bene/shared';
-import { serverEvent, type AppThunk, type RootState, selectFeature } from '@/sdk';
+import { serverEvent, type AppThunk, type RootState } from '@/sdk';
 
 export type { Task, TasksState } from '@nota-bene/shared';
 
@@ -123,12 +123,9 @@ export const selectForeground = (s: RootState, id: string): boolean => {
   return !selectResultedIds(s).has(x.call) && (!!x.parent || s.feed.busy);
 };
 
-/** The server understands the task controls (stop, to background, shell output). */
-export const selectTaskControls = (s: RootState): boolean => selectFeature(s, 'taskControl');
-
-export const stopTask = (id: string | string[]): AppThunk => (_d, getState, { connection }) => {
-  if (selectTaskControls(getState())) for (const one of typeof id === 'string' ? [id] : id) connection.send({ type: 'task-stop', id: one });
+export const stopTask = (id: string | string[]): AppThunk => (_d, _g, { connection }) => {
+  for (const one of typeof id === 'string' ? [id] : id) connection.send({ type: 'task-stop', id: one });
 };
-export const backgroundTask = (toolUseId: string): AppThunk => (_d, getState, { connection }) => {
-  if (selectTaskControls(getState())) connection.send({ type: 'task-background', toolUseId });
+export const backgroundTask = (toolUseId: string): AppThunk => (_d, _g, { connection }) => {
+  connection.send({ type: 'task-background', toolUseId });
 };

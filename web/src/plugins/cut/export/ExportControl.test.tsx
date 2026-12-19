@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { CLAUDE_CAPABILITIES } from '@nota-bene/shared';
+import { PROTOCOL, CLAUDE_CAPABILITIES } from '@nota-bene/shared';
 import { setLang } from '@/core/i18n/index.ts';
 import { makeStore } from '@/core/testing';
 import type { ExportJob } from '@nota-bene/shared/cut';
@@ -43,7 +43,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 function setup(capability: boolean | undefined = true) {
   const store = makeStore({ url: 'ws://x', connect: (() => ({ send: () => true, close() {} })) as never });
-  store.dispatch({ type: 'server/event', payload: { kind: 'hello', protocol: 21, capabilities: { ...CLAUDE_CAPABILITIES, ...(capability === undefined ? {} : { ffmpeg: capability }) } } });
+  store.dispatch({ type: 'server/event', payload: { kind: 'hello', protocol: PROTOCOL, capabilities: { ...CLAUDE_CAPABILITIES, ...(capability === undefined ? {} : { ffmpeg: capability }) } } });
   render(<Provider store={store}><ExportControl path={EDIT} pollMs={20} /></Provider>);
   return store;
 }

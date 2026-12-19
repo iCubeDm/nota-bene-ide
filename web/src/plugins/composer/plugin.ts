@@ -1,5 +1,5 @@
 import type { WithSlice } from '@reduxjs/toolkit';
-import { definePlugin, selectBuilding, selectFeature, selectImages, selectUploading, type Field, type RootState } from '@/sdk';
+import { definePlugin, selectBuilding, selectImages, selectUploading, type Field, type RootState } from '@/sdk';
 import { historyMiddleware, historySlice } from './history.ts';
 import { refusedMiddleware } from './refused.ts';
 import { draftListeners } from './draftSync.ts';
@@ -23,7 +23,7 @@ export interface ComposerService {
   field(): Field | null;
 }
 
-const unsynced = (s: RootState) => !selectFeature(s, 'draft') || s.composer.sync.dirty || s.composer.sync.pending !== null;
+const unsynced = (s: RootState) => s.composer.sync.dirty || s.composer.sync.pending !== null;
 
 export const composerPlugin = definePlugin({
   id: 'composer',

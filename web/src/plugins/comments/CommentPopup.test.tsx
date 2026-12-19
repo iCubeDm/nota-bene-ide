@@ -27,7 +27,7 @@ afterEach(() => {
   window.getSelection()?.removeAllRanges();
 });
 
-function setup(p: PendingComment = pending, onAdded?: () => void, protocol = 26) {
+function setup(p: PendingComment = pending, onAdded?: () => void) {
   const sent: ClientMessage[] = [];
   const store = makeStore({
     url: 'ws://x',
@@ -36,7 +36,6 @@ function setup(p: PendingComment = pending, onAdded?: () => void, protocol = 26)
       return { send: (m: ClientMessage) => (sent.push(m), true), close() {} };
     }) as never,
   });
-  store.dispatch({ type: 'server/event', payload: { kind: 'hello', protocol } }); // a server that knows every label
   const onClose = vi.fn();
   render(
     <Provider store={store}>
@@ -54,7 +53,6 @@ const box = () => screen.getByRole('textbox', { name: 'Comment…' });
 /** Like setup, with the popup's `hidden` prop driven by the test. */
 function setupHidable(p: PendingComment) {
   const store = makeStore({ url: 'ws://x', connect: (() => ({ send: () => true, close() {} })) as never });
-  store.dispatch({ type: 'server/event', payload: { kind: 'hello', protocol: 26 } }); // takes a drawing alone (issue 497)
   const ui = (hidden: boolean) => (
     <Provider store={store}>
       <TooltipProvider>
@@ -183,33 +181,6 @@ it('a pasted image is saved on the comment (images-only is enough)', async () =>
   const op = sent.find((m) => m.type === 'comment-op');
   expect(op).toMatchObject({ ops: [{ op: 'add', comment: { text: '', images: ['e'.repeat(64)] } }] });
   expect(parseClientMessage(JSON.stringify(op))).toStrictEqual(op);
-});
-
-it('issue 497: an older server would refuse images or a drawing alone, so Add wants words there', async () => {
-  URL.createObjectURL = vi.fn(() => 'blob:x');
-  URL.revokeObjectURL = vi.fn();
-  const first = setup(pending, undefined, 25);
-  const f = new File(['x'], 'a.png', { type: 'image/png' });
-  const ev = new Event('paste', { bubbles: true, cancelable: true });
-  Object.defineProperty(ev, 'clipboardData', { value: { files: [f], items: [] } });
-  act(() => void box().dispatchEvent(ev));
-  await waitFor(() => expect(document.querySelector('img[src^="/attach/"]:not([data-pending])')).toBeTruthy());
-  expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
-  fireEvent.keyDown(box(), { key: 'Enter', metaKey: true }); // the pasted image stays: the popup does not close
-  await act(async () => {});
-  expect(first.onClose).not.toHaveBeenCalled();
-  setValue(box(), 'see this');
-  expect(screen.getByRole('button', { name: 'Add' })).toBeEnabled();
-  cleanup();
-  const prepare = vi.fn(async () => ({ images: [FRAME, LAYER] }));
-  const { comments, onClose } = setup({ ...pending, anchor: mediaAnchor(), id: MID, discard, prepare }, undefined, 25);
-  expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
-  // Cmd+Enter neither saves the drawing's files nor closes the popup: nothing is left behind or lost
-  fireEvent.keyDown(box(), { key: 'Enter', metaKey: true });
-  await act(async () => {});
-  expect(prepare).not.toHaveBeenCalled();
-  expect(onClose).not.toHaveBeenCalled();
-  expect(comments()).toEqual([]);
 });
 
 it('while switching: Add and the quick labels are disabled with the switching tooltip, Cmd+Enter adds nothing', () => {

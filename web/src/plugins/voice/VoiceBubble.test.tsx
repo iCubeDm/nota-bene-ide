@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { ClientMessage, ServerEvent } from '@nota-bene/shared';
+import { CLAUDE_CAPABILITIES, PROTOCOL, type ClientMessage, type ServerEvent } from '@nota-bene/shared';
 import { Feed } from '@/plugins/feed/Feed.tsx';
 import { setLang } from '@/core/i18n/index.ts';
 import { serverEvent } from '@/core/store/store.ts';
@@ -39,7 +39,7 @@ const voice = (id: string, ms = 12_000) => ({ id, ms, wave: Array.from({ length:
 function setup(hello: object = {}) {
   const sent: ClientMessage[] = [];
   const store = makeStore({ url: 'ws://x', connect: ((_u: unknown, _e: unknown, onState: (s: 'open') => void) => (onState('open'), { send: (m: ClientMessage) => (sent.push(m), true), close() {} })) as never });
-  store.dispatch(serverEvent({ kind: 'hello', protocol: 18, ...hello } as never));
+  store.dispatch(serverEvent({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES, ...hello }));
   render(<Provider store={store}><Feed /></Provider>);
   const ev = (e: ServerEvent) => act(() => void store.dispatch(serverEvent(e)));
   return { sent, store, ev };

@@ -77,9 +77,9 @@ it('issue 691: the asking server answers for its own agents itself; only the oth
     info: (): ProbedInfo => ({ root: a, extra: [{ root: a, agent: 'codex-aaaaaa', provider: 'codex', busy: true, session: 's1' }] }),
     agent: () => null, open: async () => { throw new Error('unused'); },
   };
-  const list = await listProjects({ port: pa, self }, async (port) => { probed.push(port); return { root: b, agent: 'claude-bbbbbb' }; });
+  const list = await listProjects({ port: pa, self }, async (port) => { probed.push(port); return { root: b, extra: [{ root: b, agent: 'claude-bbbbbb', provider: 'claude' }] }; });
   expect(probed).toEqual([pb]);
-  expect(list.running.map((r) => [r.port, r.agent, r.state])).toEqual(expect.arrayContaining([[pa, 'codex-aaaaaa', 'working'], [pb, undefined, 'idle']]));
+  expect(list.running.map((r) => [r.port, r.agent, r.state])).toEqual(expect.arrayContaining([[pa, 'codex-aaaaaa', 'working'], [pb, 'claude-bbbbbb', 'idle']]));
   expect(list.running).toHaveLength(2);
 });
 
@@ -134,7 +134,7 @@ it('issue 776: listProjects rows carry the profile: from the window\'s /info, el
   const pa = await windowOf('claude', a);
   const pb = await windowOf('claude', b);
   const { tag } = inWork(a);
-  const list = await listProjects({ port: pa }, async (port) => ({ root: port === pa ? a : b, agent: 'claude-aaaaaa', ...(port === pa ? { profile: tag } : {}) }));
+  const list = await listProjects({ port: pa }, async (port) => ({ root: port === pa ? a : b, extra: [{ root: port === pa ? a : b, agent: 'claude-aaaaaa', provider: 'claude', ...(port === pa ? { profile: tag } : {}) }] }));
   const by = Object.fromEntries(list.running.map((r) => [r.port, r.profile]));
   expect(by[pa]).toEqual(tag);
   expect(by[pb]).toEqual({ id: 'main', name: 'Personal', colour: '#4f7cff', icon: null }); // an older window's /info has none

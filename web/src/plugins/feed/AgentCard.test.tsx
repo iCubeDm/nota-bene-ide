@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Comment, ServerEvent } from '@nota-bene/shared';
+import { PROTOCOL, CLAUDE_CAPABILITIES, type Comment, type ServerEvent } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { HighlightLayer } from '@/plugins/comments/HighlightLayer.tsx';
 import { useCommentSource } from '@/plugins/comments/card/useCommentSource.ts';
@@ -38,7 +38,7 @@ afterEach(() => {
 function setup(events: ServerEvent[]) {
   const store = makeStore({ url: 'ws://x', connect: ((_u: unknown, _e: unknown, onState: (s: 'open') => void) => (onState('open'), { send: () => true, close() {} })) as never });
   act(() => {
-    store.dispatch(serverEvent({ kind: 'hello', protocol: 7 }));
+    store.dispatch(serverEvent({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }));
     store.dispatch(serverEvent({ kind: 'session', id: 'S-1', root: '/r', title: null, model: null }));
     for (const e of events) store.dispatch(serverEvent(e));
   });
