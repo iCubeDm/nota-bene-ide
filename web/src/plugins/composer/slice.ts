@@ -6,8 +6,8 @@ export type ShellDraft = { id: string; draft: string };
 
 export type { ImageEntry };
 
-/** What the last send took out of the composer; kept until the server's `user` echo, so a `send-refused` can put it back. */
-export type SentDraft = { id: string; text: string; images: ImageEntry[] };
+/** The text of the last send, until the server answers it: its echo records it in the prompt history, and an update waits for it. */
+export type SentDraft = { id: string; text: string };
 
 /**
  * The draft's sync with the server (issue 174, `draftSync.ts`). `scope`: the session of the last `draft` event taken
@@ -35,7 +35,7 @@ export const composerSlice = createSlice({
   extraReducers: (b) =>
     b.addCase(serverEvent, (s, a) => {
       const ev = a.payload;
-      // the echo (or the refusal, handled by refusedMiddleware before this runs), or a new history: nothing left to restore
+      // the echo, a refusal or a new history: the server has answered (a `! cmd`'s refusal is read by refusedMiddleware before this runs)
       // `send-held` (protocol 27): taken, it waits behind a pending restart or compaction
       if (((ev.kind === 'user' || ev.kind === 'send-held') && ev.id === s.unconfirmed?.id) || ev.kind === 'send-refused' || ev.kind === 'replay') s.unconfirmed = null;
       if ((ev.kind === 'shell-start' && ev.id === s.shellUnconfirmed?.id) || ev.kind === 'shell-refused' || ev.kind === 'replay') s.shellUnconfirmed = null;

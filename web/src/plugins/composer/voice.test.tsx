@@ -80,7 +80,7 @@ it('a click starts a locked recording; Send uploads the WAV and sends only the v
   await waitFor(() => expect(voiceSends(sent)).toHaveLength(1));
   expect(uploads[0]).toMatchObject({ url: '/voice', init: { method: 'POST' } });
   expect(new Headers(uploads[0]!.init.headers).get('content-type')).toBe('audio/wav');
-  expect(sent[0]).toEqual({ type: 'send', id: expect.any(String), text: '', voice: VOICE, lang: 'en' });
+  expect(sent[0]).toEqual({ type: 'send', id: expect.any(String), text: '', voice: VOICE, lang: 'en', force: false });
   // the draft stays
   expect(valueOf(screen.getByRole('textbox'))).toBe('half a thought');
   expect(fakes[0]!.recorder.stop).toHaveBeenCalled();
@@ -276,13 +276,13 @@ const busyNow = (store: ReturnType<typeof setup>['store']) => act(() => void sto
 const lock = async () => { fireEvent.click(micBtn()); await screen.findByTestId('record-bar'); };
 const FORCED = { type: 'send', id: expect.any(String), text: '', voice: VOICE, lang: 'en', force: true };
 
-it('busy: Send queues the voice message (no force on the wire)', async () => {
+it('busy: Send queues the voice message (not forced)', async () => {
   const { sent, store } = setup();
   busyNow(store);
   await lock();
   fireEvent.click(await screen.findByRole('button', { name: /Send the voice message/ }));
   await waitFor(() => expect(voiceSends(sent)).toHaveLength(1));
-  expect(sent[0]).toEqual({ type: 'send', id: expect.any(String), text: '', voice: VOICE, lang: 'en' });
+  expect(sent[0]).toEqual({ type: 'send', id: expect.any(String), text: '', voice: VOICE, lang: 'en', force: false });
 });
 
 it('busy: Enter queues it, Ctrl+Enter only asks and the second one forces', async () => {
@@ -345,7 +345,7 @@ it('busy: plain Alt+R sends it queued', async () => {
   await lock();
   fireEvent.keyDown(document.body, { code: 'KeyR', key: 'r', altKey: true });
   await waitFor(() => expect(voiceSends(sent)).toHaveLength(1));
-  expect(sent[0]).not.toHaveProperty('force');
+  expect(sent[0]).toHaveProperty('force', false);
   off();
 });
 
@@ -354,7 +354,7 @@ it('idle: Ctrl+Enter has nothing to interrupt, it is a plain send', async () => 
   await lock();
   fireEvent.keyDown(document.body, { key: 'Enter', ctrlKey: true });
   await waitFor(() => expect(voiceSends(sent)).toHaveLength(1));
-  expect(sent[0]).not.toHaveProperty('force');
+  expect(sent[0]).toHaveProperty('force', false);
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
