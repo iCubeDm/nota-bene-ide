@@ -1,7 +1,7 @@
 import { defineResource, routes, type AppDispatch, dictationLangSet, dictationSet, send } from '@/sdk';
 
 /** `GET /dictation`: the optional Whisper install that transcribes voice messages and the phone's microphone */
-export type Dictation = { on: boolean; phase: 'none' | 'installing' | 'ready' | 'failed'; downloadMb: number; diskMb: number; dir: string; model: string; /** protocol 18: `auto` or an ISO 639 code */ dictationLang?: string };
+export type Dictation = { on: boolean; phase: 'none' | 'installing' | 'ready' | 'failed'; downloadMb: number; diskMb: number; dir: string; model: string; /** `auto` or an ISO 639 code */ dictationLang?: string };
 
 export const dictationResource = defineResource<void, Dictation>({ key: () => '', route: () => routes.dictation() });
 
