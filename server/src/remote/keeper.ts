@@ -316,13 +316,13 @@ export class RemoteKeeper extends EventEmitter {
     try {
       await c.start();
     } catch (e) {
-      void c.stop();
+      c.stop().catch((x: Error) => this.#warn(x.message));
       this.#startError = (e as Error).message;
       this.#backOff();
       return;
     }
     // the routes reach it only once it started; a server that stopped or lost the lock meanwhile runs none
-    if (this.#stopped || !this.#held) return void c.stop();
+    if (this.#stopped || !this.#held) return void c.stop().catch((e: Error) => this.#warn(e.message));
     this.#connector = c;
     this.#relay = relay;
     this.#failures = 0;
