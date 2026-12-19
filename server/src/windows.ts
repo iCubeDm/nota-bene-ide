@@ -6,6 +6,7 @@
 // without unregistering, and its port reused by another app.
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { AGENT_ID, isSessionId } from '@nota-bene/shared';
 import type { AgentProvider } from './agent/provider.ts';
@@ -161,10 +162,13 @@ export async function probeInfo(port: number, timeoutMs = 500): Promise<{ root: 
  */
 const restarting = (w: WindowEntry): boolean => !pidAlive(w.pid) && w.launcherPid !== undefined && pidAlive(w.launcherPid);
 
-/** The entries of windows in a restart gap (see `restarting`). */
+/** Written before this boot: its launcher is gone, whatever process has that pid now. */
+const beforeBoot = (w: WindowEntry): boolean => w.startedAt < Date.now() - os.uptime() * 1000;
+
+/** The entries of windows in a restart gap (see `restarting`): what a launch waits for, so never one left from before the boot. */
 export function restartingWindows(): { port: number; root: string; building: boolean }[] {
   return Object.entries(readWindows())
-    .filter(([, w]) => restarting(w))
+    .filter(([, w]) => restarting(w) && !beforeBoot(w))
     .map(([key, w]) => ({ port: Number(key), root: w.root, building: w.building === true }))
     .sort((a, b) => a.port - b.port);
 }

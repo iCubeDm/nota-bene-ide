@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Two refused messages both come back.** When the server refused two messages sent before it answered either (mid-switch), neither came back: the first now returns to the empty field with its images, the second in its notice.
+- **A launch during a restart opens in the running Nota Bene.** `nota-bene`, `/nb` or the app icon used while the server was restarting (**Restart server**, an update, a crash) started a second Nota Bene on another port, sometimes with a second agent on a folder that was already open. The launch now waits for the server to come back and opens there. A Nota Bene that still ends up beside another one no longer hands its folder over by itself: stop it with ⏻.
 - **Phone: a mark on an attached image has its place.** In Comments, a comment made on the computer on an image attached to the message was named "chat" and had no quote; it is now named as on the computer (`image 2 · 1200×800`) with the number of its shapes. Editing it on the phone no longer offers its marked picture for removal as if it were a pasted one.
 - **Phone: Continue after a cut turn.** When the server stopped during a turn, the phone now says so under the resumed line and offers **Continue**, as the desktop does.
 - **Phone: a Claude chat shows its C.** The chat header showed "?" for a Claude window instead of its letter. The computer needs this release.
