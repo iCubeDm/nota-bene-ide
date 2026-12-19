@@ -5,9 +5,9 @@ import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { EventHub } from '../hub.ts';
-import { ProfileStore } from '../profiles.ts';
+import { ProfileStore, profileDirs } from '../profiles.ts';
 import type { UsageRecord } from './parse.ts';
-import { hitRecorder, limitRecorder, usageRoutes, type UsageService } from './routes.ts';
+import { forgetUsage, hitRecorder, limitRecorder, usageRoutes, type UsageService } from './routes.ts';
 import type { UsageStore } from './store.ts';
 
 let server: http.Server | undefined;
@@ -134,6 +134,25 @@ describe('/usage of several agents', () => {
     await vi.waitFor(async () => expect(await report('a')).toMatchObject({ importing: false, total: { calls: 1 } }), { timeout: 5000 });
     transcript('two'); // counted by the next import, which is not due yet
     expect(await report('b')).toMatchObject({ importing: false, total: { calls: 1 } });
+  });
+
+  it("a deleted profile's service goes with what it holds: one asked for after starts afresh", async () => {
+    const home = fs.mkdtempSync(path.join(tmp, 'home-'));
+    vi.stubEnv('NOTA_BENE_HOME', home);
+    const profiles = new ProfileStore(home);
+    const w = profiles.create({ name: 'Work', colour: '#336699' });
+    const transcript = (id: string) => {
+      const f = path.join(profileDirs(w.id, home)!.claude, 'projects', 'p', `${id}.jsonl`);
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, `${JSON.stringify({ type: 'assistant', timestamp: '2026-10-01T10:00:00.000Z', cwd: '/work/app', message: { id, model: 'opus', usage: { input_tokens: 1, output_tokens: 5 } } })}\n`);
+    };
+    const base = await listen({ '/usage': usageRoutes({ hub: new EventHub(), profiles, root: () => '/work/app' })['/usage']! });
+    const report = async () => (await (await fetch(`${base}/usage?provider=claude&period=all&profile=${w.id}`)).json()) as { importing: boolean; total: { calls: number } };
+    transcript('one');
+    await vi.waitFor(async () => expect(await report()).toMatchObject({ importing: false, total: { calls: 1 } }), { timeout: 5000 });
+    transcript('two');
+    forgetUsage(w.id);
+    await vi.waitFor(async () => expect(await report()).toMatchObject({ importing: false, total: { calls: 2 } }), { timeout: 5000 });
   });
 });
 

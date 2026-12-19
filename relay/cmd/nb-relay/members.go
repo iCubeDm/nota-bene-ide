@@ -13,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sync"
 	"time"
 
 	"github.com/iCubeDm/nota-bene-ide/relay/hub"
@@ -111,52 +110,21 @@ func saveMembers(path string, ms []member) error {
 	return os.Rename(tmp.Name(), path)
 }
 
-// memberList is the relay's current view of the file, behind the Admit hook.
-type memberList struct {
-	mu    sync.Mutex
-	hosts map[[32]byte]int
-}
-
-func newMemberList(ms []member) *memberList {
-	l := &memberList{}
-	l.set(ms)
-	return l
-}
-
-// set replaces the list and returns the previous and the new one.
-func (l *memberList) set(ms []member) (prev, next map[[32]byte]int) {
-	next = make(map[[32]byte]int, len(ms))
+// memberTable is the hub's view of the members: each key and its host limit.
+// It is never nil, so an empty file admits no host.
+func memberTable(ms []member) map[[32]byte]int {
+	t := make(map[[32]byte]int, len(ms))
 	for _, m := range ms {
 		k, _ := decodeMemberKey(m.Key) // checked by loadMembers
-		next[k] = m.Hosts
+		t[k] = m.Hosts
 	}
-	l.mu.Lock()
-	prev = l.hosts
-	l.hosts = next
-	l.mu.Unlock()
-	return prev, next
-}
-
-func (l *memberList) admit(_ context.Context, _ string, key *[32]byte) (int, bool) {
-	if key == nil {
-		return 0, false
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	n, ok := l.hosts[*key]
-	return n, ok
-}
-
-// enforcer is what the watcher asks of the hub.
-type enforcer interface {
-	Revoke(member [32]byte)
-	Limit(member [32]byte, hosts int)
+	return t
 }
 
 // watchMembers re-reads the file whenever its modification time or size
-// changes and applies removals and lowered limits to connected hosts. A file
-// that does not load is logged and the previous list kept.
-func watchMembers(ctx context.Context, path string, l *memberList, h enforcer, every time.Duration, log *slog.Logger) {
+// changes and applies it. A file that does not load is logged and the previous
+// list kept.
+func watchMembers(ctx context.Context, path string, apply func(map[[32]byte]int), every time.Duration, log *slog.Logger) {
 	// every save renames a new file in, so the file's identity changes even when its time and size do not
 	stamp := func() os.FileInfo {
 		fi, _ := os.Stat(path)
@@ -184,14 +152,7 @@ func watchMembers(ctx context.Context, path string, l *memberList, h enforcer, e
 			log.Error("members file not reloaded, the previous list is kept", "err", err)
 			continue
 		}
-		prev, now := l.set(ms)
-		for k, n := range prev {
-			if m, ok := now[k]; !ok {
-				h.Revoke(k)
-			} else if m < n {
-				h.Limit(k, m)
-			}
-		}
+		apply(memberTable(ms))
 		log.Info("members reloaded", "members", len(ms))
 	}
 }

@@ -88,10 +88,10 @@ export class PromptStore {
     }
   }
 
-  /** A deleted session: its prompts go (none is fine). */
+  /** A deleted session: its cached list and report-once mark go (its file is sessionData.ts's). */
   forget(sessionId: string): void {
-    fs.rmSync(fileFor(this.dir, sessionId), { force: true });
     this.cache.delete(sessionId);
+    this.reported.delete(sessionId);
   }
 
   /** The in-memory ones of a session that never got an id: another session must not adopt them. */
