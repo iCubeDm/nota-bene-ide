@@ -94,6 +94,12 @@ describe('CutExporter', () => {
     delete process.env.NB_TEST_SECRET;
   });
 
+  it('exports an edit whose ending is upper-case, as the editor opens it', async () => {
+    const e = make();
+    expect(await e.start(edit('Trip.NBCUT.JSON'), 'mp4')).toMatchObject({ output: 'exports/Trip.mp4' });
+    await until(() => e.job('Trip.NBCUT.JSON')?.phase === 'done');
+  });
+
   it('progress is out_time over the edit length while it runs', async () => {
     media('a.mp4', 'HANG');
     const e = make();

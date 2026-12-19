@@ -3,7 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { CUT_EXT, isPhotoSrc, validateCut, type Cut, type CutIssue } from '@nota-bene/shared/cut';
+import { CUT_EXT, isCutPath, isPhotoSrc, validateCut, type Cut, type CutIssue } from '@nota-bene/shared/cut';
 import { resolveInRoot } from '../files.ts';
 import { HIDDEN, renameRetry } from '../platform.ts';
 import { cutEnd, exportArgs, tooLongToReverse, type ExportMode, type Sources } from './args.ts';
@@ -210,7 +210,7 @@ export class CutExporter {
     const root = this.o.root();
     const abs = resolveInRoot(root, edit);
     if (!abs) throw new CutExportError(403, 'outside-project', edit);
-    if (!abs.endsWith(CUT_EXT)) throw new CutExportError(400, 'not-an-edit', edit);
+    if (!isCutPath(abs)) throw new CutExportError(400, 'not-an-edit', edit);
     if (this.jobs.get(abs)?.job.phase === 'running') throw new CutExportError(409, 'running');
     const name = path.basename(abs).slice(0, -CUT_EXT.length);
     const output = `${EXPORTS}/${name}.${mode}`;
