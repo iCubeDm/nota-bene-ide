@@ -125,7 +125,6 @@ const WENT = 'the Whisper host closed the connection';
 
 /** One connection to the host, after `hello`. */
 class HostConn {
-  /** The host's pid, from `hello`. */
   pid = 0;
   /** True from the moment this side closes it, or the host's end is seen closed. */
   closed = false;
@@ -455,12 +454,9 @@ export class HostClient {
   }
 
   /**
-   * `shutdown`, and a host that kept our connection open after `waitMs` gets SIGTERM: Remove must not leave a host that serves a
-   * model nobody can ask for. Only such a host is signalled, and the pid is the one it answered `hello` with on that very
-   * connection, so it is the live peer and no process that has the pid by now (never this process, either, or a group). When the
-   * connection ended but the socket name still answers, it is another host's (this one's was a host of the same install that went
-   * and a new one took the name): that one is asked once, on a connection of its own, by the same rule. Null when no host was running.
-   * `signalled` says SIGTERM went out; `next` is that second host.
+   * `shutdown`, then SIGTERM only for a host that kept our connection past `waitMs` (Remove must not leave a model nobody can
+   * ask for): its pid is the one it said in `hello` on that live connection, so never a process that has the pid by now. A
+   * second host that took the socket name meanwhile is asked once the same way (`next`). Null when no host was running.
    */
   async stopHost(reason = 'removed', waitMs = 5000): Promise<StopResult | null> {
     const first = await this.stopOne(reason, waitMs);

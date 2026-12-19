@@ -22,7 +22,6 @@ export { JOB_DEADLINE_FACTOR, JOB_DEADLINE_MIN_MS, jobDeadlineMs, LOAD_DEADLINE_
 export const WHISPER_IDLE_MS = 10 * 60_000;
 /** Jobs one window may have waiting (the running one not counted) before the next is answered `busy`. */
 export const MAX_QUEUED_PER_CLIENT = 16;
-/** Jobs waiting across all windows. */
 export const MAX_QUEUED_TOTAL = 64;
 /** PCM waiting across all windows (the running job's not counted): a job that would exceed it is answered `busy`. */
 export const MAX_QUEUED_BYTES = 64 * 1024 * 1024;
@@ -81,12 +80,11 @@ const answering = (socketPath: string): Promise<boolean> => new Promise((resolve
 });
 
 /**
- * Makes `server` listen on `socketPath`, or returns null when a live host answers there. It binds under a name of its own and
- * moves that into place only when nothing answers (rename replaces a stale socket file atomically), so a socket is never
- * reachable before it listens and a host never unlinks another's. Two hosts that race over a stale file both publish and the
- * last wins: the other is an orphan nobody can reach (it holds no model until a job comes, and idles out). `ino` names ours.
- * A Windows pipe has no file: the first server to listen holds the name until it and its connections close (its process
- * gone, the name goes too), so EADDRINUSE with somebody answering is a live host; with nobody, one that is stopping. No `ino`.
+ * Makes `server` listen on `socketPath`, or returns null when a live host answers there. A temp name is renamed into place
+ * only when nothing answers (atomically over a stale file): never reachable before it listens, never unlinking another
+ * host's. Of two hosts racing over a stale file the last wins; the other is unreachable and idles out. `ino` names ours.
+ * A Windows pipe has no file: the first listener holds the name until it and its connections close, so EADDRINUSE with
+ * somebody answering is a live host, with nobody one that is stopping. No `ino`.
  */
 async function publish(server: net.Server, socketPath: string): Promise<{ ino?: number } | null> {
   if (isPipePath(socketPath)) {

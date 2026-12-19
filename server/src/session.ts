@@ -53,10 +53,7 @@ export function trackedCommand(text: string, list: readonly SlashCommand[]): 'co
 }
 
 /**
- * The façade: it wires the parts under ./session/ and owns the pump, the switch procedure and the command
- * hand-over. Phase: live/switching/closed. TurnLedger: every send, the turn facts. PermissionBroker: the open asks.
- * TitleTracker: the title. AgentSlot: agent, loop, generation. SessionIdentity: id, root, model, fork, `session`.
- * ModeKeeper: the mode. ModelKeeper: the model and effort. SendQueue: the user's sends in order.
+ * Wires the parts in ./session/; owns the pump, the switch and the command hand-over.
  * The one cycle, titles ⇄ who: TitleTracker.onChange → who.announce() (an emit), and who's `title` option reads
  * titles.title (read-only); neither calls back into the other's state changes.
  */
@@ -373,7 +370,7 @@ export async function createSessionManager(o: SessionOptions): Promise<SessionMa
     }
   }
 
-  /** the backend's warning (see AgentBackend.warning), once per server, when someone is there to read it */
+  /** the backend's warning (see AgentBackend.warning), once per agent, at its first send: someone is there to read it */
   let warned = false;
   function warnOnce(): void {
     if (warned) return;

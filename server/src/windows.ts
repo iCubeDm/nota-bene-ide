@@ -17,7 +17,6 @@ import { serverStateDir } from './state.ts';
 
 export type ServerEntry = {
   root: string;
-  /** the server process */
   pid: number;
   /** the supervising launcher (survives the server's relaunches) */
   launcherPid?: number;

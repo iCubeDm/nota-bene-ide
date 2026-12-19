@@ -1,5 +1,4 @@
-// One agent of a server: a provider's session line in a folder, with its stores, routes, socket and one-tab rule,
-// under `/a/<id>/`. The server (server.ts) starts it and gives it what its agents share.
+// One agent of a server: a provider's session line in a folder, with its stores, routes and sockets, under `/a/<id>/`. The server (server.ts) starts it and gives it what its agents share.
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import path from 'node:path';
@@ -90,7 +89,6 @@ export type Shared = {
   control: string;
   port: () => number;
   projectIcons: ProjectIconStore;
-  /** the profiles' pictures */
   profileIcons: ProjectIconStore;
   /** Settings → Profiles' routes for a page's hub, built once: one queue of moves and deletes for every page */
   profileRoutes: (hub: EventHub) => Record<string, http.RequestListener>;
@@ -127,7 +125,6 @@ export type Agent = {
   root(): string;
   /** its session's id (none before the first turn) */
   session(): string | null;
-  /** its /info */
   info(): ProbedInfo;
   /** its GET /sessions */
   sessions(): Promise<{ current: string | null; sessions: unknown[] }>;
@@ -174,7 +171,7 @@ type Part = {
   dispose?: () => unknown;
 };
 
-/** An agent of the server `s`: its session, stores, routes, socket and one-tab rule. */
+/** An agent of the server `s`: its session, stores, routes and sockets. */
 export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
   const { o, audit, authorize, allowedHosts, allowedOrigins, projectIcons, profileIcons, supervised, codeChanged, repoDir, newer, win, restart, requestRestart, exitWith } = s;
   const agent = a.agent;
@@ -195,7 +192,6 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
   try {
     const attachments = new AttachmentStore({ dir: path.join(agent.stateDir, 'attachments') });
     const archive = new HistoryArchive({ dir: path.join(agent.stateDir, 'history'), report: (e) => reportError(hub, 'archive', e) });
-    // the mark of a turn the server is in the middle of, so the start after a cut one can say so
     // the agent's login is gone (its `signed-out`) until a sign-in from any client ends; every socket hears it
     let signIn = false;
     const setSignIn = (needed: boolean) => {
@@ -203,6 +199,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       signIn = needed;
       hub.emit({ kind: 'sign-in', needed }, { store: false });
     };
+    // a turn an exit cuts stays marked, so the next start can say so
     const turnMarks = new TurnMarks({
       dir: path.join(agent.stateDir, 'turns-open'),
       // a turn to mark: the agent at work (`working` below), but not in a switch alone (its ↻ ends its own turn)

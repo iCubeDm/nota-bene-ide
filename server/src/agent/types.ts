@@ -96,7 +96,8 @@ export interface AgentBackend<M = Mode, E = EffortLevel> {
   /** Deletes a stored session for good (with `capabilities.deleteSession`). Rejects with SessionNotFoundError when there is no such session. */
   deleteSession?(id: string): Promise<void>;
   /**
-   * The replay of a stored session: `user` events and `agent` events (message, tool-call, tool-update), ts 0.
+   * The replay of a stored session: `user` events and `agent` events (message, tool-call, tool-update); `ts` the record's
+   * time, 0 when unknown.
    * `attachments` receives the images found in the transcript; the events carry ImageRefs only.
    */
   history(sessionId: string, cwd: string, attachments: AttachmentStore, onError?: (e: unknown) => void): Promise<ServerEvent[]>;

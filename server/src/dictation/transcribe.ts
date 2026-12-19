@@ -31,9 +31,8 @@ export function resetTranscriber(): void {
 }
 
 /**
- * `lang` is the language to transcribe in, or, with `detect`, the hint: the language detected from the first 30 s when the model
- * is sure enough (detect.ts), else `lang`. The answer names the language used. A `signal` that aborts cancels a job still
- * waiting at the host (one that runs cannot be stopped: its result is dropped). `load`, a test's own model, runs it in this process.
+ * As speak() (`lang`, `detect`). A `signal` that aborts cancels a job still waiting at the host (one that runs cannot be
+ * stopped: its result is dropped). `load`, a test's own model, runs it in this process.
  */
 export async function transcribe(pcm: Float32Array, lang: string, o: { load?: () => Promise<Pipe>; detect?: boolean; signal?: AbortSignal } = {}): Promise<Spoken> {
   o.signal?.throwIfAborted();

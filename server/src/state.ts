@@ -12,7 +12,7 @@ export class SecretError extends Error {}
 
 const tightened = new Set<string>();
 
-/** The state dir. It holds the access token, so it is private to the user: created 700, and tightened to 700 once per process. */
+/** The state dir: NOTA_BENE_HOME, else ~/.nota-bene. It holds the access token: ensureStateDir keeps it private. */
 export function stateBaseDir(): string {
   return process.env.NOTA_BENE_HOME ?? path.join(os.homedir(), '.nota-bene');
 }

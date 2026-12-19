@@ -7,8 +7,8 @@ import { toSlash } from './commands.ts';
 import { auditNote, type Fields } from '../../audit.ts';
 
 /**
- * The one place that knows the Claude SDK's frame shapes. Pure but for the audit note of what it drops: one frame gives zero or more events.
- * The rest of the app (web feed, tasks, controls, session pump, stats) sees only AgentEvent. Real shapes: server/test/fixtures/real-frames.json.
+ * Claude SDK frames to AgentEvents, zero or more per frame; pure but for the audit note of what it drops.
+ * Real shapes: server/test/fixtures/real-frames.json.
  */
 
 type Block = { type?: string; text?: string; id?: string; name?: string; input?: Record<string, unknown>; tool_use_id?: string; is_error?: boolean; content?: unknown };

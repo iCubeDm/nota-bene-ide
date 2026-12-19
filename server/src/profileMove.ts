@@ -163,7 +163,6 @@ function clashes(src: string, dst: string, out: string[], replace: Replace = nev
   else if (!replace(src, dst)) out.push(src);
 }
 
-/** The first `n` bytes of `file`. */
 function head(file: string, n: number): Buffer {
   const fd = fs.openSync(file, 'r');
   try {

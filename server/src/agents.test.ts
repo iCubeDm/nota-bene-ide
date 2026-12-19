@@ -14,7 +14,7 @@ import { startServer } from './server.ts';
 import { launchServer } from './testing.ts';
 import { quiet } from './quiet.ts';
 
-// Several agents in one server: each its own folder, session, socket and one-tab rule, under /a/<id>/;
+// Several agents in one server: each its own folder, session and sockets, under /a/<id>/;
 // the top is the server's home.
 
 // a reopen that takes a while, as a real agent's does (its session's history): the session manager comes late when set
@@ -86,7 +86,7 @@ it('a second agent has its own folder, socket, session and tab', async () => {
   expect(await json(`${s.url}/a/${b}/info`)).toMatchObject({ agent: b, root: path.join(tmp, 'b') });
   expect((await fetch(`${s.url}/a/codex-aaaaaa/info`)).status).toBe(404);
 
-  // one tab per agent: a socket on each is the owner of its own
+  // a socket reaches its own agent alone
   const sa = await socket(top.url);
   const sb = await socket(`${s.url}/a/${b}`);
   sb.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'to b' }));

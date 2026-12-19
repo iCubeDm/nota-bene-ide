@@ -61,8 +61,6 @@ type Options = {
   shell?: () => ShellChoice;
 };
 
-// every live process group is killed when this process exits, however it exits (exitWith, a signal handler, a crash handler
-// that calls process.exit): a command must not outlive the server. Only a SIGKILL of the server itself is beyond this.
 /**
  * `stream.on('data', on)`; on Windows the stream also lets the event loop go round after each chunk. There libuv reads a
  * pipe in a loop for as long as it holds data: with a command that prints without end (`yes`) and a reader a little slower
@@ -82,6 +80,8 @@ export function onData(stream: NodeJS.ReadableStream, on: (c: string | Buffer) =
   });
 }
 
+// every live process group is killed when this process exits, however it exits (exitWith, a signal handler, a crash handler
+// that calls process.exit): a command must not outlive the server. Only a SIGKILL of the server itself is beyond this.
 const live = new Set<Run>();
 let exitHooked = false;
 function killAllOnExit(): void {

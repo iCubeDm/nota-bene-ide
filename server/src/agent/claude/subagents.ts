@@ -183,10 +183,8 @@ export function agentOfCall(
 }
 
 /**
- * A miss of the main-transcript fallback (no meta, and the Agent call does not name an agent we can list): remembered for
- * NO_META_TTL_MS so a poll does not parse the whole main transcript on every request, then tried again. It must expire: the
- * agent's files can appear after the first miss (listed late, meta written late), and a miss that stood until the call's
- * result arrived left a running subagent's tab saying "not in the current session".
+ * A miss of the main-transcript fallback (no meta, and the Agent call names no agent we can list) is remembered this long,
+ * so a poll does not parse the whole main transcript each time. It must expire: the agent's files may appear later.
  */
 export const NO_META_TTL_MS = 4000;
 const noMeta = new Map<string, number>();
