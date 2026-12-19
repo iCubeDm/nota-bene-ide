@@ -1210,6 +1210,7 @@ describe('a host is started only for an install that is ready', { timeout: 30_00
     f.on = (_s, sock) => { unready(); f.dropHello = true; sock.destroy(); };
     const c = make();
     await expect(c.transcribe(pcm(1), 'en', false)).rejects.toBeInstanceOf(WhisperOff);
+    expect(hosts).toHaveLength(0);
     expect(c.recentFailures()).toBe(1);
   });
 });
