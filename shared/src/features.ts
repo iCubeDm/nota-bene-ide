@@ -1,6 +1,7 @@
 /**
  * The oldest server a page works with: the protocol of the last release, raised at each release. Below it the page asks
- * for a server restart and sends nothing (a published server serves its own page, so only a dev checkout meets one).
+ * for a server restart and sends nothing. A published server serves its own page, so a page meets an older server only
+ * when the files change under a running one: a dev checkout, a manual `npm i -g` while windows run, an updater rollback.
  */
 export const MIN_SERVER_PROTOCOL = 45;
 /** Whether the page works with a server that announced `protocol`. */
