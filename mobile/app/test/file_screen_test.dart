@@ -35,6 +35,7 @@ Future<Rig> openFile(
   int status = 200,
   List<Map<String, Object?>> comments = const [],
   String path = 'docs/plan.md',
+  Map<String, String>? headers,
 }) async {
   final r = Rig();
   await r.open(
@@ -49,7 +50,8 @@ Future<Rig> openFile(
       },
     ],
   );
-  r.ch.onHttp = (port, method, p) async => answer(status, body);
+  r.ch.onHttp = (port, method, p) async =>
+      answer(status, body, headers: headers);
   r.event({'kind': 'comments', 'items': comments});
   await t.pumpAndSettle();
   final nav = Navigator.of(t.element(find.byType(Scaffold).first));
@@ -178,6 +180,18 @@ void main() {
       r.dispose();
     });
   }
+
+  testWidgets('a file over 2 MB is refused after its first 2 MB', (t) async {
+    final r = await openFile(
+      t,
+      status: 206,
+      body: 'x' * 2000001,
+      headers: {'content-range': 'bytes 0-2000000/5000000'},
+    );
+    expect(r.ch.calls.last.headers['range'], 'bytes=0-2000000');
+    expect(find.textContaining('too large'), findsOneWidget);
+    r.dispose();
+  });
 
   testWidgets(
     'after a long code block the selected copy of a word is still the one',

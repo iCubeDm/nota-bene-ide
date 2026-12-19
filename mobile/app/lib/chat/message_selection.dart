@@ -10,7 +10,7 @@ import 'package:flutter/services.dart';
 
 import '../comments/anchor.dart';
 import '../comments/chat_anchor.dart';
-import '../comments/comment_sheet.dart';
+import '../comments/comment_strip.dart';
 import '../l10n/app_localizations.dart';
 import '../theme.dart';
 import 'bubbles.dart' show FeedItemView;
@@ -154,20 +154,8 @@ class _SelectableMessageState extends State<SelectableMessage> {
       );
       return;
     }
-    final res = await showCommentSheet(
-      context,
-      quote: r.text.substring(at.start, at.end),
-      tab: widget.tab,
-    );
-    if (res is! SheetSave) return;
-    widget.tab.comments.add(
-      makeAnchor(source, r.text, at.start, at.end),
-      res.text,
-      res.label,
-      voice: res.voice,
-      images: res.imageIds,
-    );
-    widget.onDone();
+    final a = makeAnchor(source, r.text, at.start, at.end);
+    if (await commentOn(context, widget.tab, a, a.quote)) widget.onDone();
   }
 
   Widget _toolbar(BuildContext context, SelectableRegionState state) {
