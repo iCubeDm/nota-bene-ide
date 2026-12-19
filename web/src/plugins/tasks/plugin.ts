@@ -3,12 +3,13 @@ import type { WithSlice } from '@reduxjs/toolkit';
 import { definePlugin } from '@/sdk';
 import { selectRunningCount, tasksUiSlice, toggleDrawer } from './slice.ts';
 import { CardMenu } from './CardMenu.tsx';
-import { shellTab } from './ShellView.tsx';
+import { shellTab, type ShellTab } from './ShellView.tsx';
 import { TasksDrawer } from './TasksDrawer.tsx';
 import { TasksIndicator } from './TasksIndicator.tsx';
 
 declare module '@/sdk' {
   interface Services { tasks: TasksService }
+  interface TabKinds { shell: ShellTab }
   interface PluginState extends WithSlice<typeof tasksUiSlice> {}
 }
 
