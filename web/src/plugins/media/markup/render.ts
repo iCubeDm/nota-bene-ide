@@ -1,73 +1,44 @@
 import { MARK_MAX_BYTES, type MediaShape } from '@nota-bene/shared';
 import { encodeImage } from '@/sdk';
+import { shapeSteps, strokeWidth, type PathStep } from './geometry.ts';
 
 export { MARK_MAX_BYTES };
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
-const HEAD_ANGLE = (25 * Math.PI) / 180;
-
 /** How opaque a polygon's fill is, over the frame and in the overlays (issue 447). */
 export const POLYGON_FILL_OPACITY = 0.3;
 
-/** The stroke width of shapes drawn on a w×h picture. */
-export const strokeWidth = (w: number, h: number): number => Math.max(3, Math.round(Math.min(w, h) / 250));
+/** Adds a shape's outline (`shapeSteps`) to the context's path. */
+function trace(ctx: Ctx, steps: PathStep[]): void {
+  ctx.beginPath();
+  for (const p of steps) {
+    if (p[0] === 'E') ctx.ellipse(p[1], p[2], p[3], p[4], 0, 0, Math.PI * 2);
+    else if (p[0] === 'Z') ctx.closePath();
+    else if (p[0] === 'M') ctx.moveTo(p[1], p[2]);
+    else ctx.lineTo(p[1], p[2]);
+  }
+}
 
-/** Draws shapes on a 2D context sized w×h (relative → px). Stroke width `strokeWidth(w, h)` unless given. */
+/**
+ * Draws shapes on a 2D context sized w×h (relative → px), a polygon filled semi-transparent under its outline. Stroke
+ * width `strokeWidth(w, h)` unless given.
+ */
 export function drawShapes(ctx: Ctx, shapes: MediaShape[], w: number, h: number, lineWidth = strokeWidth(w, h)): void {
   ctx.lineWidth = lineWidth;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   for (const s of shapes) {
     ctx.strokeStyle = s.color;
-    switch (s.kind) {
-      case 'rect':
-        ctx.strokeRect(s.x * w, s.y * h, s.w * w, s.h * h);
-        break;
-      case 'ellipse':
-        ctx.beginPath();
-        ctx.ellipse((s.x + s.w / 2) * w, (s.y + s.h / 2) * h, (s.w / 2) * w, (s.h / 2) * h, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        break;
-      case 'arrow': {
-        const x1 = s.x1 * w, y1 = s.y1 * h, x2 = s.x2 * w, y2 = s.y2 * h;
-        const back = Math.atan2(y1 - y2, x1 - x2); // from the tip back along the shaft
-        const len = Math.max(12, 4 * lineWidth);
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        for (const a of [back + HEAD_ANGLE, back - HEAD_ANGLE]) {
-          ctx.moveTo(x2, y2);
-          ctx.lineTo(x2 + len * Math.cos(a), y2 + len * Math.sin(a));
-        }
-        ctx.stroke();
-        break;
-      }
-      case 'polygon': { // issue 447: filled semi-transparent, with its outline
-        const p = s.points;
-        if (p.length < 6) break;
-        ctx.beginPath();
-        ctx.moveTo(p[0] * w, p[1] * h);
-        for (let i = 2; i + 1 < p.length; i += 2) ctx.lineTo(p[i] * w, p[i + 1] * h);
-        ctx.closePath();
-        const alpha = ctx.globalAlpha;
-        ctx.fillStyle = s.color;
-        ctx.globalAlpha = alpha * POLYGON_FILL_OPACITY;
-        ctx.fill('nonzero');
-        ctx.globalAlpha = alpha;
-        ctx.stroke();
-        break;
-      }
-      case 'pen': {
-        const p = s.points;
-        if (p.length < 2) break;
-        ctx.beginPath();
-        ctx.moveTo(p[0] * w, p[1] * h);
-        for (let i = 2; i + 1 < p.length; i += 2) ctx.lineTo(p[i] * w, p[i + 1] * h);
-        ctx.stroke();
-        break;
-      }
+    trace(ctx, shapeSteps(s, w, h, lineWidth));
+    if (s.kind === 'polygon') {
+      const alpha = ctx.globalAlpha;
+      ctx.fillStyle = s.color;
+      ctx.globalAlpha = alpha * POLYGON_FILL_OPACITY;
+      ctx.fill('nonzero');
+      ctx.globalAlpha = alpha;
     }
+    ctx.stroke();
   }
 }
 
@@ -81,12 +52,8 @@ export function drawMask(ctx: Ctx, shapes: MediaShape[], w: number, h: number): 
   ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = '#ffffff';
   for (const s of shapes) {
-    if (s.kind !== 'polygon' || s.points.length < 6) continue;
-    const p = s.points;
-    ctx.beginPath();
-    ctx.moveTo(p[0] * w, p[1] * h);
-    for (let i = 2; i + 1 < p.length; i += 2) ctx.lineTo(p[i] * w, p[i + 1] * h);
-    ctx.closePath();
+    if (s.kind !== 'polygon') continue;
+    trace(ctx, shapeSteps(s, w, h));
     ctx.fill('nonzero');
   }
 }
