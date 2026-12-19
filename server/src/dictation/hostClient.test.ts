@@ -984,7 +984,6 @@ describe('closing the client', { timeout: 30_000 }, () => {
     }) as typeof fs.readdirSync);
     await expect(c.transcribe(pcm(1), 'en', false)).rejects.toBeInstanceOf(ClientClosed);
     expect(hosts).toHaveLength(0);
-    expect(hosts).toHaveLength(0);
     expect(fs.existsSync(path.join(hostDir(), 'spawn.lock'))).toBe(false); // released
     expect(reports).toEqual([]);
   });

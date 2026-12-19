@@ -316,7 +316,7 @@ describe.skipIf(process.platform === 'win32')('the Whisper host in the package',
   it('a host that nothing in the test holds (detached, its pid never learned by the test) is ended through the log of its home', async () => {
     stubWhisper(base);
     vi.stubEnv('NOTA_BENE_TEST_WHISPER_IDLE_MS', '60000'); // it does not idle out by itself within the test: only the log can end it
-    const c = new HostClient({ entry: hostJs(), report: () => {} }); // not in `clients`, its child not in `started`
+    const c = new HostClient({ entry: hostJs(), report: () => {} }); // not in `clients`: the test ends it itself
     let pid = 0;
     try {
       expect(await c.transcribe(new Float32Array(160).fill(0.25), 'en', false)).toEqual({ text: 'heard 160', lang: 'en' });
