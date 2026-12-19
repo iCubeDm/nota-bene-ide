@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A comment on a Codex action opens it after a subagent's card.** Clicking a comment's quote on an action that came after a Codex subagent's card left that action folded inside its "N actions" line.
 - **Phone: Continue after a cut turn.** When the server stopped during a turn, the phone now says so under the resumed line and offers **Continue**, as the desktop does.
 - **Phone: a Claude chat shows its C.** The chat header showed "?" for a Claude window instead of its letter. The computer needs this release.
 - **Storage → Clean keeps a Codex or omp window's history archives.** Clean looked for their sessions in Claude's folders, found none, and moved every archive older than a day to the trash. Only Claude's archives of deleted sessions are cleaned now.
