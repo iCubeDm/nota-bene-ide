@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nb_app/comments/comment_sheet.dart';
 import 'package:nb_app/media/attach.dart';
+import 'package:nb_app/media/intake.dart';
 import 'package:nb_app/media/picker.dart';
 import 'package:nb_protocol/nb_protocol.dart';
 
@@ -83,8 +84,8 @@ void main() {
     await t.pumpAndSettle();
   }
 
-  final thumbs = find.byKey(const ValueKey('comment-image'));
-  final failedThumb = find.byKey(const ValueKey('comment-image-failed'));
+  final thumbs = find.byKey(const ValueKey('thumb'));
+  final failedThumb = find.byKey(const ValueKey('thumb-failed'));
   final attachButton = find.byKey(const ValueKey('comment-attach'));
 
   Future<void> attach(WidgetTester t, {bool settle = true}) async {

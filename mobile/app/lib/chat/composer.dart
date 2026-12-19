@@ -5,22 +5,19 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show PlatformException, Uint8List;
+import 'package:flutter/services.dart' show Uint8List;
 import 'package:nb_protocol/nb_protocol.dart';
 
 import '../l10n/app_localizations.dart';
 import '../comments/strings.g.dart';
 import '../dictation/whisper_sheet.dart';
-import '../media/attach.dart';
-import '../media/gallery.dart';
-import '../media/picker.dart';
+import '../media/intake.dart';
 import '../theme.dart';
 import '../ui/blur_band.dart';
 import '../ui/nb_icon.dart';
 import '../store/voice_lang.dart';
 import '../voice/record_session.dart';
 import '../voice/recorder.dart';
-import 'attach_sheet.dart';
 import 'draft_sync.dart';
 import 'media_card.dart' show WindowPicture;
 import 'message_field.dart';
@@ -28,10 +25,6 @@ import 'nest_buttons.dart';
 import 'panes.dart' show shortScreen;
 import 'send_now.dart';
 import 'window_tab.dart';
-
-/// How an image is prepared before its upload; replaced in tests, where an isolate cannot be waited for.
-@visibleForTesting
-Future<Prepared> Function(Uint8List, String) prepareFor = prepareImage;
 
 class Composer extends StatefulWidget {
   const Composer({super.key, required this.tab, this.focus});
@@ -50,6 +43,7 @@ class _ComposerState extends State<Composer> {
   StreamSubscription<void>? _elsewhere;
   ({String id, String text, Set<String> comments, List<DraftPicture> images})?
   _last;
+  final _intake = ImageIntake();
   late final _session = RecordSession(
     onRecorded: _recorded,
     onError: _recordFailed,
@@ -112,89 +106,31 @@ class _ComposerState extends State<Composer> {
     );
   }
 
-  /// Picks from [source], then prepares and uploads each image in the background.
+  /// Picks, then prepares and uploads each image in the background; it is in the window's draft once uploaded.
   Future<void> _attach() async {
-    final choice = await showAttachSheet(context);
-    if (choice == null || !mounted) return;
-    final t = AppLocalizations.of(context);
-    final Picked got;
-    try {
-      got = switch (choice) {
-        AttachFrom(:final source) => await pickImages(source),
-        AttachItems(:final items) => await gallerySource.take(items),
-      };
-    } on PlatformException catch (e) {
-      if (!mounted) return;
-      _say(switch (e.code) {
-        'denied' => t.attachDenied,
-        'busy' => t.attachBusy,
-        'unavailable' => t.attachUnavailable,
-        _ => t.attachRead,
-      });
-      return;
-    }
-    if (!mounted) return;
-    if (got.skipped.isNotEmpty) _say(t.attachTooLarge(got.skipped.join(', ')));
-    if (got.unreadable.isNotEmpty) {
-      _say(t.attachUnreadable(got.unreadable.join(', ')));
-    }
-    for (final p in got.images) {
-      final d = DraftPicture();
-      _draft.add(d);
-      unawaited(_upload(d, p));
-    }
+    final draft = _draft;
+    await _intake.attach(
+      context,
+      widget.tab,
+      say: _say,
+      add: () {
+        final d = DraftPicture();
+        draft.add(d);
+        return (
+          // the chat left (its draft went with it), or the image was removed
+          kept: () => mounted && draft.pictures.contains(d),
+          show: (bytes) => setState(() => d.bytes = bytes),
+          done: (ref) => draft.uploaded(d..ref = ref),
+          fail: () => draft.uploaded(d..failed = true),
+          drop: () => draft.remove(d),
+        );
+      },
+    );
   }
 
   void _say(String message) => ScaffoldMessenger.of(
     context,
   ).showSnackBar(SnackBar(content: Text(message)));
-
-  /// The images wait here for their turn: preparing one decodes it in an isolate (a photo peaks near 100 MB), so one
-  /// at a time. Uploads overlap.
-  Future<void> _turn = Future.value();
-
-  /// [p] read, prepared and its file deleted, when its turn comes; null when it was removed or the composer left
-  /// meanwhile. The type comes from the bytes, the provider's own only when they say nothing.
-  Future<Prepared?> _prepare(DraftPicture d, PickedImage p) {
-    final run = _turn.then((_) async {
-      try {
-        if (!mounted || !_drafts.contains(d)) return null;
-        final bytes = await p.read();
-        final seen = imageMime(bytes, p.name);
-        return await prepareFor(bytes, seen == 'image/*' ? p.mime : seen);
-      } finally {
-        await p.delete();
-      }
-    });
-    _turn = run.then<void>((_) {}, onError: (Object _) {});
-    return run;
-  }
-
-  Future<void> _upload(DraftPicture d, PickedImage p) async {
-    final t = AppLocalizations.of(context);
-    final draft = _draft;
-    try {
-      final prepared = await _prepare(d, p);
-      if (prepared == null) return;
-      d.bytes = prepared.bytes;
-      if (mounted) setState(() {});
-      // the label is the position at the send (`composeSend`); this one only has to be something
-      final ref = await uploadImage(widget.tab, prepared, '');
-      // the chat left (its draft went with it), or the image was removed meanwhile
-      if (!mounted || !draft.pictures.contains(d)) return;
-      d.ref = ref;
-    } on UnsupportedImage {
-      if (!mounted) return;
-      draft.remove(d);
-      _say(t.attachUnsupported);
-      return;
-    } on Object {
-      if (!mounted) return;
-      d.failed = true;
-      _say(t.attachFailed);
-    }
-    draft.uploaded(d);
-  }
 
   bool get _uploading => _drafts.any((d) => d.pending);
   bool get _failed => _drafts.any((d) => d.failed);
@@ -313,7 +249,6 @@ class _ComposerState extends State<Composer> {
     builder: (context, _) {
       final t = AppLocalizations.of(context);
       final open = widget.tab.connection.state == TabState.open;
-      final c = Theme.of(context).extension<NbColors>()!;
       final uploading = _uploading;
       final hasContent = _text.text.trim().isNotEmpty || _drafts.isNotEmpty;
       // issue 655: pending comments are sent by Send alone too, or ride along with a recording
@@ -338,7 +273,7 @@ class _ComposerState extends State<Composer> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_drafts.isNotEmpty) _strip(t, c),
+              if (_drafts.isNotEmpty) _strip(),
               _field(
                 t,
                 open: open,
@@ -427,92 +362,27 @@ class _ComposerState extends State<Composer> {
     },
   );
 
-  /// The drafts' thumbnails above the pill: each with its remove cross, a failed one with a red frame.
-  Widget _strip(AppLocalizations t, NbColors c) => SizedBox(
-    height: 64,
-    child: Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: [
-          for (final d in _drafts)
-            Padding(
-              key: ValueKey(d.failed ? 'draft-failed' : 'draft'),
-              padding: const EdgeInsets.only(right: 8),
-              child: Stack(
-                children: [
-                  Container(
-                    width: 60,
-                    height: 60,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: d.failed ? c.destructive : c.border,
-                        width: d.failed ? 2 : 1,
-                      ),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: switch (d) {
-                      DraftPicture(:final bytes?) => Image.memory(
-                        bytes,
-                        fit: BoxFit.cover,
-                        cacheWidth: 120,
-                        errorBuilder: (_, _, _) =>
-                            const Center(child: Icon(Icons.image_outlined)),
-                      ),
-                      // another client's: read from the window
-                      DraftPicture(:final ref?) => WindowPicture(
-                        tab: widget.tab,
-                        url: '/attach/${ref.id}',
-                        width: 60,
-                      ),
-                      _ => null,
-                    },
-                  ),
-                  if (d.pending)
-                    const Positioned.fill(
-                      child: Center(
-                        child: SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      ),
-                    ),
-                  if (d.failed)
-                    Positioned.fill(
-                      child: Center(
-                        child: Icon(
-                          Icons.error_outline,
-                          color: c.destructive,
-                          size: 24,
-                        ),
-                      ),
-                    ),
-                  Positioned(
-                    top: -4,
-                    right: -4,
-                    child: IconButton(
-                      tooltip: webString(WebKey.remove, t.localeName),
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints.tightFor(
-                        width: 24,
-                        height: 24,
-                      ),
-                      icon: const NbIcon(NbGlyph.close, size: 12),
-                      style: IconButton.styleFrom(
-                        backgroundColor: c.popover,
-                        foregroundColor: c.foreground,
-                      ),
-                      onPressed: () => _draft.remove(d),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ],
-      ),
-    ),
+  /// The drafts' thumbnails above the pill.
+  Widget _strip() => Padding(
+    padding: const EdgeInsets.only(bottom: 4),
+    child: ThumbStrip([
+      for (final d in _drafts)
+        Thumbnail(
+          key: d,
+          bytes: d.bytes,
+          // another client's: read from the window
+          image: d.ref == null
+              ? null
+              : WindowPicture(
+                  tab: widget.tab,
+                  url: '/attach/${d.ref!.id}',
+                  width: 60,
+                ),
+          pending: d.pending,
+          failed: d.failed,
+          onRemove: () => _draft.remove(d),
+        ),
+    ]),
   );
 }
 

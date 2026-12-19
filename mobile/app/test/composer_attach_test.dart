@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nb_app/chat/composer.dart';
 import 'package:nb_app/media/attach.dart';
 import 'package:nb_app/media/gallery.dart';
+import 'package:nb_app/media/intake.dart';
 import 'package:nb_app/media/picker.dart';
 import 'package:nb_app/theme.dart';
 
@@ -92,7 +93,7 @@ void main() {
         : await t.pump(const Duration(milliseconds: 100));
   }
 
-  final thumbs = find.byKey(const ValueKey('draft'));
+  final thumbs = find.byKey(const ValueKey('thumb'));
   IconButton send(WidgetTester t) =>
       t.widget<IconButton>(find.byKey(const ValueKey('send')));
 
@@ -299,7 +300,7 @@ void main() {
         (status: 500, headers: const <String, String>{}, body: Uint8List(0));
     picked = [item('a.png')];
     await attach(t, 'File');
-    expect(find.byKey(const ValueKey('draft-failed')), findsOneWidget);
+    expect(find.byKey(const ValueKey('thumb-failed')), findsOneWidget);
     expect(find.text('The image could not be uploaded.'), findsOneWidget);
     await t.enter('words');
     expect(send(t).onPressed, isNull);
@@ -317,6 +318,40 @@ void main() {
       find.text('Only png, jpeg, gif and webp images can be attached.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('an image removed while it uploads is not reported failed', (
+    t,
+  ) async {
+    await open(t);
+    hold = Completer<void>();
+    r.ch.onHttp = (port, method, path) async {
+      await hold!.future;
+      return (
+        status: 500,
+        headers: const <String, String>{},
+        body: Uint8List(0),
+      );
+    };
+    picked = [item('a.png')];
+    await attach(t, 'File', settle: false);
+    await t.tap(find.byTooltip('Remove'));
+    await t.pump();
+    hold!.complete();
+    await t.pumpAndSettle();
+    expect(thumbs, findsNothing);
+    expect(find.text('The image could not be uploaded.'), findsNothing);
+  });
+
+  testWidgets('a thumbnail\'s remove cross is not cut off', (t) async {
+    await open(t);
+    picked = [item('a.png')];
+    await attach(t, 'Gallery');
+    final cross = find.byTooltip('Remove');
+    final tile = find.ancestor(of: cross, matching: find.byType(Stack)).first;
+    final list = find.ancestor(of: cross, matching: find.byType(ListView));
+    expect(t.widget<Stack>(tile).clipBehavior, Clip.none);
+    expect(t.getRect(cross).top, greaterThanOrEqualTo(t.getRect(list).top));
   });
 
   testWidgets('a picker error is told, by its code', (t) async {

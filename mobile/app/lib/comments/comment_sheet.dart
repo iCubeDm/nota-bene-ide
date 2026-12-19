@@ -4,22 +4,18 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show PlatformException;
 import 'package:nb_protocol/nb_protocol.dart';
 
-import '../chat/attach_sheet.dart';
 import '../chat/markdown_text.dart';
 import '../chat/message_field.dart';
 import '../chat/nest_buttons.dart';
 import '../chat/window_tab.dart';
 import '../dictation/whisper_sheet.dart';
 import '../l10n/app_localizations.dart';
-import '../media/attach.dart';
 import '../media/fetch.dart';
-import '../media/gallery.dart';
-import '../media/picker.dart';
+import '../media/intake.dart';
 import '../theme.dart';
 import '../ui/nb_icon.dart';
 import '../store/voice_lang.dart';
@@ -31,10 +27,6 @@ import '../voice/voice_bubble.dart';
 import '../voice/wav.dart';
 import 'comments.dart' show generatedImages;
 import 'strings.g.dart';
-
-/// How an attached image is prepared; replaced in tests, where an isolate cannot be waited for.
-@visibleForTesting
-Future<Prepared> Function(Uint8List, String) prepareFor = prepareImage;
 
 /// What the sheet gave: a comment to save, or the edited one deleted.
 sealed class SheetResult {}
@@ -98,6 +90,7 @@ class _SheetState extends State<_Sheet> {
     for (final v in widget.editing?.voice ?? const <VoiceClip>[]) _Clip.done(v),
   ];
   late final _images = [for (final id in _own(widget.editing)) _Img.done(id)];
+  final _intake = ImageIntake();
   late final _session = RecordSession(
     onRecorded: _recorded,
     onError: _recordFailed,
@@ -291,163 +284,27 @@ class _SheetState extends State<_Sheet> {
   void _say(String message) =>
       _messenger.currentState?.showSnackBar(SnackBar(content: Text(message)));
 
-  /// The chat's attach flow (its sheet, the pickers, the same preparing and `/attach`); each image shows as it is
-  /// prepared and the comment waits for the uploads.
+  /// The chat's attach flow; each image shows as it is prepared and the comment waits for the uploads.
   Future<void> _attach() async {
     final tab = widget.tab;
     if (tab == null) return;
-    final choice = await showAttachSheet(context);
-    if (choice == null || !mounted) return;
-    final t = AppLocalizations.of(context);
-    final Picked got;
-    try {
-      got = switch (choice) {
-        AttachFrom(:final source) => await pickImages(source),
-        AttachItems(:final items) => await gallerySource.take(items),
-      };
-    } on PlatformException catch (e) {
-      if (!mounted) return;
-      _say(switch (e.code) {
-        'denied' => t.attachDenied,
-        'busy' => t.attachBusy,
-        'unavailable' => t.attachUnavailable,
-        _ => t.attachRead,
-      });
-      return;
-    }
-    if (!mounted) return;
-    if (got.skipped.isNotEmpty) _say(t.attachTooLarge(got.skipped.join(', ')));
-    if (got.unreadable.isNotEmpty) {
-      _say(t.attachUnreadable(got.unreadable.join(', ')));
-    }
-    for (final p in got.images) {
-      final i = _Img.fresh();
-      setState(() => _images.add(i));
-      unawaited(_upload(tab, i, p));
-    }
+    await _intake.attach(
+      context,
+      tab,
+      say: _say,
+      add: () {
+        final i = _Img.fresh();
+        setState(() => _images.add(i));
+        return (
+          kept: () => mounted && _images.contains(i),
+          show: (bytes) => setState(() => i.bytes = bytes),
+          done: (ref) => setState(() => i.id = ref.id),
+          fail: () => setState(() => i.failed = true),
+          drop: () => setState(() => _images.remove(i)),
+        );
+      },
+    );
   }
-
-  /// One image is decoded at a time (a photo peaks near 100 MB in the isolate); uploads overlap.
-  Future<void> _turn = Future.value();
-
-  Future<void> _upload(WindowTab tab, _Img i, PickedImage p) async {
-    final t = AppLocalizations.of(context);
-    try {
-      final run = _turn.then((_) async {
-        try {
-          if (!mounted || !_images.contains(i)) return null;
-          final bytes = await p.read();
-          final seen = imageMime(bytes, p.name);
-          return await prepareFor(bytes, seen == 'image/*' ? p.mime : seen);
-        } finally {
-          await p.delete();
-        }
-      });
-      _turn = run.then<void>((_) {}, onError: (Object _) {});
-      final prepared = await run;
-      if (prepared == null) return;
-      i.bytes = prepared.bytes;
-      if (mounted) setState(() {});
-      i.id = (await uploadImage(tab, prepared, '')).id;
-    } on UnsupportedImage {
-      // an image the user removed meanwhile has nothing to complain about
-      if (mounted && _images.remove(i)) _say(t.attachUnsupported);
-    } on Object {
-      i.failed = true;
-      if (mounted && _images.contains(i)) _say(t.attachFailed);
-    }
-    if (mounted) setState(() {});
-  }
-
-  /// The thumbnails of the attached images, each with its remove cross; a failed one has a red frame.
-  Widget _strip(AppLocalizations t, NbColors c) => SizedBox(
-    height: 64,
-    child: ListView(
-      scrollDirection: Axis.horizontal,
-      children: [
-        for (final i in _images)
-          Padding(
-            key: ObjectKey(i),
-            padding: const EdgeInsets.only(right: 8, top: 4),
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Container(
-                  key: ValueKey('comment-image${i.failed ? '-failed' : ''}'),
-                  width: 60,
-                  height: 60,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: i.failed ? c.destructive : c.border,
-                      width: i.failed ? 2 : 1,
-                    ),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: i.bytes == null
-                      ? null
-                      : Image.memory(
-                          i.bytes!,
-                          fit: BoxFit.cover,
-                          cacheWidth: 120,
-                          errorBuilder: (_, _, _) =>
-                              const Center(child: Icon(Icons.image_outlined)),
-                        ),
-                ),
-                if (i.pending)
-                  const Positioned.fill(
-                    child: Center(
-                      child: SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    ),
-                  ),
-                if (i.missing)
-                  Positioned.fill(
-                    child: Center(
-                      child: Icon(
-                        Icons.broken_image_outlined,
-                        color: c.mutedFg,
-                        size: 24,
-                      ),
-                    ),
-                  ),
-                if (i.failed)
-                  Positioned.fill(
-                    child: Center(
-                      child: Icon(
-                        Icons.error_outline,
-                        color: c.destructive,
-                        size: 24,
-                      ),
-                    ),
-                  ),
-                Positioned(
-                  top: -4,
-                  right: -4,
-                  child: IconButton(
-                    tooltip: webString(WebKey.remove, t.localeName),
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints.tightFor(
-                      width: 24,
-                      height: 24,
-                    ),
-                    icon: const NbIcon(NbGlyph.close, size: 12),
-                    style: IconButton.styleFrom(
-                      backgroundColor: c.popover,
-                      foregroundColor: c.foreground,
-                    ),
-                    onPressed: () => setState(() => _images.remove(i)),
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
-    ),
-  );
 
   /// Uploads the clip when the host has not got it, then asks for its text; a failure stays on the clip with Retry.
   Future<void> _run(_Clip c) async {
@@ -649,7 +506,17 @@ class _SheetState extends State<_Sheet> {
             _field(t, c),
             if (_images.isNotEmpty) ...[
               const SizedBox(height: 8),
-              _strip(t, c),
+              ThumbStrip([
+                for (final i in _images)
+                  Thumbnail(
+                    key: i,
+                    bytes: i.bytes,
+                    pending: i.pending,
+                    failed: i.failed,
+                    missing: i.missing,
+                    onRemove: () => setState(() => _images.remove(i)),
+                  ),
+              ]),
             ],
             Row(
               children: [

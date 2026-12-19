@@ -101,7 +101,7 @@ void main() {
       });
       await t.pumpAndSettle();
       expect(find.text('from the computer'), findsOneWidget);
-      expect(find.byKey(const ValueKey('draft')), findsOneWidget);
+      expect(find.byKey(const ValueKey('thumb')), findsOneWidget);
       expect(r.ch.requests, contains('GET /attach/$id'));
       expect(r.drafts, isEmpty, reason: 'a foreign draft is no local edit');
     });

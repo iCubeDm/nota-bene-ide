@@ -172,10 +172,7 @@ class _VideoScreenState extends State<VideoScreen> {
       path: widget.path,
       source: frame,
       shapes: _markup.shapes,
-      text: res.text,
-      label: res.label,
-      voice: res.voice,
-      images: res.images,
+      sheet: res,
       version: _etag,
       time: _framePosition.inMilliseconds / 1000,
     );
