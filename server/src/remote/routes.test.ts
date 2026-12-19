@@ -4,7 +4,7 @@ import type { RemoteState } from '@nota-bene/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { EventHub } from '../hub.ts';
 import { pairHost } from './hostLink.ts';
-import { LegacyConnector, NotRunning } from './keeper.ts';
+import { NotRunning } from './keeper.ts';
 import { remoteRoutes, type RemoteKeeperApi } from './routes.ts';
 import { checkRelay, parseAccessKey, Refusal } from './store.ts';
 
@@ -17,7 +17,7 @@ afterEach(async () => {
 const STATE: RemoteState = {
   configured: true, enabled: true, running: true, online: true, relay: 'wss://relay.example.com', hostFingerprint: 'abcd-efgh-ijkl-mnop',
   devices: [{ id: 'abcd', name: 'Test phone', fingerprint: 'qrst-uvwx-yz23-4567', online: true, pairedAt: 1 }],
-  pairing: null, legacy: false, lastError: null, startFailed: false, accessKey: false, hosts: [],
+  pairing: null, lastError: null, startError: null, accessKey: false, hosts: [], elsewhere: null,
 };
 const HOST = { id: 'wxyz', name: 'Studio', fingerprint: 'abcd-efgh-ijkl-mnop', state: 'online' as const, pairedAt: 1 };
 
@@ -25,10 +25,10 @@ function fake(over: Partial<RemoteKeeperApi> = {}) {
   const calls: unknown[] = [];
   const k: RemoteKeeperApi = {
     refresh: async () => STATE,
-    setConfig: async (c) => { calls.push(c); return { state: STATE, stopped: null }; },
+    setConfig: async (c) => { calls.push(c); return { state: STATE }; },
     pair: async () => ({ uri: 'nbremote://pair?v=1', qr: '<svg/>', hostFingerprint: 'abcd-efgh-ijkl-mnop', expiresAt: 5 }),
     cancelPair: () => void calls.push('cancel'),
-    revoke: async (id) => { calls.push(id); return { ok: true }; },
+    revoke: async (id) => { calls.push(id); return { ok: true, device: STATE.devices[0]! }; },
     connect: async (code) => { calls.push(code); return HOST; },
     forget: async (id) => { calls.push(`forget ${id}`); return { ok: true }; },
     openWindow: async (host, port, agent) => { calls.push(`open ${host} ${port}${agent ? ` ${agent}` : ''}`); return host === 'wxyz' ? { url: 'http://localhost:1/#t=x' } : { error: 'no such window' }; },
@@ -92,42 +92,34 @@ describe('remote routes', () => {
     expect(calls).toEqual([{ accessKey: 'nbk1_x' }, { accessKey: null }]);
     expect((await post(base, '/remote/config', { accessKey: 5 })).status).toBe(400);
     server!.close();
-    const bad = await serve(fake({ setConfig: async (c) => { parseAccessKey(c.accessKey!); return { state: STATE, stopped: null }; } }).k);
+    const bad = await serve(fake({ setConfig: async (c) => { parseAccessKey(c.accessKey!); return { state: STATE }; } }).k);
     const r = await post(bad, '/remote/config', { accessKey: 'nope' });
     expect(r.status).toBe(400);
     expect(await r.json()).toEqual({ error: 'an access key starts with nbk1_ and has 48 characters', code: 'badAccessKey' });
     expect(await (await post(bad, '/remote/config', { accessKey: 'nbremote://pair?v=1' })).json()).toMatchObject({ code: 'phoneCodeNotKey' });
   });
 
-  it('a bad relay address is a 400 with the reason; a terminal connector of an older version is a 409', async () => {
-    const base = await serve(fake({
-      setConfig: async (c) => {
-        if (c.relay) checkRelay(c.relay);
-        throw new LegacyConnector();
-      },
-    }).k);
+  it('a bad relay address is a 400 with the reason', async () => {
+    const base = await serve(fake({ setConfig: async (c) => { checkRelay(c.relay!); return { state: STATE }; } }).k);
     const bad = await post(base, '/remote/config', { relay: 'http://relay.example.com' });
     expect(bad.status).toBe(400);
     expect(await bad.json()).toMatchObject({ error: expect.stringMatching(/wss:\/\//), code: 'relayNotWss' });
     expect(await (await post(base, '/remote/config', { relay: 'nope' })).json()).toMatchObject({ code: 'notUrl' });
-    const legacy = await post(base, '/remote/config', { enabled: false });
-    expect(legacy.status).toBe(409);
-    expect(await legacy.json()).toEqual({ error: 'legacy', code: 'legacy' });
   });
 
-  it('pair answers the code, or 409 when no connector runs; cancel and revoke reach the keeper', async () => {
+  it('pair answers the code, or 409 when this server runs no connector; cancel and revoke reach the keeper', async () => {
     const { k, calls } = fake();
     const base = await serve(k);
     expect(await (await post(base, '/remote/pair')).json()).toMatchObject({ qr: '<svg/>', expiresAt: 5 });
     expect((await post(base, '/remote/pair/cancel')).status).toBe(200);
-    expect(await (await post(base, '/remote/revoke', { id: 'abcd' })).json()).toEqual({ ok: true });
+    expect(await (await post(base, '/remote/revoke', { id: 'abcd' })).json()).toMatchObject({ ok: true });
     expect((await post(base, '/remote/revoke', {})).status).toBe(400);
     expect(calls).toEqual(['cancel', 'abcd']);
     server!.close();
     const off = await serve(fake({ pair: async () => { throw new NotRunning(); } }).k);
     const r = await post(off, '/remote/pair');
     expect(r.status).toBe(409);
-    expect(await r.json()).toEqual({ error: 'not running', code: 'notRunning' });
+    expect(await r.json()).toEqual({ error: 'remote access is not running in this server', code: 'notRunning' });
   });
 
   it('connect pairs with a code and answers the computer, a refused code is a 400 with the reason; forget (issue 297)', async () => {

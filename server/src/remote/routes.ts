@@ -1,11 +1,11 @@
-// `GET /remote`, `POST /remote/{config,pair,pair/cancel,revoke,connect,forget}`: the Remote tab's server side (keeper.ts does
-// the work). `POST /system/remote/open`: the switcher's move to a paired computer's window (issue 297; the page's question
-// whether it is one, `GET /system/remote/page`, only a desktop proxy answers, proxy.ts). Key tier, as every route; a
-// paired device never reaches them (device.ts goodPath).
+// `GET /remote`, `POST /remote/{config,pair,pair/cancel,revoke,connect,forget}`: the Remote tab's and `nota-bene remote`'s
+// server side (keeper.ts does the work). `POST /system/remote/open`: the switcher's move to a paired computer's window (issue
+// 297; the page's question whether it is one, `GET /system/remote/page`, only a desktop proxy answers, proxy.ts). Key tier,
+// as every route; a paired device never reaches them (device.ts goodPath).
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import type { EventHub } from '../hub.ts';
 import { reportError } from '../errors.ts';
-import { LegacyConnector, NotRunning, type RemoteKeeper } from './keeper.ts';
+import { NotRunning, type RemoteKeeper } from './keeper.ts';
 import { Refusal } from './store.ts';
 import { AGENT_ID } from '@nota-bene/shared';
 
@@ -30,14 +30,13 @@ async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> 
 
 export type RemoteKeeperApi = Pick<RemoteKeeper, 'refresh' | 'setConfig' | 'pair' | 'cancelPair' | 'revoke' | 'connect' | 'forget' | 'openWindow'>;
 
-/** `keeper` undefined: this window keeps no connector (a test server); every route answers 503. */
+/** `keeper` undefined: this server has no remote access (not the launcher's: a dev or test server); every route answers 503. */
 export function remoteRoutes(o: { hub: EventHub; keeper: RemoteKeeperApi | undefined }): Record<string, RequestListener> {
   const failed = (req: IncomingMessage, res: ServerResponse) => (e: unknown): void => {
     if (res.headersSent) return;
     if (e instanceof SyntaxError) return json(res, 400, { error: 'bad json' });
     // issue 507: a known refusal names its `code` (RemoteRefusalCode), the page says it in its language
-    if (e instanceof LegacyConnector) return json(res, 409, { error: 'legacy', code: 'legacy' });
-    if (e instanceof NotRunning) return json(res, 409, { error: 'not running', code: 'notRunning' });
+    if (e instanceof NotRunning) return json(res, 409, { error: e.message, code: 'notRunning' });
     if (e instanceof Refusal) return json(res, 400, { error: e.message, code: e.code, ...(e.detail ? { detail: e.detail } : {}) });
     reportError(o.hub, req.url ?? '/remote', e);
     json(res, 500, { error: e instanceof Error ? e.message : String(e) });

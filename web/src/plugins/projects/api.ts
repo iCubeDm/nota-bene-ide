@@ -1,35 +1,15 @@
-// The project switcher's and the starter's client side: the server routes of server/src/projectRoutes.ts, their answer
-// types (mirrored: the web does not import from server/), the polled list, and the move of this tab to another window.
+// The project switcher's and the starter's client side: the server routes of server/src/projectRoutes.ts, the polled list,
+// and the move of this tab to another window.
 import { useEffect, useRef, useState } from 'react';
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
-import type { AgentProvider, Interaction, InteractionAnswer, ProfileTag } from '@nota-bene/shared';
+import type { AgentProvider, InteractionAnswer, ProjectsList, RunningRow } from '@nota-bene/shared';
 import { t, defineResource, repository, routes, toast, useResource, remotePage, type RootState, send } from '@/sdk';
 
-export type { ProfileTag };
+export type { LastMessage, OpenAsk, ProfileTag, ProjectsList, ProjectState, RunningRow } from '@nota-bene/shared';
 export type Provider = AgentProvider;
-export type ProjectState = 'working' | 'waiting' | 'idle' | 'restarting' | 'silent';
-export type LastMessage = { role: 'user' | 'assistant'; text: string; at?: number };
-/** An agent's open ask, its input clipped (server/src/session/permissions.ts) */
-export type OpenAsk = { id: string; toolName: string; input: Record<string, unknown>; prompt?: Interaction };
-export type RunningRow = {
-  provider: Provider; port: number; root: string; title: string | null; session: string | null; state: ProjectState; current: boolean; clients: number;
-  /** final replies of its session the person has not seen (server/src/seen.ts) */
-  unseen: number;
-  last: LastMessage | null;
-  /** issue 297: a window of a paired computer (its host id and name), opened through this computer's connector */
-  remote?: { host: string; name: string };
-  /** epic 383: an agent the server on `port` opened beside its window's (`provider` is that agent's) */
-  agent?: string;
-  /** issue 651: its open asks, oldest first: only an agent of this page's server, which answers them (answerAsk) */
-  asks?: OpenAsk[];
-  /** issue 776: the profile of its folder; absent from an older computer's rows, or when it cannot be resolved */
-  profile?: ProfileTag;
-};
 /** A row as the switcher's routes take it back: a window, or a server's agent by its id. */
 export const rowRef = (w: RunningRow): { provider: Provider; port: number; root: string; agent?: string } =>
   ({ provider: w.provider, port: w.port, root: w.root, ...(w.agent ? { agent: w.agent } : {}) });
-type RecentRow = { root: string; provider: Provider; at: number; running: boolean; profile?: ProfileTag };
-export type ProjectsList = { running: RunningRow[]; recent: RecentRow[]; /** folders removed from Recent: out of this window's history too */ hidden?: string[] };
 
 export const PROVIDER_LABEL: Record<Provider, string> = { claude: 'Claude', codex: 'Codex', omp: 'omp' };
 
@@ -62,7 +42,7 @@ export const selectProjectsPanel = (s: RootState): boolean => s.projects.panel;
 const isList = (v: unknown): v is ProjectsList =>
   !!v && typeof v === 'object' && Array.isArray((v as ProjectsList).running) && Array.isArray((v as ProjectsList).recent);
 
-const EMPTY: ProjectsList = { running: [], recent: [] };
+const EMPTY: ProjectsList = { running: [], recent: [], hidden: [] };
 // GET /system/projects, one poll for the page however many parts show it (the header's switcher, the rail): every 3 s
 // while any of them is `active` (the menu is open, the rail shows) and the window has the focus, every 10 s otherwise;
 // never while the page is hidden. A request that does not answer in 8 s, or by the next poll, is given up.

@@ -2,8 +2,9 @@
 // the length and the 48 bars the host would draw, for a bubble shown before the upload has answered.
 import 'dart:typed_data';
 
+import 'package:nb_protocol/nb_protocol.dart' show voiceBars;
+
 const wavHeader = 44;
-const voiceBars = 48;
 
 /// 32 bytes a millisecond.
 int wavMs(Uint8List wav) => (wav.length - wavHeader).clamp(0, 1 << 30) ~/ 32;

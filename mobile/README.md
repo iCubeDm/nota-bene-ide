@@ -9,7 +9,7 @@ The phone side of remote access (issue #63), in three Dart packages:
 | `app/` (`nb_app`) | the Android app (Flutter) |
 
 In `app/lib`, `sdk.dart` is what the app is built on (`Sdk`: the `AppStores`, the host links, the phone's identity, the
-background check), made once by `main.dart` and passed down. A window is `chat/window_tab.dart`, composing
+background check), made once by `main.dart`, which hands each screen the parts it needs. A window is `chat/window_tab.dart`, composing
 `chat/agent_connection.dart` (the socket) and `chat/window_state.dart` (what the window said). `app/test/imports_test.dart`
 keeps model and store files free of screens, the media renderer and `main.dart`, and the stores off the folders above
 them. Details: [architecture 2.3](../docs/architecture.md#23-remote-relay).
@@ -94,7 +94,7 @@ side) the tabs join the header's row, the header slides away while older message
 hidden. Back on Files goes up a folder,
 then, like back on Comments, to the chat. The Files pane (`app/lib/files/files_pane.dart`) reads the window's `/tree`,
 `/complete` and `/file`: "This session" on top, then the project's folders and files; a file opens full screen, Markdown,
-images and video as before and anything else as read-only text in the code view (the first 2 MiB; a binary or larger
+images and video in their viewers and anything else as read-only text in the code view (the first 2 MiB; a binary or larger
 file says so). A comment on a selection in it is anchored to the file with the desktop's text model of a code file. The
 Comments pane (`app/lib/comments/comments_pane.dart`) lists the pending comments with Send and the sent ones by the
 message they went with.
@@ -113,8 +113,7 @@ commit's short hash for a commit's diff) and the text of the code rows, markers 
 `app/lib/notify/`: `events.dart` turns each window list a host pushes into notifications (a final reply neither shown
 nor notified, a wait that started; counts kept in `store/notified.dart`; a reply read on any client, its `unseen` 0 in the list, gives none and takes its notification back). `background.dart` keeps the
 links while a window is busy or pending and for 5 minutes after, through `AgentService.kt` (a foreground service of
-type `remoteMessaging` on a minimum-importance channel); a hidden app without it drops its links after 10 minutes, as
-before. When the links run is `hosts/link_life.dart`'s, made by `main.dart` beside them: the service and a check hold them. `CheckWorker.kt` runs every 15 minutes: while the activity exists it asks that engine to `check` (one device key
+type `remoteMessaging` on a minimum-importance channel); a hidden app without it drops its links after 10 minutes. When the links run is `hosts/link_life.dart`'s, made by `main.dart` beside them: the service and a check hold them. `CheckWorker.kt` runs every 15 minutes: while the activity exists it asks that engine to `check` (one device key
 holds one connection per host; a second would close the app's with 4409), otherwise it starts an engine at
 `headless.dart`'s `backgroundCheck`. An open chat tells its window the person looks (`looking`) only while the app is visible
 (`visible.dart`); the window then marks its replies read for every client, and a row's badge is the list's `unseen`. The Dart side drives Android through `nb/background` (`platform.dart`, `Notices.kt`).

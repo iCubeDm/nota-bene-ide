@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { UpdatePhase, UpdateStatus } from '@nota-bene/shared';
 import { readPrefs } from './prefs.ts';
 import { installing, installRelease, patchUpdateState, rawCurrent, readCurrent, readUpdateState, runtimeDir } from './runtime.ts';
 import { pauseExit } from './restartGate.ts';
@@ -11,22 +12,6 @@ const READY_EVERY_MS = 30_000;
 /** A failed release is tried again by the automatic update this long after it failed (a transient npm failure must not end it). */
 export const RETRY_FAILED_MS = 60 * 60_000;
 
-export type UpdatePhase = 'none' | 'available' | 'installing' | 'ready' | 'failed' | 'rolled-back';
-export type UpdateStatus = {
-  current: string;
-  latest: string | null;
-  phase: UpdatePhase;
-  canUpdate: boolean;
-  auto: boolean;
-  busy: boolean;
-  /** the path of update.log */
-  log: string;
-  failed?: string;
-  rolledBack?: string;
-  updatedFrom?: string;
-  /** issue 457: the Claude Code plugin version that opened this window, when older than this one (the plugin needs an update) */
-  plugin?: string;
-};
 export type Updater = {
   status(): Promise<UpdateStatus>;
   install(): Promise<UpdateStatus>;

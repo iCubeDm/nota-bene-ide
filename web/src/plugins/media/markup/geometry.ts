@@ -49,35 +49,51 @@ export function rectFrom(a: { x: number; y: number }, b: { x: number; y: number 
 const HEAD_ANGLE = (25 * Math.PI) / 180;
 const f5 = (v: number): string => String(Math.round(v * 1e5) / 1e5);
 
+/** The stroke width of shapes drawn on a w×h picture. */
+export const strokeWidth = (w: number, h: number): number => Math.max(3, Math.round(Math.min(w, h) / 250));
+
+/** A step of a shape's outline: move, line, close, or a whole ellipse by its centre and radii. */
+export type PathStep = ['M' | 'L', number, number] | ['Z'] | ['E', number, number, number, number];
+
 /**
- * SVG path data of a shape in a `viewBox="0 0 1 1"` stretched over the content box. The arrow head is sized in the
- * media's natural px (W×H) exactly as `drawShapes` sizes it, so the overlay and the rendered frame agree.
+ * A shape's outline in px of a w×h picture, the arrow head sized for a stroke `lw` wide: the one description of each
+ * shape that the overlays (shapePath, SVG) and the pictures sent to the agent (drawShapes, canvas) both draw.
  */
-export function shapePath(s: MediaShape, natW: number, natH: number): string {
+export function shapeSteps(s: MediaShape, w: number, h: number, lw = strokeWidth(w, h)): PathStep[] {
   switch (s.kind) {
-    case 'rect':
-      return `M${f5(s.x)} ${f5(s.y)}H${f5(s.x + s.w)}V${f5(s.y + s.h)}H${f5(s.x)}Z`;
-    case 'ellipse': {
-      const rx = f5(s.w / 2), ry = f5(s.h / 2), cy = f5(s.y + s.h / 2);
-      return `M${f5(s.x)} ${cy}A${rx} ${ry} 0 1 0 ${f5(s.x + s.w)} ${cy}A${rx} ${ry} 0 1 0 ${f5(s.x)} ${cy}Z`;
+    case 'rect': {
+      const x0 = s.x * w, y0 = s.y * h, x1 = (s.x + s.w) * w, y1 = (s.y + s.h) * h;
+      return [['M', x0, y0], ['L', x1, y0], ['L', x1, y1], ['L', x0, y1], ['Z']];
     }
+    case 'ellipse':
+      return [['E', (s.x + s.w / 2) * w, (s.y + s.h / 2) * h, (s.w / 2) * w, (s.h / 2) * h]];
     case 'pen':
     case 'polygon': {
-      let d = `M${f5(s.points[0])} ${f5(s.points[1])}`;
-      for (let i = 2; i + 1 < s.points.length; i += 2) d += `L${f5(s.points[i])} ${f5(s.points[i + 1])}`;
-      return s.kind === 'polygon' ? d + 'Z' : d;
+      const steps: PathStep[] = [];
+      for (let i = 0; i + 1 < s.points.length; i += 2) steps.push([i ? 'L' : 'M', s.points[i] * w, s.points[i + 1] * h]);
+      return s.kind === 'polygon' ? [...steps, ['Z']] : steps;
     }
     case 'arrow': {
-      const W = natW > 0 ? natW : 1000, H = natH > 0 ? natH : 1000;
-      const lw = Math.max(3, Math.round(Math.min(W, H) / 250));
+      const x1 = s.x1 * w, y1 = s.y1 * h, x2 = s.x2 * w, y2 = s.y2 * h;
+      const back = Math.atan2(y1 - y2, x1 - x2); // from the tip back along the shaft
       const len = Math.max(12, 4 * lw);
-      const back = Math.atan2((s.y1 - s.y2) * H, (s.x1 - s.x2) * W);
-      const tip = `M${f5(s.x2)} ${f5(s.y2)}`;
-      let d = `M${f5(s.x1)} ${f5(s.y1)}L${f5(s.x2)} ${f5(s.y2)}`;
-      for (const a of [back + HEAD_ANGLE, back - HEAD_ANGLE]) d += `${tip}L${f5(s.x2 + (len * Math.cos(a)) / W)} ${f5(s.y2 + (len * Math.sin(a)) / H)}`;
-      return d;
+      const steps: PathStep[] = [['M', x1, y1], ['L', x2, y2]];
+      for (const a of [back + HEAD_ANGLE, back - HEAD_ANGLE]) steps.push(['M', x2, y2], ['L', x2 + len * Math.cos(a), y2 + len * Math.sin(a)]);
+      return steps;
     }
   }
+}
+
+/** SVG path data of a shape in a `viewBox="0 0 1 1"` stretched over the content box, from its outline at natural size. */
+export function shapePath(s: MediaShape, natW: number, natH: number): string {
+  const W = natW > 0 ? natW : 1000, H = natH > 0 ? natH : 1000;
+  return shapeSteps(s, W, H).map((p) => {
+    if (p[0] === 'Z') return 'Z';
+    if (p[0] !== 'E') return `${p[0]}${f5(p[1] / W)} ${f5(p[2] / H)}`;
+    const [, cx, cy, rx, ry] = p;
+    const arc = `A${f5(rx / W)} ${f5(ry / H)} 0 1 0 `;
+    return `M${f5((cx - rx) / W)} ${f5(cy / H)}${arc}${f5((cx + rx) / W)} ${f5(cy / H)}${arc}${f5((cx - rx) / W)} ${f5(cy / H)}Z`;
+  }).join('');
 }
 
 /** The relative box around all shapes (rect/ellipse boxes, arrow ends, pen points). */

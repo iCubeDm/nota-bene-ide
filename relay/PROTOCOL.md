@@ -70,8 +70,7 @@ ticket id derived from it.
    ticket. On success the relay answers `{"t":"ok","conn":<n>}`.
 
 5. A proven hello is still refused with 4429 while the relay is over its
-   memory budget (see Flow control), and a host may be refused with 4402 by
-   the operator's admission hook (for example, no subscription).
+   memory budget (see Flow control).
 
 6. A relay that requires access keys (`nb-relay -members`) refuses a host
    hello with 4402 when `member` is missing, malformed or unknown, or `sig`
@@ -203,7 +202,7 @@ connection); they need not ping themselves.
 | --- | --- |
 | 4400 | Malformed hello, wrong first message, or hello not received within 10 s; also malformed host control messages |
 | 4401 | Proof failed |
-| 4402 | Host not admitted: no, an unknown or a revoked access key, a bad signature, or the operator's admission hook refused this host id (for example, no subscription); do not retry unchanged |
+| 4402 | Host not admitted: no, an unknown or a revoked access key, or a bad signature; do not retry unchanged |
 | 4405 | The access key's host limit is reached: it has as many other hosts connected as it may; retry with backoff |
 | 4403 | Not allowed: device not in the list and its ticket missing, wrong, or the host has no current ticket; device removed or closed by the host |
 | 4404 | Host offline (device side); also sent to every device when its host leaves or is replaced |

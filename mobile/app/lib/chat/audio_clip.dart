@@ -17,7 +17,6 @@ import '../ui/nb_icon.dart';
 import '../voice/player.dart';
 import '../voice/voice_view.dart' show clock;
 import 'embed.dart';
-import 'paths.dart';
 import 'window_tab.dart';
 
 export 'paths.dart' show soundPath;

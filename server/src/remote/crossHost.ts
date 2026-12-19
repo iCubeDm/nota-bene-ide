@@ -12,8 +12,7 @@ import readline from 'node:readline';
 import { fakeBackend } from '../agent/fake.ts';
 import { recordRecent } from '../recent.ts';
 import { registerWindow } from '../windows.ts';
-import { Connector } from './connector.ts';
-import { controlClient, type ControlClient } from './control.ts';
+import { Connector, type PairOutcome } from './connector.ts';
 import { readDevices } from './store.ts';
 import { startRelay } from './testRelay.ts';
 import { launchServer } from '../testing.ts';
@@ -36,10 +35,9 @@ export async function main(): Promise<void> {
   const c = new Connector({ relay: relay.url, backoff: { minMs: 50, maxMs: 300 } });
   await c.start();
   await c.windows.refresh();
-  let pairing: ControlClient | undefined;
+  c.on('pair', (o: PairOutcome) => { if (o.result === 'paired') say({ t: 'paired', id: o.device!.id }); });
 
   const stop = async () => {
-    pairing?.close();
     await c.stop();
     await s.close();
     await relay.stop();
@@ -51,13 +49,8 @@ export async function main(): Promise<void> {
   for await (const line of rl) {
     try {
       const m = JSON.parse(line) as { op: string; id?: string };
-      if (m.op === 'pair') {
-        pairing?.close();
-        const cl = (pairing = await controlClient());
-        cl.send({ op: 'pair' });
-        say({ t: 'code', uri: (await cl.next((x) => x.t === 'code')).uri });
-        void cl.next((x) => x.t === 'paired', 60_000).then((x) => say({ t: 'paired', id: (x.device as { id: string }).id }), () => {});
-      } else if (m.op === 'revoke') {
+      if (m.op === 'pair') say({ t: 'code', uri: c.pair().uri });
+      else if (m.op === 'revoke') {
         const r = c.revoke(String(m.id));
         say(r.ok ? { t: 'revoked' } : { t: 'error', message: String(r.error) });
       } else if (m.op === 'devices') {

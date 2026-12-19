@@ -1,4 +1,7 @@
 // The composer's draft is the window's, per session (issue 174): the rule of web/src/plugins/composer/draftSync.ts.
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nb_app/chat/draft_sync.dart';
@@ -52,6 +55,35 @@ void main() {
   });
 
   tearDown(() => d.dispose());
+
+  // the desktop's received() wrote these (UPDATE_FIXTURES=1 in web/src/plugins/composer/draftParity.test.ts)
+  test('the rule agrees with the desktop in every state', () {
+    final cases = jsonDecode(
+      File('test/fixtures/draft/received.json').readAsStringSync(),
+    );
+    for (final c in (cases as List).cast<Map<String, Object?>>()) {
+      final b = c['before'] as Map<String, Object?>;
+      final r = draftReceived((
+        scoped: b.containsKey('scope'),
+        scope: b['scope'] as String?,
+        pending: b['pending'] as String?,
+        dirty: b['dirty'] as bool,
+      ), ServerEventDraft.fromJson(c['event'] as Map<String, Object?>));
+      expect(
+        {
+          'after': {
+            'scope': r.sync.scope,
+            'pending': r.sync.pending,
+            'dirty': r.sync.dirty,
+          },
+          'apply': r.apply,
+          'owed': r.owed,
+        },
+        {'after': c['after'], 'apply': c['apply'], 'owed': c['owed']},
+        reason: '$c',
+      );
+    }
+  });
 
   test(
     'a local edit is written at once, tagged with its session; its own echo leaves the text',
