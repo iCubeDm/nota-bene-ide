@@ -100,6 +100,8 @@ export class RemoteKeeper extends EventEmitter {
   #retryAt = 0;
   #startError: string | null = null;
   #stopped = false;
+  /** the connector a pass is starting: the routes do not reach it yet, but `stop` must */
+  #starting: Connector | undefined;
   /** the other holder's lock, and how many passes in a row its port proved nothing */
   #unproved = { lock: '', passes: 0 };
 
@@ -118,15 +120,18 @@ export class RemoteKeeper extends EventEmitter {
     this.#timer.unref();
   }
 
-  /** Stops the connector and lets another server take remote access. */
-  stop(): void {
+  /** Stops the connector (one still starting goes no further) and lets another server take remote access; resolves once the pass in flight is over. */
+  stop(): Promise<void> {
     this.#stopped = true;
     clearInterval(this.#timer);
     this.#stopConnector();
-    if (!this.#held) return;
-    this.#held = false;
-    const l = readLock(hostLock());
-    if (l && l !== 'stale' && l.pid === process.pid && l.version === String(this.#port)) fs.rmSync(hostLock(), { force: true });
+    this.#starting?.stop().catch((e: Error) => this.#warn(e.message));
+    if (this.#held) {
+      this.#held = false;
+      const l = readLock(hostLock());
+      if (l && l !== 'stale' && l.pid === process.pid && l.version === String(this.#port)) fs.rmSync(hostLock(), { force: true });
+    }
+    return this.#pass?.then(() => {}) ?? Promise.resolve();
   }
 
   state(): RemoteState {
@@ -313,6 +318,7 @@ export class RemoteKeeper extends EventEmitter {
       this.#backOff();
       void this.refresh();
     });
+    this.#starting = c;
     try {
       await c.start();
     } catch (e) {
@@ -320,6 +326,8 @@ export class RemoteKeeper extends EventEmitter {
       this.#startError = (e as Error).message;
       this.#backOff();
       return;
+    } finally {
+      this.#starting = undefined;
     }
     // the routes reach it only once it started; a server that stopped or lost the lock meanwhile runs none
     if (this.#stopped || !this.#held) return void c.stop().catch((e: Error) => this.#warn(e.message));
