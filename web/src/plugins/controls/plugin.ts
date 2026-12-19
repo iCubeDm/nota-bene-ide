@@ -2,7 +2,7 @@ import { definePlugin, controlsListeners } from '@/sdk';
 import { chatTab } from './chatTab.tsx';
 import { ConnNote } from './ConnNote.tsx';
 import { CompactPending } from './CompactPending.tsx';
-import { infoResource, RestartMenu } from './RestartMenu.tsx';
+import { RestartMenu } from './RestartMenu.tsx';
 import { ModelPill } from './ModelPill.tsx';
 import { StopButton } from './StopButton.tsx';
 import { Activity } from './useActivity.ts';
@@ -30,5 +30,4 @@ export const controlsPlugin = definePlugin({
     { slot: 'composer.end', order: 30, render: CompactClear },
   ],
   settings: controlsSettings,
-  resources: [infoResource],
 });

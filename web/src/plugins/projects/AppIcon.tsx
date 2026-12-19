@@ -9,7 +9,7 @@ const LATER_MS = 30 * 86_400_000;
 const LATER = storage.local<number>('nb.appIconLater', json((v): v is number => typeof v === 'number'), 0);
 
 type Status = { can: boolean; installed: boolean };
-export const shortcutResource = defineResource<void, Status>({ id: 'projects.shortcut', key: () => '', route: () => routes.systemShortcut() });
+const shortcutResource = defineResource<void, Status>({ key: () => '', route: () => routes.systemShortcut() });
 
 export function AppIcon() {
   const t = useT();

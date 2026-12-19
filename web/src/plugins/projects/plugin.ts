@@ -2,7 +2,7 @@ import { AGENT_ID, agentPath, type AgentProvider } from '@nota-bene/shared';
 import type { WithSlice } from '@reduxjs/toolkit';
 import { definePlugin, serverEvent } from '@/sdk';
 import { AgentClose } from './AgentClose.tsx';
-import { AppIcon, shortcutResource } from './AppIcon.tsx';
+import { AppIcon } from './AppIcon.tsx';
 import { Inbox } from './Inbox.tsx';
 import { ProjectTitle } from './ProjectSwitcher.tsx';
 import { ProjectRail } from './ProjectRail.tsx';
@@ -10,7 +10,7 @@ import { HomeFooter, HomeTitle, ProjectsPanel, ProjectsToggle } from './HomePart
 import { Starter } from './Starter.tsx';
 import { Looking } from './looking.ts';
 import { Arrival } from './landing.ts';
-import { installedResource, nav, openFolder, othersWorking, projectsResource, projectsSlice, reasonText, selectProjectsMenu, setProjectsMenu } from './api.ts';
+import { nav, openFolder, othersWorking, projectsSlice, reasonText, selectProjectsMenu, setProjectsMenu } from './api.ts';
 import { moveSessionAsk } from './MoveSessionAsk.ts';
 import { projectsSettings } from './settings.tsx';
 
@@ -55,7 +55,6 @@ export const projectsPlugin = definePlugin({
   ],
   settings: projectsSettings,
   asks: [moveSessionAsk],
-  resources: [projectsResource, installedResource, shortcutResource],
   // epic 383: `nota-bene` or `/nb` opened another agent of this tab's server: the tab moves to it (same origin, logged in)
   listeners: (start) => {
     start({ actionCreator: serverEvent, effect: ({ payload: ev }) => { if (ev.kind === 'open-agent' && AGENT_ID.test(ev.agent)) nav.go(`${agentPath(ev.agent)}/`); } });

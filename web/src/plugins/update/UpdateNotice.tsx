@@ -16,7 +16,7 @@ const ASK_MS = 60_000;
 const INSTALLING_MS = 2_000;
 const READY_MS = 10_000;
 
-export const statusResource = defineResource<void, UpdateStatus>({ id: 'update.status', key: () => '', route: () => routes.systemUpdate() });
+const statusResource = defineResource<void, UpdateStatus>({ key: () => '', route: () => routes.systemUpdate() });
 
 /** The switch in Settings changed: the notice follows at once, not on the next focus. */
 export const recheckUpdate = () => window.dispatchEvent(new Event(RECHECK));

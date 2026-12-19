@@ -17,7 +17,6 @@ const isView = (v: unknown): v is SessionsView => {
 
 /** Read when a menu opens (no poll): the Sessions menu and the project switcher. */
 export const sessionsResource = defineResource<void, SessionsView>({
-  id: 'sessions',
   key: () => '',
   route: () => routes.sessions(),
   parse: (text) => {

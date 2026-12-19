@@ -7,9 +7,8 @@ type Size = { bytes: number; files: number };
 type Storage = { attachments: Size; comments: Size; history?: Size; trash: Size; marks: Size & { root: string }; unreferenced: Size };
 type About = { version: string; stateDir: string; logs: string[]; node: string; pid: number };
 
-const storageResource = defineResource<void, Storage>({ id: 'settings.storage', key: () => '', route: () => routes.systemStorage() });
-const aboutResource = defineResource<void, About>({ id: 'settings.about', key: () => '', route: () => routes.systemAbout() });
-export const SETTINGS_RESOURCES = [storageResource, aboutResource];
+const storageResource = defineResource<void, Storage>({ key: () => '', route: () => routes.systemStorage() });
+const aboutResource = defineResource<void, About>({ key: () => '', route: () => routes.systemAbout() });
 
 // macOS and Linux home folders, and Windows' C:/Users/<name>
 const short = (d: string) => shortWinHome(d).replace(/^\/(Users|home)\/[^/]+/, '~');
