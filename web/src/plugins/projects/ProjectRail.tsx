@@ -3,7 +3,7 @@
 // badge. A click moves this tab to that project the way the switcher does; + opens a folder. Settings can turn it off; a
 // narrow window has no room for it.
 import { useState } from 'react';
-import { useT, remotePage, useStored, useOnHome } from '@/sdk';
+import { useT, remotePage, useStored, useOnHome, useAppDispatch } from '@/sdk';
 import { colourOf, ICONS, ProfileMark, Svg, Tooltip, TooltipContent, TooltipTrigger } from '@/sdk/ui';
 import { enterProject, nav, openStarter, PROVIDER_LABEL, useProfiles, useProjects, type RunningRow } from './api.ts';
 import { useRailPref } from './railPref.ts';
@@ -44,6 +44,7 @@ export function ProjectRail() {
 
 function Rail() {
   const t = useT();
+  const d = useAppDispatch();
   const home = useOnHome();
   const { data, reload } = useProjects(true);
   const profiles = useProfiles();
@@ -122,7 +123,7 @@ function Rail() {
       {/* another computer's page (issue 297) opens no folder of this one */}
       {!remotePage() && <Tooltip>
         <TooltipTrigger asChild>
-          <button type="button" aria-label={t('projOpenFolder')} onClick={() => openStarter('open')}
+          <button type="button" aria-label={t('projOpenFolder')} onClick={() => d(openStarter('open'))}
             className="mt-auto grid size-8 flex-none cursor-pointer place-items-center rounded-lg border border-dashed border-border-soft text-base leading-none text-muted-foreground hover:bg-muted hover:text-foreground">+</button>
         </TooltipTrigger>
         <TooltipContent side="right">{t('projOpenFolder')}</TooltipContent>

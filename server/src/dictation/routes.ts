@@ -1,6 +1,7 @@
 // `GET /dictation`, `POST /dictation/{install,on,lang,remove,transcribe}`: Settings → Dictation's server side for the optional Whisper install.
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import type { EventHub } from '../hub.ts';
+import { json } from '../http.ts';
 import { isDictationLang, readPrefs, setPref } from '../prefs.ts';
 import { installWhisper, removeWhisper, whisperDir, whisperPhase, withdrawWhisper } from './install.ts';
 import { hostClient, WhisperBusy, WhisperOff, type HostClient } from './hostClient.ts';
@@ -9,11 +10,6 @@ import { pcmFromWav, WavError } from './wav.ts';
 import { MAX_AUDIO, WHISPER_DISK_MB, WHISPER_DOWNLOAD_MB, WHISPER_MODEL } from './whisper.ts';
 import { readCapped, readSmallJson, refuseTooLarge } from '../attachments.ts';
 import { reportError } from '../errors.ts';
-
-function json(res: ServerResponse, status: number, body: unknown): void {
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-  res.end(JSON.stringify(body));
-}
 
 /** An ISO 639 language code, as Whisper takes it (en, ru, yue). */
 export const LANG = /^[a-z]{2,3}$/;

@@ -15,6 +15,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
 import type { EventHub } from './hub.ts';
+import { json } from './http.ts';
 import { reportError } from './errors.ts';
 import { resolveInRoot, UPLOAD_PREFIX } from './files.ts';
 import { underState } from './stateGuard.ts';
@@ -179,11 +180,6 @@ function sweep(dir: string): void {
       if (fs.lstatSync(f).mtimeMs < before) fs.rmSync(f, { force: true });
     } catch { /* gone meanwhile */ }
   }
-}
-
-function json(res: ServerResponse, status: number, body: unknown): void {
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-  res.end(JSON.stringify(body));
 }
 
 async function jsonBody(req: IncomingMessage): Promise<Record<string, unknown> | null> {

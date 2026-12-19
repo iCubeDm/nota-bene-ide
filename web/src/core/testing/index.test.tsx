@@ -5,7 +5,7 @@ import { CLAUDE_CAPABILITIES, PROTOCOL } from '@nota-bene/shared';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/core/components/ui/tooltip.tsx';
 import { connectionOf } from '@/sdk/connections.ts';
 import { selectConn, selectSession, useAppSelector } from '@/core/store/store.ts';
-import { events, renderWith, stubRoutes, testStore } from './index.tsx';
+import { events, noPrompts, renderWith, stubRoutes, testStore } from './index.tsx';
 
 let routes: ReturnType<typeof stubRoutes> | undefined;
 afterEach(() => routes?.restore());
@@ -30,6 +30,7 @@ it('stubRoutes answers by path; an unmatched route answers 404 and is recorded',
 });
 
 it('testStore: the connection is open, the hello and events given are applied, and emit reaches the store', () => {
+  routes = stubRoutes({ '/prompts': noPrompts });
   const { store, conn } = testStore({ hello: {}, events: [events.session({ title: 'First' })] });
   expect(selectConn(store.getState())).toBe('open');
   expect(connectionOf(store).hello()).toEqual(events.hello());

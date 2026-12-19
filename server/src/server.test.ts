@@ -12,6 +12,7 @@ import { tmpDirNames } from './tmpImage.ts';
 import { whisperDir } from './dictation/install.ts';
 import { WHISPER_MODEL, WHISPER_REVISION, WHISPER_VERSION } from './dictation/whisper.ts';
 import { setPref } from './prefs.ts';
+import { quiet } from './quiet.ts';
 
 let home: string;
 let dist: string;
@@ -96,6 +97,7 @@ describe('server', () => {
   });
 
   it('malformed message does not kill the server', async () => {
+    const printed = quiet();
     const s = await boot();
     const c = await connect(s.url);
     c.ws.send('{nope');
@@ -104,6 +106,7 @@ describe('server', () => {
     const r = await fetch(`${s.url}/info`);
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({ root: '/proj' });
+    expect(printed()).toEqual(['[ws] invalid JSON', '[ws] unknown message type: x']);
   });
 
   it('/info tells pending, last and replies: fresh, after a turn, and while an ask waits', async () => {
@@ -450,9 +453,9 @@ describe('server', () => {
     const postJson = (url: string, p: string, body: unknown = {}) =>
       fetch(`${url}${p}`, { method: 'POST', headers: { origin: new URL(url).origin, 'content-type': 'application/json' }, body: JSON.stringify(body) });
     // `pause=1`: a page of protocol 22+ that asks for the restart in its own pause (the phone and an older page do not)
-    // a pending restart looks for a pause every EVERY ms (1 s in a real window); a wait of `quiet` outlasts several looks
+    // a pending restart looks for a pause every EVERY ms (1 s in a real window); a wait of `lull` outlasts several looks
     const EVERY = 100;
-    const quiet = () => new Promise((r) => setTimeout(r, 3 * EVERY));
+    const lull = () => new Promise((r) => setTimeout(r, 3 * EVERY));
     const working = async (codes: number[], query = '?pause=1') => {
       supervise();
       const s = await agentServer({ insecureNoAuth: true, cwd: '/proj', port: 0, backend: long(), webDist: dist, restartEveryMs: EVERY, exit: (c) => { codes.push(c); } });
@@ -478,7 +481,7 @@ describe('server', () => {
       expect(codes).toEqual([]);
       c.ws.send(JSON.stringify({ type: 'interrupt' }));
       await until(() => c.events.some(isResult));
-      await quiet(); // a page is open: the server does not go by itself
+      await lull(); // a page is open: the server does not go by itself
       expect(codes).toEqual([]);
       expect((await postJson(s.url, '/restart-server/pause')).status).toBe(200);
       await until(() => codes.length === 1);
@@ -515,7 +518,7 @@ describe('server', () => {
       await post(s.url, s.server);
       c.ws.send(JSON.stringify({ type: 'interrupt' }));
       await until(() => c.events.some(isResult));
-      await quiet();
+      await lull();
       expect(codes).toEqual([]); // the page will ask
       c.ws.close();
       await until(() => codes.length === 1, 4000);
@@ -533,7 +536,7 @@ describe('server', () => {
       await until(() => c.events.some(isResult));
       expect((await postJson(s.url, '/restart-server/pause')).status).toBe(409);
       c.ws.close();
-      await quiet();
+      await lull();
       expect(codes).toEqual([]);
       expect(await info(s.url)).toMatchObject({ restartPending: false });
     });
@@ -563,6 +566,7 @@ describe('server', () => {
     });
 
     it('an older page (no held=1): compact while working is refused and its sends go as before', async () => {
+      const printed = quiet();
       const codes: number[] = [];
       const { c } = await working(codes);
       c.ws.send(JSON.stringify({ type: 'command', name: 'compact' }));
@@ -570,6 +574,7 @@ describe('server', () => {
       c.ws.send(JSON.stringify({ type: 'send', id: 'u2', text: 'after' }));
       await until(() => users(c).length === 2);
       expect(c.events.some((e) => e.kind === 'send-held' || (e.kind === 'compact-pending' && e.pending))).toBe(false);
+      expect(printed()).toEqual(['[busy] the agent is busy; the command was not sent']);
     });
 
     it('restart and compaction pending: the restart goes first; the order and the held send stay on disk for the next start', async () => {
@@ -640,6 +645,7 @@ describe('server', () => {
     });
 
     it('Clear while a compaction is pending (the agent idle, a `!` run going): refused, button and typed', async () => {
+      const printed = quiet();
       const codes: number[] = [];
       const { c } = await working(codes, '?pause=1&held=1');
       c.ws.send(JSON.stringify({ type: 'command', name: 'compact' }));
@@ -653,6 +659,7 @@ describe('server', () => {
       await until(() => c.events.some((e) => e.kind === 'send-refused' && e.id === 'u2'));
       expect(users(c)).toEqual(['work']);
       expect(lastOrder(c)).toMatchObject({ pending: true });
+      expect(printed()).toEqual(['[busy] a compaction or restart is pending; the command was not sent']);
     });
 
     it('cancel (held=1): the held send goes at once, no compaction', async () => {
@@ -665,7 +672,7 @@ describe('server', () => {
       await until(() => users(c).length === 2);
       c.ws.send(JSON.stringify({ type: 'interrupt' }));
       await until(() => c.events.filter(isResult).length === 2);
-      await quiet();
+      await lull();
       expect(users(c)).toEqual(['work', 'after']);
     });
 
@@ -739,15 +746,18 @@ describe('server', () => {
     });
 
     it('refuses a command the agent cannot do, with a server-error naming the capability', async () => {
+      const printed = quiet();
       const { s } = await bootCaps({ compact: false, clear: false });
       const c = await connect(s.url);
       c.ws.send(JSON.stringify({ type: 'command', name: 'compact' }));
       c.ws.send(JSON.stringify({ type: 'command', name: 'clear' }));
       await until(() => c.events.filter((e) => e.kind === 'server-error' && e.where === 'capability').length === 2);
       expect(c.events.some((e) => e.kind === 'user')).toBe(false);
+      expect(printed()).toEqual(['[capability] command compact: the agent does not support it', '[capability] command clear: the agent does not support it']);
     });
 
     it('refuses a mode outside `modes`, but still answers it (the sender waits for its ack)', async () => {
+      const printed = quiet();
       const { s, backend } = await bootCaps({ modes: ['default'] });
       const c = await connect(s.url);
       c.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'hi' }));
@@ -756,15 +766,18 @@ describe('server', () => {
       await until(() => c.events.some((e) => e.kind === 'server-error' && e.where === 'capability'));
       await until(() => c.events.some((e) => e.kind === 'mode' && e.ack === 'm1'));
       expect(backend.setModes).toEqual([]);
+      expect(printed()).toEqual(['[capability] mode plan: the agent does not support it']);
     });
 
     it('refuses a model message when the agent cannot switch models, but still answers it', async () => {
+      const printed = quiet();
       const { s, backend } = await bootCaps({ models: false });
       const c = await connect(s.url);
       c.ws.send(JSON.stringify({ type: 'model', model: 'opus', id: 'x1' }));
       await until(() => c.events.some((e) => e.kind === 'server-error' && e.where === 'capability'));
       await until(() => c.events.some((e) => e.kind === 'model' && e.ack === 'x1'));
       expect(backend.setModels).toEqual([]);
+      expect(printed()).toEqual(['[capability] model: the agent does not support it']);
     });
 
     it('--fork is dropped when the agent cannot fork, kept when it can', async () => {
@@ -777,10 +790,12 @@ describe('server', () => {
     });
 
     it('refuses idle-compact when the agent has none', async () => {
+      const printed = quiet();
       const { s } = await bootCaps({ idleCompact: false });
       const c = await connect(s.url);
       c.ws.send(JSON.stringify({ type: 'idle-compact', on: false }));
       await until(() => c.events.some((e) => e.kind === 'server-error' && e.where === 'capability'));
+      expect(printed()).toEqual(['[capability] idle-compact: the agent does not support it']);
     });
   });
 });
@@ -807,6 +822,7 @@ describe('issue 769: the agent signs in again from any client', () => {
   const signIn = (c: Client) => c.events.filter((e) => e.kind === 'sign-in');
 
   it('a reply whose login is gone asks every client; the code its page showed signs in and every client hears it', async () => {
+    const printed = quiet();
     let done: (() => void) | undefined;
     const codes: string[] = [];
     const backend = {
@@ -836,6 +852,8 @@ describe('issue 769: the agent signs in again from any client', () => {
     await until(() => signIn(c).length === 2 && signIn(late).length === 2);
     expect(signIn(late).at(-1)).toEqual({ kind: 'sign-in', needed: false });
     expect(codes).toEqual(['bad#s', 'good#s']);
+    await until(() => printed().length > 0); // the agent signed in again restarts, in a folder this test never made
+    expect(printed()).toEqual(['[switch] not an existing, readable directory: /proj']);
   });
 
   it('an agent with no sign-in of its own has no route for it', async () => {

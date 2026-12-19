@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { prefsKey, readPrefs, setIdleCompactPref, setModePref, setModelPref, setPref } from './prefs.ts';
+import { quiet } from './quiet.ts';
 
 let home: string;
 const prevHome = process.env.NOTA_BENE_HOME;
@@ -56,10 +57,12 @@ describe('prefs', () => {
     expect(readPrefs().modes[prefsKey('claude', path.join(home, 'real'))]).toBe('acceptEdits');
   });
   it('corrupt file falls back to defaults and is overwritten by the next save', () => {
+    const printed = quiet();
     fs.writeFileSync(path.join(home, 'prefs.json'), '{');
     expect(readPrefs()).toEqual({ modes: {}, models: {}, idleCompact: {} });
     setModePref('claude', '/a', 'plan');
     expect(readPrefs().modes[prefsKey('claude', '/a')]).toBe('plan');
+    expect(printed()).toEqual([expect.stringContaining('[prefs] ignoring unreadable prefs.json')]);
   });
   it('keeps a known interface scale, drops any other', () => {
     fs.writeFileSync(path.join(home, 'prefs.json'), JSON.stringify({ uiScale: 1.5 }));
