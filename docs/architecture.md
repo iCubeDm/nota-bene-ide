@@ -449,7 +449,7 @@ App
 
 A plugin sees the core through `@/sdk` (the runtime API, re-exported by name so the surface is one file; export order is
 evaluation order, leaf modules first) and `@/sdk/ui` (buttons, menus, dialogs, `ConfirmDialog`, `PanelResizer`,
-`SettingsRow`, icons). A plugin is `definePlugin({ id, slices?, middleware?, listeners?, pause?, ...registries })`
+`SettingsRow`, icons, `PickerList`: the option list and key contract of a message field's autocomplete). A plugin is `definePlugin({ id, slices?, middleware?, listeners?, pause?, ...registries })`
 (`sdk/plugin.ts`). `buildRegistry` (`sdk/registry.ts`) builds the registries once per store from its plugins and the
 core's commands, frozen; a kind, id or order claimed twice throws there. Components read them with `useRegistry()`,
 thunks through their `extra`, other code with `registry(store)`.
