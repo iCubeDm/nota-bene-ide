@@ -6,7 +6,7 @@ import path from 'node:path';
 import type { UsageProvider } from '@nota-bene/shared';
 import { realpathNative } from '../platform.ts';
 import { MAIN, profileDirs, type ProfileId } from '../profiles.ts';
-import { defaultProjectsDir } from '../sessions.ts';
+import { defaultProjectsDir } from '../agent/claude/times.ts';
 import { claudeAgentRecord, claudeFile, isTempDir, parseClaudeLine, parseCodexLine, type UsageRecord } from './parse.ts';
 import { readLines, type FileState, type ImportState, type UsageStore } from './store.ts';
 

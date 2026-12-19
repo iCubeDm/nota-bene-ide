@@ -5,6 +5,7 @@ import { CLAUDE_CAPABILITIES, type AgentEvent, type Capabilities, type AgentEffo
 import type { SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import { offered, pickCommands, toSlash } from './claude/commands.ts';
 import { isWire, mapFrames, mapSdk, type SDKMessage } from './claude/map.ts';
+import { transcriptExists } from './claude/times.ts';
 import { transcriptToEvents } from './claude/transcript.ts';
 import type { ProviderBackend as AgentBackend, ProviderSession as AgentSession, PermissionAsk } from './types.ts';
 import { SessionNotFoundError } from './types.ts';
@@ -519,6 +520,8 @@ export function fakeBackend(
       const cwd = cwdOf(x);
       return { sessionId: x.id, ...titles(x), lastModified: x.lastModified ?? 0, fileSize: x.fileSize ?? 0, ...(cwd ? { cwd } : {}) };
     }),
+    // as Claude's: a launcher test leaves a transcript where the CLI would
+    resumable: async (id) => transcriptExists(id),
     // like getSessionInfo({ dir }): only a session of that project dir is found
     sessionInfo: async (id, dir) => {
       const x = sessions.find((e) => e.id === id && cwdOf(e) !== undefined && real(cwdOf(e)!) === real(dir));

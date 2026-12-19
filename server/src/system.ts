@@ -19,7 +19,7 @@ import type { EventHub } from './hub.ts';
 import { DEFAULT_SOUNDS, isShellChoice, isSounds, readPrefs, setAuditPref, setDefaultModePref, setLangPref, setProjectRailPref, setShellPref, setSoundsPref, setThemePref, setUiScalePref, setUpdateCheckPref } from './prefs.ts';
 import { winShells } from './session/shell.ts';
 import { auditDir } from './audit.ts';
-import { defaultProjectsDir } from './sessions.ts';
+import { defaultProjectsDir } from './agent/claude/times.ts';
 import { profileDirs, profilesOnDisk } from './profiles.ts';
 import { HIDDEN, renameRetry } from './platform.ts';
 import { installShortcut, shortcutInstalled, shortcutPath } from './shortcut.ts';

@@ -329,14 +329,14 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
         if (!(e instanceof ProfileMissingError)) throw e;
         return report('agents', e);
       }
-      const target = o.last ? launchTarget({ dir: o.cwd, native: agent.provider !== 'claude' }, agent.stateDir, backend.projectsDir)
+      const target = o.last ? await launchTarget({ dir: o.cwd }, agent.stateDir, backend)
         : { ...(o.resume ? { resume: o.resume } : {}), ...(o.fork ? { fork: true } : {}) };
       await openAgent({ provider: agent.provider, cwd: o.cwd, backend, ...target, ...(o.id ? { id: o.id } : {}) });
     };
     /** an agent back under its id on its session (or the folder's last; `fresh`: a new one), under the folder's profile of now */
     const resume = async (k: { id: string; provider: AgentProvider; root: string; session?: string | null; fresh?: boolean }) => {
       const backend = o.backends(k.provider, k.root);
-      const target = launchTarget({ dir: k.root, ...(k.fresh ? { new: true } : k.session ? { resume: k.session } : {}), native: k.provider !== 'claude' }, agentContext(k.provider).stateDir, backend.projectsDir);
+      const target = await launchTarget({ dir: k.root, ...(k.fresh ? { new: true } : k.session ? { resume: k.session } : {}) }, agentContext(k.provider).stateDir, backend);
       await openAgent({ provider: k.provider, cwd: k.root, backend, id: k.id, ...target });
     };
     /** the opens one at a time (s.controlOpen), and the stops of a profile change in the same line */
@@ -549,7 +549,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
         if (e instanceof ProfileMissingError) return { status: 400, body: e.message };
         throw e;
       }
-      const target = launchTarget({ dir: root, resume: b.session as string | undefined, fork: b.fork === true, new: b.mode === 'new', native: provider !== 'claude' }, agentContext(provider).stateDir, backend.projectsDir);
+      const target = await launchTarget({ dir: root, resume: b.session as string | undefined, fork: b.fork === true, new: b.mode === 'new' }, agentContext(provider).stateDir, backend);
       const id = await openAgent({ provider, cwd: root, backend, ...target });
       return { status: 200, body: { agent: id, opened: true, ...shown(agents.get(id)!) } };
     };

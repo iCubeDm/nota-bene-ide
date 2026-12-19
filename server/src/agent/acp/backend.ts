@@ -75,6 +75,7 @@ export function acpBackend(profile: AcpProfile, options: { connect?: (mode: Agen
       return s;
     },
     async close() { for (const s of sessions) s.close(); await drop(); await Promise.all([...sessions].map((s) => s.closed)); await metadata?.close(); },
+    resumable: async () => true,
     async listSessions() {
       return (await list()).map((s) => {
         const size = record(s._meta).size;

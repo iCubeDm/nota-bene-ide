@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 const noTasks = { stopTask: async () => {}, backgroundTask: async () => false, taskOutput: async () => ({ output: '', totalBytes: 0, truncated: false }) };
-const noSessions = { capabilities: CLAUDE_CAPABILITIES, listSessions: async () => [], sessionInfo: async () => null, renameSession: async () => {}, subagent: async () => null };
+const noSessions = { capabilities: CLAUDE_CAPABILITIES, listSessions: async () => [], sessionInfo: async () => null, resumable: async () => true, renameSession: async () => {}, subagent: async () => null };
 const voice: Voice = { id: 'b'.repeat(64), ms: 1500, wave: Array(48).fill(3) };
 
 async function until(cond: () => boolean, ms = 2000): Promise<void> {
