@@ -19,7 +19,7 @@ afterEach(async () => {
   fs.rmSync(base, { recursive: true, force: true });
 });
 
-async function serve(copy?: (to: string) => void, windowRoot = '/tmp/work') {
+async function serve(copy?: (to: string) => string[], windowRoot = '/tmp/work') {
   const profiles = new ProfileStore(base);
   const icons = new ProjectIconStore({ dir: path.join(base, 'profile-icons'), plain: true });
   const hub = new EventHub();
@@ -62,11 +62,17 @@ it('an empty or duplicate name, or a colour outside the palette, is 400', async 
 
 it('copyMain: true on create copies for the new id only; an update ignores it', async () => {
   const calls: string[] = [];
-  const s = await serve((to) => void calls.push(to));
+  const s = await serve((to) => { calls.push(to); return []; });
   const made = (await (await s.save({ name: 'Work', colour: PALETTE[1], copyMain: true })).json()) as { id: string };
   await s.save({ id: made.id, name: 'Work2', colour: PALETTE[1], copyMain: true });
   await s.save({ name: 'Plain', colour: PALETTE[2] });
   expect(calls).toEqual([made.id]);
+});
+
+it('a copy of main answers what it left out', async () => {
+  const s = await serve(() => ['/home/u/.claude/plugins/p/auth.json']);
+  expect(await (await s.save({ name: 'Work', colour: PALETTE[1], copyMain: true })).json()).toMatchObject({ name: 'Work', skipped: ['/home/u/.claude/plugins/p/auth.json'] });
+  expect(await (await s.save({ name: 'Plain', colour: PALETTE[2] })).json()).not.toHaveProperty('skipped');
 });
 
 it('a copy of main that fails refuses the create and leaves no profile: its partial folder goes to the trash', async () => {
@@ -156,7 +162,7 @@ it('copyMain copies skills and MCP, never credentials', () => {
   copyMain(to, from, base);
   expect(fs.readFileSync(path.join(dirs.claude, 'settings.json'), 'utf8')).toBe('mine');
   // nothing there to copy is no error
-  expect(() => copyMain('def567', { claude: path.join(base, 'no1'), claudeJson: path.join(base, 'no2'), codex: path.join(base, 'no3') }, base)).not.toThrow();
+  expect(copyMain('def567', { claude: path.join(base, 'no1'), claudeJson: path.join(base, 'no2'), codex: path.join(base, 'no3') }, base)).toEqual([]);
   expect(() => copyMain(MAIN, from, base)).not.toThrow();
 });
 
@@ -171,7 +177,7 @@ it.skipIf(process.platform === 'win32')("copyMain copies what main's links point
   fs.symlinkSync(shared, path.join(from.claude, 'skills'));
   fs.symlinkSync(path.join(shared, 'one', 'SKILL.md'), path.join(from.claude, 'CLAUDE.md'));
   const dirs = profileDirs('abc234', base)!;
-  copyMain('abc234', from, base);
+  expect(copyMain('abc234', from, base)).toEqual([path.join(from.claude, 'skills', 'dangling')]); // the loop's files are copied
   const skills = path.join(dirs.claude, 'skills');
   expect(fs.lstatSync(skills).isDirectory()).toBe(true);
   expect(fs.lstatSync(path.join(dirs.claude, 'CLAUDE.md')).isFile()).toBe(true);
@@ -192,8 +198,12 @@ it.skipIf(process.platform === 'win32')("copyMain never follows a link into main
   fs.symlinkSync(from.claude, path.join(from.claude, 'skills', 'all-of-claude'));
   fs.symlinkSync(path.join(from.claude, 'projects'), path.join(from.claude, 'agents'));
   fs.symlinkSync(from.codex, path.join(from.claude, 'commands'));
+  fs.symlinkSync(base, path.join(from.claude, 'skills', 'above')); // a folder main's folders are in
   const dirs = profileDirs('abc234', base)!;
-  copyMain('abc234', from, base);
+  expect(copyMain('abc234', from, base).sort()).toEqual([
+    path.join(from.claude, 'skills', 'all-of-claude'), path.join(from.claude, 'skills', 'above'), path.join(from.claude, 'skills', 'one', '.credentials.json'),
+    path.join(from.claude, 'agents'), path.join(from.claude, 'commands'), path.join(from.claude, 'plugins', 'p', 'auth.json'),
+  ].sort()); // what is not walked (main's own sign-in at its top) is not reported
   expect(fs.readdirSync(path.join(dirs.claude, 'skills'))).toEqual(['one']);
   expect(fs.readdirSync(path.join(dirs.claude, 'skills', 'one'))).toEqual(['SKILL.md']);
   expect(fs.readdirSync(path.join(dirs.claude, 'plugins', 'p'))).toEqual([]);

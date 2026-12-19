@@ -251,11 +251,14 @@ export async function moveProject(root: string, id: string): Promise<boolean> {
   }
 }
 
+/** A saved profile; a copy of main also answers what of main's it left out (`skipped`, paths). */
+type Saved = Omit<Profile, 'folder'> & { skipped?: string[] };
+
 /** Saves a profile (POST /system/profiles/save): a new one, or `id`'s name and colour; `copyMain` fills a new one from main's settings. The saved record, or the refusal's reason. */
-export async function saveProfile(p: { id?: string; name: string; colour: string; copyMain?: boolean }): Promise<Omit<Profile, 'folder'> | string> {
+export async function saveProfile(p: { id?: string; name: string; colour: string; copyMain?: boolean }): Promise<Saved | string> {
   try {
     const r = await send(routes.systemProfiles('save'), p);
-    return r.ok ? ((await r.json()) as Omit<Profile, 'folder'>) : await reasonOf(r);
+    return r.ok ? ((await r.json()) as Saved) : await reasonOf(r);
   } catch (e) {
     return e instanceof Error ? e.message : String(e);
   }

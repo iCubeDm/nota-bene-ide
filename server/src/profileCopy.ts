@@ -26,33 +26,40 @@ const SIGN_IN_FILES = new Set(['.credentials.json', 'auth.json']);
 const CODEX_AUTH_LINE = /^[ \t]*experimental_bearer_token[ \t]*=.*(?:\r?\n|$)/gm;
 
 /**
- * Copies what is there and skips what is not; a file already in the target stays as it is, so a re-run is harmless.
- * `own`: main's folders, which no link is followed into (their sign-in and sessions).
+ * Copies what is there; a file already in the target stays as it is, so a re-run is harmless. `own`: main's folders, which
+ * no link is followed into (their sign-in and sessions). What was there but left out goes into `skipped`.
  */
-function copyItems(from: string, to: string, items: string[], own: string[]): void {
-  for (const item of items) copyTree(path.join(from, item), path.join(to, item), new Set(), own);
+function copyItems(from: string, to: string, items: string[], own: string[], skipped: string[]): void {
+  for (const item of items) copyTree(path.join(from, item), path.join(to, item), new Set(), own, skipped);
 }
 
 /**
  * `src` into `to` with what a link points to, never the link: a linked folder of main's would be shared, and the copy's
- * writes would go through. Skipped: a dangling link, a link to a folder being copied (a loop), a link into `own` (real
- * paths), and a sign-in file. `within`: the real paths of the folders being copied.
+ * writes would go through. Left out (into `skipped`): a dangling link, a link into `own` or to a folder they are in (it
+ * would bring them, and the copy itself), and a sign-in file. A link to a folder being copied (a loop) is passed over:
+ * what it holds is copied already. `within`: the real paths of the folders being copied.
  */
-function copyTree(src: string, to: string, within: Set<string>, own: string[]): void {
-  let real: string, st: fs.Stats;
+function copyTree(src: string, to: string, within: Set<string>, own: string[], skipped: string[]): void {
+  let link: boolean, real: string, st: fs.Stats;
+  try {
+    link = fs.lstatSync(src).isSymbolicLink();
+  } catch {
+    return; // not there
+  }
   try {
     real = fs.realpathSync(src);
     st = fs.statSync(real);
   } catch {
-    return; // not there, dangling, or a loop of links (ELOOP)
+    return void skipped.push(src); // dangling, or a loop of links (ELOOP)
   }
-  if (SIGN_IN_FILES.has(path.basename(src)) || SIGN_IN_FILES.has(path.basename(real))) return;
-  if (fs.lstatSync(src).isSymbolicLink() && own.some((d) => isInside(real, d, { caseInsensitive: process.platform === 'win32' }))) return;
+  const ci = { caseInsensitive: process.platform === 'win32' };
+  if (SIGN_IN_FILES.has(path.basename(src)) || SIGN_IN_FILES.has(path.basename(real))
+    || (link && own.some((d) => isInside(real, d, ci) || isInside(d, real, ci)))) return void skipped.push(src);
   if (st.isFile()) return writeCopy(real, to);
   if (!st.isDirectory() || within.has(real)) return;
   within.add(real);
   fs.mkdirSync(to, { recursive: true, mode: 0o700 });
-  for (const n of fs.readdirSync(real)) copyTree(path.join(real, n), path.join(to, n), within, own);
+  for (const n of fs.readdirSync(real)) copyTree(path.join(src, n), path.join(to, n), within, own, skipped);
   within.delete(real);
 }
 
@@ -112,16 +119,21 @@ function copyConfig(from: string, to: string): void {
   writeNew(to, text.replace(CODEX_AUTH_LINE, ''));
 }
 
-/** Never the sign-in (`.credentials.json`, `auth.json`, a key or token in the settings), the sessions or the history. */
-export function copyMain(to: ProfileId, from: MainFolders = mainFolders(), base: string = stateBaseDir()): void {
+/**
+ * Never the sign-in (`.credentials.json`, `auth.json`, a key or token in the settings), the sessions or the history.
+ * Answers the paths in main's folders that were there but left out.
+ */
+export function copyMain(to: ProfileId, from: MainFolders = mainFolders(), base: string = stateBaseDir()): string[] {
   const dirs = profileDirs(to, base);
-  if (!dirs) return; // main is the source
+  if (!dirs) return []; // main is the source
   const claude = ensureStateDir(dirs.claude);
   const codex = ensureStateDir(dirs.codex);
   const own = [from.claude, from.codex].flatMap((d) => { try { return [fs.realpathSync(d)]; } catch { return []; } });
-  copyItems(from.claude, claude, CLAUDE_ITEMS, own);
+  const skipped: string[] = [];
+  copyItems(from.claude, claude, CLAUDE_ITEMS, own, skipped);
   copySettings(path.join(from.claude, 'settings.json'), path.join(claude, 'settings.json'));
   copyMcpServers(from.claudeJson, path.join(claude, '.claude.json'));
-  copyItems(from.codex, codex, CODEX_ITEMS, own);
+  copyItems(from.codex, codex, CODEX_ITEMS, own, skipped);
   copyConfig(path.join(from.codex, 'config.toml'), path.join(codex, 'config.toml'));
+  return skipped;
 }

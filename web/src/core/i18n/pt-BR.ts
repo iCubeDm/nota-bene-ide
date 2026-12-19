@@ -819,6 +819,7 @@ export const ptBR: Dict = {
   profCodexDelete: 'Não excluído: as conversas do Codex não podem ser movidas. Escolha “Remover da lista”',
   profDeleteFailed: (why: string) => `Não foi possível excluir: ${why}`,
   profIconFailed: 'Não foi possível definir o ícone',
+  profNotCopied: 'Não copiado',
   profAskFrom: (n: string) => `Conversa de “${n}”`,
   profAskCopy: (n: string) => `Copiar para “${n}”`,
   profAskNew: 'Nova conversa',

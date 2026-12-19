@@ -819,6 +819,7 @@ export const zhCN: Dict = {
   profCodexDelete: '未删除：Codex 对话无法移动。请选择“从列表中移除”',
   profDeleteFailed: (why: string) => `无法删除：${why}`,
   profIconFailed: '无法设置图标',
+  profNotCopied: '未复制',
   profAskFrom: (n: string) => `来自“${n}”的对话`,
   profAskCopy: (n: string) => `复制到“${n}”`,
   profAskNew: '新对话',

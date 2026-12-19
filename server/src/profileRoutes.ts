@@ -70,7 +70,7 @@ export function profileRoutes(o: {
   /** the pictures, under `<base>/profile-icons`: a delete moves its picture to `<base>/trash/` */
   icons: ProjectIconStore;
   /** what `copyMain: true` runs for a new profile; default: the real main folders (tests pass their own) */
-  copyMain?: (to: ProfileId) => void;
+  copyMain?: (to: ProfileId) => string[];
   /** the state folder the profiles' folders are under; default: the server's */
   base?: string;
   /** the main profile's folders, where its sessions are; default: the server's own (tests pass their own) */
@@ -128,19 +128,20 @@ export function profileRoutes(o: {
         if (o.profiles.list().some((p) => p.id !== b.id && p.name.toLowerCase() === name.toLowerCase())) return text(res, 400, 'name taken');
         if (b.id !== undefined) return json(res, 200, o.profiles.update(b.id, { name, colour: b.colour }));
         const created = o.profiles.create({ name, colour: b.colour });
+        if (b.copyMain !== true) return json(res, 200, created);
+        let skipped: string[];
         // a copy that failed makes no profile: the record goes, what it copied goes to the trash (never erased)
-        if (b.copyMain === true) {
-          try {
-            copy(created.id);
-          } catch (e) {
-            console.error('[/system/profiles/save]', e);
-            o.profiles.remove(created.id);
-            const base = o.base ?? stateBaseDir();
-            if (fs.existsSync(path.join(base, 'profiles', created.id))) moveToTrash(base, 'profiles', [created.id], Date.now());
-            return text(res, 500, 'copy failed');
-          }
+        try {
+          skipped = copy(created.id);
+        } catch (e) {
+          console.error('[/system/profiles/save]', e);
+          o.profiles.remove(created.id);
+          const base = o.base ?? stateBaseDir();
+          if (fs.existsSync(path.join(base, 'profiles', created.id))) moveToTrash(base, 'profiles', [created.id], Date.now());
+          return text(res, 500, 'copy failed');
         }
-        json(res, 200, created);
+        // what main has that the copy left out (a sign-in file, a link outside it), for the page to show
+        json(res, 200, { ...created, skipped });
       }),
 
       // a project to another profile with its conversations: its agents stop, the sessions move, the folder is assigned, and

@@ -166,18 +166,23 @@ void main() {
     expect(find.textContaining('Opus 5.5'), findsWidgets);
   });
 
-  testWidgets('a computer before protocol 46 sends no profiles: its report shows all the same', (
-    t,
-  ) async {
-    host(
-      (p) async => answer(
-        200,
-        jsonEncode(report()..remove('profile')..remove('profiles')),
-      ),
-    );
-    await show(t);
-    expect(find.text('1.5M'), findsOneWidget);
-  });
+  testWidgets(
+    'a computer before protocol 46 sends no profiles: its report shows all the same',
+    (t) async {
+      host(
+        (p) async => answer(
+          200,
+          jsonEncode(
+            report()
+              ..remove('profile')
+              ..remove('profiles'),
+          ),
+        ),
+      );
+      await show(t);
+      expect(find.text('1.5M'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'tokens per 1% are a table: a column per weekly window with its dates, a 5-hour row then the weekly one, a dash where a week has none',

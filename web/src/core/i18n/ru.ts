@@ -836,6 +836,7 @@ export const ru = {
   profCodexDelete: 'Не удалён: беседы Codex не переносятся. Выберите «Убрать из списка»',
   profDeleteFailed: (why: string) => `Не удалось удалить: ${why}`,
   profIconFailed: 'Не удалось задать иконку',
+  profNotCopied: 'Не скопировано',
   profAskFrom: (n: string) => `Беседа из «${n}»`,
   profAskCopy: (n: string) => `Скопировать в «${n}»`,
   profAskNew: 'Новая беседа',

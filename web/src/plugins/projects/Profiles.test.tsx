@@ -152,6 +152,21 @@ it('a copy of main that failed is said in the dialog, which stays (issue 776)', 
   expect(await dlg.findByRole('alert')).toHaveTextContent(t('whyCopyFailed'));
 });
 
+it('what a copy of main left out is listed in a toast, home as ~', async () => {
+  const lagging = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (u, init) => String(u) === '/system/profiles/save'
+    ? Response.json({ id: 'new002', name: 'Studio', colour: PALETTE[2], skipped: ['/Users/u/.claude/plugins/p/auth.json', '/Users/u/.claude/skills/home'] })
+    : lagging(u, init));
+  await setup();
+  fireEvent.click(screen.getByRole('button', { name: t('profAdd') }));
+  const dlg = within(await screen.findByRole('dialog'));
+  fireEvent.change(dlg.getByLabelText(t('profName')), { target: { value: 'Studio' } });
+  fireEvent.click(dlg.getByRole('radio', { name: t('profCopy', 'Personal') }));
+  fireEvent.click(dlg.getByRole('button', { name: t('profCreate') }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(getToasts().find((x) => x.title === t('profNotCopied'))?.msg).toBe('~/.claude/plugins/p/auth.json\n~/.claude/skills/home');
+});
+
 it('the name takes at most 64 characters, as the server does', async () => {
   await setup();
   fireEvent.click(screen.getByRole('button', { name: t('profAdd') }));

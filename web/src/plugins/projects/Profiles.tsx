@@ -3,7 +3,7 @@
 // the Open folder field follow without a reload.
 import { useRef, useState } from 'react';
 import { PALETTE } from '@nota-bene/shared';
-import { repository, t, toast, useT } from '@/sdk';
+import { repository, shortHome, t, toast, useT } from '@/sdk';
 import { Button, ConfirmDialog, Dialog, DialogContent, DialogTitle, ProfileMark } from '@/sdk/ui';
 import { deleteProfile, nav, profilesResource, projectsResource, reasonText, saveProfile, setProfileIcon, useProfiles, type Profile } from './api.ts';
 import { folderOf } from './Tile.tsx';
@@ -42,6 +42,7 @@ function ProfileDialog({ profile, main, taken, onClose }: { profile?: Profile; m
       setError(saved === 'name taken' ? t('profNameTaken') : reasonText(saved));
       return setBusy(false);
     }
+    if (saved.skipped?.length) toast(t('profNotCopied'), saved.skipped.map(shortHome).join('\n'));
     if (icon !== undefined && await setProfileIcon(saved.id, icon)) toast(t('profIconFailed'), trimmed);
     await reload();
     onClose();

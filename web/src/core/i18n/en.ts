@@ -838,6 +838,7 @@ export const en: Dict = {
   profCodexDelete: 'Not deleted: Codex conversations cannot move. Choose Remove from the list',
   profDeleteFailed: (why: string) => `Could not delete: ${why}`,
   profIconFailed: 'Could not set the icon',
+  profNotCopied: 'Not copied',
   profAskFrom: (n: string) => `Conversation from “${n}”`,
   profAskCopy: (n: string) => `Copy to “${n}”`,
   profAskNew: 'New conversation',

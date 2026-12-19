@@ -819,6 +819,7 @@ export const de: Dict = {
   profCodexDelete: 'Nicht gelöscht: Codex-Unterhaltungen lassen sich nicht verschieben. „Aus der Liste entfernen“ wählen',
   profDeleteFailed: (why: string) => `Löschen fehlgeschlagen: ${why}`,
   profIconFailed: 'Symbol konnte nicht gesetzt werden',
+  profNotCopied: 'Nicht kopiert',
   profAskFrom: (n: string) => `Unterhaltung aus „${n}“`,
   profAskCopy: (n: string) => `Nach „${n}“ kopieren`,
   profAskNew: 'Neue Unterhaltung',
