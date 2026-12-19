@@ -30,8 +30,6 @@ import { updater } from './updater.ts';
 import { runtimeDir } from './runtime.ts';
 import { hostClient } from './dictation/hostClient.ts';
 import type { PairOutcome, RemoteKeeper } from './remote/keeper.ts';
-import { attachAgent } from './attach.ts';
-import { startFold } from './fold.ts';
 import { CHALLENGE_RE, accessToken, authenticated, isNonce, loginCredential, loginRoute, newNonce, proofFor } from './auth.ts';
 
 // Process-wide handlers are registered once.
@@ -104,8 +102,6 @@ export type ServerOptions = {
    * relaunch of the same launch (this launcher pid: a crash; this nonce: a restart or an update) reopens them under their ids
    */
   keep?: { launcherPid?: number };
-  /** epic 383 (main.ts, a launcher's window on a port it picked): alone, idle and with no tab, it hands its folder to a server below and ends (fold.ts) */
-  fold?: { everyMs: number };
 };
 
 /**
@@ -458,14 +454,6 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
     // a listening server's own errors (a socket error before any request) are reported, never thrown out of its emit
     server.on('error', (e) => report('server', e));
     const port = (server.address() as AddressInfo).port;
-    const only = () => (agents.size === 1 ? [...agents.values()][0] : undefined); // fold: a window alone in its server
-    const stopFold = o.fold ? startFold({
-      port, everyMs: o.fold.everyMs,
-      quiet: () => agents.size === 1 && only()!.hub.clients() === 0 && !only()!.notPaused() && !restart.pending(),
-      what: () => { const a = only()!; const id = a.session(); return { root: a.root(), provider: a.provider, ...(id ? { session: id } : {}) }; },
-      attach: attachAgent,
-      stop: () => { audit?.write('fold'); exitWith(0); }, // as Stop: the launcher unregisters the window
-    }) : () => {};
     ownPort = port;
     if (audit) {
       audit.port = port;
@@ -491,7 +479,6 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       audit?.close();
       win.stop();
       restart.stop();
-      stopFold();
       hostClient.close(); // the Whisper host drops this window's jobs
       if (keeper) {
         keeper.stop(); // the connector goes on for the other windows
@@ -534,9 +521,12 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       // a folder a profile change has stopped (issue 776): asked again once the change is over, out of the line meanwhile
       const over = changing.get(root);
       if (over) return { after: over };
-      // the folder's agent, or (a named session) the one that has that session: a retry opens no second one (fold.ts). Not
+      // the folder's agent, or (a named session) the one that has that session: a retry opens no second one. Not
       // for a fork: each is a new conversation, and an open one of an earlier fork may still name its session
       if (b.mode !== 'new' && b.fork !== true) {
+        // a kept agent of the folder that a relaunch is still reopening: asked again once it is back
+        const back = reopen.find((k) => reopening.has(k.id) && k.provider === provider && samePath(realpathOr(k.root), root));
+        if (back) return { after: reopening.get(back.id)! };
         const have = [...agents.values()].find((a) => a.provider === provider && samePath(realpathOr(a.root()), root)
           && (b.session === undefined || a.session()?.toLowerCase() === String(b.session).toLowerCase()));
         if (have) return { status: 200, body: { agent: have.id, opened: false, ...shown(have) } };
