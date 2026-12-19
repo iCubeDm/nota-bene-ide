@@ -511,7 +511,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
         ...projectRoutes({ hub, port: () => s.port(), agent: a.id, self: s.self, profiles, ...(o.remote ? { computers: () => o.remote!.computers() } : {}) }),
         ...systemRoutes({
           updater: win, newer,
-          hub, root, stateDir: agent.stateDir, modes: a.backend.capabilities.modes, port: () => s.port(), repoDir,
+          hub, root, stateDir: agent.stateDir, nativeSessions: a.backend.nativeSessions, modes: a.backend.capabilities.modes, port: () => s.port(), repoDir,
           control: {
             supervised,
             exiting: s.exiting,
@@ -858,6 +858,8 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
           case 'restart':
             manager.restart().catch(switchFailed);
             break;
+          default:
+            msg satisfies never;
         }
     };
 
@@ -900,6 +902,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
     const close = () => (closing ??= new Promise<void>((resolve) => {
       hubs.delete(hub);
       clearInterval(heartbeat);
+      clearInterval(inboxTimer);
       order.stop();
       turnMarks.freeze(); // a stop (SIGTERM, ⏻) during a turn keeps its mark: the close ends the turn
       try { drafts.flush(); } catch (e) { reportError(hub, 'draft', e); }
