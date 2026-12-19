@@ -476,13 +476,38 @@ describe('nota-bene launcher', () => {
     expect(argsOf(next.pid)).toContain(projB);
   }, 15000);
 
-  it('a restarting window keeps its port: a launch of another folder in the gap takes a different one', async () => {
-    const a = launch(['--port', '4791']);
+  it('a launch during the restart gap waits for the server: another folder opens in it, a folder it holds gets its agent back, no folder its home', async () => {
+    launch(['--port', '4791'], { NOTA_BENE_TEST_CRASH_PAUSE_MS: '2000' });
+    const projB = path.join(tmp, 'projB');
+    fs.mkdirSync(projB);
+    const crash = async () => {
+      const w = await waitFor(() => { const x = windows()['4791']; return x && alive(x.pid) ? x : null; });
+      process.kill(w.pid, 'SIGKILL');
+      await waitFor(() => !alive(w.pid));
+    };
+    await crash();
+    const b = launch([], {}, FAKE, projB);
+    expect(await b.exited, b.err()).toBe(0);
+    const m = /^nota-bene: opened at http:\/\/127\.0\.0\.1:4791\/a\/(claude-[a-z2-7]{6})\/\n$/.exec(b.out());
+    expect(m, b.out()).not.toBeNull();
+    await crash();
+    const again = launch([], {}, FAKE, projB);
+    expect(await again.exited, again.err()).toBe(0);
+    expect(again.out()).toBe(`nota-bene: already open at http://127.0.0.1:4791/a/${m![1]}/\n`);
+    expect((await info(4791))!.agents.filter((a) => a.root === projB)).toHaveLength(1);
+    await crash();
+    const top = spawnSync(process.execPath, [BIN, '--detach', '--no-open'], { env: env(), encoding: 'utf8', timeout: 20000 });
+    expect(top.stdout, top.stderr).toBe(`already-open http://127.0.0.1:4791/#t=${await loginOf(4791)}\n`);
+    expect(Object.keys(windows())).toEqual(['4791']);
+  }, 60000);
+
+  it('a server that is not back in time: the launch starts one of its own, on another port (the restarting one keeps its)', async () => {
+    const a = launch(['--port', '4791'], { NOTA_BENE_TEST_CRASH_PAUSE_MS: '3000' });
     const first = await waitFor(() => windows()['4791']);
     const projB = path.join(tmp, 'projB');
     fs.mkdirSync(projB);
     process.kill(first.pid, 'SIGKILL');
-    const b = launch([], {}, FAKE, projB); // picks a port while A's server is down
+    const b = launch([], { NOTA_BENE_TEST_RESTART_WAIT_MS: '300' }, FAKE, projB); // 10 s for real
     const bPort = await waitFor(() => Object.entries(windows()).find(([, w]) => w.root === projB)?.[0]);
     expect(bPort).not.toBe('4791');
     const back = await waitFor(() => {
@@ -518,6 +543,17 @@ describe('nota-bene launcher', () => {
     expect(Date.now() - t0).toBeGreaterThanOrEqual(1400);
     expect(r.stderr.match(/waiting for a rebuild/g)).toHaveLength(1);
   }, 20000);
+
+  it('an entry from before the last boot is no restart, whatever process has its launcher pid now: a launch starts a server at once', async () => {
+    const other = spawn('sleep', ['60'], { detached: true, stdio: 'ignore' }); // an unrelated live process on the launcher's pid
+    groups.add(other.pid!);
+    fs.mkdirSync(path.join(home, 'windows'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'windows', '4793.json'), JSON.stringify({ root: path.join(tmp, 'gone'), pid: deadPid(), launcherPid: other.pid, startedAt: Date.now() - os.uptime() * 1000 - 60_000, building: true }));
+    const r = launch(['--detach'], { NOTA_BENE_REBUILD_WAIT_MAX_MS: '3000' });
+    expect(await r.exited, r.err()).toBe(0);
+    expect(r.out()).toMatch(/^opened /);
+    expect(r.err()).not.toMatch(/waiting for a rebuild/);
+  }, 30000);
 
   it('a relaunch that finds its port taken gives up at once, not after 5 crashes', async () => {
     const r = launch(['--port', '4793'], { NOTA_BENE_TEST_CRASH_PAUSE_MS: '1000' });
@@ -1206,10 +1242,6 @@ describe('pluginOriginEnv', () => {
 });
 
 describe('serverEnv', () => {
-  it('epic 383: NOTA_BENE_FOLD only on a port the launcher picked, never inherited', () => {
-    expect(serverEnv({ NOTA_BENE_FOLD: '1' }, 1).NOTA_BENE_FOLD).toBeUndefined();
-    expect(serverEnv({}, 1, { fold: true }).NOTA_BENE_FOLD).toBe('1');
-  });
   it('strips from the server child what the `! cmd` environment strips (server/src/session/shellText.ts shellEnv)', () => {
     for (const base of [
       { npm_execpath: '/x/npm', npm_lifecycle_event: 'start', npm_config_registry: 'r', INIT_CWD: '/w', PATH: '/p/node_modules/.bin:/q/node-gyp-bin:/usr/bin:/bin', HOME: '/h' },

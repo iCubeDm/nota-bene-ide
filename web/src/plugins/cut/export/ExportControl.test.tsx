@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CLAUDE_CAPABILITIES } from '@nota-bene/shared';
 import { setLang } from '@/core/i18n/index.ts';
 import { makeStore } from '@/core/testing';
-import type { ExportJob } from './api.ts';
+import type { ExportJob } from '@nota-bene/shared/cut';
 import { ExportControl } from './ExportControl.tsx';
 
 const EDIT = 'cuts/demo.nbcut.json';

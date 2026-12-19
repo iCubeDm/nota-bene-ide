@@ -1,4 +1,4 @@
-import { isAttachmentAnchor, isCutAnchor, isMediaAnchor, type Comment } from '@nota-bene/shared';
+import { byKind, type Comment } from '@nota-bene/shared';
 import { tIn, batchQuote, type Lang } from '@/sdk';
 
 /**
@@ -28,24 +28,31 @@ export function composeBatch(
   const blocks = items.map((c, i) => {
     const a = c.anchor;
     const quote = batchQuote(a, lang); // a kind this client does not know: no quote
-    let tail = '';
-    if (isMediaAnchor(a)) {
-      const sfx = a.scale ? tIn(lang, 'scaledSfx', a.scale) : '';
-      const dir = `.nota-bene/marks/${c.id}`;
-      if (shared[i]) {
-        tail += '\n' + tIn(lang, 'imgRefShared', shared[i].k, shared[i].cs);
-        if (refs[i].length > 1) tail += '\n' + tIn(lang, 'imgRef', refs[i].slice(1)); // pasted images after the shared one
-      }
-      else if (refs[i]?.length) tail += '\n' + tIn(lang, 'imgRefMedia', refs[i]);
-      const masked = a.shapes.some((s) => s.kind === 'polygon'); // issue 447: the drawing's polygons as a mask
-      tail += '\n' + tIn(lang, 'filesLine', [`${dir}/frame.jpg${sfx}`, `${dir}/layer.png${sfx}`, ...(masked ? [`${dir}/mask.png${sfx}`] : [])]);
-      if (masked) tail += '\n' + tIn(lang, 'maskLine');
-      if (staleOf(c)) tail += '\n' + tIn(lang, 'markStale');
-    } else if (isCutAnchor(a)) {
-      if (refs[i]?.length) tail += '\n' + tIn(lang, 'imgRef', refs[i]);
-      const note = cutNote(c);
-      if (note) tail += '\n' + tIn(lang, note === 'gone' ? 'cutClipGone' : 'cutTrimmedOut');
-    } else if (refs[i]?.length) tail = '\n' + tIn(lang, isAttachmentAnchor(a) ? 'imgRefMedia' : 'imgRef', refs[i]); // an attachment's first image is its marked composite (no files on disk)
+    const imgs = (key: 'imgRef' | 'imgRefMedia') => (refs[i]?.length ? '\n' + tIn(lang, key, refs[i]) : '');
+    const tail = byKind(a, {
+      media: (a) => {
+        const sfx = a.scale ? tIn(lang, 'scaledSfx', a.scale) : '';
+        const dir = `.nota-bene/marks/${c.id}`;
+        let out = '';
+        if (shared[i]) {
+          out += '\n' + tIn(lang, 'imgRefShared', shared[i].k, shared[i].cs);
+          if (refs[i].length > 1) out += '\n' + tIn(lang, 'imgRef', refs[i].slice(1)); // pasted images after the shared one
+        }
+        else out += imgs('imgRefMedia');
+        const masked = a.shapes.some((s) => s.kind === 'polygon'); // issue 447: the drawing's polygons as a mask
+        out += '\n' + tIn(lang, 'filesLine', [`${dir}/frame.jpg${sfx}`, `${dir}/layer.png${sfx}`, ...(masked ? [`${dir}/mask.png${sfx}`] : [])]);
+        if (masked) out += '\n' + tIn(lang, 'maskLine');
+        if (staleOf(c)) out += '\n' + tIn(lang, 'markStale');
+        return out;
+      },
+      cut: () => {
+        const note = cutNote(c);
+        return imgs('imgRef') + (note ? '\n' + tIn(lang, note === 'gone' ? 'cutClipGone' : 'cutTrimmedOut') : '');
+      },
+      attachment: () => imgs('imgRefMedia'), // its first image is its marked composite (no files on disk)
+      page: () => imgs('imgRef'),
+      text: () => imgs('imgRef'),
+    }) ?? imgs('imgRef');
     // the recordings' transcripts follow what was typed, each on a line of its own (one line each: a transcript's breaks are spaces)
     const clips = (c.voice ?? []).map((v) => v.text.replace(/\s+/g, ' ').trim()).filter(Boolean);
     const [head = '', ...more] = [[labelOf(c), c.text.trim()].filter(Boolean).join(' '), ...clips].filter(Boolean);
