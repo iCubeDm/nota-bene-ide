@@ -9,7 +9,7 @@ connected and the closes the relay initiated in that minute by role and code
 (`closes="device/4408=2 host/4409=1"`).
 
 The hub itself is the Go package `relay/hub`, which another program can embed
-with its own `Options` (for example an `Admit` hook).
+with its own `Options` and member table (`Server.SetMembers`).
 
 [PROTOCOL.md](PROTOCOL.md) is the contract for the host connector and the
 device app. The relay's checks are only a noise filter against strangers and

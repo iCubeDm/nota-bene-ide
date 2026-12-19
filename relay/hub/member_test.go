@@ -1,8 +1,6 @@
 package hub
 
 import (
-	"context"
-	"sync"
 	"testing"
 	"time"
 )
@@ -44,27 +42,11 @@ func dialMember(t *testing.T, url string, priv, seed [32]byte) *testHost {
 	return h
 }
 
-// members is a test Admit hook: known member keys and their host limits.
-type members struct {
-	mu    sync.Mutex
-	limit map[[32]byte]int
-}
-
-func (m *members) admit(_ context.Context, _ string, member *[32]byte) (int, bool) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if member == nil {
-		return 0, false
-	}
-	n, ok := m.limit[*member]
-	return n, ok
-}
-
 func keyedServer(t *testing.T, limits map[[32]byte]int) (*Server, string) {
 	t.Helper()
-	o := DefaultOptions()
-	o.Admit = (&members{limit: limits}).admit
-	return newTestServer(t, o)
+	s, url := newTestServer(t, DefaultOptions())
+	s.SetMembers(limits)
+	return s, url
 }
 
 func waitHosts(t *testing.T, s *Server, want int) {
@@ -110,7 +92,7 @@ func TestMemberSignVector(t *testing.T) {
 	}
 }
 
-func TestMemberRequiredWithHook(t *testing.T) {
+func TestMemberRequired(t *testing.T) {
 	seed := seqBytes(0x41)
 	_, url := keyedServer(t, map[[32]byte]int{MemberPub(seed): 3})
 	hpriv, _ := keyPair(t)
@@ -183,70 +165,15 @@ func TestRevokeAndLimit(t *testing.T) {
 	hb := dialMember(t, url, b, k1)
 	hc := dialMember(t, url, c, k2)
 
-	s.Limit(MemberPub(k1), 1)
+	s.SetMembers(map[[32]byte]int{MemberPub(k1): 1, MemberPub(k2): 3})
 	if code := closeCode(t, hb.c); code != 4405 {
 		t.Fatalf("later host after a lowered limit: %d", code)
 	}
 	waitHosts(t, s, 2)
-	s.Revoke(MemberPub(k1))
+	s.SetMembers(map[[32]byte]int{MemberPub(k2): 3})
 	if code := closeCode(t, ha.c); code != 4402 {
 		t.Fatalf("revoked host: %d", code)
 	}
 	waitHosts(t, s, 1)
 	hc.sendJSON(map[string]any{"t": "ticket", "ticket": nil}) // k2's host is untouched
-}
-
-func TestRevokeDuringAdmission(t *testing.T) {
-	seed := seqBytes(0x41)
-	o := DefaultOptions()
-	asked, release := make(chan struct{}), make(chan struct{})
-	o.Admit = func(_ context.Context, _ string, m *[32]byte) (int, bool) {
-		close(asked)
-		<-release
-		return 3, m != nil
-	}
-	s, url := newTestServer(t, o)
-	hpriv, _ := keyPair(t)
-	h := dialMemberNoWait(t, url, hpriv, seed, nil)
-	<-asked
-	s.Revoke(MemberPub(seed))
-	close(release)
-	if code := closeCode(t, h.c); code != 4402 {
-		t.Fatalf("host admitted across a revoke: %d", code)
-	}
-}
-
-func TestLimitDuringAdmission(t *testing.T) {
-	seed := seqBytes(0x41)
-	o := DefaultOptions()
-	var gate sync.Mutex
-	var hold chan struct{}
-	asked := make(chan struct{}, 4)
-	o.Admit = func(_ context.Context, _ string, m *[32]byte) (int, bool) {
-		gate.Lock()
-		h := hold
-		gate.Unlock()
-		asked <- struct{}{}
-		if h != nil {
-			<-h
-		}
-		return 3, m != nil
-	}
-	s, url := newTestServer(t, o)
-	a, _ := keyPair(t)
-	b, _ := keyPair(t)
-	dialMember(t, url, a, seed)
-	<-asked
-	gate.Lock()
-	hold = make(chan struct{})
-	release := hold
-	gate.Unlock()
-	h := dialMemberNoWait(t, url, b, seed, nil)
-	<-asked
-	s.Limit(MemberPub(seed), 1) // Admit already answered 3 for b
-	close(release)
-	if code := closeCode(t, h.c); code != 4405 {
-		t.Fatalf("host admitted above a limit lowered during its admission: %d", code)
-	}
-	waitHosts(t, s, 1)
 }

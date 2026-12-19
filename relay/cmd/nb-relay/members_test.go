@@ -170,18 +170,20 @@ func (l *lockedBuf) Write(p []byte) (int, error) {
 }
 func (l *lockedBuf) String() string { l.mu.Lock(); defer l.mu.Unlock(); return l.b.String() }
 
-// fakeHub records what the watcher asks.
+// fakeHub keeps the last member table the watcher applied.
 type fakeHub struct {
-	mu      sync.Mutex
-	revoked [][32]byte
-	limits  map[[32]byte]int
+	mu    sync.Mutex
+	table map[[32]byte]int
 }
 
-func (f *fakeHub) Revoke(m [32]byte) { f.mu.Lock(); f.revoked = append(f.revoked, m); f.mu.Unlock() }
-func (f *fakeHub) Limit(m [32]byte, n int) {
+func (f *fakeHub) SetMembers(t map[[32]byte]int) { f.mu.Lock(); f.table = t; f.mu.Unlock() }
+
+// limit is key's host limit in the last table, and whether key is in it.
+func (f *fakeHub) limit(key [32]byte) (int, bool) {
 	f.mu.Lock()
-	f.limits[m] = n
-	f.mu.Unlock()
+	defer f.mu.Unlock()
+	n, ok := f.table[key]
+	return n, ok
 }
 
 func eventually(t *testing.T, cond func() bool) {
@@ -199,33 +201,22 @@ func TestReloadAppliesChanges(t *testing.T) {
 	a, _, _ := admin(t, "invite", "-members", path, "alice")
 	b, _, _ := admin(t, "invite", "-members", path, "bob")
 	alice, bob := hub.MemberPub(seedOf(t, a)), hub.MemberPub(seedOf(t, b))
-	ms, err := loadMembers(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	l := newMemberList(ms)
-	f := &fakeHub{limits: map[[32]byte]int{}}
+	f := &fakeHub{}
 	var logs lockedBuf
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go watchMembers(ctx, path, l, f, 20*time.Millisecond, slog.New(slog.NewTextHandler(&logs, nil)))
-	time.Sleep(50 * time.Millisecond) // the watcher has taken the first stamp
+	go watchMembers(ctx, path, f.SetMembers, 20*time.Millisecond, slog.New(slog.NewTextHandler(&logs, nil)))
+	eventually(t, func() bool { _, ok := f.limit(alice); return ok }) // the first tick loads the file
 
 	admin(t, "revoke", "-members", path, "alice")
-	eventually(t, func() bool { f.mu.Lock(); defer f.mu.Unlock(); return len(f.revoked) == 1 && f.revoked[0] == alice })
-	if _, ok := l.admit(ctx, "", &alice); ok {
-		t.Fatal("a revoked key is still admitted")
-	}
+	eventually(t, func() bool { _, ok := f.limit(alice); return !ok })
 	admin(t, "limit", "-members", path, "bob", "1")
-	eventually(t, func() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.limits[bob] == 1 })
+	eventually(t, func() bool { n, _ := f.limit(bob); return n == 1 })
 
 	os.WriteFile(path, []byte("{ broken"), 0o600)
 	eventually(t, func() bool { return strings.Contains(logs.String(), "previous list is kept") })
-	if n, ok := l.admit(ctx, "", &bob); !ok || n != 1 {
+	if n, ok := f.limit(bob); !ok || n != 1 {
 		t.Fatalf("after a broken file bob = %d %v, want the previous list", n, ok)
-	}
-	if _, ok := l.admit(ctx, "", nil); ok {
-		t.Fatal("a host without a member key admitted")
 	}
 }
 
@@ -299,20 +290,18 @@ func TestReloadSeesSameSizeEdit(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "members.json")
 	a, _, _ := admin(t, "invite", "-members", path, "-hosts", "3", "alice")
 	alice := hub.MemberPub(seedOf(t, a))
-	ms, _ := loadMembers(path)
-	l := newMemberList(ms)
-	f := &fakeHub{limits: map[[32]byte]int{}}
+	f := &fakeHub{}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	// a limit change saved right before the watcher starts, with the old modification time and size
 	before, _ := os.Stat(path)
 	admin(t, "limit", "-members", path, "alice", "2")
 	os.Chtimes(path, before.ModTime(), before.ModTime())
-	go watchMembers(ctx, path, l, f, 20*time.Millisecond, slog.New(slog.NewTextHandler(&lockedBuf{}, nil)))
-	eventually(t, func() bool { n, _ := l.admit(ctx, "", &alice); return n == 2 })
+	go watchMembers(ctx, path, f.SetMembers, 20*time.Millisecond, slog.New(slog.NewTextHandler(&lockedBuf{}, nil)))
+	eventually(t, func() bool { n, _ := f.limit(alice); return n == 2 })
 	admin(t, "limit", "-members", path, "alice", "1")
 	os.Chtimes(path, before.ModTime(), before.ModTime())
-	eventually(t, func() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.limits[alice] == 1 })
+	eventually(t, func() bool { n, _ := f.limit(alice); return n == 1 })
 }
 
 func TestConcurrentEditsKeepEachOther(t *testing.T) {
