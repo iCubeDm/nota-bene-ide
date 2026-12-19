@@ -87,18 +87,14 @@ func runCtx(ctx context.Context, args []string, ready func(addr string)) error {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	o := hub.DefaultOptions()
 	o.MaxHosts, o.MaxDevicesPerHost, o.Log = *maxHosts, *maxDevices, logger
-	var members *memberList
+	srv := hub.NewServer(o)
 	if *membersPath != "" {
 		ms, err := loadMembers(*membersPath)
 		if err != nil {
 			return err
 		}
-		members = newMemberList(ms)
-		o.Admit = members.admit
-	}
-	srv := hub.NewServer(o)
-	if members != nil {
-		go watchMembers(ctx, *membersPath, members, srv, membersEvery, logger)
+		srv.SetMembers(memberTable(ms))
+		go watchMembers(ctx, *membersPath, srv.SetMembers, membersEvery, logger)
 	}
 	handler := srv.Handler()
 
