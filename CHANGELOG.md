@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A deleted session and a removed project leave nothing behind.** A deleted session kept its read mark. A profile deleted with **Remove from the list** kept its sessions' prompts, drafts and pending compactions, and its folders still remembered their last session. All of it goes with the session now; a removed project's files go to `trash/`.
 - **Phone: a large Markdown file or page is refused at once.** A file over 2 MB was downloaded whole over the relay before the phone said it was too large; it now reads at most the first 2 MB, as the code view does.
 - **Phone: attaching images in the chat behaves as in a comment.** An image removed while it was still uploading was then reported as failed (or as an unsupported type), and the remove cross on a thumbnail was cut off at its corner.
 - **A launch during a restart opens in the running Nota Bene.** `nota-bene`, `/nb` or the app icon used while the server was restarting (**Restart server**, an update, a crash) started a second Nota Bene on another port, sometimes with a second agent on a folder that was already open. The launch now waits for the server to come back and opens there. A Nota Bene that still ends up beside another one no longer hands its folder over by itself: stop it with ⏻.
