@@ -13,7 +13,7 @@ declare module '@/sdk' {
   interface PluginState extends WithSlice<typeof vcsSlice> {}
 }
 
-/** The git views as other plugins reach them (issue 545), provided by the vcs plugin. */
+/** The git views as other plugins reach them, provided by the vcs plugin. */
 export interface VcsService {
   /** the log shows this commit, with `path` picked (a comment on a commit asked for it) */
   showCommit(sha: string, path: string): UnknownAction;

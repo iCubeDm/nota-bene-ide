@@ -1,6 +1,6 @@
 import type { HelpDict } from './index.ts';
 
-/** The help dictionary in German (issue 463): what each feature does, for the in-app reference (issue 464). */
+/** The help dictionary in German: what each feature does, for an in-app reference. */
 export const helpDe: HelpDict = {
   compact: 'Kontext komprimieren — der Agent fasst die Unterhaltung zusammen und macht mit der Zusammenfassung weiter (/compact)',
   compactEstimate: 'Geschätzt aus früheren Komprimierungen: Das SDK meldet nicht, wie viel noch fehlt',

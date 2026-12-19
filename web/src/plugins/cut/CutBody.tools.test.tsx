@@ -27,10 +27,10 @@ const stack = (container: HTMLElement) => {
 };
 const selected = (container: HTMLElement) => [...container.querySelectorAll('[data-clip][data-selected]')].map((e) => e.getAttribute('data-clip'));
 
-// the timeline's tools and selections (issue 432)
+// the timeline's tools and selections
 it('Select (V) and Blade (C): the toolbar shows the active one, the tooltips name the keys, Esc returns to Select', async () => {
   await show();
-  // icons (issue 463): the short name and the key are the tooltip and the accessible name
+  // icons: the short name and the key are the tooltip and the accessible name
   const sel = screen.getByRole('button', { name: 'Select (V)' });
   const blade = screen.getByRole('button', { name: 'Blade (C)' });
   for (const b of [sel, blade]) {
@@ -230,7 +230,6 @@ it('the add-track buttons sit in the track column: "+ Video" above the video tra
     .toEqual(['+video', 'v2', 'v1', 'a1', 'a2', '+audio']));
 });
 
-// review follow-ups (issue 432)
 it('a rectangle keeps its start in the timeline when the view scrolls under it', async () => {
   const { pps, container } = await show();
   const p = pps();
@@ -331,7 +330,7 @@ it('reverse on several clips (issue 492): indeterminate while they differ, then 
   await saved(() => expect([clipOnDisk('c1')!.reverse, clipOnDisk('c3')!.reverse]).toEqual([true, undefined]));
 });
 
-// Shift on a clip: it moves with everything after it on its track, its end edge ripples (issue 437)
+// Shift on a clip: it moves with everything after it on its track, its end edge ripples
 it('a Shift drag on a clip moves it and the later clips of its track as one step, the selection kept; left, it stops at the clip before', async () => {
   const { clip, pps, container } = await show();
   const p = pps();
@@ -454,7 +453,6 @@ it('a Cmd- or Ctrl-press on the body or an edge still adds or removes the clip o
   expect(selected(container)).toEqual(['c2']);
 });
 
-// leftovers from the review of issue 432 (issue 442)
 it('a rectangle can start in the track column and on the add-track rows; the header controls still act, no rectangle', async () => {
   const { pps, container } = await show();
   const p = pps();
@@ -469,7 +467,7 @@ it('a rectangle can start in the track column and on the add-track rows; the hea
   expect(container.querySelector('[data-marquee]')).not.toBeNull();
   fireEvent.pointerUp(head, { clientX: 144 + p, clientY: 80, pointerId: 2 });
   expect(selected(container)).toEqual(['c3']);
-  // from the "+ Video" row (above the video lanes, issue 490) down over the clips of both tracks
+  // from the "+ Video" row (above the video lanes) down over the clips of both tracks
   const add = container.querySelector('[data-track-add="video"]')!;
   fireEvent.pointerDown(add, { clientX: 300, clientY: 0, button: 0, pointerId: 2 });
   fireEvent.pointerMove(add, { clientX: 144 + 7 * p, clientY: 90, pointerId: 2 });
@@ -571,7 +569,6 @@ it('several video clips: position, size and opacity for all of them, mixed where
   expect(screen.queryByRole('spinbutton', { name: 'Opacity, %' })).toBeNull();
 });
 
-// the review of issue 442
 it('a rectangle from the track column on a scrolled timeline starts at the lanes in view, not under the headers', async () => {
   // a clip at 0..1 s, scrolled out of view under the headers
   const clips = [...fixture.clips.filter((c) => c.id !== 'c3'), { id: 'c3', track: 'a1', src: 'media/voice.wav', at: 0, out: 1 }, { id: 'c4', track: 'a1', src: 'media/voice.wav', at: 3, out: 2 }];

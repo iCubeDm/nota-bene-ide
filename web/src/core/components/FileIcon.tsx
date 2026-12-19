@@ -3,7 +3,7 @@ import { isCutPath } from '@nota-bene/shared/cut';
 import { AUDIO, IMAGE, VIDEO } from '../refs/kinds.ts';
 
 /**
- * File-type icons (M6-11), after IntelliJ's new UI: a coloured letter mark for source and config files, a coloured
+ * File-type icons, after IntelliJ's new UI: a coloured letter mark for source and config files, a coloured
  * glyph for media, folders and a few well-known names. Built in (inline SVG, no dependency); the colours are the
  * theme's --hue-1..8.
  */

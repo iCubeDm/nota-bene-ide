@@ -1,4 +1,4 @@
-// The editor's undo and redo (issue 409): the edits before and after the one shown. Pure; the values are never copied.
+// The editor's undo and redo: the edits before and after the one shown. Pure; the values are never copied.
 
 export type History<T> = { past: T[]; now: T; future: T[] };
 

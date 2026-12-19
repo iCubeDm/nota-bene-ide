@@ -80,7 +80,7 @@ const MENU_GAP = 8;
 /**
  * A bar chip with a menu of choices (radio items, the current one checked and focused on open); speed and the seek step
  * use it. `onOpen` tells the bar to stay visible while the menu is open. Esc and an outside press close it. The menu is a fixed layer in the page (in the fullscreen element while one is shown), above the chip or,
- * without room there, below it, and follows the chip when the page scrolls: a box that clips its content (a wide table's scroll box, issue 453) does not cut it.
+ * without room there, below it, and follows the chip when the page scrolls: a box that clips its content (a wide table's scroll box) does not cut it.
  */
 export function ChoiceMenu({ label, options, value, text, item = text, onPick, onOpen, className = '' }: {
   /** `text`: the chip; `item`: a menu row (the chip's text unless given). `className`: the chip's wrapper (PlayerBar). */

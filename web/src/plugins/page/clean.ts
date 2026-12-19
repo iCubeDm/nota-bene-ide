@@ -1,4 +1,4 @@
-// What of an HTML page may be shown (issue 754: the desktop's frame and the phone's WebView both): nothing that runs,
+// What of an HTML page may be shown (the desktop's frame and the phone's WebView both): nothing that runs,
 // and where a relative resource lives in the project. No `@/sdk`: the phone's bundle (scripts/mobile-page.ts) uses it too.
 
 /**

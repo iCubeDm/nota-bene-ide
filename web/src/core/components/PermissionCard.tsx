@@ -3,7 +3,7 @@ import type { Interaction, InteractionAnswer } from '@nota-bene/shared';
 import { useT } from '@/core/i18n/index.ts';
 import type { AskView } from '@/core/sdk/registry.ts';
 
-/** An agent's ask as the card shows it: the chat's `permission` item, or one of the home page's inbox (issue 651). */
+/** An agent's ask as the card shows it: the chat's `permission` item, or one of the home page's inbox. */
 export type CardAsk = { id: string; toolName: string; input: Record<string, unknown>; prompt?: Interaction };
 
 /**

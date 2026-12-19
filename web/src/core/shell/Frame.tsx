@@ -5,14 +5,14 @@ import { LeftStrip, RightStrip } from './ToolStrip.tsx';
 import { Toasts } from './Toasts.tsx';
 import { Slots, type Own } from './Slots.tsx';
 
-// the frame's own parts among the plugins' (issue 511): the strips by the panels, the toasts among the overlays
+// the frame's own parts among the plugins': the strips by the panels, the toasts among the overlays
 const LEFT: readonly Own[] = [{ order: 20, render: LeftStrip }];
 const RIGHT: readonly Own[] = [{ order: 20, render: RightStrip }];
 const OVERLAYS: readonly Own[] = [{ order: 30, render: Toasts }];
 
 /**
- * The app's frame, an agent's page and the server's home page alike (issue 651): the header, the panels and their strips
- * on both sides, `center` over the footer, the overlays. IntelliJ-style (R-M6-3): the strips and their panels run the
+ * The app's frame, an agent's page and the server's home page alike: the header, the panels and their strips
+ * on both sides, `center` over the footer, the overlays. IntelliJ-style: the strips and their panels run the
  * full height under the header; an open panel is docked and narrows the middle column instead of covering it.
  */
 export function Frame({ center }: { center: ReactNode }) {

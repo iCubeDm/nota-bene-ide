@@ -5,14 +5,13 @@ import { POLYGON_FILL_OPACITY } from './render.ts';
 
 /** What the overlays over a media tab share: the drawing (MarkupLayer) and the marks of its comments (MediaMarks). */
 
-/** An image or a video. */
 export type Media = HTMLImageElement | HTMLVideoElement;
 
 export const STROKE_PX = 3;
 /** A dark outline under every stroke, so a white or yellow mark stays visible on a light frame (no CSS filter: cheap). */
 export const HALO_PX = STROKE_PX + 2;
 export const HALO = 'rgba(0,0,0,0.55)';
-/** The shape picked with the Select tool (issue 729): its dashed box and grip dots, white on the halo over any media. */
+/** The shape picked with the Select tool: its dashed box and grip dots, white on the halo over any media. */
 export const PICK = '#ffffff';
 
 export const natSize = (m: Media): [number, number] =>
@@ -94,7 +93,7 @@ export function shapeEls(shapes: MediaShape[], natW: number, natH: number) {
     const d = shapePath(s, natW, natH);
     return [
       <path key={`h${i}`} data-halo d={d} stroke={HALO} strokeWidth={HALO_PX} vectorEffect="non-scaling-stroke" />,
-      // a polygon (issue 447) is filled semi-transparent in its colour, as on the rendered frame
+      // a polygon is filled semi-transparent in its colour, as on the rendered frame
       <path key={i} data-shape={s.kind} d={d} stroke={s.color} vectorEffect="non-scaling-stroke"
         {...(s.kind === 'polygon' ? { fill: s.color, fillOpacity: POLYGON_FILL_OPACITY } : {})} />,
     ];

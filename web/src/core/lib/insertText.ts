@@ -1,7 +1,7 @@
 import type { Field } from '../components/field/field.ts';
 import { AUDIO, IMAGE, VIDEO, isPath } from '../refs/kinds.ts';
 
-/** An `@mention` being typed (copied from the prototype): `@` at a word start, up to the caret. */
+/** An `@mention` being typed: `@` at a word start, up to the caret. */
 export const AT_RE = /(^|\s)@("[^"]*|[^\s"]*)$/;
 
 /** `p` as an inline code span: a fence longer than any run of backticks in it, padded when it starts or ends with one. */

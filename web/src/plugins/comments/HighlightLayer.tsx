@@ -33,7 +33,7 @@ function lineRects(range: Range): DOMRect[] {
 
 /**
  * The part of each rect not clipped by a scroll box between the range and the pane (a wide table's `.md-table`, a
- * diagram's box): text scrolled out of its box gets no mark outside it (issue 453). The pane itself scrolls the layer.
+ * diagram's box): text scrolled out of its box gets no mark outside it. The pane itself scrolls the layer.
  */
 function clipRects(rects: DOMRect[], node: Node, pane: HTMLElement): DOMRect[] {
   let out = rects;
@@ -59,7 +59,7 @@ type Drawn = { id: string; range: Range; place?: undefined } | { id: string; ran
 type Cached = { c: Comment; root: HTMLElement; range: Range };
 type Source = AnchorSource;
 
-/** The file a file pane shows: its path and, for another source, the ref (M3-16). undefined = the chat. */
+/** The file a file pane shows: its path and, for another source, the ref. undefined = the chat. */
 type PaneFile = { path: string; ref?: string } | undefined;
 
 /**
@@ -98,7 +98,7 @@ function rangeOf(roots: Map<string, HTMLElement>, cache: Map<string, Cached>, c:
   if (!isTextAnchor(c.anchor)) return null; // media marks are drawn over the media, page places as outlines (their view's `place`), an attachment's over its image; a kind this client does not know has no text
   const root = roots.get(keyOf(c.anchor.source));
   if (!root || (root.dataset.kind === 'assistant' && root.dataset.final !== 'true')) return null;
-  // an editor's text (issue 778) moves under its DOM as it is typed and scrolled: resolved on every paint
+  // an editor's text moves under its DOM as it is typed and scrolled: resolved on every paint
   if (textModelOf(root)) return rangeForAnchor(root, c.anchor);
   const hit = cache.get(c.id);
   if (hit && hit.c === c && hit.root === root && hit.range.startContainer.isConnected && !hit.range.collapsed) return hit.range;

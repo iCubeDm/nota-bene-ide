@@ -52,15 +52,15 @@ function sourceState(s: RootState, src: AnchorSource | undefined): null | 'strea
   return it.kind === 'assistant' && !it.final ? 'streaming' : it.text;
 }
 
-/** What a card knows about the place its comment points at. Grows by one field per new source state. */
+/** What a card knows about the place its comment points at. */
 interface CommentSource {
   /** The label of the place ("reply 3", "src/a.ts:12"), null when unknown. */
   where: string | null;
   /** The quote can no longer be found in its source. */
   orphan: boolean;
   /**
-   * The source (a message, an action, a plan) is missing from the feed while archived segments remain unloaded
-   * (R-M7-4): it most likely went into the archive. Not an orphan, and no jump; once its segment loads it resolves.
+   * The source (a message, an action, a plan) is missing from the feed while archived segments remain unloaded:
+   * it most likely went into the archive. Not an orphan, and no jump; once its segment loads it resolves.
    */
   beforeCompact: boolean;
   /** A media comment: the file's current version, known while its tab is open (undefined = unknown, no claim). */
@@ -111,7 +111,7 @@ export function useCommentSource(c: Comment | undefined): CommentSource {
     if (!fileLoad || fileLoad.s === 'loading') return setOrphan(false);
     if (fileLoad.s === 'gone') return setOrphan(true);
     const pane = fileRoot(src.path, src.ref);
-    // markdown in ‹Source› (issue 778): a comment made on the rendering is judged there, not against the source
+    // markdown in ‹Source›: a comment made on the rendering is judged there, not against the source
     const view = registry.fileViews.find((v) => v.match(src.path, kindOf(src.path)));
     if (pane && !judge && view && !view.media && view.textAnchors && textModelOf(textRootOf(pane))) return setOrphan(false);
     setOrphan(!!pane && (judge ? judge(c, pane) : !anchorResolves(textRootOf(pane), c.anchor))); // in view or not (an editor's text)
@@ -132,7 +132,7 @@ export function useCommentSource(c: Comment | undefined): CommentSource {
     if (!c || !src) return;
     // a file: open (or activate) its tab; the view scrolls once its text is loaded (the jump)
     if (src.kind === 'file') return void dispatch(files.jumpToFileComment(src.path, c.id, src.ref));
-    // an action's panel exists only while it and its group are open (R-M7-19): open both, and render, before looking
+    // an action's panel exists only while it and its group are open: open both, and render, before looking
     const tool = src.id.startsWith(TOOL_SRC);
     const agent = src.agent;
     if (agent) {

@@ -159,7 +159,7 @@ it('Copy path writes the project-relative path; Reveal is not in the menu (it is
 
 it('labels are basenames, no tooltip (issue 463); aria-selected follows the active tab', () => {
   setup(['src/a/x.ts']);
-  expect(tab('x.ts').querySelector('[data-icon]')?.getAttribute('data-icon')).toBe('ts'); // M6-11
+  expect(tab('x.ts').querySelector('[data-icon]')?.getAttribute('data-icon')).toBe('ts');
   expect(tab('x.ts')).not.toHaveAttribute('title');
   expect(within(tab('x.ts')).getByRole('button', { name: 'Close' })).not.toHaveAttribute('title');
   expect(tab('x.ts')).toHaveAttribute('aria-selected', 'true');
@@ -207,7 +207,7 @@ it('the Sessions menu opens from ▾ on the chat tab, also while a file tab is i
   expect(document.querySelectorAll('#sessBtn')).toHaveLength(1);
 });
 
-// ---- M6-12: overflow
+// ---- overflow
 const rect = (left: number, width: number) => ({ left, right: left + width, top: 0, bottom: 28, width, height: 28, x: left, y: 0, toJSON() {} }) as DOMRect;
 
 it('▾ lists the hidden tabs first, then all; the filter matches paths; ↓ Enter opens; the strip has no scrollbar (M6-12)', async () => {

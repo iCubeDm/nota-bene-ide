@@ -9,7 +9,7 @@ import { hasDraft, readDraft, saveDraft, subscribeDraft, writeDraft } from './dr
 const CHOICE = 'rounded px-2 py-0.5 text-foreground hover:bg-muted disabled:opacity-50';
 const PRIMARY = 'rounded bg-primary px-2 py-0.5 text-primary-foreground disabled:opacity-50';
 
-/** The comments' view of the editor: its whole document, and DOM ranges only for what is in view (issue 778). */
+/** The comments' view of the editor: its whole document, and DOM ranges only for what is in view. */
 export function modelOf(v: EditorView, listeners: Set<() => void>): TextModel {
   // a document is immutable: a new one is a new version (scrolling makes none)
   let version = 0, doc = v.state.doc;
@@ -33,7 +33,7 @@ export function modelOf(v: EditorView, listeners: Set<() => void>): TextModel {
 }
 
 /**
- * A text file in the editor (issue 778): read, edited and commented in one view. `disk`: the file as the tab loaded it
+ * A text file in the editor: read, edited and commented in one view. `disk`: the file as the tab loaded it
  * (again after a turn). Editable (this checkout's file): its text and version come from the edit route, typing keeps a
  * draft, a change on disk under unsaved text offers overwrite or the disk's version at once. Otherwise read-only.
  */

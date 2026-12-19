@@ -5,7 +5,7 @@ import { connection } from '../sdk/connections.ts';
 import { routes } from '../sdk/routes.ts';
 
 /**
- * Where files are read from (M3-16): this checkout ('here'), other worktrees and branches, all read-only. The list
+ * Where files are read from: this checkout ('here'), other worktrees and branches, all read-only. The list
  * lives outside Redux on purpose: Markdown (rendered without a store in places) marks absolute worktree paths from it.
  */
 const HERE: Source = { id: 'here', kind: 'checkout', label: '', ref: '' };

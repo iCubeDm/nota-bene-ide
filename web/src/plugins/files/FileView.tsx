@@ -41,8 +41,8 @@ export const fileTab: TabView<'file'> = {
 const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 
 /**
- * One open file, shown by the first file view that matches it (issue 511), or as its text. `src`/`refName`: another
- * source (a worktree or a branch; M3-16), shown read-only with a chip. A branch view does not reload after a turn (it
+ * One open file, shown by the first file view that matches it, or as its text. `src`/`refName`: another
+ * source (a worktree or a branch), shown read-only with a chip. A branch view does not reload after a turn (it
  * only changes with a commit); a worktree view does, like this folder's.
  */
 export function FileView({ path, active, src = 'here', refName }: { path: string; active: boolean; src?: string; refName?: string }) {
@@ -92,7 +92,7 @@ export function FileView({ path, active, src = 'here', refName }: { path: string
   useEffect(() => {
     if (media || jump?.path !== path || jump.src !== src || !active || !data) return;
     const target = comments.find((x) => x.id === jump.id);
-    // markdown (issue 778): text comments are made on the rendering and on the source. A jump goes to the rendering unless
+    // markdown: text comments are made on the rendering and on the source. A jump goes to the rendering unless
     // the comment's offsets were made on the source; one the rendering cannot show goes to the source, once (`bounced`)
     const both = !!textView?.textAnchors && !!target && isTextAnchor(target.anchor);
     const source = data.s === 'text' ? collapse(data.text) : '';
@@ -112,7 +112,7 @@ export function FileView({ path, active, src = 'here', refName }: { path: string
     dispatch(clearJump());
     const el = shown ? viewRoot() : pane.current;
     if (!target || !el || data.s !== 'text') return;
-    // an editor's text (issue 778) is in the DOM only once scrolled to: scroll the editor, flash on the next frame
+    // an editor's text is in the DOM only once scrolled to: scroll the editor, flash on the next frame
     if (revealAnchor(el, target.anchor)) return void requestAnimationFrame(() => { const r = rangeForAnchor(el, target.anchor); if (r) flashRange(el, r); });
     const range = rangeForAnchor(el, target.anchor);
     if (!range) return; // orphaned: the tab is open, nothing to point at

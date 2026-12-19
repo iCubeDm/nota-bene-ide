@@ -1,10 +1,10 @@
 // The chat list's rows: one per folder over the windows of every agent in it, and the one badge that sums them up.
 import type { LastMessage, ProfileTag, ProjectState, RunningRow } from './api.ts';
 
-/** `key`: the folder, qualified by its computer for another one's (issue 297: the same path may be on both) */
+/** `key`: the folder, qualified by its computer for another one's (the same path may be on both) */
 export type ProjectRow = {
   key: string; root: string; remote?: RunningRow['remote']; windows: RunningRow[]; state: ProjectState; unseen: number; last: LastMessage | null; current: boolean;
-  /** issue 776: the folder's profile (its windows agree: one folder, one profile) */
+  /** the folder's profile (its windows agree: one folder, one profile) */
   profile?: ProfileTag;
 };
 export type Badge = '!' | number | null;
@@ -37,7 +37,7 @@ export function foldRows(running: RunningRow[]): ProjectRow[] {
 }
 
 /**
- * issue 776: rows grouped by profile, the main profile first, then by name, untagged rows (an older computer's) last under
+ * Rows grouped by profile, the main profile first, then by name, untagged rows (an older computer's) last under
  * `null`; inside a group the order given. Profile ids are per computer (only `main` is the same everywhere), so a group is
  * its name: another computer's `Work` joins this one's, under this computer's tag when it has one (its picture is fetched
  * from here); another computer's alone is drawn without a picture. At most one distinct profile: one group, headless.
@@ -70,7 +70,7 @@ export function badgeOf(rows: { state: ProjectState; unseen: number; current: bo
 }
 
 /**
- * issue 509: a tile's letters from any text: the initials of its first two words, else a lone word's first two characters,
+ * A tile's letters from any text: the initials of its first two words, else a lone word's first two characters,
  * else '' (no letters or digits). By code point, marks kept inside a word, uppercased before the cut: at most two.
  */
 export function initials(text: string): string {

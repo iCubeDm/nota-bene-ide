@@ -1,4 +1,4 @@
-// The edits open in a tab now (issue 430), by file: what tells a comment's card and the batch that its clip is no longer
+// The edits open in a tab now, by file: what tells a comment's card and the batch that its clip is no longer
 // in the edit, or that a trim cut its moment out. Known only while the edit's tab shows it: a closed tab makes no claim.
 import type { CutAnchor } from '@nota-bene/shared';
 import type { Cut } from '@nota-bene/shared/cut';

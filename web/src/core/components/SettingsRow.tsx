@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useT } from '../i18n/index.ts';
 
-/** A labelled row of a Settings section (issue 511): the label in a column of its own, the control beside it. */
+/** A labelled row of a Settings section: the label in a column of its own, the control beside it. */
 export const SettingsRow = ({ label, children }: { label: ReactNode; children: ReactNode }) => (
   <div className="flex items-baseline gap-4 py-1.5 text-[0.8125rem]">
     <div className="w-56 flex-none text-muted-foreground">{label}</div>

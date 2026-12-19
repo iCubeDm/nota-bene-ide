@@ -6,7 +6,7 @@ const RECONNECT_MS = 1000;
 export type SocketState = 'open' | 'closed' | 'unauthorized';
 export type Connection = { send(m: ClientMessage): boolean; close(): void };
 
-/** The page's agent (epic 383): `/a/<id>` when the page was opened under one, else '' (the window's top, today's URLs). */
+/** The page's agent: `/a/<id>` when the page was opened under one, else '' (the window's top). */
 export function agentBase(loc: Location | URL): string {
   const id = agentOf(loc.pathname);
   return id ? agentPath(id) : '';
@@ -17,7 +17,7 @@ export function defaultSocketUrl(loc: Location | URL): string {
 }
 
 /**
- * `url` may be a function: read at every (re)connect, so a retry can carry what changed since (`&passive=1`).
+ * `url` may be a function, read at every (re)connect.
  * `refused` (optional) tells a socket the server turned away for lack of a login from one that failed for any other reason (a
  * browser shows both as a plain close): asked when a socket closed before its first frame. True stops the retries.
  * `protocols` carries the page's key (the `nb.<key>` subprotocol: never in the URL).
@@ -41,7 +41,7 @@ export function connect(
     ws = sock;
     let gotFrame = false;
     // not `open` on the WebSocket's open: a socket is attached only when the server's replay arrives, and before it must
-    // neither resync nor send (M7-15 fix round 1)
+    // neither resync nor send
     sock.onopen = () => {};
     sock.onmessage = (e) => {
       gotFrame = true;

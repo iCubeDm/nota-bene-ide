@@ -3,17 +3,17 @@ import { TOOL_USE_ID } from '@nota-bene/shared';
 import type { RootState } from '../store/store.ts';
 import { json, storage } from '../sdk/storage.ts';
 
-/** `src`: the stable source id ('here', 'ref:<branch>', 'dir:<hash>'); `ref`: its branch, only when it is not 'here' (M3-16). */
+/** `src`: the stable source id ('here', 'ref:<branch>', 'dir:<hash>'); `ref`: its branch, only when it is not 'here'. */
 type FileTab = { id: `file:${string}`; kind: 'file'; path: string; src: string; ref?: string };
 /**
- * A subagent's conversation (M2 step 1), read-only: `tool` is the tool-use id of the Agent call that started it. The id
+ * A subagent's conversation, read-only: `tool` is the tool-use id of the Agent call that started it. The id
  * is built from it (never parsed back); `title` is the Agent call's description, kept so a restored tab has a name before it loads.
  */
 export type AgentTab = { id: `agent:${string}`; kind: 'agent'; tool: string; title: string };
-/** A view with one tab (M6-15, R-M6-4): its id is its kind; saved with the other tabs by its name (issue 500). */
+/** A view with one tab: its id is its kind; saved with the other tabs by its name. */
 export type ViewTab<K extends string> = { id: K; kind: K };
 /**
- * Every tab kind, by its `kind` (issue 511). The data of these lives in the core, because several plugins open file
+ * Every tab kind, by its `kind`. The data of these lives in the core, because several plugins open file
  * and agent tabs; how a kind looks and what it shows is a plugin's `TabView`. A plugin's own kind is added by
  * declaration merging, as `PluginState` is: a view as `ViewTab<'name'>`, a kind with data as its own type, which
  * `openTab` opens and its `TabView` saves and loads.
@@ -34,7 +34,7 @@ export type Tab = TabKinds[keyof TabKinds];
 /**
  * open[0] is always the chat. `root`: the project the file tabs belong to (null until the first session event).
  * `rootGen`: bumped on every root change after the first, so views keyed by it remount (the same path in another root
- * is another file). `closed`: the file tabs closed in this page's life, last closed last (Alt+Shift+T reopens; M6-14).
+ * is another file). `closed`: the file tabs closed in this page's life, last closed last (Alt+Shift+T reopens).
  */
 export type TabsState = { open: Tab[]; active: Tab['id']; root: string | null; rootGen: number; closed: FileArg[] };
 /** How many closed tabs Alt+Shift+T can bring back. */
@@ -101,7 +101,7 @@ export const tabsSlice = createSlice({
     activate: (s, a: PayloadAction<Tab['id']>) => {
       if (idx(s, a.payload) >= 0) s.active = a.payload;
     },
-    /** A drag in the strip (issue 638): tab `id` goes before or after tab `to`; neither is the chat, though one may go right after it. */
+    /** A drag in the strip: tab `id` goes before or after tab `to`; neither is the chat, though one may go right after it. */
     moveTab: (s, a: PayloadAction<{ id: Tab['id']; to: Tab['id']; after: boolean }>) => {
       const { id, to, after } = a.payload;
       const i = idx(s, id);

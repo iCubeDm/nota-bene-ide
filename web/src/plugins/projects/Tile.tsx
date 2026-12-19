@@ -16,9 +16,9 @@ const TILES = ['bg-accent-agent/20 text-accent-agent', 'bg-accent-model/20 text-
   'bg-accent-usage/20 text-accent-usage', 'bg-primary/20 text-primary', 'bg-success/20 text-success', 'bg-warn/20 text-warn'];
 
 /**
- * Two letters of its session's title (issue 509), else of the folder, on a colour picked by its path: the same project looks
- * the same everywhere, whatever its session. `ring`: the dot's edge, the surface's colour. `remote`: another computer's
- * (issue 297), a laptop in the corner. `strip`: its profile's colour along the bottom (issue 776), where there are two or more.
+ * Two letters of its session's title, else of the folder, on a colour picked by its path: the same project looks
+ * the same everywhere, whatever its session. `ring`: the dot's edge, the surface's colour. `remote`: another computer's,
+ * a laptop in the corner. `strip`: its profile's colour along the bottom, where there are two or more.
  */
 export function Tile({ root, title, state, remote, strip, ring = 'border-popover' }: { root: string; title?: string | null; state?: ProjectState; remote?: boolean; strip?: string; ring?: string }) {
   let h = 0;

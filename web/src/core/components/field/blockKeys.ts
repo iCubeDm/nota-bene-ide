@@ -13,7 +13,7 @@ export function blockAt(state: EditorState, pos: number): SyntaxNode | null {
 export const closed = (n: SyntaxNode) => n.getChildren('CodeMark').length > 1;
 
 /**
- * Typing the third backtick of a line that holds only ` `` ` opens a block as Slack does (issue 724): the closing fence
+ * Typing the third backtick of a line that holds only ` `` ` opens a block as Slack does: the closing fence
  * goes in and the caret into the block, a separate undo step from the typed backtick. Only typing comes here, never a
  * paste or an insert of the app's.
  */
@@ -73,7 +73,7 @@ const ITEM = /^( *)(?:[-*+]|\d+[.)]) +/;
 const CODE_INDENT = '  ';
 
 /**
- * Tab (`dir` 1) and Shift+Tab (-1) on the caret's line (issue 727): a list item nests under the item above, at that
+ * Tab (`dir` 1) and Shift+Tab (-1) on the caret's line: a list item nests under the item above, at that
  * item's text (so `1. ` nests by three), or goes back to its parent's level, its children and its continued lines with
  * it, the numbered lists around it numbered again; a line in a code block gains or loses an indent, the caret past it.
  * On an item or in a block the key is the field's even with nowhere to go; anywhere else it is the host's (Tab leaves

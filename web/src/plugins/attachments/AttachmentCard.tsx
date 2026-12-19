@@ -2,7 +2,7 @@ import { isAttachmentAnchor } from '@nota-bene/shared';
 import { connection, routes, useAppDispatch, useAppSelector, useT, type AnchorView, addImage, markAttachment, selectImages, mediaTypeOf } from '@/sdk';
 
 /**
- * A mark on an attached image (protocol 17), on its comment's card: the image, and while it is no longer in the composer
+ * A mark on an attached image, on its comment's card: the image, and while it is no longer in the composer
  * (detached: the comment stays pending and is never sent) a way to attach it again. Only an attached one is shown.
  */
 export const AttachmentCard: NonNullable<AnchorView['Card']> = ({ comment: c, jump }) => {

@@ -66,7 +66,7 @@ export const de: Dict = {
   treeOsOutside: 'Die Datei liegt außerhalb des Projekts',
   treeOsMissing: 'Die Datei ist nicht mehr da',
   treeOsOther: 'Das hat nicht geklappt; versuche es noch einmal',
-  // das Menü eines Videos, Tons oder Fotos im Dateibaum (issue 426)
+  // das Menü eines Videos, Tons oder Fotos im Dateibaum
   treeAddToEdit: (n: number, edit: string) => (n === 1 ? `Zu ${edit} hinzufügen` : `${n} Dateien zu ${edit} hinzufügen`),
   treeAddToEditNone: 'Zum Schnitt hinzufügen (zuerst einen Schnitt öffnen)',
   treeNewEdit: (n: number) => (n === 1 ? 'Neuer Schnitt aus dieser Datei' : `Neuer Schnitt aus ${n} Dateien`),
@@ -380,7 +380,7 @@ export const de: Dict = {
   projSearch: 'Projekt suchen',
   projRecent: 'Zuletzt verwendet',
   projProjects: 'Projekte',
-  // issue 651: the server's home page
+  // the server's home page
   home: 'Start',
   homeCounts: (p: number, a: number) => `Projekte: ${p} · Agenten: ${a}`,
   homeWorking: (n: number) => `Arbeiten: ${n}`,
@@ -516,7 +516,7 @@ export const de: Dict = {
   readOnly: 'schreibgeschützt',
   sourceGone: 'Dieser Branch oder Worktree existiert nicht mehr',
   gitDetached: 'losgelöst',
-  // the git views (gh-30)
+  // the git views
   vcsEmptyFile: 'Leere Datei',
   vcsChanges: 'Änderungen',
   vcsLog: 'Git-Log',
@@ -1031,7 +1031,7 @@ export const de: Dict = {
   cutResizePreview: "Höhe der Vorschau",
   cutPreviewBlocked: "Behebe die Probleme im Schnitt, um ihn anzusehen",
   cutNoClips: "Noch keine Clips",
-  // the video editor's editing (web/src/cut, issue 409)
+  // the video editor's editing (web/src/plugins/cut)
   cutUndo: "Rückgängig",
   cutRedo: "Wiederholen",
   cutSplit: "Am Abspielkopf teilen",
@@ -1046,7 +1046,7 @@ export const de: Dict = {
   cutUnsaved: "Noch nicht gespeichert",
   cutSaveFailed: (why: string) => `Nicht gespeichert: ${why}`,
   cutCannotAdd: (name: string) => `${name} passt nicht in den Schnitt: kein lesbares Video, kein Ton oder Foto, oder nicht auf dieser Art Spur`,
-  // a refused move of the selected clips (issue 442)
+  // a refused move of the selected clips
   cutGroupOverlap: "Die ausgewählten Clips können nicht dorthin: Sie würden andere Clips überlappen",
   cutGroupNoLane: "Die ausgewählten Clips können nicht dorthin: Nicht für jeden gibt es dort eine Spur seiner Art",
   cutDropNew: "Video, Ton oder Foto aus „Dateien“ hierher ziehen für eine neue Spur, oder auf eine Spur",
@@ -1069,7 +1069,7 @@ export const de: Dict = {
   cutDb: (v: string) => `${v} dB`,
   cutHideShort: "A",
   cutInspector: "Clip",
-  // the timeline's tools and selections (issue 432)
+  // the timeline's tools and selections
   cutToolSelect: "Auswahl",
   cutToolBlade: "Klinge",
   cutRemovedClip: (src: string) => `In der Datei entfernt: ${src}`,
@@ -1095,7 +1095,7 @@ export const de: Dict = {
   cutOpacity: "Deckkraft, %",
   cutFit: "An Bild anpassen",
   cutInvalid: "Hier kein gültiger Wert",
-  // comments on an edit's timeline (issue 430)
+  // comments on an edit's timeline
   srcCut: (path: string, time: string) => `${path} · Zeitleiste ${time}`,
   cutClipQ: (id: string, track: string, src: string, time: string) => `Clip ${id} · Spur ${track} · ${src} @ ${time} in der Quelle`,
   cutClipPhotoQ: (id: string, track: string, src: string) => `Clip ${id} · Spur ${track} · ${src} (ein Foto)`,

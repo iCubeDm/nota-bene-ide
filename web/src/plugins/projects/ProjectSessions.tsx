@@ -33,7 +33,7 @@ export function ProjectSessions({ root, windows, onDone }: { root: string; windo
   const agents = useResource(installedResource, remotePage() ? null : undefined).data?.agents ?? [];
 
   useEffect(() => {
-    // another computer's page (issue 297): its proxy answers neither, the agents of the windows here are the choice
+    // another computer's page: its proxy answers neither, the agents of the windows here are the choice
     if (remotePage()) return;
     let gone = false;
     void Promise.all(live.filter((w) => !w.current).map(async (w) => {
@@ -98,7 +98,7 @@ export function ProjectSessions({ root, windows, onDone }: { root: string; windo
 
   return (
     <div role="group" aria-label={t('projSessionsOf', folder)} className="pb-1 pl-12">
-      {/* phase 3: the folder's agents, when there are several: move to one, or close one beside the window */}
+      {/* the folder's agents, when there are several: move to one, or close one beside the window */}
       {live.length > 1 && (
         <div role="list" aria-label={t('projAgentsOf', folder)} className="mb-1 border-b border-border-soft pb-1">
           {live.map((w) => (

@@ -128,7 +128,7 @@ it('a settings part\'s id twice, or one order twice in a section, fails the buil
   expect(() => buildRegistry([part('a', 1), part('b', 1, 'x')])).not.toThrow();
 });
 
-// a send takes the composer's draft first, then the comments that ride along (issue 511, step 10d)
+// a send takes the composer's draft first, then the comments that ride along
 it('a send\'s parts come in today\'s order; one id or one order twice fails the build', () => {
   expect(buildRegistry(PLUGINS).sendParts.map((p) => `${p.order} ${p.id}`)).toEqual(['10 draft', '30 comments', '40 voice']);
   const sp = (id: string, order: number): Plugin => ({ id, sendParts: [{ id: 'x', order, take: () => null }] });
@@ -136,7 +136,7 @@ it('a send\'s parts come in today\'s order; one id or one order twice fails the 
   expect(() => buildRegistry([{ ...sp('a', 1), sendParts: [{ id: 'y', order: 1, take: () => null }] }, sp('b', 1)])).toThrow('two send parts at order 1');
 });
 
-// other plugins' views reach the comments through the SDK, never the comments plugin's modules (issue 545)
+// other plugins' views reach the comments through the SDK, never the comments plugin's modules
 it('the comments\' service is provided by one plugin; a second fails the build; a view without one is told why', () => {
   const service = buildRegistry(PLUGINS).comments!;
   const provides = (id: string): Plugin => ({ id, comments: service });
@@ -146,7 +146,7 @@ it('the comments\' service is provided by one plugin; a second fails the build; 
   expect(() => renderHook(() => useService('comments'), { wrapper })).toThrow('no plugin provides the comments');
 });
 
-// the composer and the comment popup reach voice and attachments through the SDK (issue 545)
+// the composer and the comment popup reach voice and attachments through the SDK
 it('the voice and the attachments are each one plugin\'s service; a second fails the build; a host without one is told why', () => {
   const r = buildRegistry(PLUGINS);
   expect(() => buildRegistry([{ id: 'a', voice: r.voice }, { id: 'b', voice: r.voice }])).toThrow('two plugins provide the voice');
@@ -157,7 +157,7 @@ it('the voice and the attachments are each one plugin\'s service; a second fails
   expect(() => renderHook(() => useService('attachments'), { wrapper })).toThrow('no plugin provides the attachments');
 });
 
-// other plugins' state and views are read through their owners' services, never their modules (issue 545)
+// other plugins' state and views are read through their owners' services, never their modules
 it('the files are one plugin\'s service; a second fails the build; a host without one is told why', () => {
   const r = buildRegistry(PLUGINS);
   expect(() => buildRegistry([{ id: 'a', files: r.files }, { id: 'b', files: r.files }])).toThrow('two plugins provide the files');
@@ -166,14 +166,14 @@ it('the files are one plugin\'s service; a second fails the build; a host withou
   expect(() => renderHook(() => useService('files'), { wrapper })).toThrow('no plugin provides the files');
 });
 
-// Markdown is core: the diagram plugin draws its code blocks, each language by one plugin (issue 545)
+// Markdown is core: the diagram plugin draws its code blocks, each language by one plugin
 it('a fenced language is drawn by one plugin; a second fails the build', () => {
   const r = buildRegistry(PLUGINS);
   const twice: Plugin = { id: 'b', codeBlocks: [r.codeBlocks.get('svg')!] };
   expect(() => buildRegistry([{ id: 'a', codeBlocks: [r.codeBlocks.get('svg')!] }, twice])).toThrow('the code block "svg" is drawn twice');
 });
 
-// the Files tree hosts the edits' menu items and drag (issue 545)
+// the Files tree hosts the edits' menu items and drag
 it('a tree action\'s id or order twice fails the build', () => {
   expect(() => buildRegistry([{ id: 'a', treeActions: [{ id: 'x', order: 1 }] }, { id: 'b', treeActions: [{ id: 'x', order: 2 }] }])).toThrow('the tree action "x" is declared twice');
   expect(() => buildRegistry([{ id: 'a', treeActions: [{ id: 'x', order: 1 }] }, { id: 'b', treeActions: [{ id: 'y', order: 1 }] }])).toThrow('two tree actions at order 1');

@@ -279,7 +279,7 @@ function Row({ share, children, ...button }: { share: number; children: ReactNod
   return button.onClick ? <button type="button" className={`group ${ROW} cursor-pointer`} {...button}>{body}</button> : <div className={ROW} title={button.title}>{body}</div>;
 }
 
-/** Which list "Where it went" shows and whether all of it: kept by the tab, so another report keeps it (issue 500). */
+/** Which list "Where it went" shows and whether all of it: kept by the tab, so another report keeps it. */
 type SpentView = { list: 'tasks' | 'projects'; all: boolean };
 type SpentProps = { view: SpentView; setView: (v: SpentView) => void };
 
@@ -344,7 +344,7 @@ export function UsageView({ active }: { active: boolean }) {
   const [choice, setChoice] = useState<UsageProvider | null>(null);
   const provider: UsageProvider = choice ?? USAGE_OF[windowProvider ?? 'claude'];
   const [period, setPeriod] = useState<UsagePeriod>('trip');
-  // issue 776: usage is per signed-in account; none chosen is the window's profile
+  // usage is per signed-in account; none chosen is the window's profile
   const [profileChoice, setProfileChoice] = useState<string | null>(null);
   const [profiles, setProfiles] = useState<ProfileTag[]>([]);
   const [resetError, setError] = useState<string | null>(null);
@@ -357,7 +357,7 @@ export function UsageView({ active }: { active: boolean }) {
   const error = resetError ?? (got.failed ? (got.status === undefined ? got.error : String(got.status)) : null);
   // the next report that loads clears a failed reset's line
   useEffect(() => { if (report) setError(null); }, [report]);
-  // the switch stays while the next report loads; a computer before protocol 46 has none
+  // the switch stays while the next report loads; an older computer has none
   useEffect(() => { if (report) setProfiles(report.profiles ?? []); }, [report]);
 
   const reset = async () => {
@@ -405,7 +405,7 @@ export function UsageView({ active }: { active: boolean }) {
           <button type="button" onClick={() => setAsking(false)} className={ACTION}>{t('cancel')}</button>
         </div>
       )}
-      {/* 409: the window's folder has no profile (issue 776), so no account to report on */}
+      {/* 409: the window's folder has no profile, so no account to report on */}
       {error && <p role="alert" className="text-[0.8125rem] text-destructive">{error === '409' ? t('usageProfileGone') : t('usageLoadFail', error)}</p>}
       {shown?.importing && <p role="status" className="text-[0.8125rem] text-warn">{t('usageImporting')}</p>}
       {!shown && !error && <p className="text-[0.8125rem] text-muted-foreground">{t('usageLoading')}</p>}

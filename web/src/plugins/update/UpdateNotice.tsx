@@ -81,11 +81,11 @@ function UpdatedTo({ v, from, stale }: { v: string; from: string; stale: boolean
   );
 }
 
-/** issue 457: the commands that update the /nb plugin; Claude Code does not update a third-party marketplace by itself */
+/** the commands that update the /nb plugin; Claude Code does not update a third-party marketplace by itself */
 const PLUGIN_UPDATE = 'claude plugin marketplace update nota-bene\nclaude plugin update nota-bene@nota-bene';
 
 /**
- * Issue 457: the window was opened by /nb from a Claude Code plugin older than the version it now runs (an in-app update
+ * The window was opened by /nb from a Claude Code plugin older than the version it now runs (an in-app update
  * moved the window on, the plugin stayed). The popover gives the commands; Got it hides it until the next plugin version.
  */
 function PluginOutdated({ plugin, current }: { plugin: string; current: string }) {

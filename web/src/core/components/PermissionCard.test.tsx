@@ -1,4 +1,4 @@
-// Issue 651: the permission card answers through its `onAnswer`: the chat sends the socket's message, the home page's
+// The permission card answers through its `onAnswer`: the chat sends the socket's message, the home page's
 // inbox posts to the agent.
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';

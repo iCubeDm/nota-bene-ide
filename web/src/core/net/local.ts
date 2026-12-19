@@ -1,7 +1,7 @@
 import { apiFetch } from './auth.ts';
 import { routes } from '../sdk/routes.ts';
 
-/** Another computer's window shown through this one's connector (issue 297): that computer's host id and name. */
+/** Another computer's window shown through this one's connector: that computer's host id and name. */
 type RemotePage = { host: string; name: string };
 
 /** What `GET /system/remote/page` said at start; a seam for the tests. */
@@ -25,9 +25,9 @@ export async function loadRemotePage(fetchFn: typeof fetch = fetch): Promise<voi
 export const remotePage = (): RemotePage | null => page.remote;
 
 /**
- * Whether this page is on the computer the window runs on (issue 461): the server listens on loopback only, so a page
- * reached any other way (a relay, a tunnel) is on another machine, and so is one a desktop proxy shows on `localhost`
- * (issue 297). Show in Finder and Open are offered only here; the server refuses them for anything but this machine's
+ * Whether this page is on the computer the window runs on: the server listens on loopback only, so a page
+ * reached any other way (a relay, a tunnel) is on another machine, and so is one a desktop proxy shows on `localhost`.
+ * Show in Finder and Open are offered only here; the server refuses them for anything but this machine's
  * page anyway (server/src/osFiles.ts).
  */
 export const isLocalPage = (host: string = location.hostname): boolean => !page.remote && (host === '127.0.0.1' || host === 'localhost' || host === '[::1]');

@@ -98,7 +98,7 @@ it('tracks: add, rename, mute, reorder, remove', async () => {
   await saved(() => expect(onDisk().tracks[2]).toMatchObject({ name: 'Logo' }));
   fireEvent.click(container.querySelector('[data-track-head="a1"] [aria-label="Mute"]')!);
   await saved(() => expect(onDisk().tracks[1]).toMatchObject({ mute: true }));
-  // the track's gain (issue 410): a click types it, Esc keeps the old one, Enter applies it
+  // the track's gain: a click types it, Esc keeps the old one, Enter applies it
   const level = () => container.querySelector<HTMLButtonElement>('[data-track-head="a1"] [data-track-gain]')!;
   const field = () => screen.getByRole('textbox', { name: /^Track gain/ });
   expect(level().textContent).toBe('0 dB');
@@ -425,7 +425,7 @@ it('the track toggles are in the UI language', async () => {
   expect(label('Скрыть изображение дорожки')).toBe('Скр');
 });
 
-// the clip's sound on the timeline (issue 431): the gain line, the fade handles, the waveform
+// the clip's sound on the timeline: the gain line, the fade handles, the waveform
 const tall = (el: HTMLElement, h: number) => {
   el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: h, right: 400, bottom: h, x: 0, y: 0, toJSON() {} });
 };

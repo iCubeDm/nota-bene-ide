@@ -117,7 +117,7 @@ export function ModelPill() {
   );
   if (!switchable) return trigger;
   // the current model's session id is sent only when a `[1m]`-style suffix tells it from the row (an effort change must
-  // not switch it to the alias and drop the 1M variant); otherwise the row's value, as always
+  // not switch it to the alias and drop the 1M variant); otherwise the row's value
   const modelFor = (o: ModelOption) => (o === current && id && id !== o.value && id !== o.resolved ? id : o.value);
   const pick = (o: ModelOption, effort?: EffortLevel) => {
     if (o === current && effort === cur?.effort) return;

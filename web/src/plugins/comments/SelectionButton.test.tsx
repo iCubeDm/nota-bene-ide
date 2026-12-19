@@ -224,7 +224,7 @@ it('Esc dismisses the button and never interrupts a busy agent', async () => {
   expect(sent.filter((m) => m.type === 'interrupt')).toHaveLength(0);
 });
 
-// ---- M3-13: selections in an open file view ----
+// ---- selections in an open file view ----
 
 function setupFile(html: string, outside = '') {
   const onComment = vi.fn<(s: PendingSelection) => void>();

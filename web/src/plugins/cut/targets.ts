@@ -1,4 +1,4 @@
-// The edits that "Add to edit" in the Files tree can add to (issue 426): every edit of this folder open in a tab and
+// The edits that "Add to edit" in the Files tree can add to: every edit of this folder open in a tab and
 // editable registers itself while its view stands. The tree adds to the one shown most recently, through that view's own
 // editing state, so the change is one step of its undo and is saved as any other edit (never a second writer of the file).
 import { useStored } from '@/sdk';

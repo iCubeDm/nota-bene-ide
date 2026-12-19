@@ -262,7 +262,7 @@ it('after a turn an image always reloads; a video only while paused, and it keep
   expect(v().currentTime).toBe(12);
 });
 
-const hello = (): ServerEvent => ({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }); // takes a drawing alone (issue 497)
+const hello = (): ServerEvent => ({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }); // takes a drawing alone
 
 it('an image click does not toggle the zoom while marking', () => {
   const { r, store } = setup('p.png');

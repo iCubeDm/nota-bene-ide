@@ -7,8 +7,8 @@ import { FULL, ms, setClip, setClips } from './ops.ts';
 type Patch = Parameters<typeof setClip>[2];
 
 /**
- * The selected clip's numbers (issue 409): where it starts, the used part of its source (a photo: how long it shows),
- * its sound's gain and mute, whether it plays backwards (issue 492), its fades (on a video track the picture's too, issue 431), and on a video track its frame (percent of the output frame) and opacity, with "Fit to
+ * The selected clip's numbers: where it starts, the used part of its source (a photo: how long it shows),
+ * its sound's gain and mute, whether it plays backwards, its fades (on a video track the picture's too), and on a video track its frame (percent of the output frame) and opacity, with "Fit to
  * frame" to drop the frame. A value the format refuses is marked and not applied.
  */
 export function Inspector({ cut, clip: c, commit }: { cut: Cut; clip: CutClip; commit: (c: Cut) => void }) {
@@ -45,7 +45,7 @@ export function Inspector({ cut, clip: c, commit }: { cut: Cut; clip: CutClip; c
           </label>
         </>
       )}
-      {/* a photo's fades fade its picture (issue 431) */}
+      {/* a photo's fades fade its picture */}
       <Num label={t('cutFadeIn')} value={sec(c.fadeIn)} onSet={(v) => apply({ fadeIn: ms(v) || undefined })} />
       <Num label={t('cutFadeOut')} value={sec(c.fadeOut)} onSet={(v) => apply({ fadeOut: ms(v) || undefined })} />
       {video && (
@@ -65,9 +65,9 @@ export function Inspector({ cut, clip: c, commit }: { cut: Cut; clip: CutClip; c
 }
 
 /**
- * Several selected clips (issue 432): how many, and the fields they share, each set on all of them at once: the sound's
- * gain, mute and reverse (on the clips with sound) and the fades; issue 442: on the video tracks' clips their frame and opacity, each
- * clip keeping the rest of its own frame. A field whose values differ shows empty, "mixed"; a value the format refuses for any
+ * Several selected clips: how many, and the fields they share, each set on all of them at once: the sound's
+ * gain, mute and reverse (on the clips with sound) and the fades; on the video tracks' clips their frame and opacity,
+ * each clip keeping the rest of its own frame. A field whose values differ shows empty, "mixed"; a value the format refuses for any
  * of them is marked and applied to none.
  */
 export function GroupInspector({ cut, clips, commit }: { cut: Cut; clips: CutClip[]; commit: (c: Cut) => void }) {
@@ -133,7 +133,7 @@ export function GroupInspector({ cut, clips, commit }: { cut: Cut; clips: CutCli
 
 /**
  * A number applied on Enter or leaving the field; one the edit refuses stays shown, marked, until changed. null: the
- * selected clips differ (issue 432), the field empty, "mixed", until a value is typed.
+ * selected clips differ, the field empty, "mixed", until a value is typed.
  */
 function Num({ label, value, onSet, step = 0.1 }: { label: string; value: number | null; onSet: (v: number) => boolean; step?: number }) {
   const t = useT();

@@ -8,6 +8,6 @@ function MdBody({ path, src, fileRef, tabId, active, text }: Parameters<TextFile
 
 export const mdView: TextFileView = {
   id: 'md', order: 30, match: (_path, kind) => kind === 'md', label: 'mdView', tip: 'mdViewTip',
-  textAnchors: true, // comments on the rendering and on the source (issue 778)
+  textAnchors: true, // comments on the rendering and on the source
   render: MdBody,
 };

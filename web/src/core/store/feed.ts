@@ -28,7 +28,7 @@ export type FeedItem =
    */
   | { kind: 'shell'; id: string; cmd: string; output: string; truncated: boolean; running: boolean; code: number | null; stop?: ShellStop; error?: string; ts: number }
   /**
-   * `text`: the resumed session id; translated at render. (Server errors are toasts, not feed items: R-M4-5.) `cut`:
+   * `text`: the resumed session id; translated at render. (Server errors are toasts, not feed items.) `cut`:
    * the server stopped during a turn of this session, the line offers Continue
    */
   | { kind: 'notice'; key: string; text: string; cut?: true };
@@ -52,7 +52,7 @@ export type FeedState = {
   /** ts of the `compacting` event while a compaction (manual or auto) runs; null otherwise */
   compacting: number | null;
   /**
-   * archived segments from before this conversation's compactions still to load (R-M7-4): set by the replay, lowered
+   * archived segments from before this conversation's compactions still to load: set by the replay, lowered
    * by each loaded page, 0 once there is nothing more (fully loaded, a /clear, or none). The next page is `earlier + 1`.
    */
   earlier: number;
@@ -110,7 +110,7 @@ export const ARG_KEYS = ['command', 'file_path', 'pattern', 'description', 'url'
 /** Any Agent / Task call is a subagent's: `Agent` in current Claude Code, `Task` in older ones. A card of its own in the feed, in no run of actions. */
 export const isAgentTool = (name: string, toolKind?: string): boolean => toolKind === 'agent' || name === 'Agent' || name === 'Task';
 
-/** The anchor source id of a tool's panel (R-M7-18): the tool_use id is stable across a replay and a restart. */
+/** The anchor source id of a tool's panel: the tool_use id is stable across a replay and a restart. */
 export const TOOL_SRC = 'tool:';
 export const toolSrcId = (toolId: string): string => TOOL_SRC + toolId;
 
@@ -217,8 +217,8 @@ function reduceAgent(s: FeedState, e: WireAgentEvent, ts: number): FeedState {
     case 'turn-start':
       return { ...s, busy: true, agentTurn: true };
     case 'turn-end': {
-      // a forced send interrupts the running turn: whatever ends it shows as interrupted (R-M7-14), except a failure
-      // with an error text: the CLI's interrupt is never `failed` (map.ts), so that one is a real crash (M7-18)
+      // a forced send interrupts the running turn: whatever ends it shows as interrupted, except a failure
+      // with an error text: the CLI's interrupt is never `failed` (map.ts), so that one is a real crash
       const status = s.forcePending && !(e.stop === 'failed' && e.error) ? 'interrupted' : e.stop;
       const { key, lineN } = lineKey(s);
       const done: FeedItem = {
@@ -251,7 +251,7 @@ function reduceAgent(s: FeedState, e: WireAgentEvent, ts: number): FeedState {
     case 'suggestion': // the controls slice
       return s;
     default: {
-      // compile-time exhaustive; at run time a page older than its server may get a kind it has not heard of (I3): keep the state
+      // compile-time exhaustive; at run time a page older than its server may get a kind it has not heard of: keep the state
       const _never: never = e;
       void _never;
       return s;
@@ -263,7 +263,7 @@ export function reduce(s: FeedState, ev: ServerEvent): FeedState {
   switch (ev.kind) {
     case 'replay':
       // the replayed results are history: keep the live counter, or a reconnect would look like a finished turn
-      // a new feed: its own count of archived segments (R-M7-4), and a new epoch so an older history page is dropped
+      // a new feed: its own count of archived segments, and a new epoch so an older history page is dropped
       return { ...ev.events.reduce(reduce, emptyFeed), turnSeq: s.turnSeq, earlier: ev.earlier ?? 0, epoch: s.epoch + 1 };
     case 'agent':
       return reduceAgent(s, ev.e, ev.ts);
@@ -328,7 +328,7 @@ export function reduce(s: FeedState, ev: ServerEvent): FeedState {
     case 'comments': // handled by the comments store, not the feed
     case 'comment-ack': // answers to the comments store's ops
     case 'comment-refused':
-    case 'stats': // handled by the stats store (M4)
+    case 'stats': // handled by the stats store
     case 'mode':
     case 'model': // the controls slice
     case 'models':
@@ -337,7 +337,7 @@ export function reduce(s: FeedState, ev: ServerEvent): FeedState {
     case 'hello':
     case 'send-refused': // plugins/composer/refused.ts: restores the draft, never the feed
     case 'shell-refused': // the same, for a `! cmd`
-    case 'server-error': // a toast (store.ts), live only, never swallowed (M0 error policy)
+    case 'server-error': // a toast (store.ts), live only, never swallowed
     case 'remote': // the remote slice
     case 'remote-pair':
     case 'restart-pending': // the controls slice

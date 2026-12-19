@@ -44,7 +44,7 @@ function diff(from: string, to: string): { from: number; to: number; insert: str
 }
 
 /**
- * A text file in CodeMirror (issue 778): read and edited in one view. `doc` from the host replaces the text when it
+ * A text file in CodeMirror: read and edited in one view. `doc` from the host replaces the text when it
  * differs from the editor's (a load, an agent's write), without an `onChange` back; typing goes out through `onChange`.
  * `onView` hands the live view to the host (the comments' text model).
  */

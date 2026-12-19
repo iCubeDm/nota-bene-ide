@@ -15,7 +15,7 @@ vi.mock('./thumbs.ts', () => ({ poster: vi.fn(async () => null) }));
 vi.mock('./peaks.ts', () => ({ peaksOf: vi.fn(async () => null) }));
 vi.mock('./durations.ts', () => ({ srcLength: vi.fn(async () => 4) }));
 
-// comments on an edit's timeline (issue 430)
+// comments on an edit's timeline
 const fixture = {
   version: 1, width: 1280, height: 720, fps: 25,
   tracks: [{ id: 'v1', kind: 'video', name: 'Main' }, { id: 'a1', kind: 'audio', name: 'Voice' }],

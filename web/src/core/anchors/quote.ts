@@ -1,4 +1,4 @@
-// How a comment's place reads, per kind of anchor (issue 511): in the batch the agent gets, on its card, in its popup and
+// How a comment's place reads, per kind of anchor: in the batch the agent gets, on its card, in its popup and
 // under the sent message. Pure, over the protocol's anchors: the batch is a contract the phone keeps too.
 import { byKind, type Anchor, type AttachmentAnchor, type CutAnchor, type CutAnchorClip, type MediaAnchor, type MediaPage, type MediaShape, type PageAnchor } from '@nota-bene/shared';
 import { isPhotoSrc } from '@nota-bene/shared/cut';
@@ -28,7 +28,7 @@ export function describeShape(s: MediaShape, natW: number, natH: number): string
       const w = maxX - minX, h = maxY - minY;
       return `pen ${s.points.length / 2} pts, bbox x=${n(minX)} y=${n(minY)} w=${n(w)} h=${n(h)} (px ${px(minX, natW)},${px(minY, natH)} ${px(w, natW)}×${px(h, natH)})`;
     }
-    case 'polygon': { // issue 447: every point, so the agent can rebuild the mask
+    case 'polygon': { // every point, so the agent can rebuild the mask
       const pts: string[] = [];
       for (let i = 0; i + 1 < s.points.length; i += 2) pts.push(`${px(s.points[i], natW)},${px(s.points[i + 1], natH)}`);
       return `polygon ${s.points.length / 2} pts (px ${pts.join(' ')})`;
@@ -43,13 +43,13 @@ export function mediaTime(t: number): string {
   return `${m}:${String(Math.floor(rest / 1000)).padStart(2, '0')}.${String(rest % 1000).padStart(3, '0')}`;
 }
 
-/** A media comment's line: the file's name, the paused time and [count] of its shapes; none for a comment on the whole picture (issue 494). */
+/** A media comment's line: the file's name, the paused time and [count] of its shapes; none for a comment on the whole picture. */
 export function mediaLine(a: MediaAnchor, count: (n: number) => string): string {
   const name = a.source.path.slice(a.source.path.lastIndexOf('/') + 1);
   return `${name}${a.time !== undefined ? ` @ ${mediaTime(a.time)}` : ''}${a.shapes.length ? ` · ${count(a.shapes.length)}` : ''}`;
 }
 
-// an edit's timeline (issue 430)
+// an edit's timeline
 
 /** One line of a field: a break or a tab (which the server refuses anyway) never leaves the batch's quote. */
 const flat = (s: string) => s.replace(/[\s\p{Cc}]+/gu, ' ');
@@ -102,7 +102,7 @@ export const anchorLine = (a: Anchor, lang: Lang): string => byKind(a, {
   attachment: (a) => tIn(lang, 'markShapes', a.shapes.length),
 }) ?? '';
 
-/** A marked picture's page: a snapshot of it (issue 764) and what the marks cover, or the picture's place on it (issue 754). */
+/** A marked picture's page: a snapshot of it and what the marks cover, or the picture's place on it. */
 const onPageLines = (p: MediaPage, lang: Lang): string[] => (p.selector === 'body'
   ? [tIn(lang, 'onPageShot', p.source.path), ...(p.near?.length ? [tIn(lang, 'pageNear', p.near)] : [])]
   : [tIn(lang, 'onPage', p.source.path, p.trail.join(' › '))]);

@@ -1,4 +1,4 @@
-// The editor's operations on an edit (issue 409) as pure functions: each takes a Cut and returns a new one (the given one
+// The editor's operations on an edit as pure functions: each takes a Cut and returns a new one (the given one
 // is never changed), valid by validateCut when the given one was. One rule keeps a track free of overlaps: a clip that
 // is moved, added or duplicated lands in the free place on its track nearest the time asked for (a gap that holds it, or
 // after the last clip); a trim stops at the neighbour's edge, the source's ends and one frame of length.
@@ -103,7 +103,7 @@ export function trimStart(cut: Cut, id: string, at: number, srcLen?: number): Cu
   const high = Math.max(c.at, e - frame(cut));
   const t = msWithin(Math.min(high, Math.max(low, at)), low, high);
   if (photo) return withClip(cut, id, (x) => fitFades({ ...x, at: t, dur: msWithin(e - t, 0, e - t) }));
-  // a reversed clip starts at its `out` (issue 492): that moves back by what `at` moved
+  // a reversed clip starts at its `out`: that moves back by what `at` moved
   if (c.reverse) return withClip(cut, id, (x) => fitFades({ ...x, at: t, out: msWithin((x.out ?? 0) - (t - x.at), x.in ?? 0, Infinity) }));
   // the end stays where it was: `in` moves by what `at` moved
   return withClip(cut, id, (x) => fitFades({ ...x, at: t, in: msWithin((x.in ?? 0) + t - x.at, (x.in ?? 0) + t - x.at, Infinity) }));
@@ -118,7 +118,7 @@ export function trimEnd(cut: Cut, id: string, to: number, srcLen?: number): Cut 
   if (!c) return cut;
   const photo = isPhotoSrc(c.src);
   const next = others(cut, c.track, [id]).filter((x) => x.at > c.at - EPS).reduce((m, x) => Math.min(m, x.at), Infinity);
-  // a reversed clip ends at its `in` (issue 492): down to the source's start
+  // a reversed clip ends at its `in`: down to the source's start
   const high = Math.min(next, c.reverse ? c.at + (c.out ?? 0) : photo || srcLen === undefined ? Infinity : c.at + srcLen - (c.in ?? 0));
   // a frame at least, never into the next clip (a clip shorter than a frame before it may only shrink to what is there)
   const e = Math.min(next, Math.max(Math.min(c.at + frame(cut), clipEnd(c)), Math.min(high, to)));
@@ -149,7 +149,7 @@ export function splitAt(cut: Cut, t: number, ids: readonly string[]): { cut: Cut
       const left = fitFades({ ...c, dur: ms(cutAt), fadeOut: undefined });
       return [left, fitFades({ ...c, id, at, dur: ms(clipLength(c) - cutAt), fadeIn: undefined })];
     }
-    // a reversed clip's left part is the end of its source part (issue 492)
+    // a reversed clip's left part is the end of its source part
     if (c.reverse) {
       const mid = ms((c.out ?? 0) - cutAt);
       return [fitFades({ ...c, in: mid, fadeOut: undefined }), fitFades({ ...c, id, at, out: mid, fadeIn: undefined })];
@@ -200,18 +200,18 @@ const overlaps = (a: CutClip, b: CutClip) => a.at < clipEnd(b) - EPS && clipEnd(
 /** `d` to the millisecond unless that takes it below `lo`: clips moved together all move by the one amount. */
 const stepFrom = (d: number, lo: number) => (ms(d) >= lo - EPS ? ms(d) : d);
 /**
- * `at` moved by `d`, to the millisecond when both are (issue 437): a clip off the millisecond, or a step that is, moves by
+ * `at` moved by `d`, to the millisecond when both are: a clip off the millisecond, or a step that is, moves by
  * exactly `d`, so clips that touched still touch and none runs into the next.
  */
 const shiftAt = (at: number, d: number) => (ms(at) === at && ms(d) === d ? ms(at + d) : at + d);
 
-/** Why a selection cannot move (issue 442): a clip would overlap one outside it, or a lane is not there. */
+/** Why a selection cannot move: a clip would overlap one outside it, or a lane is not there. */
 export type GroupRefusal = 'overlap' | 'lane';
 
 /**
- * A selection of clips moved together (issue 432): `dt` seconds later (the earliest stops at 0, the rest keep their distance),
+ * A selection of clips moved together: `dt` seconds later (the earliest stops at 0, the rest keep their distance),
  * and with `lanes` the clips of that kind `by` lanes down in the drawn order (up when negative), the others on their own
- * tracks. A refused move says why (issue 442); null when none of `ids` is in the edit.
+ * tracks. A refused move says why; null when none of `ids` is in the edit.
  */
 export function groupMove(cut: Cut, ids: readonly string[], dt: number, lanes?: { kind: CutTrack['kind']; by: number }): Cut | GroupRefusal | null {
   const group = cut.clips.filter((c) => ids.includes(c.id));
@@ -236,7 +236,7 @@ export function groupMove(cut: Cut, ids: readonly string[], dt: number, lanes?: 
   return { ...cut, clips: cut.clips.map((c) => moved.get(c.id) ?? c) };
 }
 
-/** The clip `id` and the clips after it on its track, in time order (issue 437); none when it is not there. */
+/** The clip `id` and the clips after it on its track, in time order; none when it is not there. */
 export function trackForward(cut: Cut, id: string): string[] {
   const c = cut.clips.find((x) => x.id === id);
   if (!c) return [];
@@ -244,7 +244,7 @@ export function trackForward(cut: Cut, id: string): string[] {
 }
 
 /**
- * The clip `id` and every clip after it on its track `dt` seconds later (issue 437), their gaps kept, on their track:
+ * The clip `id` and every clip after it on its track `dt` seconds later, their gaps kept, on their track:
  * earlier, not before the end of the clip before it, nor before 0. The other clips stay.
  */
 export function moveForward(cut: Cut, id: string, dt: number): Cut {
@@ -257,7 +257,7 @@ export function moveForward(cut: Cut, id: string, dt: number): Cut {
 }
 
 /**
- * The clip's end to `to` as trimEnd does it, the clips after it on its track moved by as much as the end did (issue 437):
+ * The clip's end to `to` as trimEnd does it, the clips after it on its track moved by as much as the end did:
  * the gap after it neither opens nor closes, so the next clip's start is no limit.
  */
 export function rippleTrimEnd(cut: Cut, id: string, to: number, srcLen?: number): Cut {
@@ -279,7 +279,7 @@ export function laneShift(cut: Cut, from: string, to: string): { kind: CutTrack[
 }
 
 /**
- * Copies of the clips with new ids, keeping their tracks and their spacing (issue 432): from the end of the selection on,
+ * Copies of the clips with new ids, keeping their tracks and their spacing: from the end of the selection on,
  * later still while any copy would overlap a clip on its track. `ids` in the answer: the copies, in the order of `clips`.
  */
 export function duplicateClips(cut: Cut, ids: readonly string[]): { cut: Cut; ids: string[] } {
@@ -332,7 +332,7 @@ export function setTrackFlag(cut: Cut, id: string, key: 'mute' | 'solo' | 'hidde
   return { ...cut, tracks: cut.tracks.map((x) => (x.id === id ? compact({ ...x, [key]: on || undefined }) : x)) };
 }
 
-/** A gain as the timeline writes it (issue 410): a sign, at most one decimal, no trailing `.0`: `+3`, `−3.3`, `0`. */
+/** A gain as the timeline writes it: a sign, at most one decimal, no trailing `.0`: `+3`, `−3.3`, `0`. */
 export function fmtDb(g: number): string {
   const r = (Math.sign(g) * Math.round(Math.abs(g) * 10)) / 10 || 0;
   return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r)}`;
@@ -346,7 +346,7 @@ export function parseDb(text: string): number | null {
 }
 
 /**
- * A track's gain (issue 410) at `db`, to the tenth and within the gain line's range (GAIN_MIN..GAIN_MAX): on an audio
+ * A track's gain at `db`, to the tenth and within the gain line's range (GAIN_MIN..GAIN_MAX): on an audio
  * track its clips, on a video track its clips' own sound. 0 dB is the default, left out of the file.
  */
 export function setTrackGain(cut: Cut, id: string, db: number): Cut {
@@ -379,14 +379,14 @@ export function setClip(cut: Cut, id: string, patch: Partial<Omit<CutClip, 'id' 
   return validateCut(next).ok ? next : null;
 }
 
-/** The clip panel's change to several clips at once (issue 432); null when any would not be valid. */
+/** The clip panel's change to several clips at once; null when any would not be valid. */
 export function setClips(cut: Cut, ids: readonly string[], patch: Partial<Omit<CutClip, 'id' | 'track' | 'src'>>): Cut | null {
   if (!cut.clips.some((c) => ids.includes(c.id))) return null;
   const next = { ...cut, clips: cut.clips.map((c) => (ids.includes(c.id) ? compact({ ...c, ...patch }) : c)) };
   return validateCut(next).ok ? next : null;
 }
 
-/** The gain line's range (issue 431), dB: the format takes any gain, a drag stays within these. */
+/** The gain line's range, dB: the format takes any gain, a drag stays within these. */
 export const GAIN_MIN = -60;
 export const GAIN_MAX = 12;
 const lin = (db: number) => 10 ** (db / 20);

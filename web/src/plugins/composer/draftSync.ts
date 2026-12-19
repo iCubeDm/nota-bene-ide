@@ -1,4 +1,4 @@
-// The composer's draft is the server's, per session (issue 174): every client of the window shows the open session's
+// The composer's draft is the server's, per session: every client of the window shows the open session's
 // draft, the last write to arrive wins (no merge, no revision: one socket's frames are ordered).
 import { isAnyOf } from '@reduxjs/toolkit';
 import { DRAFT_MAX, type ClientMessage, type DraftImage, type ServerEvent } from '@nota-bene/shared';

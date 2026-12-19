@@ -15,7 +15,7 @@ declare module '@/sdk' {
 }
 
 /**
- * The voice messages as the composer and the comment popup use them (issue 545), provided by the voice plugin and read
+ * The voice messages as the composer and the comment popup use them, provided by the voice plugin and read
  * with `useService('voice')`: the recorder, its bar, the Whisper set-up prompt, a comment's clip, and the sends.
  */
 export interface VoiceService {

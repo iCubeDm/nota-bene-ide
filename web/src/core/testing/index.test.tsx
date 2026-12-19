@@ -1,4 +1,4 @@
-// The test harness of issue 511 proves itself: routes, the fake connection, the render wrapper and the event builders.
+// The test harness proves itself: routes, the fake connection, the render wrapper and the event builders.
 import { act, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { CLAUDE_CAPABILITIES, PROTOCOL } from '@nota-bene/shared';

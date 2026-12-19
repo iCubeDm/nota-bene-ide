@@ -41,7 +41,7 @@ function marksOf(head: readonly string[], doc: Text): RangeSet<Mark> {
 }
 
 /**
- * The gutter beside the line numbers that marks the lines changed against `head` (the file as of the last commit, issue 778):
+ * The gutter beside the line numbers that marks the lines changed against `head` (the file as of the last commit):
  * added, changed, and where lines were removed, line by line as git counts them. It follows the text as it is typed.
  */
 export function changedLines(head: string): Extension {

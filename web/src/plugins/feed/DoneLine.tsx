@@ -28,7 +28,7 @@ export const NoticeLine = memo(function NoticeLine({ item }: { item: Extract<Fee
 });
 
 /**
- * gh-422: the server stopped during a turn of this session (a forced restart, a stop, a crash). Continue sends the
+ * The server stopped during a turn of this session (a forced restart, a stop, a crash). Continue sends the
  * agent a short message to go on; nothing is sent by itself. Gone once the user has sent anything after the note.
  */
 function TurnCut({ noticeKey }: { noticeKey: string }) {

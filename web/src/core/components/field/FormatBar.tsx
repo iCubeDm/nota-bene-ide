@@ -27,7 +27,7 @@ const BAR_GAP = 6;
 const BAR_HEIGHT = 32;
 
 /**
- * The format bar over a selection in the field (issue 727): the inline formats with their keys, then the block ones.
+ * The format bar over a selection in the field: the inline formats with their keys, then the block ones.
  * It follows the selection through every change of the field (`watchers`: the host's value too) and any scroll, goes
  * when the selection collapses or the field loses focus, and keeps the field's selection when pressed.
  */

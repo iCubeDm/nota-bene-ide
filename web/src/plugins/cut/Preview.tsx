@@ -3,7 +3,7 @@ import { useT } from '@/sdk';
 import type { CutPlayer } from './engine.ts';
 
 /**
- * The output frame above the timeline (issue 408): the edit's width × height, as large as fits, black around and under
+ * The output frame above the timeline: the edit's width × height, as large as fits, black around and under
  * the pictures. The player puts each video track's layer in it (engine.ts); `blocked` says why nothing plays. `children`
  * go over the pictures, in the frame (the selected clip's frame while editing).
  */

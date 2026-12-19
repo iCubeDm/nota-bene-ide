@@ -9,7 +9,7 @@ function isPage(v: unknown): v is HistoryPage {
 }
 
 /**
- * Loads the newest archived segment not yet in the feed (`before = earlier + 1`, R-M7-4) and prepends it.
+ * Loads the newest archived segment not yet in the feed (`before = earlier + 1`) and prepends it.
  * - 409: the server's conversation is not this feed's (a switch or /clear raced the click): failed, nothing prepended.
  * - 404: the archive has nothing below: an empty last page, so the button goes.
  * - An answer arriving after a replay, a /clear or a session change (another epoch or id) is dropped.

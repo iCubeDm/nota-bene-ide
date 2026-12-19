@@ -1,6 +1,6 @@
 import type { HelpDict } from './index.ts';
 
-/** The help dictionary in English (issue 463): what each feature does, for the in-app reference (issue 464). */
+/** The help dictionary in English: what each feature does, for an in-app reference. */
 export const helpEn: HelpDict = {
   compact: 'Compact context — the agent summarizes the conversation and continues from the summary (/compact)',
   compactEstimate: 'Estimated from past compactions: the SDK does not report how much is left',

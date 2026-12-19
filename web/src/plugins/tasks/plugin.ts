@@ -13,7 +13,7 @@ declare module '@/sdk' {
   interface PluginState extends WithSlice<typeof tasksUiSlice> {}
 }
 
-/** The background tasks as other plugins' views control them (issue 545), provided by the tasks plugin. */
+/** The background tasks as other plugins' views control them, provided by the tasks plugin. */
 export interface TasksService {
   /** Stop and To background for the task of the call `call`, while one runs (nothing otherwise) */
   CallMenu: FC<{ call: string }>;

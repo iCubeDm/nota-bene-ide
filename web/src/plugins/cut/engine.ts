@@ -1,8 +1,8 @@
-// The preview's player (issue 408): one clock, and per track two media elements that follow it, the clip in view and
+// The preview's player: one clock, and per track two media elements that follow it, the clip in view and
 // the next one preloaded behind it, so a cut swaps to a frame already decoded instead of a black one. Photos are an
 // <img> per video track. Every element's sound goes through Web Audio: element → clip gain (its dB × the fades as linear
 // ramps) → track gain (dB, mute, solo) → master. The sums are playback.ts's; this file only applies them. The master
-// also feeds the level meter (issue 410): an analyser per channel, read by Meter.tsx while playing.
+// also feeds the level meter: an analyser per channel, read by Meter.tsx while playing.
 import { audible, clipEnd, cutDuration, isPhotoSrc, type Cut, type CutClip, type CutTrack } from '@nota-bene/shared/cut';
 import { peakOf } from './metering.ts';
 import { activeClips, clipLevel, fadeRamp, gainAt, lastFrame, layerOpacity, nextClip, sourceTime, syncAction, trackLevel } from './playback.ts';
@@ -37,10 +37,9 @@ type Slot = {
 };
 
 type PlayerOptions = {
-  /** a source's URL */
   url: (src: string) => string;
   /**
-   * a reversed clip's copy's URL (issue 492), of its sound alone on an audio track; null while it is being made or when it
+   * a reversed clip's copy's URL, of its sound alone on an audio track; null while it is being made or when it
    * cannot be: the clip shows and sounds nothing
    */
   reversed?: (c: CutClip, sound: boolean) => string | null;
@@ -388,7 +387,7 @@ export class CutPlayer {
       m.gain.connect(s.gain);
       ctx.createMediaElementSource(m.el).connect(m.gain);
       // the gain nodes carry the level from here on: a level the element got without them (follow, before the first
-      // play: 0 at a fade-in's start) would stay on top of them, and keep it silent (issue 429)
+      // play: 0 at a fade-in's start) would stay on top of them, and keep it silent
       m.el.volume = 1;
       m.ramp = null;
     }
@@ -414,7 +413,7 @@ export class CutPlayer {
       const next = nextClip(cut, s.track.id, t);
       // a track that adds neither picture nor sound (hidden and muted, or silenced by another's solo) loads nothing.
       // While playing, one that turns silent keeps its elements and goes quiet through its gain (a release would cut
-      // the sound mid-ease), and lets go at the next pause; one heard again loads its clip on the run (issue 429)
+      // the sound mid-ease), and lets go at the next pause; one heard again loads its clip on the run
       const silent = !(s.track.kind === 'video' && !s.track.hidden) && !audible(cut, s.track);
       if (this.playing && s.silent && !silent) s.joining = true;
       s.silent = silent;

@@ -65,7 +65,7 @@ function Panel({ item, id, end }: { item: Tool; id: string; end: number }) {
   const cap = end > outStart ? Math.max(LAZY_CHARS, rawIndexOf(out, end - outStart) + MARGIN) : LAZY_CHARS;
   const none = <div data-anchor-skip className="text-[0.71875rem] italic text-muted-foreground">{t('toolNoOutput')}</div>;
   return (
-    // a commentable root (R-M7-18): its anchor text is the command, then the output; labels and hints stay out of it
+    // a commentable root: its anchor text is the command, then the output; labels and hints stay out of it
     <div id={id} data-item-id={toolSrcId(item.id)} data-kind="tool-panel" data-testid="tool-panel" className={'mb-2.5 text-foreground' + (item.sub ? ' pl-5' : '')}>
       {input && (
         <>
@@ -116,7 +116,7 @@ function TmpImages({ input }: { input: Record<string, unknown> }) {
 
 /**
  * A plugin's head for an action, with whether its conversation still works: read here, so a plain action's line does not
- * re-render when the chat's busy flag flips (issue 471).
+ * re-render when the chat's busy flag flips.
  */
 function ToolHead({ head, ...p }: Omit<ComponentProps<ToolRenderer['render']>, 'busy'> & { head: ToolRenderer }) {
   const scope = useContext(FeedScope);

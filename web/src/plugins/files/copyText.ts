@@ -3,7 +3,7 @@ import { t, toast, projectFileUrl } from '@/sdk';
 import { loadText, type Loaded } from './view/useFileLoad.ts';
 
 /**
- * Puts a file's text on the clipboard and says so in a toast (issue 777). `text` may still be loading: Safari lets a
+ * Puts a file's text on the clipboard and says so in a toast. `text` may still be loading: Safari lets a
  * click write the clipboard later only through a ClipboardItem made during it.
  */
 export async function copyText(name: string, text: string | Promise<string>): Promise<void> {

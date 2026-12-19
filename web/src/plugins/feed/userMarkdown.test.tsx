@@ -12,7 +12,7 @@ import { serverEvent } from '@/core/store/store.ts';
 import { makeStore } from '@/core/testing';
 import { Feed } from './Feed.tsx';
 
-// M6-06: user messages, comment cards and batch details are markdown (sanitised); anchors read the rendered text
+// user messages, comment cards and batch details are markdown (sanitised); anchors read the rendered text
 beforeEach(() => setLang('en'));
 afterEach(cleanup);
 
@@ -66,7 +66,7 @@ it('an old anchor on the raw text re-anchors by quote or orphans, never marks ot
   const raw = '**ab** now now';
   const { root } = setup(raw);
   const at = (q: string, n = 0) => { let i = -1; for (let k = 0; k <= n; k++) i = raw.indexOf(q, i + 1); return i; };
-  // as the raw-text model of the prototype made them: offsets and context on the raw source
+  // as older anchors on the raw text were made: offsets and context on the raw source
   const old = (q: string, n = 0): Anchor => makeAnchor({ kind: 'message', id: 'u1' }, raw, at(q, n), at(q, n) + q.length);
   expect(textOf(root)).toContain('ab now now');
   // the first "now" sat at raw 7..10; the rendered text has the SECOND "now" there: it must mark the first one

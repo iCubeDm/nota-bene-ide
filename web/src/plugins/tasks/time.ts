@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-/** `Ns` under a minute, else `m:ss` (prototype renderTasks). */
+/** `Ns` under a minute, else `m:ss`. */
 export function fmtElapsed(ms: number): string {
   const secs = Math.max(0, Math.round(ms / 1000));
   return secs >= 60 ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : `${secs}s`;

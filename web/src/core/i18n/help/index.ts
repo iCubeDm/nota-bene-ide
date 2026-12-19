@@ -7,16 +7,15 @@ import { helpPtBR } from './pt-BR.ts';
 import { helpRu } from './ru.ts';
 import { helpZhCN } from './zh-CN.ts';
 
-/** The reference's groups (issue 464). */
+/** The reference's groups. */
 type HelpArea = 'chat' | 'comments' | 'files' | 'markup' | 'edit' | 'voice' | 'projects' | 'settings' | 'phone';
 
-/** A key of the UI dictionary. */
 type TKey = keyof typeof ru;
 
 /**
- * The help dictionary (issue 463): one entry per feature, the explanation a tooltip no longer carries (a tooltip only
- * names the action and its key). `guide`: the heading of docs/guide.md the entry links to, as its anchor; `tips`: the
- * tooltips (UI keys) that link to the entry. Not shown yet: the in-app reference of issue 464 renders it.
+ * The help dictionary: one entry per feature, the explanation a tooltip does not carry (a tooltip only names the
+ * action and its key). `guide`: the heading of docs/guide.md the entry links to, as its anchor; `tips`: the tooltips
+ * (UI keys) that link to the entry. Not shown in the app yet.
  */
 export const HELP_ENTRIES = {
   compact: { area: 'chat', guide: 'chat', tips: ['compactTip'] },

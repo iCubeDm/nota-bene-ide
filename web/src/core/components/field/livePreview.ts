@@ -24,7 +24,7 @@ const SPANS: Record<string, { cls: string; marks: string[] }> = {
 };
 
 /**
- * What the field draws over the markdown in `visible` (issue 724): the marks of a span hide unless the caret or the
+ * What the field draws over the markdown in `visible`: the marks of a span hide unless the caret or the
  * selection touches the span, a fence hides unless the caret is on its line. The text itself is never changed.
  */
 export function previewRanges(state: EditorState, visible: readonly { from: number; to: number }[]): Preview {
@@ -96,7 +96,7 @@ const ROMAN: [number, string][] = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, '
 const PENDING: [RegExp, string][] = [[/~~/g, 'nb-md-strike'], [/\*\*|__/g, 'nb-md-strong'], [/\*|(?<!\w)_|_(?!\w)/g, 'nb-md-em']];
 
 /**
- * Format as you type (issue 727): on the caret's line, a mark opened and not yet closed formats what follows it up to the
+ * Format as you type: on the caret's line, a mark opened and not yet closed formats what follows it up to the
  * caret. A mark is open when its kind comes an odd number of times before the caret and the last is followed by a word.
  */
 function pending(state: EditorState, p: Preview): void {

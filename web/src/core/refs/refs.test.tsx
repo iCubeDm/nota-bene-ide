@@ -205,7 +205,7 @@ it.each([['/', 'lib\\b.ts'], ['\\', 'lib/b.ts']] as const)('user @mentions are c
   expect(selectTabs(store.getState()).open.map((t) => t.id)).toContain('file:my doc.md');
 });
 
-// B1e: an image of a temp folder is a ref like a project path, opened without a HEAD (the tab says when it is gone)
+// an image of a temp folder is a ref like a project path, opened without a HEAD (the tab says when it is gone)
 it('a temp image path in code or a link is a ref once the server named its temp folders; other absolute paths stay plain', () => {
   const html = '<code>/tmp/shot.png</code> <a href="/tmp/b.jpg">b</a> <code>/tmp/notes.txt</code> <code>/etc/c.png</code> <code>/tmp/../etc/d.png</code>';
   const before = div(html);

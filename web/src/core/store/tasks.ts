@@ -1,4 +1,4 @@
-// The background tasks (issue 545): server data the tasks drawer and the subagents' cards both read, so core.
+// The background tasks: server data the tasks drawer and the subagents' cards both read, so core.
 import { createSelector, createSlice } from '@reduxjs/toolkit';
 import { reduceTasks, type TasksState } from '@nota-bene/shared';
 import { serverEvent, type RootState } from './store.ts';

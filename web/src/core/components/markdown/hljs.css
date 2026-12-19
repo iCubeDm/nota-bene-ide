@@ -1,7 +1,6 @@
 /*
  * highlight.js classes on the theme's --syn-* tokens. The selectors, their grouping and order are those of
- * highlight.js/styles/github-dark.css (which this file replaces), so Plannotator, whose tokens hold github-dark's
- * colours, looks as before.
+ * highlight.js/styles/github-dark.css, so Plannotator, whose tokens hold github-dark's colours, looks as it does.
  */
 pre code.hljs { display: block; overflow-x: auto; padding: 1em; }
 code.hljs { padding: 3px 5px; }

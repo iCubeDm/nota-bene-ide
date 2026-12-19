@@ -355,7 +355,7 @@ it('epic 383: the launcher\'s open-agent moves this tab to that agent of its ser
   expect(nav.go).toHaveBeenCalledTimes(1);
 });
 
-// issue 449: Back to this page after a move from Recent brings it from the back/forward cache with the menu still open
+// Back to this page after a move from Recent brings it from the back/forward cache with the menu still open
 it('a page restored by Back has the menu closed', async () => {
   await openMenu();
   expect(current.getState().projects.menu).toBe(true);

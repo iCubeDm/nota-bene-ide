@@ -1,4 +1,4 @@
-// Reordering by drag (issue 638): an item of a strip moves among the items of its own drag type; it lands before or after
+// Reordering by drag: an item of a strip moves among the items of its own drag type; it lands before or after
 // the item under the pointer, by which half of it the pointer is on. The item under a drag says where (`data-drop`).
 import { useState, type DragEvent, type HTMLAttributes } from 'react';
 

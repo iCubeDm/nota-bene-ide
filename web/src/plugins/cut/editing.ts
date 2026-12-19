@@ -1,14 +1,14 @@
 import type { Cut } from '@nota-bene/shared/cut';
 import type { GroupRefusal } from './ops.ts';
 
-/** The timeline's tool (issue 432): Select (V) picks and drags clips, Blade (C) cuts the clip under a click. */
+/** The timeline's tool: Select (V) picks and drags clips, Blade (C) cuts the clip under a click. */
 export type Tool = 'select' | 'blade';
 
-/** What the timeline and the preview need to edit an edit (issue 409); absent, they are read-only. */
+/** What the timeline and the preview need to edit an edit; absent, they are read-only. */
 export type Editing = {
   /** the edit as committed: a drag works from it, whatever it shows meanwhile */
   cut: Cut;
-  /** the selected clips' ids (issue 432: any number of them), in the order they were picked */
+  /** the selected clips' ids (any number of them), in the order they were picked */
   sel: readonly string[];
   select: (ids: readonly string[]) => void;
   tool: Tool;
@@ -18,7 +18,7 @@ export type Editing = {
   draft: (c: Cut | null) => void;
   /** a finished change: a step of the history, saved */
   commit: (c: Cut) => void;
-  /** a move of the selection was refused (issue 442): the edit bar says why until the next change; null: a later place
+  /** a move of the selection was refused: the edit bar says why until the next change; null: a later place
    *  of the same drag is allowed, the note goes */
   refuse: (why: GroupRefusal | null) => void;
   /** a source's length in seconds, once known */

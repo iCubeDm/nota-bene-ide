@@ -1,4 +1,4 @@
-// A snapshot of an HTML page (issue 764): what the pane shows of it, as a PNG made in this window from the page's own
+// A snapshot of an HTML page: what the pane shows of it, as a PNG made in this window from the page's own
 // document (no script of it runs, as in the pane), and the page's elements on it, to name what a drawing covers.
 
 import type { PictureRegion } from '@/sdk';
@@ -69,7 +69,7 @@ export async function pageMarkup(doc: Document, get: Fetch = (u) => fetch(u)): P
   const live = [...doc.querySelectorAll<HTMLLinkElement | HTMLStyleElement>(SHEETS)];
   await Promise.all([
     ...[...root.querySelectorAll(SHEETS)].map(async (l, i) => {
-      // the rules as the pane has them (issue 766: its viewport lengths), else the file as written
+      // the rules as the pane has them (its viewport lengths), else the file as written
       const rules = readRules(live[i]?.sheet);
       if (rules !== null) {
         const style = doc.createElement('style');

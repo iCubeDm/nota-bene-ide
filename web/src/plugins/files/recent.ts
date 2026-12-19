@@ -1,6 +1,6 @@
 import { json, storage, type SavedFile } from '@/sdk';
 
-/** Recently opened files of a project root, newest first (M6-13). Stored under `recent:<root>`, at most RECENT_MAX. */
+/** Recently opened files of a project root, newest first. Stored under `recent:<root>`, at most RECENT_MAX. */
 export const RECENT_MAX = 50;
 /** A tab counts as visited after staying active this long: stepping through tabs (a held Alt+→) records none of the passed ones. */
 export const RECENT_DWELL_MS = 300;

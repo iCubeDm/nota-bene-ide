@@ -20,7 +20,7 @@ const DBL_MS = 500;
 const DBL_PX = 5;
 /** A click this near (client px) to the last point adds none: a jitter. */
 const JITTER_PX = 2;
-/** The lasso (issue 729): a press that moves this far (client px) is a drag; its outline takes a point every STEP_PX. */
+/** The lasso: a press that moves this far (client px) is a drag; its outline takes a point every STEP_PX. */
 const DRAG_PX = 4;
 const STEP_PX = 2;
 /** SVG path of dots at the points (x, y pairs). */
@@ -67,7 +67,7 @@ export function MarkupLayer({ tabId, media, fit, onAdd, held = false, saving = f
   const dispatch = useAppDispatch();
   const draft = useAppSelector((s) => selectDraft(s, tabId));
   const [asking, setAsking] = useState(false);
-  // the point of the picked polygon clicked with the Select tool (issue 729; Delete removes it), while those shapes stand
+  // the point of the picked polygon clicked with the Select tool (Delete removes it), while those shapes stand
   const [pointAt, setPointAt] = useState<{ shapes: MediaShape[]; sel: number; i: number } | null>(null);
   const pane = media.parentElement;
   const svg = useRef<SVGSVGElement>(null);
@@ -88,16 +88,16 @@ export function MarkupLayer({ tabId, media, fit, onAdd, held = false, saving = f
   // `box`: the content box at pointerdown (no layout read per move); a scroll during the drag refreshes it.
   // `tool`/`color`: fixed at pointerdown, so a key pressed mid-drag changes the next shape, not this one.
   // `ptsText`: the live pen's points as a string, kept only where SVGPointList is missing
-  // `edit`: a press on a drawn shape with the Select tool (issue 729): its index, the grip dragged (null: the whole
+  // `edit`: a press on a drawn shape with the Select tool: its index, the grip dragged (null: the whole
   // shape) and the shape then
   type Drag = {
     id: number; a: Pt; b: Pt; pen: number[]; ptsText: string; box: DOMRect; tool: MarkTool; color: MediaShape['color'];
     edit?: { index: number; grip: Grip | null; prev: MediaShape };
   };
   const drag = useRef<Drag | null>(null);
-  // the polygon being drawn (issue 447): its points so far, its colour, the content box when it began, the pointer's last place
+  // the polygon being drawn: its points so far, its colour, the content box when it began, the pointer's last place
   // `dots`: the points clicked (a lasso's outline has none). `last`: when and where (client px) the last point was clicked,
-  // to tell a double-click's second press. `press`: the button is down (issue 729): its pointer, where its outline took its
+  // to tell a double-click's second press. `press`: the button is down: its pointer, where its outline took its
   // last point (client px), whether the press began the polygon and whether it moved (a drag: a lasso)
   type Poly = {
     pts: number[]; dots: number[]; color: MediaShape['color']; box: DOMRect; at?: Pt; last?: { t: number; x: number; y: number };
@@ -161,7 +161,7 @@ export function MarkupLayer({ tabId, media, fit, onAdd, held = false, saving = f
   const undoStep = () => (poly.current ? popPoint() : void dispatch(undo(tabId)));
   /**
    * The polygon being drawn becomes a shape, from 3 points. A freehand outline keeps the points its shape needs (1 px off
-   * at most: issue 729), the clicked ones all; past POLYGON_MAX_POINTS it is thinned further.
+   * at most), the clicked ones all; past POLYGON_MAX_POINTS it is thinned further.
    */
   const closePoly = () => {
     const p = poly.current;
@@ -241,7 +241,7 @@ export function MarkupLayer({ tabId, media, fit, onAdd, held = false, saving = f
     poly.current = { pts: [a.x, a.y], dots: [a.x, a.y], color, box: at, last: { t: now, x: e.clientX, y: e.clientY }, press: press(true) };
     showPoly();
   };
-  /** Select (issue 729): a press on the picked shape's grip reshapes it, on any shape picks and moves it, elsewhere picks none. */
+  /** Select: a press on the picked shape's grip reshapes it, on any shape picks and moves it, elsewhere picks none. */
   const onSelectDown = (e: RPointerEvent<SVGSVGElement>) => {
     const at = box();
     const a = relOf(e, at);

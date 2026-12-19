@@ -34,7 +34,7 @@ function drawMermaid(out: HTMLElement, code: string, d: AppDispatch) {
   });
 }
 
-/** A reply's ```mermaid and ```svg blocks are drawn, each with its ⤢ to open it in a diagram tab (issue 545: registered, Markdown is core). */
+/** A reply's ```mermaid and ```svg blocks are drawn, each with its ⤢ to open it in a diagram tab (registered here: Markdown is core). */
 export const DIAGRAM_BLOCKS: CodeBlock[] = [
   {
     lang: 'mermaid', className: 'mermaid-out', draw: drawMermaid,

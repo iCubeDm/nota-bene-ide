@@ -4,7 +4,7 @@ import { revealFile, setTreeOpen } from './treeSlice.ts';
 import { wrapLines } from './wrap.ts';
 
 export const filesCommands: Command[] = [
-  // Alt+E, not Cmd/Ctrl+E: Claude in Chrome takes ⌘E (the user, 2026-10-27). In a field too, also on a Mac: there
+  // Alt+E, not Cmd/Ctrl+E: Claude in Chrome takes ⌘E. In a field too, also on a Mac: there
   // Option+E is the ´ dead key, which the binding consumes (recent files from the composer is the common case).
   // Over a modal too: it toggles its own dialog
   { id: 'hk_recent', codes: ['KeyE'], mods: { alt: true }, inFields: true, inModal: () => true, order: 60,

@@ -3,7 +3,7 @@ import { Annotation } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 
 /**
- * A message field as its pickers, keys and hosts use it (issue 724): the text and the caret of a CodeMirror field, never
+ * A message field as its pickers, keys and hosts use it: the text and the caret of a CodeMirror field, never
  * the editor itself. The text is the markdown that is sent.
  */
 export interface Field {

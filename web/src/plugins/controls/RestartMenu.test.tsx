@@ -64,7 +64,7 @@ it('the server item POSTs /restart-server and shows restarting…; close, open, 
   const { ev, state } = setup();
   await userEvent.click(screen.getByRole('button', { name: 'Restart menu' }));
   const item = await screen.findByText('Restart the server');
-  expect(item.closest('[role=menuitem]')).not.toHaveAttribute('title'); // the item names itself (issue 463)
+  expect(item.closest('[role=menuitem]')).not.toHaveAttribute('title'); // the item names itself
   await userEvent.click(item);
   await waitFor(() => expect(calls.find((c) => c.url === '/restart-server')?.init).toMatchObject({ method: 'POST' }));
   expect(document.getElementById('conn')).toHaveTextContent('restarting…');

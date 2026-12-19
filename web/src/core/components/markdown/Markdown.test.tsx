@@ -22,7 +22,7 @@ vi.mock('mermaid', () => ({
 
 const MERMAID = '```mermaid\ngraph TD; A-->B\n```';
 
-// in a store, as in the app: the diagram plugin draws the mermaid and svg blocks (issue 545)
+// in a store, as in the app: the diagram plugin draws the mermaid and svg blocks
 const render = (ui: ReactElement) => bare(ui, { wrapper: ({ children }) => <Provider store={makeStore({ url: 'ws://x', connect: () => ({ send: () => true, close() {} }) })}>{children}</Provider> });
 
 describe('Markdown', () => {
@@ -36,7 +36,7 @@ describe('Markdown', () => {
     expect(boxes).toHaveLength(1);
     expect(boxes[0]!.firstElementChild!.tagName).toBe('TABLE');
     const marked = [...container.querySelectorAll('tr')].map((r) => [...r.children].map((c) => c.classList.contains('md-cell-short')));
-    // the first column only: the empty corner, a long sentence and CJK (no phrase to keep whole) wrap as before
+    // the first column only: the empty corner, a long sentence and CJK (no phrase to keep whole) wrap
     expect(marked).toEqual([[false, false], [true, false], [false, false], [true, false], [false, false]]);
   });
 
@@ -146,7 +146,7 @@ describe('Markdown', () => {
       '| a | b |\n|---|:-:|\n| 1 | 2 |\n\n[ext](https://x.y/z) [rel](docs/a.md) ![pic](p.png) ![v](m.mp4)\n\n---\n\n<details><summary>s</summary>t</details>\n';
     const { container } = render(<Markdown text={doc} final={false} />);
     const before = DOMPurify.sanitize(marked.parse(doc, { async: false }) as string, { ADD_TAGS: ['video', 'audio'], ADD_ATTR: ['controls', 'preload'] });
-    // ours on top (issue 453): the table's scroll box and its short cells' mark
+    // ours on top: the table's scroll box and its short cells' mark
     const md = container.querySelector('.md')!.cloneNode(true) as HTMLElement;
     md.querySelectorAll('.md-table').forEach((b) => b.replaceWith(...b.childNodes));
     md.querySelectorAll('.md-cell-short').forEach((c) => { c.classList.remove('md-cell-short'); if (!c.classList.length) c.removeAttribute('class'); });
@@ -158,7 +158,7 @@ describe('Markdown', () => {
     const md = container.querySelector('.md')!;
     expect(md.querySelector('input')).toBeNull();
     expect([...md.querySelectorAll('.task-box')].map((b) => b.classList.contains('checked'))).toEqual([true, false]);
-    expect(md.textContent).not.toMatch(/[☐☑]/); // the box is CSS-only: comment anchors read the same text as before
+    expect(md.textContent).not.toMatch(/[☐☑]/); // the box is CSS-only: comment anchors read no glyph
   });
 
   it('sanitises <script>', () => {

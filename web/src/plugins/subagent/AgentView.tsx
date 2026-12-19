@@ -8,7 +8,7 @@ export const POLL_MS = 1500;
 
 /**
  * A subagent's conversation in its own tab: read-only (no composer, no input of any kind), drawn by the same Feed and
- * reducer as the chat. Polling, not streaming (step 1): it is read when the tab opens or is shown, then every POLL_MS
+ * reducer as the chat. Polling, not streaming: it is read when the tab opens or is shown, then every POLL_MS
  * while the subagent runs and the tab is the visible one; a finished or hidden tab is not polled. Selections in it are
  * commentable like the chat's (`data-chat-pane` + `data-agent`); the comments go to the main session. A subagent that is
  * not in the current conversation, or a failed read, is said in a line, never an empty pane; both are tried again with a backoff while the tab is visible.

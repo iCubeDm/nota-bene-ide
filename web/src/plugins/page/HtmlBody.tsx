@@ -98,7 +98,7 @@ export function HtmlBody({ text: html, path, src, fileRef, tabId, active, bar }:
     return () => clearInterval(id);
   }, [active, rendered]);
 
-  // issue 766: the page's viewport is the pane, as tall as it is now (a hidden tab's pane has no height until it is shown)
+  // the page's viewport is the pane, as tall as it is now (a hidden tab's pane has no height until it is shown)
   useEffect(() => {
     const p = pane.current;
     if (!p || !rendered) return;
@@ -178,7 +178,7 @@ export function HtmlBody({ text: html, path, src, fileRef, tabId, active, bar }:
       }
       const el = pickTarget(targetOf(e) ?? doc.body);
       if (!el) return;
-      // a picture of the project is marked up in its own tab, as an image on this page (issue 754)
+      // a picture of the project is marked up in its own tab, as an image on this page
       const pic = pagePicture(s, el);
       if (pic) return markPageImage(dispatch, pic.path, now.current.src, pic.page);
       const anchor = elementAnchor(s, el);
@@ -260,7 +260,7 @@ export function HtmlBody({ text: html, path, src, fileRef, tabId, active, bar }:
     }
   }, [jump, active, rendered, path, src, comments, dispatch]);
 
-  // a snapshot (issue 764): what the pane shows, kept in the project and opened in the image markup, its drawings on this page
+  // a snapshot: what the pane shows, kept in the project and opened in the image markup, its drawings on this page
   const shoot = async () => {
     const f = frame.current, p = pane.current, doc = f?.contentDocument;
     if (!f || !p || !doc?.documentElement || shooting) return;

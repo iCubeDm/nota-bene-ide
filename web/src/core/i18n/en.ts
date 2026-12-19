@@ -1,7 +1,7 @@
 import { BATCH_HEADS } from '@nota-bene/shared';
 import type { ru } from './ru.ts';
 
-// Values copied from prototype/public/index.html STR.en. Tooltip texts (stopTip, keysTip) are PLAIN TEXT, see ru.ts.
+// Tooltip texts (stopTip, keysTip) are PLAIN TEXT, see ru.ts.
 type Dict = { [K in keyof typeof ru]: (typeof ru)[K] };
 
 export const en: Dict = {
@@ -34,14 +34,14 @@ export const en: Dict = {
   yesterday: 'Yesterday',
   youBusy: ' · while working',
   youForced: ' · interrupted the agent',
-  /** a message the server holds (issue 499): it goes after the pending restart or compaction */
+  /** a message the server holds: it goes after the pending restart or compaction */
   youHeldRestart: ' · waits for the restart',
   youHeldCompact: ' · waits for the compaction',
   replyPlain: 'reply',
   reply: (n, at) => `reply #${n} · ${at}`,
   working: 'agent is working…',
   done: 'done',
-  failed: 'error', // a turn that ended with an error (new in M0)
+  failed: 'error', // a turn that ended with an error
   secondsSuffix: 's', // after the duration on the done line
   interrupted: 'interrupted',
   send: 'Send',
@@ -67,7 +67,7 @@ export const en: Dict = {
   treeOsOutside: 'The file is outside the project',
   treeOsMissing: 'The file is no longer there',
   treeOsOther: 'It did not work; try again',
-  // the Files tree's menu on a video, sound or photo (issue 426)
+  // the Files tree's menu on a video, sound or photo
   treeAddToEdit: (n: number, edit: string) => (n === 1 ? `Add to ${edit}` : `Add ${n} files to ${edit}`),
   treeAddToEditNone: 'Add to edit (open an edit first)',
   treeNewEdit: (n: number) => (n === 1 ? 'New edit from this file' : `New edit from ${n} files`),
@@ -84,7 +84,7 @@ export const en: Dict = {
   forceNo: 'Cancel',
   composerPhAgent: 'Message the main agent… comments on the subagent’s replies go to it too',
   composerPh: 'Message the agent… select text in the chat to comment on it',
-  // the message field's format bar (issue 727)
+  // the message field's format bar
   fmtBar: 'Format',
   fmtBold: 'Bold',
   fmtItalic: 'Italic',
@@ -117,7 +117,7 @@ export const en: Dict = {
   commentsLc: 'comments',
   srcChat: 'chat',
   srcTool: (name, arg) => (arg ? `${name} command (${arg})` : `${name} command`),
-  // a subagent's conversation in its own tab (M2 step 1)
+  // a subagent's conversation in its own tab
   srcAgentReply: (d) => (d ? `subagent reply «${d}»` : 'subagent reply'),
   srcAgentTool: (what, d) => (d ? `${what} · subagent «${d}»` : `${what} · subagent`),
   agentOpen: 'open',
@@ -134,7 +134,7 @@ export const en: Dict = {
   agentPrompt: 'prompt',
   batchHead: BATCH_HEADS.en,
   resumed: (id) => `↻ resumed session ${id}`,
-  // quick labels (M1-08)
+  // quick labels
   'label_looks-good': 'Looks good',
   label_fire: 'Love it!',
   label_clarify: 'Clarify this',
@@ -146,7 +146,7 @@ export const en: Dict = {
   'label_no-regression': 'Ensure no regression',
   'label_out-of-scope': 'Out of scope',
   'label_needs-tests': 'Needs tests',
-  // comment card (M1-14)
+  // comment card
   edit: 'Edit',
   del: 'Delete',
   save: 'Save',
@@ -155,7 +155,7 @@ export const en: Dict = {
   orphaned: 'fragment changed',
   fileChanged: 'the file has changed since',
   sentTag: 'sent',
-  // emoji menu (M1-12)
+  // emoji menu
   'emojiTip': 'Emoji',
   'emojiSearchPh': 'Search emoji…',
   'emojiRecent': 'Recent',
@@ -172,13 +172,13 @@ export const en: Dict = {
   'emojiGroup_objects': 'Objects',
   'emojiGroup_symbols': 'Symbols',
   'emojiGroup_flags': 'Flags',
-  // expandable tool lines (M1-19)
+  // expandable tool lines
   toolRunning: 'running…',
   showAll: 'show all',
   toolInput: 'Input',
   toolNoOutput: 'no output',
   toolOutput: 'Output',
-  // file tree (M3-07)
+  // file tree
   toolsLeft: 'Left tool windows',
   resizeFiles: 'Files panel width',
   resizeComments: 'Comments panel width',
@@ -248,11 +248,11 @@ export const en: Dict = {
   pb_exitFullscreen: 'Exit fullscreen (F)',
   pb_ofTotal: (a: string, b: string) => `${a} of ${b}`,
   pb_comments: (n: number) => `${n} comment${n === 1 ? '' : 's'}`,
-  // Diagram tab (M7-01)
+  // Diagram tab
   openDiagram: 'Open diagram',
   openInTab: 'Open in a tab',
   diagramTab: 'Diagram',
-  // Settings tab (M6-15)
+  // Settings tab
   settings: 'Settings',
   usage: 'Usage',
   remote: 'Remote',
@@ -390,7 +390,7 @@ export const en: Dict = {
   projSearch: 'Find a project',
   projRecent: 'Recent',
   projProjects: 'Projects',
-  // issue 651: the server's home page
+  // the server's home page
   home: 'Home',
   homeCounts: (p: number, a: number) => `Projects: ${p} · agents: ${a}`,
   homeWorking: (n: number) => `Working: ${n}`,
@@ -523,11 +523,11 @@ export const en: Dict = {
   collapseAll: 'Collapse all',
   expandAll: 'Expand all',
   filterPh: 'Filter files…',
-  // branches and worktrees (M3-16)
+  // branches and worktrees
   readOnly: 'read-only',
   sourceGone: 'This branch or worktree no longer exists',
   gitDetached: 'detached',
-  // the git views (gh-30)
+  // the git views
   vcsEmptyFile: 'Empty file',
   vcsChanges: 'Changes',
   vcsLog: 'Git log',
@@ -590,7 +590,7 @@ export const en: Dict = {
   vcsCommitsN: (n) => `Commits: ${n}`,
   vcsBigDiff: (n) => `Large diff: ${n} lines.`,
   vcsNofM: (a, b) => `${a} of ${b}`,
-  // file viewers (M3-08)
+  // file viewers
   tooLarge: 'File is too large to show (over 2 MB)',
   binary: 'Binary file, not shown',
   tmpImageBig: 'This image is over 50 MB and is not shown',
@@ -610,7 +610,7 @@ export const en: Dict = {
   editTakeDisk: 'Take the version on disk',
   editReadOnly: 'This file is read-only.',
   reload: 'Reload',
-  // image attachments (M3-12)
+  // image attachments
   attach: (mod) => `Attach a file (paste: ${mod}V)`,
   remove: 'Remove',
   imgLabel: (k: number) => `[image ${k}]`,
@@ -636,7 +636,7 @@ export const en: Dict = {
   sendFailedRetry: 'Sending failed; the comments are still here, send again',
   attachHere: 'Attach a file (or paste / drop here)',
   imgFail: 'Could not read the image',
-  // permission mode (M4-06)
+  // permission mode
   modeTip: 'Agent mode',
   mode_default: 'Default',
   mode_default_desc: 'Asks before edits and commands',
@@ -699,7 +699,7 @@ export const en: Dict = {
   effort_max: 'Max',
   effort_auto: 'Auto',
   modelCacheWarn: (k) => `The next reply re-reads the context: ~${k} tokens`,
-  // background tasks (M4-14)
+  // background tasks
   tasksLabel: 'Background tasks',
   tasksRunning: (n) => `${n} task${n === 1 ? '' : 's'}`,
   tasksWatchers: (n) => `${n} watcher${n === 1 ? '' : 's'}`,
@@ -734,7 +734,7 @@ export const en: Dict = {
   shellGoneShort: 'unknown',
   shellFailed: (m) => `Could not read the output: ${m}`,
   shellStale: (m) => `The last read failed (${m}); showing the previous output`,
-  // meters (M4-08)
+  // meters
   ctx: 'context',
   ctxTip: (u: string, m: string) => `${u} of ${m} tokens`,
   ctxNudge: (p: number) => `Context ${p}% · compact`,
@@ -1050,7 +1050,7 @@ export const en: Dict = {
   cutResizePreview: "Preview height",
   cutPreviewBlocked: "Fix the problems in the edit to preview it",
   cutNoClips: "No clips yet",
-  // the video editor's editing (web/src/cut, issue 409)
+  // the video editor's editing (web/src/plugins/cut)
   cutUndo: "Undo",
   cutRedo: "Redo",
   cutSplit: "Split at the playhead",
@@ -1065,7 +1065,7 @@ export const en: Dict = {
   cutUnsaved: "Not saved yet",
   cutSaveFailed: (why: string) => `Not saved: ${why}`,
   cutCannotAdd: (name: string) => `${name} cannot go into the edit: not a video, sound or photo it reads, or not on this kind of track`,
-  // a refused move of the selected clips (issue 442)
+  // a refused move of the selected clips
   cutGroupOverlap: "The selected clips cannot move there: they would overlap other clips",
   cutGroupNoLane: "The selected clips cannot move there: there is no track of their kind for each of them",
   cutDropNew: "Drop a video, sound or photo from Files here for a new track, or onto a track",
@@ -1088,7 +1088,7 @@ export const en: Dict = {
   cutDb: (v: string) => `${v} dB`,
   cutHideShort: "H",
   cutInspector: "Clip",
-  // the timeline's tools and selections (issue 432)
+  // the timeline's tools and selections
   cutToolSelect: "Select",
   cutToolBlade: "Blade",
   cutRemovedClip: (src: string) => `Removed in the file: ${src}`,
@@ -1114,7 +1114,7 @@ export const en: Dict = {
   cutOpacity: "Opacity, %",
   cutFit: "Fit to frame",
   cutInvalid: "Not a valid value here",
-  // comments on an edit's timeline (issue 430)
+  // comments on an edit's timeline
   srcCut: (path: string, time: string) => `${path} · timeline ${time}`,
   cutClipQ: (id: string, track: string, src: string, time: string) => `clip ${id} · track ${track} · ${src} @ ${time} in the source`,
   cutClipPhotoQ: (id: string, track: string, src: string) => `clip ${id} · track ${track} · ${src} (a photo)`,

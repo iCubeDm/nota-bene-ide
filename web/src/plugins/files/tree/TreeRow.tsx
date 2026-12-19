@@ -9,7 +9,7 @@ export type RowsCtx = {
   activePath: string | null; src: string; ref: string | undefined;
   /** other plugins' parts of a file row (`treeActions`): what its drag carries for them */
   actions: readonly TreeAction[];
-  /** the picked files (issue 426), in the order they were picked */
+  /** the picked files, in the order they were picked */
   sel: readonly string[];
   onToggle: (path: string) => void;
   /** a file row's click: Cmd/Ctrl (`add`) toggles it in the selection, Shift (`range`) picks the run to it, a plain one opens it */
@@ -39,11 +39,11 @@ export function renderDir(c: RowsCtx, dir: string, depth: number): React.ReactNo
     }
     if (f && !e.name.toLowerCase().includes(f)) return null;
     const n = counts[fileKey(p, ref)] ?? 0;
-    // issue 461: every file drags: its path (with the rest of the selection) onto the composer, and out of the browser as a
+    // every file drags: its path (with the rest of the selection) onto the composer, and out of the browser as a
     // download (Chrome/Edge DownloadURL, the cookie-tier /file: no token or key in it)
     const dragStart = (ev: React.DragEvent) => {
       const dt = ev.dataTransfer;
-      for (const a of c.actions) a.drag?.(p, src, dt); // a video, sound or photo of this folder onto an edit's timeline (issue 409)
+      for (const a of c.actions) a.drag?.(p, src, dt); // a video, sound or photo of this folder onto an edit's timeline
       if (src === 'here') dt.setData(PATHS_MIME, JSON.stringify(c.sel.includes(p) ? c.sel : [p]));
       dt.setData('DownloadURL', downloadUrl(p, src));
       dt.setData('text/plain', p);

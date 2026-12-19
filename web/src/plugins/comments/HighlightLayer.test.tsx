@@ -103,7 +103,7 @@ it('a non-final (streaming) item draws nothing and builds nothing', async () => 
   expect(rangeForAnchor).not.toHaveBeenCalled();
 });
 
-/** A file pane whose root carries an editor's text model (issue 778): its text is the model's, not its DOM's. */
+/** A file pane whose root carries an editor's text model: its text is the model's, not its DOM's. */
 function setupModel(cs: Comment[], raw: { text: string }) {
   const store = makeStore({ url: 'ws://x', connect: () => ({ send: () => true, close() {} }) });
   store.dispatch(openFile('src/a.gs'));

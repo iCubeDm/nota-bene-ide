@@ -18,8 +18,8 @@ async function stopOthers(): Promise<number> {
  * ⏻ in the header's corner: Stop Nota Bene. After a confirmation that warns of a running turn (here or in another window),
  * every other window stops first (/system/projects/stop-others), then this one, its agent and its launcher; the sessions
  * stay and the tab parks on the Stopped overlay. If another window does not stop, this one stays open: it is the way back
- * to the rest (a single project is stopped from the project list). Not on another computer's page shown through this one
- * (issue 297): its projects are not stopped from here.
+ * to the rest (a single project is stopped from the project list). Not on another computer's page shown through this
+ * one: its projects are not stopped from here.
  */
 export function StopButton() {
   const t = useT();

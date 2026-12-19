@@ -1,4 +1,4 @@
-// The one shared poll of issue 511: a cache per key, in-flight dedupe, the timeout, the pause and the ref-counted stop.
+// The one shared poll: a cache per key, in-flight dedupe, the timeout, the pause and the ref-counted stop.
 import { act, renderHook } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { Provider } from 'react-redux';
@@ -256,7 +256,7 @@ it('with a timeout, a tick replaces a request older than the period; its late an
   stop();
 });
 
-// The one write path of issue 564: JSON by default, a Blob as it is, the answer whatever its status
+// The one write path: JSON by default, a Blob as it is, the answer whatever its status
 it('send posts JSON, a Blob as it is, nothing without a body, and resolves to a refusal', async () => {
   setup();
   routes.restore();

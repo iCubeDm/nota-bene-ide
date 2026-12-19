@@ -1,6 +1,6 @@
-// How long a source is (issue 409): a new clip takes the whole file, a trim stops at its end. One <video> reads the
+// How long a source is: a new clip takes the whole file, a trim stops at its end. One <video> reads the
 // metadata of a video or a sound file and is let go; the answer is kept per URL, a failure is not (the file may be fixed).
-// Its picture's size comes with it (issue 426: a new edit takes the first video's frame).
+// Its picture's size comes with it (a new edit takes the first video's frame).
 
 /** What a source's metadata says: its length (null: not a finite one) and its picture's size (0 for a sound). */
 type SrcMeta = { len: number | null; width: number; height: number };

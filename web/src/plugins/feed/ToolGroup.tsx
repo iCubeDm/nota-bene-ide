@@ -7,10 +7,10 @@ import { scopedId, selectGroupOpen, toolCommentCounts, toggleGroup } from './uiS
 type Tool = Extract<FeedItem, { kind: 'tool' }>;
 
 /**
- * Consecutive actions of the agent and its subagents as one collapsed line, "N actions" (user, 2026-10-27: no list of
- * tools, the user sees them when it is opened). Open: every action line, each expandable to its command and output.
+ * Consecutive actions of the agent and its subagents as one collapsed line, "N actions" (no list of tools: they show
+ * once it is opened). Open: every action line, each expandable to its command and output.
  * While the turn still runs and this is the last thing in the feed, the latest action shows under the head. Open state
- * lives in `feedUi`, keyed by the first action's id; folded, the head counts the comments on its actions (R-M7-20).
+ * lives in `feedUi`, keyed by the first action's id; folded, the head counts the comments on its actions.
  */
 export const ToolGroup = memo(function ToolGroup({ items, live }: { items: Tool[]; live: boolean }) {
   const t = useT();

@@ -4,8 +4,8 @@ import { cleanPage, projectPathOf, resourcesOf } from './clean.ts';
 /**
  * What the page frame gets: the file's HTML with nothing that runs (the frame's sandbox already stops scripts; the
  * cleaning says it twice, see cleanPage), and its relative resources (images, stylesheets, an SVG's `<image>` / `<use>`)
- * pointed at the project's files beside it. A picture keeps its project path in `data-nb-file` (issue 754: Mark marks it
- * up as an image). `scripts`: the page had any, so it may look different than in a browser.
+ * pointed at the project's files beside it. A picture keeps its project path in `data-nb-file` (Mark marks it up as
+ * an image). `scripts`: the page had any, so it may look different than in a browser.
  */
 export function preparePage(html: string, baseDir: string | undefined, src: string): { doc: string; scripts: boolean } {
   const { doc: d, scripts } = cleanPage(html);

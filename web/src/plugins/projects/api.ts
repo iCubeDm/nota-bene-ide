@@ -18,7 +18,7 @@ export const nav = { go: (url: string): void => location.assign(url) };
 
 /**
  * Calls `f` when Back (or Forward) brings this page from the back/forward cache, as it was when the tab left it for
- * another window (issue 449); returns the unsubscribe.
+ * another window; returns the unsubscribe.
  */
 export function onPageRestore(f: () => void): () => void {
   const h = (e: PageTransitionEvent) => { if (e.persisted) f(); };
@@ -27,7 +27,7 @@ export function onPageRestore(f: () => void): () => void {
 }
 
 export type StarterMode = 'open' | 'new';
-/** The switcher's menu, open or closed from anywhere (Alt+P); the home page's Projects panel (issue 651); the starter, open on a mode. */
+/** The switcher's menu, open or closed from anywhere (Alt+P); the home page's Projects panel; the starter, open on a mode. */
 export const projectsSlice = createSlice({
   name: 'projects',
   initialState: { menu: false, panel: true, starter: null as StarterMode | null },
@@ -69,7 +69,7 @@ export const installedResource = defineResource<void, { agents: Provider[]; defa
   },
 });
 
-/** GET /system/profiles (issue 776): this computer's profiles; `folder` is where a non-main one keeps its Claude login. Read when asked, no poll. */
+/** GET /system/profiles: this computer's profiles; `folder` is where a non-main one keeps its Claude login. Read when asked, no poll. */
 export type Profile = { id: string; name: string; colour: string; icon?: string; folder: string | null };
 export const profilesResource = defineResource<void, Profile[]>({
   key: () => '',
@@ -99,7 +99,7 @@ export function useProjects(active: boolean): { data: ProjectsList | null; reloa
     was.current = active;
     refresh();
   }, [active, refresh]);
-  // issue 449: Back to a page this tab left for another window brings it from the back/forward cache with the list it
+  // Back to a page this tab left for another window brings it from the back/forward cache with the list it
   // had then; a page restored hidden reads once it shows (the repository's pause)
   useEffect(() => onPageRestore(refresh), [refresh]);
   // a refusal keeps the last list; with none yet it is an empty one
@@ -115,7 +115,7 @@ const REASONS = {
 export const reasonText = (why: string): string => (why in REASONS ? t(REASONS[why as keyof typeof REASONS]) : why);
 
 /**
- * Why another computer's window did not open (issue 297): the connector's refusals (POST /system/remote/open) and the codes
+ * Why another computer's window did not open: the connector's refusals (POST /system/remote/open) and the codes
  * a desktop proxy sends back with a failed switch (`/?enter=<code>`, server/src/remote/proxy.ts). Anything else is the
  * generic failure, never its raw text.
  */
@@ -149,7 +149,7 @@ export async function forgetRecent(root: string): Promise<string | null> {
 /**
  * Moves this tab to the window of `row`, logged in (that window opens `session` when given); a refusal is a toast and the tab
  * stays (false). Another computer's window opens through this computer's connector (POST /system/remote/open). From such a
- * window's page (issue 297) the move is a navigation to its proxy's `/system/remote/enter`, whose redirect carries the
+ * window's page the move is a navigation to its proxy's `/system/remote/enter`, whose redirect carries the
  * login: page code there never holds a credential of this computer's windows.
  */
 export async function enterProject(row: RunningRow, session?: string): Promise<boolean> {
@@ -179,7 +179,7 @@ export async function enterProject(row: RunningRow, session?: string): Promise<b
 }
 
 /**
- * Answers an open ask of `row`'s agent from the home page (issue 651): POST to that agent's route on this server. False
+ * Answers an open ask of `row`'s agent from the home page: POST to that agent's route on this server. False
  * when it was settled already (another tab answered, the agent withdrew it) or the agent did not answer.
  */
 export async function answerAsk(row: RunningRow, id: string, allow: boolean, response?: InteractionAnswer): Promise<boolean> {
@@ -270,7 +270,7 @@ export async function setProfileIcon(id: string, file: Blob | null): Promise<str
  */
 export async function openFolder(dir: string, provider: Provider, create?: { name: string; git: boolean }, session?: string, fresh?: boolean, profile?: string): Promise<string | null> {
   try {
-    // `profile` (issue 776): where a new folder goes; the server keeps an assigned or known folder's own
+    // `profile`: where a new folder goes; the server keeps an assigned or known folder's own
     const into = profile ? { profile } : {};
     const r = create
       ? await send(routes.systemProjects('create'), { parent: dir, name: create.name, git: create.git, provider, ...into })

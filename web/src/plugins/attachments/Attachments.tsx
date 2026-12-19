@@ -37,7 +37,7 @@ function Lightbox({ id, onClose }: { id: string; onClose: () => void }) {
 export function Attachments({ ids, pending = [], onRemove, onMark, onCancel, counts, ...rest }: {
   ids: string[];
   pending?: PendingThumb[];
-  /** with it each file upload in flight has a × that cancels it (issue 461) */
+  /** with it each file upload in flight has a × that cancels it */
   onCancel?: (key: string) => void;
   onRemove?: (id: string) => void;
   /** with it each uploaded thumbnail has a pen that opens its markup; `counts`: the pending comments on each image (a badge) */
@@ -117,7 +117,7 @@ export function Attachments({ ids, pending = [], onRemove, onMark, onCancel, cou
   );
 }
 
-/** The images a user message carried (issue 511). */
+/** The images a user message carried. */
 export function ImagesPart({ item }: Parameters<UserPart['render']>[0]) {
   return item.images ? <Attachments ids={item.images.map((i) => i.id)} /> : null;
 }

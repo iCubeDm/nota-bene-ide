@@ -132,7 +132,7 @@ export function Composer() {
   };
   const intake = useIntake({
     onUploaded: (im) => void dispatch(addImage(im)),
-    // any other file (issue 461): its path in the project's attachments/, at the caret
+    // any other file: its path in the project's attachments/, at the caret
     onFilePath: (p) => { if (ref.current) insertPaths(ref.current, [p]); },
     notify: flash,
     onBusy: (d) => void dispatch(d > 0 ? uploadStarted() : uploadFinished()),
@@ -228,7 +228,7 @@ export function Composer() {
     submit,
   });
 
-  // files dragged from the Files tree (issue 461): their paths at the caret
+  // files dragged from the Files tree: their paths at the caret
   const treeOver = (e: React.DragEvent) => {
     if (!draggedPaths(e.dataTransfer)) return;
     e.preventDefault();
@@ -317,7 +317,7 @@ export function Composer() {
               onClick={(e) => (whisper ? e.detail === 0 && rec.start(false) : setSetup((o) => !o))}
             />
           }
-          // Send and Stop have no tooltip (issue 463): their icons say it; a disabled Send still says why it waits
+          // Send and Stop have no tooltip: their icons say it; a disabled Send still says why it waits
           send={
             <span className="inline-flex" title={switching ? t('switching') : building ? t('buildingImage') : uploading ? t('uploadWait') : undefined}>
               <Button ref={sendBtn} type="button" className="relative h-10 px-3" disabled={!canSend || uploading || switching} aria-label={sendLabel} onClick={() => submit(false)}>

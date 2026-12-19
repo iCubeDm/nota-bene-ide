@@ -1,4 +1,4 @@
-// The SDK's export order (issue 511): loaded first in a fresh module graph, every export is defined, none caught
+// The SDK's export order: loaded first in a fresh module graph, every export is defined, none caught
 // undefined by an import cycle through the store.
 import { expect, it, vi } from 'vitest';
 

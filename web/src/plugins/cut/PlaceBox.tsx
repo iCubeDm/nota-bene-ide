@@ -6,7 +6,7 @@ const CORNERS: Corner[] = ['nw', 'ne', 'sw', 'se'];
 const AT: Record<Corner, string> = { nw: 'left-0 top-0 cursor-nwse-resize', ne: 'right-0 top-0 cursor-nesw-resize', sw: 'left-0 bottom-0 cursor-nesw-resize', se: 'right-0 bottom-0 cursor-nwse-resize' };
 
 /**
- * The selected video clip's frame over the preview (issue 409): dragged it moves, by a corner it resizes keeping its
+ * The selected video clip's frame over the preview: dragged it moves, by a corner it resizes keeping its
  * proportions (Shift: free), always inside the output frame. Each move shows the result (`draft`), the release commits.
  */
 export function PlaceBox({ cut, clip, draft, commit }: { cut: Cut; clip: CutClip; draft: (c: Cut | null) => void; commit: (c: Cut) => void }) {

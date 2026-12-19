@@ -1,7 +1,7 @@
 import { useT, useAppDispatch, useAppSelector, cancelCompact, selectCompactPending } from '@/sdk';
 import { Popover, PopoverContent, PopoverTrigger } from '@/sdk/ui';
 
-/** Issue 499: a compaction ordered while the agent works waits for the next pause; the chip says so and offers Cancel. */
+/** A compaction ordered while the agent works waits for the next pause; the chip says so and offers Cancel. */
 export function CompactPending() {
   const t = useT();
   const d = useAppDispatch();

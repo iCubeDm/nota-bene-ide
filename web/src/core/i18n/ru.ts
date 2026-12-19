@@ -1,7 +1,7 @@
 import { BATCH_HEADS } from '@nota-bene/shared';
 
-// Values copied from prototype/public/index.html STR.ru. Tooltip texts (stopTip, keysTip) are PLAIN TEXT:
-// the prototype's <kbd> tags are dropped and <br> became "\n"; consumers render them as text (whitespace-pre-line).
+// Tooltip texts (stopTip, keysTip) are PLAIN TEXT, a line break written "\n"; consumers render them as text
+// (whitespace-pre-line).
 export const ru = {
   langTip: 'Язык интерфейса',
   theme: 'Тема',
@@ -11,7 +11,7 @@ export const ru = {
   openRawTip: 'Открыть в новой вкладке браузера',
   toLatest: 'В конец разговора',
   emptyChat: 'Напиши агенту, чтобы начать',
-  // the conversation before its compactions (M7-13, R-M7-4)
+  // the conversation before its compactions
   earlierShow: 'Показать до сжатия',
   earlierLoading: 'Загружаю…',
   earlierFailed: 'Не удалось загрузить',
@@ -20,7 +20,7 @@ export const ru = {
   oldServer: 'Сервер старше этой страницы: перезапусти его (▾ → «Перезапустить сервер»).',
   loginRequiredTitle: 'Окно не авторизовано',
   loginRequiredBody: 'Откройте его заново командой nota-bene или навыком nb вашего агента (/nb в Claude Code, $nb в Codex): адрес, который они открывают, содержит вход. Ссылки без него (закладки, скопированного адреса) недостаточно.',
-  connecting: 'подключение…', // new in M0 (the prototype set the label from markup)
+  connecting: 'подключение…',
   offline: 'нет связи с сервером…',
   serverError: (w?: string) => `Ошибка сервера${w ? ' · ' + w : ''}`,
   // a server-error with where `git-bash`: Claude Code on Windows without Git Bash, so on PowerShell only (server agent/claude/gitBash.ts)
@@ -41,7 +41,7 @@ export const ru = {
   reply: (n: number, at: string) => `ответ #${n} · ${at}`,
   working: 'агент работает…',
   done: 'готово',
-  failed: 'ошибка', // a turn that ended with an error (new in M0)
+  failed: 'ошибка', // a turn that ended with an error
   secondsSuffix: 'с', // after the duration on the done line
   interrupted: 'прервано',
   send: 'Отправить',
@@ -67,7 +67,7 @@ export const ru = {
   treeOsOutside: 'Файл вне проекта',
   treeOsMissing: 'Файла больше нет',
   treeOsOther: 'Не получилось, попробуй ещё раз',
-  // меню видео, звука или фото в дереве файлов (issue 426)
+  // меню видео, звука или фото в дереве файлов
   treeAddToEdit: (n: number, edit: string) => (n === 1 ? `Добавить в ${edit}` : `Добавить файлы (${n}) в ${edit}`),
   treeAddToEditNone: 'Добавить в монтаж (сначала открой монтаж)',
   treeNewEdit: (n: number) => (n === 1 ? 'Новый монтаж из этого файла' : `Новый монтаж из файлов (${n})`),
@@ -104,7 +104,7 @@ export const ru = {
   allowed: '✓ разрешено',
   denied: '✕ запрещено',
   mermaidStale: 'Диаграмма не загрузилась: интерфейс обновился, перезагрузите страницу',
-  mermaidError: (msg: string) => `ошибка mermaid: ${msg}`, // new in M0 (the prototype had it in English only)
+  mermaidError: (msg: string) => `ошибка mermaid: ${msg}`,
   srcMine: 'моё сообщение',
   commentBtn: '💬 Комментировать',
   commentPh: 'Комментарий…',
@@ -115,8 +115,8 @@ export const ru = {
   nComments: (n: number) => `${n} ${{ one: 'комментарий', few: 'комментария' }[new Intl.PluralRules('ru').select(n) as 'one' | 'few'] || 'комментариев'}`,
   commentsLc: 'комментарии',
   srcChat: 'чат',
-  srcTool: (name: string, arg: string) => (arg ? `команда ${name} (${arg})` : `команда ${name}`), // a comment on an agent action (M7-17)
-  // беседа субагента в своей вкладке (M2, шаг 1)
+  srcTool: (name: string, arg: string) => (arg ? `команда ${name} (${arg})` : `команда ${name}`), // a comment on an agent action
+  // беседа субагента в своей вкладке
   srcAgentReply: (d: string) => (d ? `ответ субагента «${d}»` : 'ответ субагента'),
   srcAgentTool: (what: string, d: string) => (d ? `${what} · субагент «${d}»` : `${what} · субагент`),
   agentOpen: 'открыть',
@@ -133,7 +133,7 @@ export const ru = {
   agentPrompt: 'промпт',
   batchHead: BATCH_HEADS.ru,
   resumed: (id: string) => `↻ продолжение сессии ${id}`,
-  // quick labels (M1-08)
+  // quick labels
   'label_looks-good': 'Выглядит хорошо',
   label_fire: 'Огонь!',
   label_clarify: 'Поясни',
@@ -145,7 +145,7 @@ export const ru = {
   'label_no-regression': 'Без регрессий',
   'label_out-of-scope': 'Вне задачи',
   'label_needs-tests': 'Нужны тесты',
-  // comment card (M1-14)
+  // comment card
   edit: 'Редактировать',
   del: 'Удалить',
   save: 'Сохранить',
@@ -154,7 +154,7 @@ export const ru = {
   orphaned: 'фрагмент изменился',
   fileChanged: 'файл изменился с тех пор',
   sentTag: 'отправлено',
-  // emoji menu (M1-12)
+  // emoji menu
   'emojiTip': 'Эмодзи',
   'emojiSearchPh': 'Поиск эмодзи…',
   'emojiRecent': 'Недавние',
@@ -171,13 +171,13 @@ export const ru = {
   'emojiGroup_objects': 'Предметы',
   'emojiGroup_symbols': 'Символы',
   'emojiGroup_flags': 'Флаги',
-  // expandable tool lines (M1-19)
+  // expandable tool lines
   toolRunning: 'выполняется…',
   showAll: 'показать всё',
   toolInput: 'Вход',
   toolNoOutput: 'нет вывода',
   toolOutput: 'Результат',
-  // file tree (M3-07)
+  // file tree
   files: 'Файлы',
   toolsLeft: 'Панели слева',
   resizeFiles: 'Ширина панели «Файлы»',
@@ -247,11 +247,11 @@ export const ru = {
   pb_exitFullscreen: 'Выйти из полного экрана (F)',
   pb_ofTotal: (a: string, b: string) => `${a} из ${b}`,
   pb_comments: (n: number) => `${n} ${{ one: 'комментарий', few: 'комментария' }[new Intl.PluralRules('ru').select(n) as 'one' | 'few'] || 'комментариев'}`,
-  // Вкладка диаграммы (M7-01)
+  // Вкладка диаграммы
   openDiagram: 'Открыть диаграмму',
   openInTab: 'Открыть во вкладке',
   diagramTab: 'Диаграмма',
-  // вкладка настроек (M6-15)
+  // вкладка настроек
   settings: 'Настройки',
   usage: 'Аналитика',
   remote: 'Удалённый доступ',
@@ -389,7 +389,7 @@ export const ru = {
   projSearch: 'Найти проект',
   projRecent: 'Недавние',
   projProjects: 'Проекты',
-  // issue 651: the server's home page
+  // the server's home page
   home: 'Главная',
   homeCounts: (p: number, a: number) => `Проекты: ${p} · агенты: ${a}`,
   homeWorking: (n: number) => `Работают: ${n}`,
@@ -522,11 +522,11 @@ export const ru = {
   collapseAll: 'Свернуть всё',
   expandAll: 'Развернуть всё',
   filterPh: 'Фильтр файлов…',
-  // ветки и worktree (M3-16)
+  // ветки и worktree
   readOnly: 'только чтение',
   sourceGone: 'Этой ветки или worktree больше нет',
   gitDetached: 'detached',
-  // the git views (gh-30)
+  // the git views
   vcsEmptyFile: 'Пустой файл',
   vcsChanges: 'Изменения',
   vcsLog: 'Git-лог',
@@ -589,7 +589,7 @@ export const ru = {
   vcsCommitsN: (n: number) => `Коммитов: ${n}`,
   vcsBigDiff: (n: number) => `Большой дифф: ${n} ${{ one: 'строка', few: 'строки' }[new Intl.PluralRules('ru').select(n) as 'one' | 'few'] || 'строк'}.`,
   vcsNofM: (a: number, b: number) => `${a} из ${b}`,
-  // file viewers (M3-08)
+  // file viewers
   tooLarge: 'Файл слишком большой для показа (больше 2 МБ)',
   binary: 'Бинарный файл, не показан',
   tmpImageBig: 'Это изображение больше 50 МБ и не показывается',
@@ -609,7 +609,7 @@ export const ru = {
   editTakeDisk: 'Взять версию с диска',
   editReadOnly: 'Этот файл только для чтения.',
   reload: 'Перезагрузить',
-  // image attachments (M3-12)
+  // image attachments
   attach: (mod: string) => `Прикрепить файл (вставка: ${mod}V)`,
   remove: 'Убрать',
   imgLabel: (k: number) => `[изображение ${k}]`,
@@ -634,7 +634,7 @@ export const ru = {
   sendFailedRetry: 'Не удалось отправить, комментарии на месте — отправь ещё раз',
   attachHere: 'Прикрепить файл (или вставь / перетащи сюда)',
   imgFail: 'Не удалось прочитать изображение',
-  // permission mode (M4-06)
+  // permission mode
   modeTip: 'Режим агента',
   mode_default: 'Обычный',
   mode_default_desc: 'Спрашивает разрешение на правки и команды',
@@ -696,7 +696,7 @@ export const ru = {
   effort_max: 'Максимум',
   effort_auto: 'Авто',
   modelCacheWarn: (k: string) => `Следующий ответ перечитает контекст: ~${k} токенов`,
-  // background tasks (M4-14)
+  // background tasks
   tasksLabel: 'Фоновые задачи',
   tasksRunning: (n: number) => `${n} ${{ one: 'задача', few: 'задачи' }[new Intl.PluralRules('ru').select(n) as 'one' | 'few'] || 'задач'}`,
   tasksWatchers: (n: number) => `${n} ${{ one: 'наблюдатель', few: 'наблюдателя' }[new Intl.PluralRules('ru').select(n) as 'one' | 'few'] || 'наблюдателей'}`,
@@ -731,7 +731,7 @@ export const ru = {
   shellGoneShort: 'неизвестна',
   shellFailed: (m: string) => `Не удалось прочитать вывод: ${m}`,
   shellStale: (m: string) => `Последнее чтение не удалось (${m}); показан прошлый вывод`,
-  // meters (M4-08)
+  // meters
   ctx: 'контекст',
   ctxTip: (u: string, m: string) => `${u} из ${m} токенов`,
   ctxNudge: (p: number) => `Контекст ${p}% · сжать`,
@@ -743,7 +743,7 @@ export const ru = {
   costTip: 'стоимость этой сессии по API',
   costPlanTip: 'эта сессия по ценам API',
   resets: (at: string) => `сброс ${at}`,
-  // compact and clear (M4-09)
+  // compact and clear
   compactTip: 'Сжать контекст (/compact)',
   clearTip: 'Очистить контекст (/clear)',
   clearQ: 'Очистить контекст и начать новый разговор?\n\nТекущая сессия сохранится — вернуться можно через ▾ на вкладке чата.',
@@ -1048,7 +1048,7 @@ export const ru = {
   cutResizePreview: "Высота просмотра",
   cutPreviewBlocked: "Исправь ошибки в монтаже, чтобы его просмотреть",
   cutNoClips: "Клипов пока нет",
-  // the video editor's editing (web/src/cut, issue 409)
+  // the video editor's editing (web/src/plugins/cut)
   cutUndo: "Отменить",
   cutRedo: "Повторить",
   cutSplit: "Разрезать по указателю",
@@ -1063,7 +1063,7 @@ export const ru = {
   cutUnsaved: "Ещё не сохранено",
   cutSaveFailed: (why: string) => `Не сохранено: ${why}`,
   cutCannotAdd: (name: string) => `${name} нельзя добавить в монтаж: это не читаемое видео, звук или фото либо не для такой дорожки`,
-  // a refused move of the selected clips (issue 442)
+  // a refused move of the selected clips
   cutGroupOverlap: "Выбранные клипы нельзя сдвинуть туда: они наложатся на другие клипы",
   cutGroupNoLane: "Выбранные клипы нельзя сдвинуть туда: не для каждого там есть дорожка его вида",
   cutDropNew: "Перетащи сюда видео, звук или фото из «Файлов» — для новой дорожки, или на дорожку",
@@ -1086,7 +1086,7 @@ export const ru = {
   cutDb: (v: string) => `${v} дБ`,
   cutHideShort: "Скр",
   cutInspector: "Клип",
-  // the timeline's tools and selections (issue 432)
+  // the timeline's tools and selections
   cutToolSelect: "Выбор",
   cutToolBlade: "Лезвие",
   cutRemovedClip: (src: string) => `Удалён в файле: ${src}`,
@@ -1112,7 +1112,7 @@ export const ru = {
   cutOpacity: "Непрозрачность, %",
   cutFit: "По размеру кадра",
   cutInvalid: "Здесь недопустимое значение",
-  // comments on an edit's timeline (issue 430)
+  // comments on an edit's timeline
   srcCut: (path: string, time: string) => `${path} · таймлайн ${time}`,
   cutClipQ: (id: string, track: string, src: string, time: string) => `клип ${id} · дорожка ${track} · ${src} @ ${time} в исходнике`,
   cutClipPhotoQ: (id: string, track: string, src: string) => `клип ${id} · дорожка ${track} · ${src} (фото)`,

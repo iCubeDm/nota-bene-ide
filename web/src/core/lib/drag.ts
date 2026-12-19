@@ -1,7 +1,7 @@
 import { basename } from '@nota-bene/shared/paths';
 import { projectFileUrl } from '../refs/kinds.ts';
 
-/** The drag type of files dragged from the Files tree onto the composer (issue 461): a JSON list of project-relative paths. */
+/** The drag type of files dragged from the Files tree onto the composer: a JSON list of project-relative paths. */
 export const PATHS_MIME = 'application/x-nota-bene-paths';
 
 /** A drag that carries files from outside the page (a drop attaches them). */

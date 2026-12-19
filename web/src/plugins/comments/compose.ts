@@ -2,7 +2,7 @@ import { byKind, type Comment } from '@nota-bene/shared';
 import { tIn, batchQuote, type Lang } from '@/sdk';
 
 /**
- * The text sent to the agent: the general message, then the numbered comment list (prototype format).
+ * The text sent to the agent: the general message, then the numbered comment list.
  * Pure: everything that depends on app state arrives as an argument.
  * @param labelOf quick-label emoji + text for a comment, '' when it has none
  * @param whereOf where the quoted fragment lives ("reply", "my message")
@@ -21,7 +21,7 @@ export function composeBatch(
   staleOf: (c: Comment) => boolean = () => false,
   /** shared[i] = for a comment whose image is a composite shared with others: that image's number and all the sharing comments' numbers */
   shared: ({ k: number; cs: number[] } | undefined)[] = [],
-  /** a cut comment (issue 430): its clip is no longer in the edit, or a trim cut its moment out (the time is the clip's nearest end) */
+  /** a cut comment: its clip is no longer in the edit, or a trim cut its moment out (the time is the clip's nearest end) */
   cutNote: (c: Comment) => 'gone' | 'trimmed' | undefined = () => undefined,
 ): string {
   if (!items.length) return general;
@@ -39,7 +39,7 @@ export function composeBatch(
           if (refs[i].length > 1) out += '\n' + tIn(lang, 'imgRef', refs[i].slice(1)); // pasted images after the shared one
         }
         else out += imgs('imgRefMedia');
-        const masked = a.shapes.some((s) => s.kind === 'polygon'); // issue 447: the drawing's polygons as a mask
+        const masked = a.shapes.some((s) => s.kind === 'polygon'); // the drawing's polygons as a mask
         out += '\n' + tIn(lang, 'filesLine', [`${dir}/frame.jpg${sfx}`, `${dir}/layer.png${sfx}`, ...(masked ? [`${dir}/mask.png${sfx}`] : [])]);
         if (masked) out += '\n' + tIn(lang, 'maskLine');
         if (staleOf(c)) out += '\n' + tIn(lang, 'markStale');
@@ -57,9 +57,9 @@ export function composeBatch(
     const clips = (c.voice ?? []).map((v) => v.text.replace(/\s+/g, ' ').trim()).filter(Boolean);
     const [head = '', ...more] = [[labelOf(c), c.text.trim()].filter(Boolean).join(' '), ...clips].filter(Boolean);
     const instr = instructionOf(c);
-    // no words at all (images alone, issue 497): the first line of the tail takes the arrow
+    // no words at all (images alone): the first line of the tail takes the arrow
     const body = head ? `${head}${more.map((l) => `\n   ${l}`).join('')}${instr ? `\n   ${instr}` : ''}${tail}` : tail.slice(1);
-    // no quote (a comment on the whole picture, issue 494): no line for it
+    // no quote (a comment on the whole picture): no line for it
     return `${i + 1}. [${whereOf(c)}]\n${quote ? `${quote}\n` : ''}→ ${body}`;
   });
   return `${general ? general + '\n\n' : ''}${tIn(lang, 'batchHead')}\n\n${blocks.join('\n\n')}`;

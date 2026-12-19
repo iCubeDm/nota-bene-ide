@@ -10,7 +10,7 @@ export type { ImageEntry };
 export type SentDraft = { id: string; text: string };
 
 /**
- * The draft's sync with the server (issue 174, `draftSync.ts`). `scope`: the session of the last `draft` event taken
+ * The draft's sync with the server (`draftSync.ts`). `scope`: the session of the last `draft` event taken
  * (unset before the first); `pending`: this client's last write not yet acked; `dirty`: local edits since that write;
  * `typedInSwitch`: an edit made in this client's switch, whose writes wait for the new session.
  */
@@ -36,7 +36,7 @@ export const composerSlice = createSlice({
     b.addCase(serverEvent, (s, a) => {
       const ev = a.payload;
       // its echo or refusal, or a new history: the server has answered (a `! cmd`'s refusal is read by refusedMiddleware before this runs)
-      // `send-held` (protocol 27): taken, it waits behind a pending restart or compaction
+      // `send-held`: taken, it waits behind a pending restart or compaction
       if (((ev.kind === 'user' || ev.kind === 'send-held' || ev.kind === 'send-refused') && ev.id === s.unconfirmed?.id) || ev.kind === 'replay') s.unconfirmed = null;
       if (((ev.kind === 'shell-start' || ev.kind === 'shell-refused') && ev.id === s.shellUnconfirmed?.id) || ev.kind === 'replay') s.shellUnconfirmed = null;
     }).addCase(connState, (s, a) => {

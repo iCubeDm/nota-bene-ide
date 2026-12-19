@@ -17,7 +17,7 @@ declare module '@/sdk' {
 }
 
 /**
- * The Files tree and the open file views as other plugins read them (issue 545), provided by the files plugin: the
+ * The Files tree and the open file views as other plugins read them, provided by the files plugin: the
  * source the tree shows (the git views show the same), what moves when the folder's files change, and each open file
  * view's load and media version (keyed by path and `ref`, see `fileKey`).
  */
@@ -41,7 +41,7 @@ export interface FilesService {
   selectFileVersion(s: RootState, path: string, ref?: string): string | undefined;
   /** opens the comment's file (a comment made on a commit: that commit in the log) and scrolls to its fragment once loaded */
   jumpToFileComment(path: string, id: string, ref?: string): AppThunk;
-  /** those of `paths` (files of this checkout) with unsaved text in the editor (issue 778) */
+  /** those of `paths` (files of this checkout) with unsaved text in the editor */
   unsavedOf(paths: readonly string[]): string[];
   /** saves their unsaved text: null when every one is saved, else why the first one was not */
   saveAll(paths: readonly string[]): Promise<string | null>;
@@ -84,7 +84,7 @@ export const filesPlugin = definePlugin({
         if (root) storage.local(treeKey(root, src), json<string[]>(), []).set(dirs);
       },
     });
-    // source ids are stable (M3-16): every saved tab comes back at once, whatever /sources says; a tab whose source is
+    // source ids are stable: every saved tab comes back at once, whatever /sources says; a tab whose source is
     // gone keeps its place and says so in its view. The load feeds the picker and absolute refs; another root has other
     // worktrees and branches, and its paths other HEAD answers, so both caches are dropped then.
     start({
@@ -94,7 +94,7 @@ export const filesPlugin = definePlugin({
         void loadSources(!first);
       },
     });
-    // a file tab became active and stays so a moment: the most recent file of this root (Alt+E, M6-13).
+    // a file tab became active and stays so a moment: the most recent file of this root (Alt+E).
     // The next active change cancels the wait (also when it activates a non-file tab).
     start({
       predicate: (_a, st, was) => st.tabs.active !== was.tabs.active,

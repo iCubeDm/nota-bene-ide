@@ -89,7 +89,7 @@ it('mediaTime: m:ss.mmm, the batch and the popup quote alike', () => {
   expect(mediaTime(59.9996)).toBe('1:00.000'); // rounding carries into the minute
 });
 
-// ---- polygons (issue 447) ----
+// ---- polygons ----
 const square: MediaShape = { kind: 'polygon', color: '#ff3b30', points: [0.2, 0.2, 0.6, 0.2, 0.6, 0.6, 0.2, 0.6] };
 it('a polygon is described with every point in px of the natural size', () => {
   expect(describeShape(square, 1000, 500)).toBe('polygon 4 pts (px 200,100 600,100 600,300 200,300)');

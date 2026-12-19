@@ -6,7 +6,7 @@ export { MARK_MAX_BYTES };
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
-/** How opaque a polygon's fill is, over the frame and in the overlays (issue 447). */
+/** How opaque a polygon's fill is, over the frame and in the overlays. */
 export const POLYGON_FILL_OPACITY = 0.3;
 
 /** Adds a shape's outline (`shapeSteps`) to the context's path. */
@@ -43,7 +43,7 @@ export function drawShapes(ctx: Ctx, shapes: MediaShape[], w: number, h: number,
 }
 
 /**
- * `mask.png`'s picture (issue 447): black, and white inside any polygon of `shapes`. Each polygon is filled on its own
+ * `mask.png`'s picture: black, and white inside any polygon of `shapes`. Each polygon is filled on its own
  * (nonzero within it), so the mask is their union: in one shared path two overlapping polygons of opposite orientation
  * would cancel out and leave a hole.
  */
@@ -87,7 +87,7 @@ function makeCanvas(w: number, h: number): { c: OffscreenCanvas | HTMLCanvasElem
 
 /**
  * `frame.jpg` (q 0.9, the source drawn first) and `layer.png` (shapes only, transparent), both natural size; `scale` < 1
- * only when a file exceeded MARK_MAX_BYTES. With a polygon among the shapes also `mask` (issue 447): `mask.png`, the
+ * only when a file exceeded MARK_MAX_BYTES. With a polygon among the shapes also `mask`: `mask.png`, the
  * frame's size, white inside the polygons, black elsewhere.
  */
 export async function renderMarks(

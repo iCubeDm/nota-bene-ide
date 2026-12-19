@@ -1,4 +1,4 @@
-// Issue 766: the frame is as tall as its page so the pane scrolls it, and inside it a viewport length is the frame's: a
+// The frame is as tall as its page so the pane scrolls it, and inside it a viewport length is the frame's: a
 // page of `100vh` sections grows with its frame without end. The page's viewport lengths are set to the pane's instead,
 // as a browser window of the pane's size lays it out; `vw` is the frame's width, which is the pane's already.
 

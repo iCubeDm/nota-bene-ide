@@ -53,7 +53,7 @@ export const MediaBody: MediaFileView['render'] = ({ kind, path, src, fileRef, t
     );
   } else if (kind === 'image') {
     body = (
-      // M3-13 relies on data-pane as the pane's scroll container; data-file-path (text/md only) marks the text root
+      // selections in a file view rely on data-pane as the pane's scroll container; data-file-path (text/md only) marks the text root
       <div data-pane={tabId} hidden={!active} className={`grid-pane nb-media-pane relative min-h-0 flex-1 overflow-auto${natural ? ' nb-natural' : ''}`}>
         <img
           ref={imgRef}

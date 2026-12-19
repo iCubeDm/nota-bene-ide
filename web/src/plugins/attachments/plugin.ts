@@ -10,7 +10,7 @@ declare module '@/sdk' {
 }
 
 /**
- * The attachments as the composer and the comment popup take them (issue 545), provided by the attachments plugin and
+ * The attachments as the composer and the comment popup take them, provided by the attachments plugin and
  * read with `useService('attachments')`: the intake of pasted, dropped and picked files, and their thumbnails.
  */
 export interface AttachmentsService {

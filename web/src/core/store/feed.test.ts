@@ -60,7 +60,7 @@ test('force keeps busy across the interrupted result; the next result clears it'
 test('while a forced send is pending, any turn-end shows as interrupted, with no error text (R-M7-14)', () => {
   const forced = fold([user(), user({ id: 'u2', force: true })]);
   expect(reduce(forced, result({ stop: 'done', answers: ['u1'] })).items.at(-1)).toEqual({ key: expect.any(String), kind: 'done', secs: 2, ts: 99, status: 'interrupted' });
-  // a failure without a text is still the interrupt; with one it is a crash (the server's turn-end, M7-18) and keeps it
+  // a failure without a text is still the interrupt; with one it is a crash (the server's turn-end) and keeps it
   expect(reduce(forced, result({ stop: 'failed', answers: ['u1'] })).items.at(-1)).toEqual({ key: expect.any(String), kind: 'done', secs: 2, ts: 99, status: 'interrupted' });
 });
 
@@ -139,7 +139,7 @@ test('session only sets the session; the resumed marker alone adds the notice; s
   expect(reduce(withItem, { kind: 'session', id: 'abcdefghij', root: '/r', title: null, model: null }).items).toEqual(withItem.items);
   expect(reduce(withItem, { kind: 'resumed', id: 'abcdefghij' }).items.at(-1)).toEqual({ key: expect.any(String), kind: 'notice', text: 'abcdefgh' });
   expect(reduce(frozen, { kind: 'resumed', id: 'abcdefghij' }).items).toEqual([{ key: expect.any(String), kind: 'notice', text: 'abcdefgh' }]);
-  // a server error is a toast (R-M4-5): the feed is untouched
+  // a server error is a toast: the feed is untouched
   expect(reduce(withItem, { kind: 'server-error', where: 'comments', message: 'EACCES' }).items).toEqual(withItem.items);
   expect(() => reduce(withItem, start())).not.toThrow();
   expect(() => reduce(withItem, result())).not.toThrow();
@@ -328,7 +328,7 @@ test('a reload mid-compaction keeps its start time; a failed one leaves its erro
   expect(failed.items.at(-1)).toEqual({ key: expect.any(String), kind: 'marker', what: 'compactFailed', error: 'prompt too long', ts: 30 });
 });
 
-// other status values map to nothing (map.test.ts); a mode-only status maps to `mode` alone, so it no longer ends a compaction
+// other status values map to nothing (map.test.ts); a mode-only status maps to `mode` alone, so it does not end a compaction
 test('other events leave the compaction alone; a failure without one adds nothing; a turn-end or a clear ends a stuck one', () => {
   const running = fold([compacting(20)]);
   expect(reduce(running, agent({ t: 'mode', mode: 'plan' })).compacting).toBe(20);

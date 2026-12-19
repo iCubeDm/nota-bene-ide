@@ -76,7 +76,7 @@ export function CommentCard({ id, index, popover = false, handle }: { id: string
       className={`rounded-[10px] border px-3 py-2.5 text-[0.8125rem] ${popover ? 'bg-popover' : 'bg-card/50'} ${editing ? 'border-primary' : 'border-border-soft hover:border-border'}`}
     >
       <div {...handle} className={`mb-1 flex items-center justify-between gap-2 font-mono text-[0.625rem] text-muted-foreground ${handle?.className ?? ''}`}>
-        {/* a path has no spaces: it breaks anywhere, or the card would be as wide as the whole path (issue 367) */}
+        {/* a path has no spaces: it breaks anywhere, or the card would be as wide as the whole path */}
         <span className="min-w-0 [overflow-wrap:anywhere]">
           {[index >= 0 ? String(index + 1) : '', where].filter(Boolean).join(' · ')}{sent ? ` · ${t('sentTag')}` : ''}
         </span>
@@ -123,7 +123,7 @@ export function CommentCard({ id, index, popover = false, handle }: { id: string
 }
 
 /**
- * The comments a user message carried, folded under it (issue 511): each one's quote, label, text and recordings; a
+ * The comments a user message carried, folded under it: each one's quote, label, text and recordings; a
  * replay that has no comment records shows the batch text after its head instead.
  */
 export function SentComments({ item }: Parameters<UserPart['render']>[0]) {

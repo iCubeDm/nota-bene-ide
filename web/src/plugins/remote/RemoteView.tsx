@@ -34,7 +34,7 @@ const REFUSAL = {
   phoneCodeNotKey: 'remoteErrPhoneCodeNotKey', badAccessKey: 'remoteErrBadAccessKey', noRelay: 'remoteErrNoRelay',
   notRunning: 'remoteErrNotRunning', unavailable: 'remoteErrUnavailable',
 } as const satisfies Record<RemoteRefusalCode, Parameters<typeof t>[0]>;
-/** A known refusal in the UI language (issue 507); anything else as the server or the browser said it. */
+/** A known refusal in the UI language; anything else as the server or the browser said it. */
 const errText = (e: unknown): string => {
   if (e instanceof RemoteError && e.code && Object.hasOwn(REFUSAL, e.code)) return t(REFUSAL[e.code], e.detail ?? '');
   return e instanceof Error ? e.message : String(e);
@@ -251,7 +251,7 @@ function Phone({ p }: { p: RemoteDevice }) {
 const HOST_WORD = { online: 'remoteOnline', connecting: 'remoteHostConnecting', failing: 'remoteHostFailing', revoked: 'remoteHostRevoked' } as const satisfies Record<RemoteHostState, string>;
 const HOST_TONE: Record<RemoteHostState, string> = { online: 'text-success', connecting: 'text-muted-foreground', failing: 'text-warn', revoked: 'text-destructive' };
 
-/** Issue 297: this computer as a device of others: the code of another computer's Pair a device, and the paired ones. */
+/** This computer as a device of others: the code of another computer's Pair a device, and the paired ones. */
 function Computers({ hosts }: { hosts: RemoteHost[] }) {
   const t = useT();
   const [code, setCode] = useState('');

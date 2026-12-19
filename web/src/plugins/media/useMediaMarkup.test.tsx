@@ -9,7 +9,7 @@ import { markPageImage } from './markPageImage.ts';
 const deleteMarks = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('./markup/createMediaComment.ts', async (orig) => ({ ...(await orig<object>()), deleteMarks }));
 
-// issue 545: a session switch during a drawing's Add drops its written marks through the pending comment's `discard`
+// a session switch during a drawing's Add drops its written marks through the pending comment's `discard`
 it('a drawing\'s pending comment discards its own marks', () => {
   const { store } = testStore();
   const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>;

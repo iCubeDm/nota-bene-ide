@@ -1,4 +1,4 @@
-// The open projects in a rail at the window's left edge (issue 419, a stopgap before one server for every project): a tile
+// The open projects in a rail at the window's left edge (a stopgap before one server for every project): a tile
 // per folder running in any window, in a fixed order by name so nothing moves under the pointer, with its state dot and
 // badge. A click moves this tab to that project the way the switcher does; + opens a folder. Settings can turn it off; a
 // narrow window has no room for it.
@@ -53,14 +53,14 @@ function Rail() {
     if (moving) return;
     setMoving(true);
     // a refusal (the window just went) shows the list as it is now. On success the page is leaving, but `moving` is cleared
-    // too (issue 449): it guards only the request; a page brought back by Back, or a navigation cancelled before it
+    // too: it guards only the request; a page brought back by Back, or a navigation cancelled before it
     // left, must take the next click
     const ok = await enterProject(w);
     setMoving(false);
     if (!ok) reload();
   };
   const groups = groupByProfile(foldRows(data?.running ?? []).sort(byName));
-  // issue 776: strips where there are two or more profiles (or the rows show two: a paired computer's), heads over the groups
+  // strips where there are two or more profiles (or the rows show two: a paired computer's), heads over the groups
   const profiled = groups.length > 1;
   const strips = profiles.length >= 2 || profiled;
   const tileOf = (r: ProjectRow) => {
@@ -95,7 +95,7 @@ function Rail() {
   };
   return (
     <nav aria-label={t('projRail')} data-rail className="flex w-11 flex-none flex-col items-center gap-1.5 overflow-y-auto border-r border-border-soft bg-chrome py-2">
-      {/* the server's home page, first (issue 651): current there, a way back from an agent's page; another computer's page has none */}
+      {/* the server's home page, first: current there, a way back from an agent's page; another computer's page has none */}
       {!remotePage() && <>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -120,7 +120,7 @@ function Rail() {
           </div>
         )
         : g.rows.map(tileOf)))}
-      {/* another computer's page (issue 297) opens no folder of this one */}
+      {/* another computer's page opens no folder of this one */}
       {!remotePage() && <Tooltip>
         <TooltipTrigger asChild>
           <button type="button" aria-label={t('projOpenFolder')} onClick={() => d(openStarter('open'))}

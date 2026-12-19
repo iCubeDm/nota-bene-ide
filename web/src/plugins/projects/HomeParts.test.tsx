@@ -1,4 +1,4 @@
-// Issue 651: the home page's parts in the app's frame: the title with the counts, the Projects panel (each project with
+// The home page's parts in the app's frame: the title with the counts, the Projects panel (each project with
 // its agents open), the footer's counts, and the rail's Home tile.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Provider } from 'react-redux';

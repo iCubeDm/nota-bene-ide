@@ -1,4 +1,4 @@
-// "Add Nota Bene to your apps" (epic 383, start by click), a notification: while this computer can have the app icon and has
+// "Add Nota Bene to your apps" (start by click), a notification: while this computer can have the app icon and has
 // none. Add installs it (server/src/shortcut.ts, as `nota-bene shortcut`); Not now hides it for 30 days. Only a page on this
 // computer offers it: a phone's or another computer's page would put the icon here, not where its user is.
 import { useEffect } from 'react';

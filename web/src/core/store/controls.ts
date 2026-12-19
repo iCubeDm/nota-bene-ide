@@ -1,4 +1,4 @@
-// The agent's session-wide state (issue 511): its mode, model, commands, what its hello announced, a running switch or
+// The agent's session-wide state: its mode, model, commands, what its hello announced, a running switch or
 // restart and the sends it holds. Core, not the controls plugin's: the composer, the feed, comments, voice, stats and
 // projects read it too, and plugins never import each other. The controls plugin draws it and registers its listener.
 import { createAction, type PayloadAction, createSlice } from '@reduxjs/toolkit';
@@ -35,7 +35,7 @@ export type ControlsState = { mode: Mode | null; modeBeforePlan: Mode | null; re
   /** idle compaction of this project, as the server last said (null until it has) */
   idleCompact: IdleCompact | null;
   /**
-   * what the agent behind the server can do (R-M7-15), from `hello`. null until the first `hello`: the gated controls
+   * what the agent behind the server can do, from `hello`. null until the first `hello`: the gated controls
    * (mode pill, meters, idle toggle) wait for it, so they do not flash and vanish. Kept over a dropped socket until the next `hello`.
    */
   capabilities: AgentCapabilities | null;
@@ -48,7 +48,7 @@ export type ControlsState = { mode: Mode | null; modeBeforePlan: Mode | null; re
   /** the agent's login is gone and a sign-in from here brings it back (`sign-in`; false on a dropped socket until the next one says) */
   signIn: boolean;
   /**
-   * gh-422: this page's pause ask was accepted and the socket has not dropped since: a `restart-pending` now means the
+   * this page's pause ask was accepted and the socket has not dropped since: a `restart-pending` now means the
    * server did not go after all (declined at the reply: still pending; or cancelled), so the restarting phase ends
    */
   restartAsked: boolean;
@@ -62,7 +62,7 @@ export type ControlsState = { mode: Mode | null; modeBeforePlan: Mode | null; re
 /** The mode as the UI shows it: null until the server has told us (or the user picked one). */
 const initial: ControlsState = { mode: null, modeBeforePlan: null, restoreAfterPlan: null, switching: null, modeInFlight: [], restarting: false, suggestion: '', seen: null, seenAt: 0, model: null, models: [], commands: [], idleCompact: null, capabilities: null, restartPending: false, oldServer: false, signIn: false, restartAsked: false, compactPending: false, held: [], tmpDirs: [] };
 
-/** Entering `plan` from X remembers X (prototype setModeUI). */
+/** Entering `plan` from X remembers X. */
 function setMode(s: ControlsState, m: Mode): void {
   if (m === 'plan' && s.mode && s.mode !== 'plan') s.modeBeforePlan = s.mode;
   s.mode = m;
@@ -83,7 +83,7 @@ export const controlsSlice = createSlice({
   name: 'controls',
   initialState: initial,
   reducers: {
-    /** M4-07 calls this when the plan card is approved: the CLI then drops to `default`, and we go back to where we were. */
+    /** The plan card was approved: the CLI then drops to `default`, and we go back to where we were. */
     planApproved: (s) => void (s.restoreAfterPlan = s.modeBeforePlan),
     restoreCleared: (s) => void (s.restoreAfterPlan = null),
     /** the full-restart wait gave up (error answer or no reconnect): release the UI */
@@ -178,7 +178,7 @@ export const selectRestartPending = (s: RootState): boolean => s.controls.restar
 export const selectOldServer = (s: RootState): boolean => s.controls.oldServer;
 export const selectCompactPending = (s: RootState): boolean => s.controls.compactPending;
 export const selectHeld = (s: RootState): HeldSend[] => s.controls.held;
-/** a compaction is pending or sends are held (issue 499): a /clear would run ahead of them */
+/** a compaction is pending or sends are held: a /clear would run ahead of them */
 export const selectOrderWaits = (s: RootState): boolean => s.controls.compactPending || s.controls.held.length > 0;
 
 /** Optimistic: set locally, then send. The server answers every `mode` with one echo (to every socket). */
@@ -196,7 +196,7 @@ const whisperLang = (): string => getLang().split('-')[0]!;
 
 /**
  * What a dictation request says about the language: Auto (the default, `dictationLang` absent or `auto`) asks the server to
- * detect it, the UI language being the hint; a pinned code is sent as `lang` alone. Core (issue 511): the voice plugin's
+ * detect it, the UI language being the hint; a pinned code is sent as `lang` alone. Core: the voice plugin's
  * sends and the comment popup's clips both ask, and it reads only this state.
  */
 export const dictationAsk = (s: RootState): { lang: string; detect?: true } => {
@@ -292,8 +292,8 @@ export const switchSession = (id: string | null, dir: string): AppThunk<SwitchRe
 };
 
 /**
- * ↻: restart the agent and continue the same session (R-M4-1). Unlike a switch it is allowed while busy (R-M4-4, the
- * escape hatch for a stuck agent; the server interrupts first). It rides the switch phases: the server answers with an
+ * ↻: restart the agent and continue the same session. Unlike a switch it is allowed while busy (the escape hatch
+ * for a stuck agent; the server interrupts first). It rides the switch phases: the server answers with an
  * empty `replay` and the same session again, and refuses with a `switch` server-error.
  */
 export const restartAgent = (): AppThunk<boolean> => (dispatch, getState, { connection }) => {
@@ -326,11 +326,11 @@ export const SERVER_RESTART_TIMEOUT_MS = 30_000;
 let serverRestartTimer: ReturnType<typeof setTimeout> | undefined;
 
 /**
- * ↻ menu, "restart the server" (R-M5-1): POST /restart-server; the process exits (75), the launcher relaunches it on the
+ * ↻ menu, "restart the server": POST /restart-server; the process exits (75), the launcher relaunches it on the
  * same port and the socket reconnects by itself. It rides the `restarting` switch phases. The phase must NOT end on the
  * connection close (the old socket closes before the new server is up); it ends on the reconnect's replay carrying the
  * session, or, if the server never returns (no supervisor, crash loop), after 30 s with a `restartFail` toast.
- * gh-422: while the agent works the server answers `pending` instead (it restarts at the next pause, `restart-pending`
+ * While the agent works the server answers `pending` instead (it restarts at the next pause, `restart-pending`
  * tells the header); `now` is Restart now, which cuts the running turn.
  */
 export const restartServer = (o: { now?: boolean } = {}): AppThunk<Promise<boolean>> => (dispatch) =>

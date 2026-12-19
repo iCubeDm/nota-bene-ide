@@ -30,12 +30,12 @@ const LITERAL = new RegExp(
  */
 const ALLOWED: Record<string, string[] | '*'> = {
   'core/shell/Favicon.ts': '*',
-  'core/components/ProfileMark.tsx': ['text-white'], // a letter on the profile's own colour (issue 776)
+  'core/components/ProfileMark.tsx': ['text-white'], // a letter on the profile's own colour
   'plugins/media/markup/badges.ts': ['#ffffff', '#111111'],
-  'plugins/media/markup/render.ts': ['#ffffff', '#000000'], // the frame's white under the source; mask.png's black and white (issue 447)
+  'plugins/media/markup/render.ts': ['#ffffff', '#000000'], // the frame's white under the source; mask.png's black and white
   'plugins/media/markup/overlay.tsx': ['rgba(', '#ffffff'],
   'plugins/media/markup/MarkupToolbar.tsx': ['border-black'],
-  'plugins/page/snapshot.ts': ['#ffffff'], // a page's own ground when it sets none, as a browser paints it (issue 764)
+  'plugins/page/snapshot.ts': ['#ffffff'], // a page's own ground when it sets none, as a browser paints it
   'plugins/cut/Timeline.tsx': ['bg-black'],
   'plugins/cut/Preview.tsx': ['bg-black'],
 };

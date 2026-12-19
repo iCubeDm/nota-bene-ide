@@ -14,9 +14,9 @@ export const browserPip: PipApi = {
 const BACK_TO_TAB_DELAY = 50;
 
 /**
- * Pause and picture-in-picture rules for media tabs (spec → Follow-ups → Media and picture-in-picture loop):
+ * Pause and picture-in-picture rules for media tabs:
  * - switching to a media tab pauses every other medium and closes PiP: only one thing plays, PiP never hops between tabs
- *   (hopping is what made three videos select each other in an endless loop in the prototype);
+ *   (hopping makes videos select each other in an endless loop);
  * - leaving a playing video for a non-media tab sends it to PiP (one window); audio keeps playing;
  * - PiP's "back to tab" only activates the video's tab; our own exit() is ignored;
  * - closing a tab pauses its medium and closes PiP if it is the one.
@@ -84,7 +84,7 @@ export class MediaController {
     }
     const el = this.els.get(from) ?? this.guestsOf(from).find((g) => g instanceof HTMLVideoElement && !g.paused && !g.ended);
     if (!(el instanceof HTMLVideoElement) || el.paused || el.ended || this.pip.current() === el) return; // audio plays on
-    // a rejected request (no user activation, PiP disabled, headless) leaves the video playing hidden, as before PiP
+    // a rejected request (no user activation, PiP disabled, headless) leaves the video playing hidden
     const request = () => this.pip.request(el).catch(() => {});
     // one PiP window: close another first; otherwise request synchronously, before the pane is hidden
     if (this.pip.current()) void this.exitPip().then(request);

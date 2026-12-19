@@ -12,7 +12,7 @@ export class UploadError extends Error {
 }
 
 /**
- * Any file that is not an image (issue 461): streamed to the server (the File itself is the body, never read into memory)
+ * Any file that is not an image: streamed to the server (the File itself is the body, never read into memory)
  * into the project's `attachments/`; answers the project-relative path it got there. `signal` cancels it.
  */
 export async function uploadFile(f: File, signal?: AbortSignal): Promise<string> {

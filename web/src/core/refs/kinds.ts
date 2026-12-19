@@ -32,7 +32,7 @@ function resolveIn(baseDir: string, p: string): string | null {
 
 /**
  * URL of a project file. Relative paths resolve against `baseDir` (project-relative; none = project root).
- * A path that would climb above the root is sent as-is, so the server answers 403. `src`: another source (M3-16).
+ * A path that would climb above the root is sent as-is, so the server answers 403. `src`: another source.
  */
 export function fileUrl(p: string, baseDir?: string, src?: string): string {
   if (/^(https?:|data:|blob:)/.test(p)) return p;

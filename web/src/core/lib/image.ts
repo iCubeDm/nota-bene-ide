@@ -2,7 +2,7 @@ import { IMAGE_TYPES, type ImageType } from '@nota-bene/shared';
 import { send } from '../sdk/repository.ts';
 import { routes } from '../sdk/routes.ts';
 
-// Values copied from the prototype: the model works at <=1568 px on the long edge anyway, and the API caps an image at 5 MB.
+// The model works at <=1568 px on the long edge anyway, and the API caps an image at 5 MB.
 const IMG_OK: readonly string[] = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 const IMG_EDGE = 1568;
 const IMG_BYTES = 3.5e6;
@@ -22,7 +22,7 @@ export async function encodeImage(c: OffscreenCanvas | HTMLCanvasElement, type: 
 }
 
 /**
- * Prototype `readImage` without base64: downscale to IMG_EDGE and re-encode when too big or in a format the API
+ * Downscale to IMG_EDGE and re-encode when too big or in a format the API
  * does not take (heic, tiff…); small gif/webp/png/jpeg stay as they are. Png first (screenshots stay sharp), jpeg 0.9 when png is heavy.
  */
 export async function prepareImage(file: Blob): Promise<Blob> {

@@ -1,5 +1,5 @@
-// The starter: an Open folder dialog over the server's /system/folders (the browser has none of its own; a desktop shell can
-// swap in the OS dialog later). Places on the left, the path as breadcrumbs and a field with Tab completion, the folders
+// The starter: an Open folder dialog over the server's /system/folders (the browser has none of its own). Places on the
+// left, the path as breadcrumbs and a field with Tab completion, the folders
 // with git repositories first: a click selects, a double click or Enter goes in, Open opens the selection (or the folder
 // being browsed). "New folder here" creates one in the folder being browsed and opens it. Either way in a window of the
 // chosen agent, and this tab moves there.
@@ -39,7 +39,7 @@ export function Starter() {
   const [running, setRunning] = useState(false);
   // the folder browsed last: the next opening starts there
   const last = useRef<string | undefined>(undefined);
-  // issue 449: a page brought back by Back after opening a folder comes with the dialog still open
+  // a page brought back by Back after opening a folder comes with the dialog still open
   useEffect(() => onPageRestore(() => { setRunning(false); d(closeStarter()); }), [d]);
   return (
     <Dialog open={mode !== null} onOpenChange={(o) => { if (!o && !running) d(closeStarter()); }}>
@@ -68,7 +68,7 @@ function StarterBody({ mode, last, running, setRunning }: {
   const [name, setName] = useState('');
   const [git, setGit] = useState(true);
   const [note, setNote] = useState<string | null>(null);
-  // issue 776: this computer's profiles, what the server proposes for the folder (`fixed`: it has its profile already), the choice
+  // this computer's profiles, what the server proposes for the folder (`fixed`: it has its profile already), the choice
   const profiles = useProfiles();
   const [fixed, setFixed] = useState<boolean | null>(null);
   const [profile, setProfile] = useState('main');

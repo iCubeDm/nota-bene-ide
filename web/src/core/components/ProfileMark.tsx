@@ -1,4 +1,4 @@
-// A profile's mark (issue 776): its picture, else its first letter on its colour. The rail's and the list's group heads, the
+// A profile's mark: its picture, else its first letter on its colour. The rail's and the list's group heads, the
 // window's chip, a row's Profile menu and the Usage tab's switch draw it. Another computer's tag has no picture to fetch (`icon` null).
 import type { ProfileTag } from '@nota-bene/shared';
 import { connection } from '../sdk/connections.ts';

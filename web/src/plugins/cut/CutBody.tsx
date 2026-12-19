@@ -33,16 +33,10 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const clipIndex = (path: string) => /^clips\[(\d+)\]/.exec(path)?.[1];
 
 /**
- * A `*.nbcut.json` file as its preview (issue 408) over its timeline (read-only, issue 407). Whatever is wrong in it (not JSON, a validation problem, a
- * source not in the project) is listed above the timeline, which still draws what it can; the header's Source shows the
- * JSON. `path` (the edit's, project-relative) is given for an edit of the session's project: the toolbar then has Export
- * (issue 411), disabled while anything is wrong in the edit, since the server would refuse it. The preview plays a valid
- * edit (a missing source is black and silent); one with problems only moves the playhead. A valid edit of the session's
- * project is edited in place (issue 409, useCutDoc): the timeline's clips and tracks, the inspector and the selected
- * clip's frame on the preview change it, each change saved to the file and undoable. Comments on it (issue 430): Comment
- * (M, for marker) pins one to the selected clip or the playhead's moment; their ticks and their cards seek there and select the clip,
- * and a pending one keeps to its clip as the clip moves or is trimmed. Tools and selections (issue 432): Select (V) and Blade
- * (C, cuts the clip under a click); any number of clips selected, moved, nudged, duplicated and deleted together.
+ * A `*.nbcut.json` file as its preview over its timeline. Whatever is wrong in it (not JSON, a validation problem, a
+ * source not in the project) is listed above the timeline, which still draws what it can; only a valid edit plays (a
+ * missing source is black and silent). `path` (project-relative) is given for an edit of the session's project: only
+ * then is it edited in place (useCutDoc) and exported, Export off while anything is wrong (the server would refuse it).
  */
 export function CutBody({ text, src, path, tabId, active }: { text: string; src: string; path?: string; tabId: string; active: boolean }) {
   const { CommentPopup, moveCutComment, selectComments } = useService('comments');
@@ -62,7 +56,7 @@ export function CutBody({ text, src, path, tabId, active }: { text: string; src:
   const [sel, setSel] = useState<readonly string[]>([]);
   const [tool, setTool] = useState<Tool>('select');
   const [notice, setNotice] = useState<string | null>(null);
-  // the agent's change to the file (issue 412), highlighted on the timeline for a moment; this window's own never is.
+  // the agent's change to the file, highlighted on the timeline for a moment; this window's own never is.
   // A tab not shown keeps it: its moment (and its fade, mounted then) starts once the tab is shown.
   const [flash, setFlash] = useState<CutFlash | null>(null);
   const flashes = useRef(0);
@@ -84,7 +78,7 @@ export function CutBody({ text, src, path, tabId, active }: { text: string; src:
   // one player for the tab's life; an edited file is handed to it, the playhead stays where it was
   const srcRef = useRef(src);
   srcRef.current = src;
-  // the reversed clips' copies (issue 492), asked for on each committed edit (never a drag's steps), let go with the tab
+  // the reversed clips' copies, asked for on each committed edit (never a drag's steps), let go with the tab
   const [copies] = useState(() => reversedCopies(askServer));
   const [player] = useState(() => new CutPlayer({
     url: (s) => projectFileUrl(s, srcRef.current),
@@ -110,7 +104,7 @@ export function CutBody({ text, src, path, tabId, active }: { text: string; src:
   const cut = doc.cut;
   const cutRef = useRef(cut);
   cutRef.current = cut;
-  // the next edit shown is this window's own change (issue 430: only those move the comments)
+  // the next edit shown is this window's own change (only those move the comments)
   const own = useRef(false);
   const undo = () => { if (doc.canUndo) { own.current = true; setNotice(null); doc.undo(); } };
   const redo = () => { if (doc.canRedo) { own.current = true; setNotice(null); doc.redo(); } };
@@ -136,7 +130,7 @@ export function CutBody({ text, src, path, tabId, active }: { text: string; src:
     const r = splitAt(cut, player.time(), ids);
     if (r.ids.length) commit(r.cut);
   };
-  // the blade (issue 432): the clip under the click, or every clip under that time
+  // the blade: the clip under the click, or every clip under that time
   const blade = (t: number, clip: string | null, all: boolean) => {
     if (!cut || (!all && clip === null)) return;
     const r = splitAt(cut, t, all ? [] : [clip!]);
@@ -153,7 +147,7 @@ export function CutBody({ text, src, path, tabId, active }: { text: string; src:
     const r = duplicateClips(cut, ids);
     if (r.ids.length) { commit(r.cut); setSel(r.ids); }
   };
-  // a refused move of the selection says why (issue 442), until the next change
+  // a refused move of the selection says why, until the next change
   const refuse = (why: GroupRefusal | null) => setNotice(why && t(why === 'lane' ? 'cutGroupNoLane' : 'cutGroupOverlap'));
   // ← → on the selection: one clip to the nearest free place, several together or not at all
   const nudge = (frames: number) => {
@@ -167,7 +161,7 @@ export function CutBody({ text, src, path, tabId, active }: { text: string; src:
     const kind = AUDIO.test(file) ? 'audio' : 'video';
     const now = cutRef.current;
     if (!now || !takes(kind, file)) return setNotice(t('cutCannotAdd', basename(file)));
-    // a drop takes a length it cannot read as a photo's (issue 409); Add to edit (below) does not guess
+    // a drop takes a length it cannot read as a photo's; Add to edit (below) does not guess
     const len = (await mediaLen(file, src)) ?? PHOTO_LEN;
     let base = cutRef.current ?? now;
     let on = track !== null && base.tracks.find((x) => x.id === track)?.kind === kind ? track : null;
@@ -181,7 +175,7 @@ export function CutBody({ text, src, path, tabId, active }: { text: string; src:
     commit(r.cut);
     setSel([r.id]);
   };
-  // Add to edit from the Files tree (issue 426): the files after the end of the first track of each one's kind, one step
+  // Add to edit from the Files tree: the files after the end of the first track of each one's kind, one step
   const addFiles = async (files: readonly string[]) => {
     const items = await Promise.all(files.map(async (f) => ({ src: f, len: await mediaLen(f, src) })));
     const now = cutRef.current;
@@ -202,7 +196,7 @@ export function CutBody({ text, src, path, tabId, active }: { text: string; src:
     return registerEditTarget({ path, add: (f) => addFilesRef.current(f) });
   }, [canAdd, path]);
   useEffect(() => { if (active && path !== undefined) touchEditTarget(path); }, [active, path]);
-  // comments on this edit (issue 430): where each is now, its clip followed by id
+  // comments on this edit: where each is now, its clip followed by id
   const dispatch = useAppDispatch();
   const all = useAppSelector(selectComments);
   const mine = useMemo(() => (path === undefined ? [] : all.filter((c): c is Comment & { anchor: CutAnchor } =>

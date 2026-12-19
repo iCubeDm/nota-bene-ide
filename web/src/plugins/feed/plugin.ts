@@ -12,7 +12,7 @@ declare module '@/sdk' {
   interface PluginState extends WithSlice<typeof feedUiSlice> {}
 }
 
-/** The chat feed's panels as other plugins open them (issue 545), provided by the feed plugin. */
+/** The chat feed's panels as other plugins open them, provided by the feed plugin. */
 export interface FeedUiService {
   /** opens an action's panel and its group, read from its conversation's `items` (`agent`: a subagent's) at call time */
   revealTool(toolId: string, items: (s: RootState) => FeedItem[] | null, agent?: string): AppThunk;

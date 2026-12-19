@@ -1,4 +1,4 @@
-// The server's home page's parts in the app's frame (issue 651): the header's title with the counts, the left strip's
+// The server's home page's parts in the app's frame: the header's title with the counts, the left strip's
 // Projects button and its panel (the switcher's list as a tree: each project open on its agents and sessions), and the
 // footer's counts of the agents by state.
 import { useEffect } from 'react';

@@ -1,5 +1,5 @@
 /**
- * A conversation's commentable items in the DOM (issue 563): the chat's feed and a subagent's tab draw them inside a
+ * A conversation's commentable items in the DOM: the chat's feed and a subagent's tab draw them inside a
  * box marked `data-items`, each item's root marked `data-item-id`. The comments find them through these, not through
  * the feed's own markup.
  */

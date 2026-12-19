@@ -20,7 +20,7 @@ function normalize(p: string, baseDir?: string): string | null {
   return out.length ? out.join('/') : null;
 }
 
-/** `src/a.ts:42` / `src/a.ts:42:7` → `src/a.ts`. The line is ignored for now (scrolling to it is a later feature). */
+/** `src/a.ts:42` / `src/a.ts:42:7` → `src/a.ts`. The line is ignored. */
 const stripLine = (s: string) => s.replace(/:\d+(?::\d+)?$/, '');
 
 /** `alt`: a second candidate, tried after `path` in each source (the other reading of a relative path). */
@@ -34,7 +34,7 @@ function mark(el: HTMLElement, first: string | null, src?: string, alt?: string 
 }
 
 /**
- * An absolute path is a ref only inside the dir of a known source ('here' or a worktree, from /sources; M3-16).
+ * An absolute path is a ref only inside the dir of a known source ('here' or a worktree, from /sources).
  * isPath still refuses absolute paths: this is a separate check, with the same forbidden characters. On a Windows
  * server a drive path (`C:\a`, `C:/a`) is taken in the wire form `C:/a`; a UNC one (`\\host`) never.
  */
@@ -114,8 +114,8 @@ export function escapeMentions(text: string): string {
 }
 
 /**
- * Makes `@path` in the rendered text of a user message a ref span (`.ref.mention`, `data-path`), as the plain-text
- * bubble did. Text inside code, pre and links is left alone. Only splits text nodes and wraps, so the rendered text
+ * Makes `@path` in the rendered text of a user message a ref span (`.ref.mention`, `data-path`). Text inside code,
+ * pre and links is left alone. Only splits text nodes and wraps, so the rendered text
  * (comment anchors) is unchanged.
  */
 export function markMentions(root: HTMLElement): void {
@@ -192,7 +192,7 @@ export const openRef = (path: string, el: HTMLElement, from = 'here'): AppThunk<
 };
 
 /**
- * A rendered project media element (`/file?path=…[&src=…]`, see fileUrl; under an agent's prefix `/a/<id>/file?…`, issue 663):
+ * A rendered project media element (`/file?path=…[&src=…]`, see fileUrl; under an agent's prefix `/a/<id>/file?…`):
  * its path and source, from the URL itself.
  */
 export function fileOfImage(img: Element): { path: string; src: string } | null {
@@ -211,7 +211,7 @@ export function openMediaFile(el: Element): ReturnType<typeof openFile> | null {
 
 /**
  * Delegated click handler for a container holding `.ref[data-path]` elements. A project image in rendered markdown
- * (a chat reply or an md file) opens as a file tab too (prototype parity).
+ * (a chat reply or an md file) opens as a file tab too.
  */
 export const refClick =
   (e: ReactMouseEvent<HTMLElement>, dispatch: (a: AppThunk<Promise<void>> | ReturnType<typeof openFile>) => unknown, from?: string): void => {

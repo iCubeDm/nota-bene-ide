@@ -3,7 +3,7 @@ import { useT } from '@/core/i18n/index.ts';
 import { dismissToast, getToasts, pauseToast, resumeToast, subscribeToasts } from './toast.ts';
 
 /**
- * Top-right under the header (prototype: top 56px, right 16px, 380px). The live region stays mounted so additions are announced.
+ * Top-right under the header. The live region stays mounted so additions are announced.
  * An error is red with its message as is; an offer (actions) is plain, its first action the primary one.
  */
 export function Toasts() {

@@ -17,7 +17,7 @@ declare module '@/sdk' {
 }
 
 /**
- * The comments as other plugins' views use them (issue 545), provided by the comments plugin and read with
+ * The comments as other plugins' views use them, provided by the comments plugin and read with
  * `useService('comments')`: the marks over a pane's text, the popup over a fresh selection or drawing, the flash of a jump, and
  * the comment set.
  */

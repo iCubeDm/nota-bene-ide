@@ -3,7 +3,7 @@ import { routes, send } from '@/sdk';
 
 export type PairCode = { uri: string; qr: string; hostFingerprint: string; expiresAt: number };
 
-/** A refusal of a /remote route: the server's `error`, and its `code` and `detail` when it is a known one (issue 507). */
+/** A refusal of a /remote route: the server's `error`, and its `code` and `detail` when it is a known one. */
 export class RemoteError extends Error {
   readonly status: number;
   readonly code: RemoteRefusalCode | undefined;

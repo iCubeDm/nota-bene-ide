@@ -1,4 +1,4 @@
-// The Settings tab's host, as its sections see it (issue 511): the sections come from several plugins and share one
+// The Settings tab's host, as its sections see it: the sections come from several plugins and share one
 // POST helper, one status line, one confirm dialog and one read of the server's prefs.
 import { createContext, useContext } from 'react';
 import type { AgentMode } from '@nota-bene/shared';

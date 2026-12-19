@@ -91,7 +91,6 @@ it('a local item: unknown values fall back, an unchanged value keeps its object,
   expect(result.current).toEqual(['none']);
 });
 
-// issue 545: before, another tab's write showed only at this tab's next unrelated render
 it('another tab\'s write re-renders at once: its key\'s listeners, and every key\'s on a clear', () => {
   const a = storage.local('k.tabA', string, 'a0');
   const b = storage.local('k.tabB', string, 'b0');

@@ -1,4 +1,4 @@
-// What a change to the edit's file from outside (the agent) did to its clips (issue 412), by clip id: the timeline
+// What a change to the edit's file from outside (the agent) did to its clips, by clip id: the timeline
 // highlights the added and changed clips for a moment and shows a ghost where a removed one was.
 import type { CSSProperties } from 'react';
 import type { Cut, CutClip } from '@nota-bene/shared/cut';

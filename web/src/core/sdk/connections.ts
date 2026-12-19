@@ -1,4 +1,4 @@
-// The page's connection to its agent (issue 661: a page shows one): one socket with its state, its `hello` and its HTTP
+// The page's connection to its agent (a page shows one): one socket with its state, its `hello` and its HTTP
 // base. Socket semantics stay in net/socket.ts.
 import { supportedServer, type ClientMessage, type ServerEvent } from '@nota-bene/shared';
 import { apiFetch, refusedForAuth, socketProtocols } from '../net/auth.ts';
@@ -35,7 +35,7 @@ export interface AgentConnection {
   onEvent(fn: (ev: ServerEvent) => void): () => void;
 }
 
-// a socket refused for its login stops; one refused because the page's agent is gone takes the page to the top (issue 639)
+// a socket refused for its login stops; one refused because the page's agent is gone takes the page to the top
 const refused = async () => {
   const to = await agentGone();
   if (to) location.replace(to);
@@ -55,9 +55,9 @@ export function agentConnection(o: {
   deliver: (ev: ServerEvent) => void;
   mirror: (s: ConnState) => void;
 }): AgentConnection & { open(): void } {
-  // pause=1 (gh-422): this page asks for a pending server restart in its own pause, so the server waits for that ask;
-  // held=1 (issue 499): it knows `send-held`, so its sends may wait behind a pending restart or compaction;
-  // go=1 (epic 383): a page on this computer moves to the agent the launcher opens (`open-agent`)
+  // pause=1: this page asks for a pending server restart in its own pause, so the server waits for that ask;
+  // held=1: it knows `send-held`, so its sends may wait behind a pending restart or compaction;
+  // go=1: a page on this computer moves to the agent the launcher opens (`open-agent`)
   const url = `${o.url}${o.url.includes('?') ? '&' : '?'}pause=1&held=1${isLocalPage() ? '&go=1' : ''}`;
   let state: ConnState = 'connecting';
   let hello: HelloEvent | null = null;

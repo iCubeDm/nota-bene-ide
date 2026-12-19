@@ -1,5 +1,5 @@
 /**
- * A text root whose text is not all in its DOM (issue 778): a file in CodeMirror renders only the lines in view. The
+ * A text root whose text is not all in its DOM: a file in CodeMirror renders only the lines in view. The
  * editor registers a model on the root, and the anchor functions of ./text answer from its document instead.
  * Positions are the document's own (raw); ./text maps them to and from the collapsed anchor text.
  */

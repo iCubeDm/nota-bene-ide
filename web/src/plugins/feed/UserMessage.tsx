@@ -11,11 +11,11 @@ type User = Extract<FeedItem, { kind: 'user' }>;
 /** A line's time in the UI language: `14:32` today, with its date on another day (see time.ts); '' for ts 0. */
 export const timeOf = (ts: number): string => (ts > 0 ? clockTime(ts, getLang()) : '');
 
-/** `held` (issue 499): a send the server holds behind a pending restart or compaction; the line says what it waits for */
+/** `held`: a send the server holds behind a pending restart or compaction; the line says what it waits for */
 export const UserMessage = memo(function UserMessage({ item, held }: { item: User; held?: Held }) {
   const t = useT();
   const inAgent = !!useContext(FeedScope).agent; // a subagent's tab: the first message is the prompt it was given, not the user's
-  const parts = useRegistry().userParts; // the body under the header: a recording, the text, the images, the comments (issue 511)
+  const parts = useRegistry().userParts; // the body under the header: a recording, the text, the images, the comments
   const mode = held ? t(held === 'restart' ? 'youHeldRestart' : 'youHeldCompact') : item.force ? t('youForced') : item.duringWork ? t('youBusy') : '';
   return (
     <div
