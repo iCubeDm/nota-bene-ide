@@ -179,8 +179,8 @@ The menu is a list of chats: the web folds the agents of one folder into one row
 | `voice/`, `dictation/` | Voice messages: `POST /voice` stores a 16 kHz mono WAV, `GET /voice/<id>` serves it, `POST /voice/<id>/text` transcribes it through the Whisper host. A `send` with `voice` is transcribed in the send queue before the agent gets the text. `dictation/` holds the install, the host and its client. |
 | `marks.ts` | The marks in the project folder: `<root>/.nota-bene/marks/<commentId>/{frame.jpg,layer.png,mask.png}` (`mask.png`: a drawing with polygons), with a self-ignoring `.nota-bene/.gitignore` (`projectDir`, which the video editor's reversed copies in `.nota-bene/reverse/` share). Magic-byte check, symlinks refused. |
 | `inbox.ts` | Notes from a running game (issue 758): each window looks into `<root>/.nota-bene/inbox/` every 2 s; a complete stop (`note.json` written last) becomes pending media comments of the current session, its pictures their marks and attached images, the shot kept in `.nota-bene/notes/`; a bad stop is set aside as `<stop>.rejected/` with `reason.txt` and reported once. Nothing is drawn; no symlinks followed; the stop's folder name is the only name from outside. |
-| `fileRoutes.ts`, `files.ts`, `git.ts` | `/tree`, `/file` (Range, sandbox headers), `/complete`, `/sources`, `/git-status`. Sources: the current checkout, other worktrees (from disk) and branches (through git blobs). |
-| `vcs.ts` | The read-only git views: `/vcs-diff`, `/vcs-file`, `/vcs-branches`, `/vcs-log`, `/vcs-commit`, `/vcs-commit-file`. Every call runs with `--no-optional-locks`, so polling never takes `index.lock` from an agent. A failed git is a 503, never an empty answer. |
+| `fileRoutes.ts`, `files.ts`, `git.ts`, `gitRun.ts` | `/tree`, `/file` (Range, sandbox headers), `/complete`, `/sources`, `/git-status`. Sources: the current checkout, other worktrees (from disk) and branches (through git blobs). Every git call on a project goes through `gitRun.ts`, without optional locks, so polling never takes `index.lock` from an agent. |
+| `vcs.ts` | The read-only git views: `/vcs-diff`, `/vcs-file`, `/vcs-branches`, `/vcs-log`, `/vcs-commit`, `/vcs-commit-file`. A failed git is a 503, never an empty answer. |
 | `system.ts` | Settings: about, prefs, storage and cleaning into the trash, windows, the control token. |
 | `projects.ts`, `projectRoutes.ts`, `recent.ts`, `seen.ts` | The project switcher ([2.4](#24-projects-across-servers)). |
 | `update.ts`, `runtime.ts`, `updater.ts` | The in-app update ([agent reference](agent-reference.md#in-app-update)). |
@@ -324,7 +324,7 @@ import anything. The table names each folder under its part.
 | `i18n/` | core | Six languages (`LANGS` in `index.ts`), no library. The choice is saved on the server (`prefs.json`) so all windows share it. |
 | `components/`, `lib/`, `theme/` | core | UI primitives (Radix wrappers in `components/ui/`, icons, `ConfirmDialog`, `SettingsRow`, `Markdown` in `components/markdown/`, whose fenced blocks and media players come from the `codeBlocks` registry and the `media` service); small pure helpers (paths, formatting); theme tests. |
 | `feed/` | plugin | Rendering of the feed: `Feed` over the `feed`, `tools` and `userParts` registries, its own kinds (`items.tsx`), ToolLine, PermissionCard, PlanCard, DoneLine; `EarlierButton` "Show before compaction" and `history.ts` (`GET /history`). |
-| `composer/` | plugin | The input field, `@` mentions (`/complete`), the `/` menu (`SlashPicker`, `slashRank.ts`), the `!` shell mode (`shellMode.ts`, its feed block `ShellBlock`), the draft's send part (`send.ts`), rollback of a refused send (`refused.ts`), the prompt history (`history.ts`: the `promptHistory` slice and its middleware, `PromptHistory.tsx`: the Alt+H list), keys and recall (`useComposerKeys.ts`, `usePromptRecall.ts`). |
+| `composer/` | plugin | The input field, `@` mentions (`/complete`), the `/` menu (`SlashPicker`, `slashRank.ts`), the `!` shell mode (`shellMode.ts`, its feed block `ShellBlock`), the draft's send part (`send.ts`, which gives a refused draft back), rollback of a refused `! cmd` (`refused.ts`), the prompt history (`history.ts`: the `promptHistory` slice and its middleware, `PromptHistory.tsx`: the Alt+H list), keys and recall (`useComposerKeys.ts`, `usePromptRecall.ts`). |
 | `comments/` | plugin | Selection to popup to card, the panel, `HighlightLayer`, the comments' send part and batch assembly (`send.ts`, `compose.ts`), emoji. |
 | `attachments/`, `voice/` | plugin | Composer images and their card; recording and playing voice, the voice part of a user message, the dictation settings. |
 | `controls/` | plugin | Mode, session switcher, compact/clear, restart and stop, idle compaction, model and effort, the chat tab, the connection note. |
@@ -387,7 +387,7 @@ Principles:
   took, given back on a refusal). `MediaController` (which holds DOM elements) lives in a `WeakMap` and is fetched by
   the hook `useMedia`.
 - **Side effects live in middleware and listeners, not in reducers**: toasts, tracking of PiP and pauses (`media`, last,
-  so it sees every tab change once), rollback of the draft on `send-refused` (composer's `refused`).
+  so it sees every tab change once), rollback of a `! cmd` draft on `shell-refused` (composer's `refused`).
 - **Listener order is registration order.** One listener middleware; the core's listeners first: the root-change
   listener (`store/persist.ts`) sees a new `feed.session.root` and dispatches `enterRoot({ root, first, tabs })` with
   the core tabs' saved state in the action (one tab change for the media middleware), then the tabs' save, then the
@@ -486,8 +486,8 @@ return a result that ends the send (a `! cmd` runs, a held /clear, nothing to se
 combined frame image): the send waits up to `COMPOSITE_MS` with Send off. Then, if the session and every part are
 `unchanged`, the parts `compose` in order, each seeing the images before its own, and the message goes; each part's
 `sent(id)` follows. Any other end, and a later `send-refused`, calls `released` (the core keeps send id → taken parts),
-so a refusal gives back the draft and the comments without either plugin knowing the other. A recording is
-`chat.send` with its `voice`.
+so a refusal gives back the draft, its images, the comments and a recording (the voice plugin's part, taken only for
+`chat.send` with a `voice`) without any plugin knowing another.
 
 **Connection** (`sdk/connections.ts`). `AgentConnection { base; state(); subscribe; hello(); send(m);
 fetch(route, init?); url(route); stop(); onEvent(fn) }` over `net/socket.ts`, whose semantics are

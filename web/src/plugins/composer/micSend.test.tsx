@@ -159,10 +159,10 @@ it('below protocol 16 a recording goes alone and the comments stay pending', asy
   fireEvent.click(mic$()!);
   fireEvent.click(await screen.findByRole('button', { name: /Send the voice message/ }));
   await waitFor(() => expect(sent.some((m) => m.type === 'send')).toBe(true));
-  expect(sent.find((x) => x.type === 'send')).toEqual({ type: 'send', id: expect.any(String), text: '', voice: VOICE, lang: 'en' });
+  expect(sent.find((x) => x.type === 'send')).toEqual({ type: 'send', id: expect.any(String), text: '', voice: VOICE, lang: 'en', force: false });
 });
 
-it('comments that rode along with a recording are not sendable again; a refusal gives them back', async () => {
+it('comments that rode along with a recording are not sendable again; a refusal gives them and the recording back', async () => {
   const { sent, box, feed, store } = setup({ comments: [cm('c1')] });
   fireEvent.click(mic$()!);
   fireEvent.click(await screen.findByRole('button', { name: /Send the voice message/ }));
@@ -173,6 +173,7 @@ it('comments that rode along with a recording are not sendable again; a refusal 
   const id = (sent.find((m) => m.type === 'send') as { id: string }).id;
   feed({ kind: 'send-refused', id, reason: 'busy' } as never);
   await waitFor(() => expect(selectSendable(store.getState())).toHaveLength(1));
+  expect(await screen.findByRole('button', { name: 'Play' })).toBeInTheDocument(); // and the recording, in the preview
 });
 
 const voiceMsg = (sent: ClientMessage[]) => sent.find((m) => m.type === 'send') as Extract<ClientMessage, { type: 'send' }>;
@@ -226,7 +227,7 @@ it('a detached attachment comment (its image is not in the composer) stays pendi
   fireEvent.click(mic$()!);
   fireEvent.click(await screen.findByRole('button', { name: /Send the voice message/ }));
   await waitFor(() => expect(sent.some((m) => m.type === 'send')).toBe(true));
-  expect(voiceMsg(sent)).toEqual({ type: 'send', id: expect.any(String), text: '', voice: VOICE, lang: 'en', detect: true });
+  expect(voiceMsg(sent)).toEqual({ type: 'send', id: expect.any(String), text: '', voice: VOICE, lang: 'en', detect: true, force: false });
   expect(store.getState().comments.items[0]?.status).toBe('pending');
 });
 

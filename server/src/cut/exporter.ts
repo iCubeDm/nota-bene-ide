@@ -1,16 +1,13 @@
 // The export job of the video editor (epic 406): an edit rendered by ffmpeg into the project's `exports/` folder.
-import { spawn, type ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { CUT_EXT, EXPORT_MODES, isCutPath, isPhotoSrc, validateCut, type Cut, type CutIssue, type ExportJob, type ExportMode } from '@nota-bene/shared/cut';
+import { CUT_EXT, EXPORT_MODES, isCutPath, isPhotoSrc, validateCut, type Cut, type ExportJob, type ExportMode } from '@nota-bene/shared/cut';
 import { resolveInRoot } from '../files.ts';
-import { HIDDEN, renameRetry } from '../platform.ts';
+import { renameRetry } from '../platform.ts';
 import { cutEnd, exportArgs, tooLongToReverse, type Sources } from './args.ts';
-import { ffmpegEnv, findFfmpeg, isOldFfmpeg, probe as probeWith, readFfmpegVersion, type Probed } from './ffmpeg.ts';
+import { CutError, Ffmpegs, findFfmpeg, isOldFfmpeg, probe as probeWith, readFfmpegVersion, type Probed } from './ffmpeg.ts';
 
-const TAIL_BYTES = 16384;
-const TAIL_LINES = 12;
 /** the folder of the project the exports go to */
 export const EXPORTS = 'exports';
 /** how many issues an `invalid-edit` refusal names in its detail (all of them are in `issues`) */
@@ -21,37 +18,11 @@ const PROBES = 4;
 const STALE_MS = 3600_000;
 const TEMP = new RegExp(`^\\..+\\.(?:${EXPORT_MODES.join('|')})\\.[0-9a-f]{8}\\.part$`);
 
-// every running ffmpeg of every exporter, killed when this process exits: one handler, there while any runs
-const live = new Set<ChildProcess>();
-const killLive = () => { for (const c of live) c.kill('SIGKILL'); };
-const track = (c: ChildProcess) => {
-  if (live.size === 0) process.on('exit', killLive);
-  live.add(c);
-};
-const untrack = (c: ChildProcess) => {
-  if (live.delete(c) && live.size === 0) process.off('exit', killLive);
-};
-
 /** `f` over `items`, at most `n` at a time. */
 async function pooled<T>(items: readonly T[], n: number, f: (x: T) => Promise<void>): Promise<void> {
   let next = 0;
   const lane = async () => { while (next < items.length) await f(items[next++]!); };
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, lane));
-}
-
-export class CutExportError extends Error {
-  status: number;
-  code: string;
-  detail: string;
-  /** `invalid-edit`: what validateCut found */
-  issues?: CutIssue[];
-  constructor(status: number, code: string, detail = '', issues?: CutIssue[]) {
-    super(`${code}${detail ? `: ${detail}` : ''}`);
-    this.status = status;
-    this.code = code;
-    this.detail = detail;
-    if (issues) this.issues = issues;
-  }
 }
 
 /**
@@ -63,14 +34,14 @@ export async function readCut(file: string): Promise<Cut> {
   try {
     v = JSON.parse(await fs.promises.readFile(file, 'utf8'));
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') throw new CutExportError(404, 'no-edit');
-    throw new CutExportError(422, 'bad-edit', e instanceof Error ? e.message : String(e));
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') throw new CutError(404, 'no-edit');
+    throw new CutError(422, 'bad-edit', e instanceof Error ? e.message : String(e));
   }
   const check = validateCut(v);
   if (!check.ok) {
     const named = check.errors.slice(0, DETAIL_ISSUES).map((x) => (x.path ? `${x.path}: ${x.code}` : x.code));
     const more = check.errors.length - named.length;
-    throw new CutExportError(422, 'invalid-edit', named.join('; ') + (more > 0 ? `; +${more}` : ''), check.errors);
+    throw new CutError(422, 'invalid-edit', named.join('; ') + (more > 0 ? `; +${more}` : ''), check.errors);
   }
   return check.cut;
 }
@@ -83,8 +54,6 @@ export type ExporterOptions = {
   probe?: (ffmpeg: string, file: string) => Promise<Probed>;
   /** the release of an ffmpeg binary (tests stub it); default: `ffmpeg -version`, asked once per binary */
   version?: (ffmpeg: string) => Promise<string | null>;
-  /** after SIGTERM, how long before SIGKILL */
-  graceMs?: number;
   /** removes a temp file (tests stub it); default: fs.rm, retried while Windows still holds the file */
   rm?: (file: string) => Promise<void> | void;
   /** where a failed removal is told; default: the console */
@@ -97,7 +66,8 @@ export type FfmpegState = { ok: true } | { ok: false; reason: 'no-ffmpeg' } | { 
 const stateOf = (version: string | null): FfmpegState =>
   (version && isOldFfmpeg(version) ? { ok: false, reason: 'old-ffmpeg', version } : { ok: true });
 
-type Running = { job: ExportJob; out: string; child: ChildProcess | null; cancelled: boolean; temp: string | null; kill?: NodeJS.Timeout };
+/** `stop` aborted: the job is cancelled */
+type Running = { job: ExportJob; out: string; stop: AbortController; temp: string | null };
 
 /**
  * Exports of edits, at most one running per edit and one per output file. A start checks everything before ffmpeg runs: the edit and every source
@@ -110,6 +80,7 @@ type Running = { job: ExportJob; out: string; child: ChildProcess | null; cancel
 export class CutExporter {
   private readonly o: Required<ExporterOptions>;
   private readonly jobs = new Map<string, Running>();
+  private readonly ffmpegs = new Ffmpegs();
   private disposed = false;
   /** the release of each ffmpeg binary asked, by its stat: a replaced binary is asked again. `known` once it answered. */
   private readonly versions = new Map<string, { stamp: string; asked: Promise<string | null>; known?: string | null }>();
@@ -119,7 +90,7 @@ export class CutExporter {
   constructor(o: ExporterOptions) {
     this.o = {
       root: o.root, ffmpeg: o.ffmpeg ?? (() => findFfmpeg()), probe: o.probe ?? probeWith, version: o.version ?? readFfmpegVersion,
-      graceMs: o.graceMs ?? 3000, rm: o.rm ?? ((f) => fs.promises.rm(f, { force: true, maxRetries: 5, retryDelay: 200 })),
+      rm: o.rm ?? ((f) => fs.promises.rm(f, { force: true, maxRetries: 5, retryDelay: 200 })),
       warn: o.warn ?? ((e) => console.error('[cut-export]', e)),
     };
   }
@@ -167,63 +138,54 @@ export class CutExporter {
   cancel(edit: string): boolean {
     const abs = resolveInRoot(this.o.root(), edit);
     const r = abs && this.jobs.get(abs);
-    if (!r || r.job.phase !== 'running' || r.cancelled) return false;
-    r.cancelled = true;
-    if (r.child) this.kill(r);
+    if (!r || r.job.phase !== 'running' || r.stop.signal.aborted) return false;
+    r.stop.abort();
     return true;
   }
 
   /** Kills every running ffmpeg (SIGKILL); each temp file goes once its ffmpeg has exited. The server calls it on close: it never throws. */
   dispose(): void {
     this.disposed = true;
-    for (const r of this.jobs.values()) {
-      r.cancelled = true;
-      clearTimeout(r.kill);
-      r.kill = undefined;
-      try {
-        r.child?.kill('SIGKILL');
-      } catch (e) {
-        this.o.warn(e);
-      }
-    }
+    for (const r of this.jobs.values()) r.stop.abort();
+    this.ffmpegs.close();
   }
 
-  /** Starts an export of `edit` (project-relative). Resolves once ffmpeg runs; refusals are CutExportError. */
+  /** Starts an export of `edit` (project-relative). Resolves once ffmpeg runs; refusals are CutError. */
   async start(edit: string, mode: ExportMode): Promise<ExportJob> {
-    if (this.disposed) throw new CutExportError(503, 'closing');
+    if (this.disposed) throw new CutError(503, 'closing');
     const ffmpeg = this.o.ffmpeg();
-    if (!ffmpeg) throw new CutExportError(501, 'no-ffmpeg', '');
+    if (!ffmpeg) throw new CutError(501, 'no-ffmpeg', '');
     const state = stateOf(await this.versionOf(ffmpeg).asked);
-    if (!state.ok) throw new CutExportError(501, state.reason, state.reason === 'old-ffmpeg' ? state.version : '');
-    if (this.disposed) throw new CutExportError(503, 'closing');
+    if (!state.ok) throw new CutError(501, state.reason, state.reason === 'old-ffmpeg' ? state.version : '');
+    if (this.disposed) throw new CutError(503, 'closing');
     const root = this.o.root();
     const abs = resolveInRoot(root, edit);
-    if (!abs) throw new CutExportError(403, 'outside-project', edit);
-    if (!isCutPath(abs)) throw new CutExportError(400, 'not-an-edit', edit);
-    if (this.jobs.get(abs)?.job.phase === 'running') throw new CutExportError(409, 'running');
+    if (!abs) throw new CutError(403, 'outside-project', edit);
+    if (!isCutPath(abs)) throw new CutError(400, 'not-an-edit', edit);
+    if (this.jobs.get(abs)?.job.phase === 'running') throw new CutError(409, 'running');
     const name = path.basename(abs).slice(0, -CUT_EXT.length);
     const output = `${EXPORTS}/${name}.${mode}`;
     // two edits of one name in different folders write the same file: one at a time
     const outKey = path.resolve(root, output);
     for (const other of this.jobs.values()) {
-      if (other.job.phase === 'running' && other.out === outKey) throw new CutExportError(409, 'output-busy', output);
+      if (other.job.phase === 'running' && other.out === outKey) throw new CutError(409, 'output-busy', output);
     }
-    const r: Running = { job: { edit, mode, phase: 'running', progress: 0, output }, out: outKey, child: null, cancelled: false, temp: null };
+    const r: Running = { job: { edit, mode, phase: 'running', progress: 0, output }, out: outKey, stop: new AbortController(), temp: null };
     this.jobs.set(abs, r); // taken before the first await: a second start of the edit is refused meanwhile
     try {
       const cut = await readCut(abs);
       const end = cutEnd(cut);
-      if (!(end > 0)) throw new CutExportError(422, 'empty');
+      if (!(end > 0)) throw new CutError(422, 'empty');
       const sources = await this.sources(ffmpeg, root, cut);
       const long = tooLongToReverse(cut, sources, mode);
-      if (long) throw new CutExportError(422, 'too-long', long);
+      if (long) throw new CutError(422, 'too-long', long);
       const out = resolveInRoot(root, output);
-      if (!out) throw new CutExportError(403, 'outside-project', output);
+      if (!out) throw new CutError(403, 'outside-project', output);
       await fs.promises.mkdir(path.dirname(out), { recursive: true });
       // the folder may have been made just now; checked again before anything is written into it
-      if (!resolveInRoot(root, output)) throw new CutExportError(403, 'outside-project', output);
+      if (!resolveInRoot(root, output)) throw new CutError(403, 'outside-project', output);
       this.sweep(path.dirname(out));
-      if (r.cancelled) {
+      if (r.stop.signal.aborted) {
         r.job.phase = 'cancelled';
         return { ...r.job };
       }
@@ -242,14 +204,14 @@ export class CutExporter {
     const srcs = [...new Set(cut.clips.map((c) => c.src))];
     for (const src of srcs) {
       const file = typeof src === 'string' ? resolveInRoot(root, src) : null;
-      if (!file) throw new CutExportError(403, 'outside-project', String(src));
+      if (!file) throw new CutError(403, 'outside-project', String(src));
       const st = await fs.promises.stat(file).catch(() => null);
-      if (!st?.isFile()) throw new CutExportError(422, 'missing-source', src);
+      if (!st?.isFile()) throw new CutError(422, 'missing-source', src);
       out.set(src, { file, video: isPhotoSrc(src), audio: false });
     }
     await pooled(srcs.filter((s) => !isPhotoSrc(s)), PROBES, async (src) => {
       const p = await this.o.probe(ffmpeg, out.get(src)!.file);
-      if (!p.video && !p.audio) throw new CutExportError(422, 'unreadable-source', src);
+      if (!p.video && !p.audio) throw new CutError(422, 'unreadable-source', src);
       Object.assign(out.get(src)!, p);
     });
     return out;
@@ -275,63 +237,35 @@ export class CutExporter {
     })().catch((e: unknown) => this.o.warn(e));
   }
 
-  private kill(r: Running): void {
-    r.child?.kill('SIGTERM');
-    clearTimeout(r.kill);
-    r.kill = setTimeout(() => r.child?.kill('SIGKILL'), this.o.graceMs);
-  }
-
   private run(r: Running, ffmpeg: string, args: string[], out: string, end: number): void {
-    const fail = (error: string) => {
-      r.job.phase = 'failed';
-      r.job.error = error;
-    };
-    let child: ChildProcess;
-    try {
-      child = spawn(ffmpeg, args, { cwd: path.dirname(out), env: ffmpegEnv(), stdio: ['ignore', 'pipe', 'pipe'], shell: false, ...HIDDEN });
-    } catch (e) {
-      void this.remove(r.temp!);
-      r.temp = null;
-      return fail(e instanceof Error ? e.message : String(e));
-    }
-    r.child = child;
-    track(child);
-    let tail = '';
-    child.stderr!.on('data', (d: Buffer) => { tail = (tail + d.toString('utf8')).slice(-TAIL_BYTES); });
+    const temp = r.temp!;
     // -progress: `key=value` lines; out_time_us is how far the output got
     let partial = '';
-    child.stdout!.on('data', (d: Buffer) => {
+    const stdout = (d: Buffer) => {
       const lines = (partial + d.toString('utf8')).split('\n');
       partial = lines.pop() ?? '';
       for (const l of lines) {
         const m = /^out_time_us=(\d+)/.exec(l.trim());
         if (m) r.job.progress = Math.min(1, Math.round((Number(m[1]) / 1e6 / end) * 1000) / 1000);
       }
-    });
-    const lastLines = () => tail.split('\n').map((l) => l.trimEnd()).filter(Boolean).slice(-TAIL_LINES).join('\n');
-    const done = (code: number | null, signal: NodeJS.Signals | null, error?: Error) => {
-      if (r.child !== child) return;
-      r.child = null;
-      clearTimeout(r.kill);
-      r.kill = undefined;
-      untrack(child);
-      const temp = r.temp!;
-      r.temp = null;
-      let why: string | undefined; // the failure; none when cancelled
-      if (code === 0 && !r.cancelled && !error) {
-        try {
-          renameRetry(temp, out);
-          r.job.phase = 'done';
-          r.job.progress = 1;
-          return;
-        } catch (e) {
-          why = e instanceof Error ? e.message : String(e);
-        }
-      } else if (!r.cancelled) why = error?.message ?? (lastLines() || `ffmpeg exited with ${signal ?? code}`);
-      // the job ends once its temp file is gone, so an ended export never leaves one behind (issue 550)
-      void this.remove(temp).then(() => (why === undefined ? (r.job.phase = 'cancelled') : fail(why)));
     };
-    child.on('error', (e) => done(null, null, e));
-    child.on('close', (code, signal) => done(code, signal));
+    void this.ffmpegs.run(ffmpeg, args, { cwd: path.dirname(out), stdout, signal: r.stop.signal }).then(() => {
+      r.temp = null;
+      renameRetry(temp, out);
+      r.job.phase = 'done';
+      r.job.progress = 1;
+    }).catch((e: unknown) => {
+      r.temp = null;
+      // the failure; none when cancelled
+      const why = r.stop.signal.aborted ? undefined : e instanceof CutError ? e.detail : e instanceof Error ? e.message : String(e);
+      // the job ends once its temp file is gone, so an ended export never leaves one behind (issue 550)
+      return this.remove(temp).then(() => {
+        if (why === undefined) r.job.phase = 'cancelled';
+        else {
+          r.job.phase = 'failed';
+          r.job.error = why;
+        }
+      });
+    });
   }
 }
