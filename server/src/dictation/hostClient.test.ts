@@ -1204,6 +1204,15 @@ describe('a host is started only for an install that is ready', { timeout: 30_00
     expect(c.recentFailures()).toBe(1); // the death itself is one; the refusal adds none
     await until(() => !alive(pid), 15_000);
   });
+
+  it('the same when the retry reaches the dying host before its socket closes (it drops the connection at hello)', async () => {
+    const f = await FakeHost.start();
+    f.on = (_s, sock) => { unready(); f.dropHello = true; sock.destroy(); };
+    const c = make();
+    await expect(c.transcribe(pcm(1), 'en', false)).rejects.toBeInstanceOf(WhisperOff);
+    expect(hosts).toHaveLength(0);
+    expect(c.recentFailures()).toBe(1);
+  });
 });
 
 describe('a machine where the host cannot be started', { timeout: 60_000 }, () => {

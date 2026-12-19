@@ -549,7 +549,10 @@ export class HostClient {
     return await this.dialHost(socketPath) ?? await this.start(socketPath, epoch);
   }
 
-  /** A connection to the host on the socket, or undefined when nobody answers there. */
+  /**
+   * A connection to the host on the socket, or undefined when nobody answers there. A host that drops the connection while it is
+   * greeted is going (stopping, or dying with its socket not yet closed): nobody either, not a failure of its own.
+   */
   private async dialHost(socketPath: string): Promise<HostConn | undefined> {
     try {
       return await HostConn.open(socketPath, {
@@ -560,7 +563,7 @@ export class HostClient {
         },
       });
     } catch (e) {
-      if (absent(e)) return undefined;
+      if (absent(e) || e instanceof HostDropped) return undefined;
       throw e;
     }
   }

@@ -179,7 +179,7 @@ describe('the token file', () => {
     });
   });
 
-  for (const code of ['EPERM', 'ENOTSUP']) {
+  for (const code of ['EPERM', 'ENOTSUP', 'EXDEV']) {
     it(`no hard links (FAT, a share: link() → ${code}): the token is created with O_EXCL instead, once, never through a link`, () => {
       const spy = vi.spyOn(fs, 'linkSync').mockImplementation(() => { throw Object.assign(new Error(code), { code }); });
       const t = accessToken();

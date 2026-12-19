@@ -5,7 +5,7 @@ import type { RequestListener, ServerResponse } from 'node:http';
 import { isMediaAnchor, MARK_MAX_BYTES } from '@nota-bene/shared';
 import type { Comment } from '@nota-bene/shared';
 import { readCapped, refuseTooLarge } from './attachments.ts';
-import { writeAtomic } from './atomicFile.ts';
+import { createOnce, writeAtomic } from './atomicFile.ts';
 import { reportError } from './errors.ts';
 import type { EventHub } from './hub.ts';
 import { only, text } from './http.ts';
@@ -63,51 +63,6 @@ function realDir(p: string): boolean {
   return true;
 }
 
-/** link() codes of a file system without hard links (exFAT, SMB, some FUSE mounts). */
-const NO_LINKS = new Set(['ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'ENOSYS', 'EXDEV']);
-
-/**
- * `.nota-bene/.gitignore` = "*\n", only when missing; the user's own root .gitignore is never touched. Atomic: the
- * content goes to a tmp file first and is hard-linked into place, so a failed write never leaves an empty .gitignore
- * (which would make the marks trackable), and link's EEXIST keeps it once-only, never through a symlink.
- * Without hard links: written in place with O_EXCL (still once-only, still refuses a symlink); a failed write removes
- * the file it created. That path is NOT crash-atomic: a process killed between open and write leaves an empty
- * .gitignore, which is never rewritten (once-only), so the marks become trackable by git. Accepted: the window is two
- * syscalls on file systems (exFAT, SMB) that rarely hold a git work tree, the cost is untracked files showing in
- * `git status` (nothing is lost or leaked), and the alternative (refusing every mark write there) is worse.
- */
-function writeGitignore(nb: string): void {
-  const file = path.join(nb, '.gitignore');
-  const tmp = path.join(nb, `.gitignore.tmp${process.pid}-${Math.random().toString(36).slice(2)}`);
-  try {
-    fs.writeFileSync(tmp, '*\n', { flag: 'wx' });
-    try {
-      fs.linkSync(tmp, file);
-    } catch (e) {
-      if (!NO_LINKS.has((e as NodeJS.ErrnoException).code ?? '')) throw e;
-      writeExclusive(file);
-    }
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-  } finally {
-    fs.rmSync(tmp, { force: true });
-  }
-}
-
-function writeExclusive(file: string): void {
-  // Windows: CREATE_NEW follows a dangling symlink and creates its target; an lstat first keeps the symlink refused there
-  if (process.platform === 'win32' && fs.lstatSync(file, { throwIfNoEntry: false })) throw Object.assign(new Error(`EEXIST: file already exists, open '${file}'`), { code: 'EEXIST' });
-  const fd = fs.openSync(file, 'wx'); // EEXIST (also for a symlink, even a dangling one) → the caller's once-only
-  try {
-    fs.writeSync(fd, '*\n');
-  } catch (e) {
-    fs.closeSync(fd);
-    fs.rmSync(file, { force: true });
-    throw e;
-  }
-  fs.closeSync(fd);
-}
-
 /** Throws when the (existing, real) `.nota-bene` folder is the server's state folder. Native realpaths on both sides:
  *  the JS one keeps the spelling it was given, so `c:\users\x\.nota-bene` would not equal `C:\Users\x\.nota-bene`. */
 function notStateDir(nb: string, own: (() => string) | undefined): void {
@@ -132,7 +87,10 @@ export function projectDir(root: string, sub: string, stateDir?: () => string): 
   const nb = path.join(root, '.nota-bene');
   ensureDir(nb);
   notStateDir(nb, stateDir);
-  writeGitignore(nb);
+  // once, whole, never through a symlink; the user's own root .gitignore is never touched. Without hard links a crash
+  // between the open and the write leaves it empty for good, so the marks show in `git status`: accepted over refusing
+  // every mark write on such file systems (exFAT, SMB), which rarely hold a work tree
+  createOnce(path.join(nb, '.gitignore'), '*\n');
   const dir = path.join(nb, sub);
   ensureDir(dir);
   return dir;

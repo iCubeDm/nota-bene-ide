@@ -5,6 +5,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createOnce, settled } from '../atomicFile.ts';
 import { readPrivateFile } from '../auth.ts';
 import { pathKey, realpathNative } from '../platform.ts';
 import { SecretError, stateBaseDir } from '../state.ts';
@@ -61,7 +62,7 @@ const HEX32 = /^[0-9a-f]{64}$/;
 
 /**
  * What proves a window to the host and the host to the window on a Windows pipe: 32 random bytes as hex in
- * `<whisper-host>/host-secret`, made once (a write, then a link: two first callers agree on one), read with the token's checks.
+ * `<whisper-host>/host-secret`, made once (createOnce: two first callers agree on one), read with the token's checks.
  */
 export function hostSecret(): string {
   const dir = hostDir();
@@ -70,17 +71,7 @@ export function hostSecret(): string {
   const have = readPrivateFile(file, HEX32, 'a secret (64 hex characters)', 'delete it to make a new one (a running Whisper host is then replaced)');
   if (have) return have;
   const t = randomBytes(32).toString('hex');
-  const tmp = `${file}.new${process.pid}-${randomBytes(4).toString('hex')}`;
-  fs.writeFileSync(tmp, t, { mode: 0o600, flag: 'wx' });
-  try {
-    fs.linkSync(tmp, file);
-    return t;
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-    return hostSecret();
-  } finally {
-    fs.rmSync(tmp, { force: true });
-  }
+  return createOnce(file, t, 0o600) ? t : settled(file, hostSecret);
 }
 
 /**
