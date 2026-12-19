@@ -7,7 +7,7 @@ import { getToasts } from '@/core/shell/toast.ts';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { page } from '@/core/net/local.ts';
 import type { ProfileTag, ProjectsList } from './api.ts';
-import { nav, setStarter } from './api.ts';
+import { nav } from './api.ts';
 import { ProjectRail } from './ProjectRail.tsx';
 import { ProjectSwitcher } from './ProjectSwitcher.tsx';
 import { railPref } from './railPref.ts';
@@ -65,8 +65,10 @@ const rail = () => screen.getByRole('navigation', { name: t('projRail') });
 const tiles = () => within(rail()).getAllByRole('button').filter((b) => b.hasAttribute('data-root'));
 const tile = (root: string) => tiles().find((b) => b.dataset.root === root)!;
 const setup = async () => {
-  render(<Provider store={store()}><TooltipProvider><ProjectRail /></TooltipProvider></Provider>);
+  const s = store();
+  render(<Provider store={s}><TooltipProvider><ProjectRail /></TooltipProvider></Provider>);
   await waitFor(() => expect(tiles().length).toBe(5));
+  return s;
 };
 
 it('one tile per folder, in a stable order by name (case-insensitive, then path), not by urgency', async () => {
@@ -128,12 +130,9 @@ it('a project with no live window is dimmed, says why, and does not move', async
 });
 
 it('+ opens the starter on Open folder', async () => {
-  const f = vi.fn();
-  setStarter(f);
-  await setup();
+  const s = await setup();
   fireEvent.click(within(rail()).getByRole('button', { name: t('projOpenFolder') }));
-  expect(f).toHaveBeenCalledWith('open');
-  setStarter(null);
+  expect(s.getState().projects.starter).toBe('open');
 });
 
 it('the setting hides it, for every window (saved on the server)', async () => {

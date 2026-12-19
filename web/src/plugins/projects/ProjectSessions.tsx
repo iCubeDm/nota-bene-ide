@@ -4,8 +4,8 @@
 // entry per installed agent, in its window when it has one there, else a window of that agent is opened on the folder.
 // This window's sessions are renamed and archived from their row (the time gives way on hover); delete stays in the
 // Sessions menu (▾ on the chat tab). Another window's are only opened: its server takes no write from this one.
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
-import { useT, repository, routes, toast, useAppDispatch, switchSession, remotePage, REFUSED, archiveSession, renameSession, ago, send, type SessionRow } from '@/sdk';
+import { useEffect, useState } from 'react';
+import { useT, repository, useResource, sessionsResource, routes, toast, useAppDispatch, switchSession, remotePage, REFUSED, archiveSession, renameSession, ago, send } from '@/sdk';
 import { ConfirmDialog, ArchiveIcon } from '@/sdk/ui';
 import { enterProject, installedResource, openFolder, PROVIDER_LABEL, reasonText, rowRef, type Provider, type RunningRow } from './api.ts';
 import { agentName, useAgentClose } from './AgentClose.tsx';
@@ -18,13 +18,10 @@ const LIVE = new Set(['working', 'waiting', 'idle']);
 const ACTION = 'rounded px-1 text-xs text-muted-foreground hover:text-foreground';
 const rowCls = 'flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left text-xs hover:bg-muted disabled:cursor-default';
 
-export function ProjectSessions({ root, windows, local, setLocal, onDone }: {
-  root: string; windows: RunningRow[]; local: SessionRow[]; setLocal: Dispatch<SetStateAction<SessionRow[]>>; onDone: () => void;
-}) {
+export function ProjectSessions({ root, windows, onDone }: { root: string; windows: RunningRow[]; onDone: () => void }) {
   const t = useT();
   const dispatch = useAppDispatch();
   const [others, setOthers] = useState<Item[]>([]);
-  const [agents, setAgents] = useState<Provider[]>([]);
   const [all, setAll] = useState(false);
   const [ask, setAsk] = useState<{ id: string | null; title: string } | null>(null);
   const closer = useAgentClose();
@@ -32,6 +29,8 @@ export function ProjectSessions({ root, windows, local, setLocal, onDone }: {
   const folder = root.split(/[\\/]/).filter(Boolean).pop() ?? root;
   const live = windows.filter((w) => LIVE.has(w.state));
   const mine = live.find((w) => w.current);
+  const local = useResource(sessionsResource, undefined, { on: !!mine }).data?.sessions ?? [];
+  const agents = useResource(installedResource, remotePage() ? null : undefined).data?.agents ?? [];
 
   useEffect(() => {
     // another computer's page (issue 297): its proxy answers neither, the agents of the windows here are the choice
@@ -47,7 +46,6 @@ export function ProjectSessions({ root, windows, local, setLocal, onDone }: {
         return [];
       }
     })).then((lists) => { if (!gone) setOthers(lists.flat()); });
-    void repository.load(installedResource, undefined).then((j) => { if (!gone && j) setAgents(j.agents); });
     return () => { gone = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per expansion: the menu's poll must not refetch every window's list
   }, [root]);
@@ -72,13 +70,13 @@ export function ProjectSessions({ root, windows, local, setLocal, onDone }: {
     const title = edit.text.trim();
     const failed = await renameSession(edit.id, title);
     if (failed !== null) return toast(t('renameFail') + failed, root);
-    setLocal((l) => l.map((x) => (x.id === edit.id ? { ...x, title } : x)));
+    await repository.load(sessionsResource, undefined);
     setEdit(null);
   };
   const archive = async (id: string) => {
     const failed = await archiveSession(id, true);
     if (failed !== null) return toast(t('archiveFail') + failed, root);
-    setLocal((l) => l.map((x) => (x.id === id ? { ...x, archived: true as const } : x)));
+    await repository.load(sessionsResource, undefined);
   };
   const [pick, setPick] = useState<Provider | null>(null);
   const picked = pick ? live.find((x) => x.provider === pick) : undefined;

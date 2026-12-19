@@ -7,6 +7,7 @@ import { agentOutput } from './agent/bin.ts';
 import { claudeBinary } from './agent/claude/login.ts';
 import { reportError } from './errors.ts';
 import type { EventHub } from './hub.ts';
+import { json, NO_STORE, only, text } from './http.ts';
 import { copyMain as copyMainFolders, type MainFolders } from './profileCopy.ts';
 import { forgetProject, moveBlockers, moveSessions, sessionsOf } from './profileMove.ts';
 import { MAIN, PALETTE, profileDirs, type ProfileId, type ProfileStore } from './profiles.ts';
@@ -14,13 +15,6 @@ import { projectIconRoutes, type ProjectIconStore } from './projectIcon.ts';
 import { stateBaseDir } from './state.ts';
 import { moveToTrash, readJson } from './system.ts';
 import { forgetUsage } from './usage/routes.ts';
-
-function send(res: ServerResponse, status: number, type: string, body: string): void {
-  res.writeHead(status, { 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-store' });
-  res.end(body);
-}
-const json = (res: ServerResponse, status: number, body: unknown) => send(res, status, 'application/json', JSON.stringify(body));
-const text = (res: ServerResponse, status: number, body: string) => send(res, status, 'text/plain', body);
 
 /** A folder's agents of this server (server.ts): whether one is at work, and stopping them; `stop` answers what brings them
  *  back on their sessions under the folder's profile of then (`again`), or lets them go. */
@@ -58,9 +52,7 @@ export function profileIconRoute(o: { store: ProjectIconStore; profiles: Profile
   })['/profile-icon']!;
   return {
     '/profile-icon': (req, res) => {
-      if (req.method === 'GET' || req.method === 'HEAD') return route(req, res);
-      res.writeHead(405, { 'content-type': 'text/plain; charset=utf-8', allow: 'GET, HEAD' });
-      res.end('method not allowed');
+      if (only('GET', req, res)) route(req, res);
     },
   };
 }
@@ -98,25 +90,19 @@ export function profileRoutes(o: {
   return (hub) => {
     const fail = (res: ServerResponse, where: string, e: unknown) => {
       reportError(hub, where, e);
-      if (!res.headersSent) text(res, 500, 'internal error');
+      if (!res.headersSent) text(res, 500, 'internal error', NO_STORE);
     };
     const post = (route: string, fn: (b: Record<string, unknown>, res: ServerResponse) => unknown | Promise<unknown>): RequestListener => (req, res) => {
-      if (req.method !== 'POST') {
-        res.writeHead(405, { 'content-type': 'text/plain; charset=utf-8', allow: 'POST' });
-        return void res.end('method not allowed');
-      }
+      if (!only('POST', req, res)) return;
       void readJson(req).then((b) => {
         const run = queue.then(() => fn(b as Record<string, unknown>, res));
         queue = run.catch(() => {});
         return run;
-      }).catch((e: unknown) => (e instanceof SyntaxError || (e instanceof Error && e.message === 'body too large') ? text(res, 400, 'bad request') : fail(res, route, e)));
+      }).catch((e: unknown) => (e instanceof SyntaxError || (e instanceof Error && e.message === 'body too large') ? text(res, 400, 'bad request', NO_STORE) : fail(res, route, e)));
     };
     return {
       '/system/profiles': (req, res) => {
-        if (req.method !== 'GET' && req.method !== 'HEAD') {
-          res.writeHead(405, { 'content-type': 'text/plain; charset=utf-8', allow: 'GET, HEAD' });
-          return void res.end('method not allowed');
-        }
+        if (!only('GET', req, res)) return;
         try {
           json(res, 200, { profiles: o.profiles.list().map((p) => ({ ...p, folder: profileDirs(p.id, o.base)?.claude ?? null })) });
         } catch (e) {
@@ -127,9 +113,9 @@ export function profileRoutes(o: {
       // `id` edits that profile (any `copyMain` is ignored); without it a new one is made, and `copyMain` fills it from main
       '/system/profiles/save': post('/system/profiles/save', (b, res) => {
         const name = typeof b.name === 'string' ? b.name.trim() : '';
-        if (!name || name.length > NAME_MAX || typeof b.colour !== 'string' || !PALETTE.includes(b.colour) || (b.id !== undefined && typeof b.id !== 'string')) return text(res, 400, 'bad request');
-        if (b.id !== undefined && !o.profiles.get(b.id)) return text(res, 404, 'no such profile');
-        if (o.profiles.list().some((p) => p.id !== b.id && p.name.toLowerCase() === name.toLowerCase())) return text(res, 400, 'name taken');
+        if (!name || name.length > NAME_MAX || typeof b.colour !== 'string' || !PALETTE.includes(b.colour) || (b.id !== undefined && typeof b.id !== 'string')) return text(res, 400, 'bad request', NO_STORE);
+        if (b.id !== undefined && !o.profiles.get(b.id)) return text(res, 404, 'no such profile', NO_STORE);
+        if (o.profiles.list().some((p) => p.id !== b.id && p.name.toLowerCase() === name.toLowerCase())) return text(res, 400, 'name taken', NO_STORE);
         if (b.id !== undefined) return json(res, 200, o.profiles.update(b.id, { name, colour: b.colour }));
         const created = o.profiles.create({ name, colour: b.colour });
         if (b.copyMain !== true) return json(res, 200, created);
@@ -142,7 +128,7 @@ export function profileRoutes(o: {
           o.profiles.remove(created.id);
           const base = o.base ?? stateBaseDir();
           if (fs.existsSync(path.join(base, 'profiles', created.id))) moveToTrash(base, 'profiles', [created.id], Date.now());
-          return text(res, 500, 'copy failed');
+          return text(res, 500, 'copy failed', NO_STORE);
         }
         // what main has that the copy left out (a sign-in file, a link outside it), for the page to show
         json(res, 200, { ...created, skipped });
@@ -151,12 +137,12 @@ export function profileRoutes(o: {
       // a project to another profile with its conversations: its agents stop, the sessions move, the folder is assigned, and
       // they come back on their sessions under the new profile (an agent keeps the env it started with, issue 776)
       '/system/profiles/move': post('/system/profiles/move', async (b, res) => {
-        if (typeof b.root !== 'string' || !path.isAbsolute(b.root) || typeof b.id !== 'string') return text(res, 400, 'bad request');
+        if (typeof b.root !== 'string' || !path.isAbsolute(b.root) || typeof b.id !== 'string') return text(res, 400, 'bad request', NO_STORE);
         const root = b.root, to = b.id;
-        if (!o.profiles.get(to)) return text(res, 404, 'no such profile');
+        if (!o.profiles.get(to)) return text(res, 404, 'no such profile', NO_STORE);
         const from = o.profiles.profileOf(root);
         if (from === to) return json(res, 200, { moved: NONE, codexKept: 0 });
-        if (agents.working(root)) return text(res, 409, 'busy');
+        if (agents.working(root)) return text(res, 409, 'busy', NO_STORE);
         const blocked = from === 'missing' ? [] : moveBlockers(root, from, to, where);
         if (blocked.length) return json(res, 409, { kept: blocked });
         const back = await agents.stop(root);
@@ -178,12 +164,12 @@ export function profileRoutes(o: {
       // anything stops or moves while a session of its projects cannot move: a Codex one (none moves), a name main already
       // has, another volume. Then its sign-ins are signed out (a failure is reported, the delete goes on)
       '/system/profiles/delete': post('/system/profiles/delete', async (b, res) => {
-        if (typeof b.id !== 'string' || (b.projects !== 'main' && b.projects !== 'remove')) return text(res, 400, 'bad request');
-        if (b.id === MAIN) return text(res, 400, 'the main profile cannot be deleted');
+        if (typeof b.id !== 'string' || (b.projects !== 'main' && b.projects !== 'remove')) return text(res, 400, 'bad request', NO_STORE);
+        if (b.id === MAIN) return text(res, 400, 'the main profile cannot be deleted', NO_STORE);
         const id = b.id, toMain = b.projects === 'main';
-        if (!o.profiles.get(id)) return text(res, 404, 'no such profile');
+        if (!o.profiles.get(id)) return text(res, 404, 'no such profile', NO_STORE);
         const folders = o.profiles.foldersOf(id);
-        if (folders.some((f) => agents.working(f))) return text(res, 409, 'busy');
+        if (folders.some((f) => agents.working(f))) return text(res, 409, 'busy', NO_STORE);
         const codexKept = toMain ? folders.reduce((n, f) => n + sessionsOf(f, id, where).codex.length, 0) : 0;
         if (codexKept) return json(res, 409, { codexKept });
         const blocked = toMain ? folders.flatMap((f) => moveBlockers(f, id, MAIN, where)) : [];

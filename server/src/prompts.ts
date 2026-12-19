@@ -6,6 +6,7 @@ import { readCapped, refuseTooLarge } from './attachments.ts';
 import { SAFE_SESSION_ID } from './comments.ts';
 import { reportError } from './errors.ts';
 import type { EventHub } from './hub.ts';
+import { text } from './http.ts';
 
 /** what GET answers: the newest of a long history */
 const LIST_CAP = 1000;
@@ -142,11 +143,6 @@ export class PromptStore {
   }
 }
 
-function plain(res: ServerResponse, status: number, body: string, headers: Record<string, string> = {}): void {
-  res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', ...headers });
-  res.end(body);
-}
-
 /**
  * `/prompts`, key tier like every route (HTTP only, no protocol bump).
  * `current` is the id the session event shows, `own` the conversation's own id: null while a fork or an id-less /clear has
@@ -159,7 +155,7 @@ function plain(res: ServerResponse, status: number, body: string, headers: Recor
 export function promptRoutes(o: { store: PromptStore; current: () => string | null; own: () => string | null; hub: EventHub }): Record<string, RequestListener> {
   const fail = (res: ServerResponse, e: unknown) => {
     reportError(o.hub, 'prompts', e);
-    if (!res.headersSent) plain(res, 500, 'internal error');
+    if (!res.headersSent) text(res, 500, 'internal error');
     else res.destroy();
   };
   return {
@@ -167,8 +163,8 @@ export function promptRoutes(o: { store: PromptStore; current: () => string | nu
       if (req.method === 'GET') {
         const session = new URL(req.url ?? '/', 'http://x').searchParams.get('session');
         const cur = o.current();
-        if (session !== null && !SAFE_SESSION_ID.test(session)) return plain(res, 400, 'bad request');
-        if (session !== null && session !== cur) return plain(res, 409, 'not the current session');
+        if (session !== null && !SAFE_SESSION_ID.test(session)) return text(res, 400, 'bad request');
+        if (session !== null && session !== cur) return text(res, 409, 'not the current session');
         try {
           res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
           const mine = o.store.list(cur);
@@ -180,7 +176,7 @@ export function promptRoutes(o: { store: PromptStore; current: () => string | nu
         }
         return;
       }
-      if (req.method !== 'POST') return plain(res, 405, 'method not allowed', { allow: 'GET, POST' });
+      if (req.method !== 'POST') return text(res, 405, 'method not allowed', { allow: 'GET, POST' });
       void (async () => {
         try {
           const raw = await readCapped(req, BODY_CAP);
@@ -188,20 +184,20 @@ export function promptRoutes(o: { store: PromptStore; current: () => string | nu
           let b: Record<string, unknown>;
           try {
             const v: unknown = JSON.parse(raw.toString('utf8'));
-            if (!v || typeof v !== 'object' || Array.isArray(v)) return plain(res, 400, 'bad request');
+            if (!v || typeof v !== 'object' || Array.isArray(v)) return text(res, 400, 'bad request');
             b = v as Record<string, unknown>;
           } catch {
-            return plain(res, 400, 'bad request');
+            return text(res, 400, 'bad request');
           }
-          const { session, id, text, src } = b;
+          const { session, id, text: prompt, src } = b;
           const ok = (session === null || (typeof session === 'string' && SAFE_SESSION_ID.test(session)))
             && typeof id === 'string' && id.length > 0 && id.length <= 100
-            && typeof text === 'string' && text.length > 0 && text.length <= PROMPT_MAX
+            && typeof prompt === 'string' && prompt.length > 0 && prompt.length <= PROMPT_MAX
             && PROMPT_SRCS.includes(src as PromptSrc);
-          if (!ok) return plain(res, 400, 'bad request');
+          if (!ok) return text(res, 400, 'bad request');
           const own = o.own();
           const target = session === null ? own : session === o.current() && own === null ? null : (session as string);
-          o.store.append(target, { id, ts: Date.now(), text, src: src as PromptSrc });
+          o.store.append(target, { id, ts: Date.now(), text: prompt, src: src as PromptSrc });
           res.writeHead(204);
           res.end();
         } catch (e) {

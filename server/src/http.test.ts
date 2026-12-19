@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventHub } from './hub.ts';
-import { httpHandler } from './http.ts';
+import { httpHandler, json, only, text } from './http.ts';
 
 let dist: string;
 let server: http.Server;
@@ -112,5 +112,41 @@ describe('httpHandler', () => {
   it('non-GET without an allowed Origin is 403, before any route', async () => {
     expect((await raw('POST', '/info')).status).toBe(403);
     expect((await raw('POST', '/boom', { origin: 'http://evil.example' })).status).toBe(403);
+  });
+});
+
+describe('answers', () => {
+  const capture = (method = 'GET') => {
+    const out: { status?: number; headers?: Record<string, string>; body?: string } = {};
+    const res = {
+      writeHead: (status: number, headers: Record<string, string>) => Object.assign(out, { status, headers }),
+      end: (body?: string) => Object.assign(out, { body }),
+    } as unknown as http.ServerResponse;
+    return { req: { method } as http.IncomingMessage, res, out };
+  };
+
+  it('text is utf-8 plain text, with the headers given', () => {
+    const { res, out } = capture();
+    text(res, 409, 'busy', { allow: 'POST', 'cache-control': 'no-store' });
+    expect(out).toEqual({ status: 409, headers: { 'content-type': 'text/plain; charset=utf-8', allow: 'POST', 'cache-control': 'no-store' }, body: 'busy' });
+  });
+
+  it('json is utf-8 JSON that no cache keeps', () => {
+    const { res, out } = capture();
+    json(res, 201, { a: 1 });
+    expect(out).toEqual({ status: 201, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, body: '{"a":1}' });
+  });
+
+  it('only lets its method through (GET with HEAD) and answers any other with 405 and Allow', () => {
+    for (const [method, want] of [['GET', 'GET'], ['HEAD', 'GET'], ['POST', 'POST'], ['DELETE', 'DELETE']] as const) {
+      const { req, res, out } = capture(method);
+      expect(only(want, req, res)).toBe(true);
+      expect(out).toEqual({});
+    }
+    for (const [method, want, allow] of [['POST', 'GET', 'GET, HEAD'], ['GET', 'POST', 'POST'], ['HEAD', 'POST', 'POST']] as const) {
+      const { req, res, out } = capture(method);
+      expect(only(want, req, res)).toBe(false);
+      expect(out).toEqual({ status: 405, headers: { 'content-type': 'text/plain; charset=utf-8', allow }, body: 'method not allowed' });
+    }
   });
 });

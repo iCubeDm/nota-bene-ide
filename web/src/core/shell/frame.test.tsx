@@ -178,8 +178,8 @@ it('the left panels keep their order with Changes open', async () => {
 });
 
 it('the overlays keep their order with the starter open', async () => {
-  await frame();
-  act(() => openStarter('open'));
+  const { store } = await frame();
+  act(() => void store.dispatch(openStarter('open')));
   await act(async () => {});
   expect(outline(document.body).slice(-12)).toMatchInlineSnapshot(`
     [
