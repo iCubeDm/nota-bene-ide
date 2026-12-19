@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { CLAUDE_CAPABILITIES, type ClientMessage } from '@nota-bene/shared';
+import { PROTOCOL, CLAUDE_CAPABILITIES, type ClientMessage } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { setLang } from '@/core/i18n/index.ts';
 import { makeStore } from '@/core/testing';
@@ -34,7 +34,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 function setup(dictation?: 'whisper') {
   const sent: ClientMessage[] = [];
   const store = makeStore({ url: 'ws://x', connect: ((_u: unknown, _e: unknown, onState: (s: 'open') => void) => (onState('open'), { send: (m: ClientMessage) => (sent.push(m), true), close() {} })) as never });
-  store.dispatch({ type: 'server/event', payload: { kind: 'hello', protocol: 14, capabilities: { ...CLAUDE_CAPABILITIES, ...(dictation ? { dictation } : {}) } } });
+  store.dispatch({ type: 'server/event', payload: { kind: 'hello', protocol: PROTOCOL, capabilities: { ...CLAUDE_CAPABILITIES, ...(dictation ? { dictation } : {}) } } });
   const off = installKeymap(store);
   render(<Provider store={store}><TooltipProvider><Composer /></TooltipProvider></Provider>);
   return { store, off };

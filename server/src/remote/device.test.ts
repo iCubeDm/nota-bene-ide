@@ -355,7 +355,6 @@ describe('device channel', () => {
     await until(() => t1.events.some((e) => e.kind === 'hello'));
     const t2 = l.phone.ws(a.port, `${a.at}/ws?tab=t2`);
     await until(() => t2.events.some((e) => e.kind === 'hello'));
-    expect(t2.events.map((e) => e.kind)).not.toContain('occupied');
     t2.send({ type: 'send', id: 'u1', text: 'from the phone' });
     await until(() => t1.events.some((e) => e.kind === 'user' && e.id === 'u1'));
   });

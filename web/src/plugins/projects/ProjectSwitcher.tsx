@@ -5,7 +5,7 @@
 // Recent folders come from the launcher's list and from this window's session history; one opens in a window of its agent,
 // ✕ removes one from both (the server keeps it out until it is launched again).
 import { useEffect, useState, type DragEvent } from 'react';
-import { useT, shortHome, folderName, repository, sessionsResource, toast, withKey, selectSession, useAppDispatch, useAppSelector, remotePage, useRegistry, ago, type SessionRow } from '@/sdk';
+import { useT, shortHome, folderName, useResource, sessionsResource, toast, withKey, selectSession, useAppDispatch, useAppSelector, remotePage, useRegistry, ago } from '@/sdk';
 import { Popover, PopoverContent, PopoverTrigger, ConfirmDialog, DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, ICONS, ProfileMark, Svg, colourOf } from '@/sdk/ui';
 import { enterProject, forgetRecent, moveProject, onPageRestore, openFolder, reasonText, openStarter, PROVIDER_LABEL, selectProjectsMenu, setProjectsMenu, stopProject, useProfiles, useProjects, type Profile, type ProfileTag, type Provider, type RunningRow } from './api.ts';
 import { ProjectSessions } from './ProjectSessions.tsx';
@@ -121,7 +121,6 @@ export function ProjectsList({ onDone: close, allOpen = false }: { onDone: () =>
   const [busy, setBusy] = useState(false);
   // the rows opened or closed by hand; any other is open when it starts so (this project's, or every one with `allOpen`)
   const [toggled, setToggled] = useState<Map<string, boolean>>(new Map());
-  const [local, setLocal] = useState<SessionRow[]>([]);
   const [stopAsk, setStopAsk] = useState<ProjectRow | null>(null);
   // removed here before the next poll says so
   const [forgot, setForgot] = useState<Set<string>>(new Set());
@@ -131,15 +130,10 @@ export function ProjectsList({ onDone: close, allOpen = false }: { onDone: () =>
   // another computer's page (issue 297): that computer's projects and this one's, to move to; nothing to open, start or stop
   const here = remotePage();
 
-  // this window's sessions (every folder of its agent): this project's list, and the Recent folders its history knows
-  useEffect(() => {
-    setToggled(new Map());
-    // a page with no agent of its own (the home page) has no sessions to ask for
-    if (!session) return;
-    let gone = false;
-    void repository.load(sessionsResource, undefined).then((v) => { if (!gone && v) setLocal(v.sessions); });
-    return () => { gone = true; };
-  }, [session?.root]);
+  // this window's sessions (every folder of its agent): this project's list, and the Recent folders its history knows; a
+  // page with no agent of its own (the home page) has no sessions to ask for
+  const local = useResource(sessionsResource, undefined, { on: !!session, refreshOn: session?.root }).data?.sessions ?? [];
+  useEffect(() => setToggled(new Map()), [session?.root]);
 
   const needle = q.trim().toLowerCase();
   const hit = (...s: (string | null | undefined)[]) => !needle || s.some((x) => x?.toLowerCase().includes(needle));
@@ -236,7 +230,7 @@ export function ProjectsList({ onDone: close, allOpen = false }: { onDone: () =>
           )}
           {sessions && <Chevron open={isOpen} label={t('projExpand', folder)} onClick={() => toggle(r.key)} />}
         </div>
-        {isOpen && sessions && <ProjectSessions root={r.root} windows={r.windows} local={local} setLocal={setLocal} onDone={close} />}
+        {isOpen && sessions && <ProjectSessions root={r.root} windows={r.windows} onDone={close} />}
       </div>
     );
   };

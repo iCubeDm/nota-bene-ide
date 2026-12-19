@@ -1,6 +1,6 @@
 import { act } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { PROTOCOL, type ClientMessage, type PromptEntry, type ServerEvent } from '@nota-bene/shared';
+import { CLAUDE_CAPABILITIES, PROTOCOL, type ClientMessage, type PromptEntry, type ServerEvent } from '@nota-bene/shared';
 import { serverEvent } from '@/core/store/store.ts';
 import { makeStore } from '@/core/testing';
 import { setDraft } from './slice.ts';
@@ -34,7 +34,7 @@ function setup() {
   const sent: ClientMessage[] = [];
   const store = makeStore({ url: 'ws://x', connect: ((_u: unknown, _e: unknown, onState: (s: 'open') => void) => (onState('open'), { send: (m: ClientMessage) => (sent.push(m), true), close() {} })) as never });
   const feed = (ev: ServerEvent) => act(() => void store.dispatch(serverEvent(ev)));
-  feed({ kind: 'hello', protocol: PROTOCOL });
+  feed({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES });
   return { store, feed, sent };
 }
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });

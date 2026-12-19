@@ -88,8 +88,6 @@ it('a second agent has its own folder, socket, session and tab', async () => {
   // one tab per agent: a socket on each is the owner of its own
   const sa = await socket(top.url);
   const sb = await socket(`${s.url}/a/${b}`);
-  expect(sa.events.map((e) => e.kind)).not.toContain('occupied');
-  expect(sb.events.map((e) => e.kind)).not.toContain('occupied');
   sb.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'to b' }));
   await until(() => two.prompts.includes('to b'));
   await until(() => sb.events.some((e) => e.kind === 'user' && e.id === 'u1'));

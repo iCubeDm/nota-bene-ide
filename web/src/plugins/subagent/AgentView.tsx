@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useStore } from 'react-redux';
 import { useT, useAppDispatch, useAppSelector, type AppStore, type TabView, setAgentTitle, type AgentTab, selectLiveCalls, selectSubagent, useService } from '@/sdk';
-import { OLD_SERVER, fetchSubagent, knownOld, selectToolResulted } from './slice.ts';
+import { fetchSubagent, selectToolResulted } from './slice.ts';
 
 /** How often a running subagent is read again while its tab is the visible one. */
 export const POLL_MS = 1500;
@@ -21,16 +21,12 @@ export function AgentView({ tab, active }: { tab: AgentTab; active: boolean }) {
   const store = useStore() as AppStore;
   const session = useAppSelector((s) => s.feed.session?.id ?? null);
   const entry = useAppSelector((s) => selectSubagent(s, tab.tool));
-  // protocol 0: no `hello` yet, nothing to claim
-  const noComment = useAppSelector((s) => knownOld(s.controls.protocol));
   const { tool } = tab;
   // keep reading only while something says it works: a live task of its call, or the call has no result yet. The
   // server's `running` alone is not enough (a meta without `finished` proves nothing)
   const live = useAppSelector((s) => selectLiveCalls(s).has(tool));
   const resulted = useAppSelector((s) => selectToolResulted(s, tool));
   const pollable = live || !resulted;
-  // a server restart (a new `hello`) reads at once: the one before may have been too old for /subagent
-  const protocol = useAppSelector((s) => s.controls.protocol);
 
   useEffect(() => {
     if (!session) return; // the conversation is not known yet: the read waits for it
@@ -56,7 +52,7 @@ export function AgentView({ tab, active }: { tab: AgentTab; active: boolean }) {
       ctl.abort();
       clearTimeout(timer);
     };
-  }, [tool, session, active, pollable, protocol, dispatch, store]);
+  }, [tool, session, active, pollable, dispatch, store]);
 
   // the real description names the tab (a restored one had the saved title)
   const name = entry?.description || entry?.type || '';
@@ -70,7 +66,6 @@ export function AgentView({ tab, active }: { tab: AgentTab; active: boolean }) {
       <div data-items className="nb-card nb-prose px-10 pt-5 pb-7 text-[0.9375rem] leading-[1.625] text-foreground/90">
         <div data-anchor-skip data-kind="agent-note" className="mb-3 flex items-center gap-2 font-mono text-[0.6875rem] text-muted-foreground">
           <span>{t('agentReadOnly')}</span>
-          {noComment && <span data-agent-nocomment className="text-destructive">· {t('agentNoComment')}</span>}
           {ok && entry.running && <span data-agent-running className="text-nb-accent">· {t('agentRunning')}</span>}
         </div>
         {!entry || entry.status === 'loading' ? (
@@ -80,7 +75,7 @@ export function AgentView({ tab, active }: { tab: AgentTab; active: boolean }) {
         ) : (
           <>
             {entry.status === 'error' && (
-              <div data-anchor-skip data-kind="agent-status" role="alert" className="mb-3 rounded border border-destructive/40 px-3 py-2 text-sm text-destructive">{entry.error === OLD_SERVER ? t('agentOldServer') : t('agentFailed', entry.error ?? '')}</div>
+              <div data-anchor-skip data-kind="agent-status" role="alert" className="mb-3 rounded border border-destructive/40 px-3 py-2 text-sm text-destructive">{t('agentFailed', entry.error ?? '')}</div>
             )}
             {entry.feed.items.length > 0 && <Feed feed={entry.feed} agent={tool} running={entry.running} />}
           </>

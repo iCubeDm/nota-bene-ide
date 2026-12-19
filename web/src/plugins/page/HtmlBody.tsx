@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isPageAnchor, isTextAnchor, type FileSource } from '@nota-bene/shared';
-import { scrollRangeIntoView, scrollRectIntoView, rangeForAnchor, useT, useAppDispatch, useAppSelector, openFile, clearJump, selectJump, editable, useFeature, type FileBar, outOf, pageRendered, type PendingComment, useService, send, routes, toast } from '@/sdk';
+import { scrollRangeIntoView, scrollRectIntoView, rangeForAnchor, useT, useAppDispatch, useAppSelector, openFile, clearJump, selectJump, editable, type FileBar, outOf, pageRendered, type PendingComment, useService, send, routes, toast } from '@/sdk';
 import { areaAnchor, areaRect, elementAnchor, nearOf, pagePicture, pickTarget, resolvePage, toUserBox } from './anchor.ts';
 import { preparePage } from './prep.ts';
 import { snapshotPage } from './snapshot.ts';
@@ -45,31 +45,26 @@ export function HtmlBody({ text: html, path, src, fileRef, tabId, active, bar }:
   const dispatch = useAppDispatch();
   const baseDir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : undefined;
   const page = useMemo(() => preparePage(html, baseDir, src), [html, baseDir, src]);
-  const [pageMarking, setPageMarking] = useState(false);
-  // an older server would refuse a comment on an element (`pageAnchors`): marking is offered from it on
-  const canMark = useFeature('pageAnchors');
-  const marking = canMark && pageMarking;
-  // an older server has no /snapshot (issue 764)
-  const canShoot = useFeature('pageSnapshot');
+  const [marking, setMarking] = useState(false);
   const [shooting, setShooting] = useState(false);
-  const pageMarkingNow = useRef(pageMarking);
-  pageMarkingNow.current = pageMarking;
+  const markingNow = useRef(marking);
+  markingNow.current = marking;
   // N marks, Esc leaves (an open comment popup takes its own Esc first)
   useEffect(() => {
-    if (!active || !canMark) return;
+    if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || editable(e.target)) return;
       if (e.code === 'KeyN' && !e.shiftKey) {
         e.preventDefault();
-        setPageMarking((v) => !v);
-      } else if (e.key === 'Escape' && pageMarkingNow.current) {
+        setMarking((v) => !v);
+      } else if (e.key === 'Escape' && markingNow.current) {
         e.preventDefault();
-        setPageMarking(false);
+        setMarking(false);
       }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [active, canMark]);
+  }, [active]);
   const frame = useRef<HTMLIFrameElement>(null);
   const pane = useRef<HTMLDivElement | null>(null);
   const hover = useRef<HTMLDivElement>(null);
@@ -320,12 +315,12 @@ export function HtmlBody({ text: html, path, src, fileRef, tabId, active, bar }:
         document.body,
       )}
       {page.scripts && bar.before && createPortal(<span title={t('pageScriptsOffTip')}>{t('pageScriptsOff')}</span>, bar.before)}
-      {canMark && bar.after && createPortal(
-        <button type="button" aria-pressed={pageMarking} title={t('pageMarkTip')} onClick={() => setPageMarking((v) => !v)}
-          className={`rounded px-1.5 hover:bg-muted hover:text-foreground ${pageMarking ? 'bg-muted text-foreground' : ''}`}>{t('pageMark')}</button>,
+      {bar.after && createPortal(
+        <button type="button" aria-pressed={marking} title={t('pageMarkTip')} onClick={() => setMarking((v) => !v)}
+          className={`rounded px-1.5 hover:bg-muted hover:text-foreground ${marking ? 'bg-muted text-foreground' : ''}`}>{t('pageMark')}</button>,
         bar.after,
       )}
-      {canShoot && bar.after && createPortal(
+      {bar.after && createPortal(
         <button type="button" disabled={shooting} title={t('pageShotTip')} onClick={() => void shoot()}
           className="rounded px-1.5 hover:bg-muted hover:text-foreground disabled:opacity-50">{t('pageShot')}</button>,
         bar.after,

@@ -1,0 +1,15 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "outDir": "../dist-types/bin",
+    "allowJs": true,
+    "checkJs": true,
+    "useUnknownInCatchVariables": false,
+    "types": ["node"]
+  },
+  "include": ["*.ts", "*.mjs"],
+  "references": [{ "path": "../shared" }, { "path": "../server" }, { "path": "../scripts" }]
+}

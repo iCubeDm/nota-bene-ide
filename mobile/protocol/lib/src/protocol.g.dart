@@ -24,6 +24,9 @@ const int finishedCap = 20;
 /// `MARK_MAX_BYTES`
 const int markMaxBytes = 26214400;
 
+/// `MIN_SERVER_PROTOCOL`
+const int minServerProtocol = 45;
+
 /// `PAGE_LIST_MAX`
 const int pageListMax = 12;
 
@@ -61,41 +64,8 @@ const int voiceMaxClips = 10;
 const int voiceMaxMs = 602000;
 
 enum Feature {
-  activity(1),
-  modeAck(2),
-  fireLabel(3),
-  mediaAnchors(4),
-  agentEvents(5),
-  models(6),
-  subagentAnchors(7),
-  taskControl(8),
-  camera(9),
-  commands(10),
-  shellRun(11),
-  providerModes(12),
-  pageAnchors(13),
-  voice(14),
-  projectIcon(15),
-  voiceComments(16),
-  attachmentAnchors(17),
-  voiceDetect(18),
-  commentOps(19),
-  remote(20),
-  accessKeys(21),
-  restartPending(22),
-  cutAnchors(23),
-  polygons(24),
-  wholePicture(25),
-  imagesAlone(26),
-  compactOrder(27),
-  heldSends(27),
-  remoteHosts(28),
-  remoteProjects(29),
-  draft(40),
   looking(41),
-  pageMedia(43),
-  pageSnapshot(44),
-  signIn(45);
+  pageMedia(43);
 
   const Feature(this.protocol);
   final int protocol;
@@ -415,7 +385,6 @@ sealed class ClientMessage implements _Json {
   factory ClientMessage.fromJson(Map<String, Object?> json) {
     return switch (json['type']) {
       'send' => ClientMessageSend.fromJson(json),
-      'comments' => ClientMessageComments.fromJson(json),
       'comment-op' => ClientMessageCommentOp.fromJson(json),
       'draft' => ClientMessageDraft.fromJson(json),
       'interrupt' => ClientMessageInterrupt.fromJson(json),
@@ -525,29 +494,6 @@ final class ClientMessageCommentOp extends ClientMessage {
       'opId': opId,
       'sessionId': sessionId,
       'ops': _jsonList(ops),
-    };
-  }
-}
-
-final class ClientMessageComments extends ClientMessage {
-  const ClientMessageComments({this.sessionId, required this.items});
-
-  factory ClientMessageComments.fromJson(Map<String, Object?> json) {
-    return ClientMessageComments(
-      sessionId: json['sessionId'] as String?,
-      items: _list(json['items'], _obj(Comment.fromJson)),
-    );
-  }
-
-  final String? sessionId;
-  final List<Comment> items;
-
-  @override
-  Map<String, Object?> toJson() {
-    return {
-      'type': 'comments',
-      'sessionId': sessionId,
-      'items': _jsonList(items),
     };
   }
 }
@@ -2419,7 +2365,6 @@ sealed class ServerEvent implements _Json {
 
   factory ServerEvent.fromJson(Map<String, Object?> json) {
     return switch (json['kind']) {
-      'occupied' => ServerEventOccupied.fromJson(json),
       'hello' => ServerEventHello.fromJson(json),
       'replay' => ServerEventReplay.fromJson(json),
       'agent' => ServerEventAgent.fromJson(json),
@@ -2637,7 +2582,7 @@ final class ServerEventDraft extends ServerEvent {
 final class ServerEventHello extends ServerEvent {
   const ServerEventHello({
     required this.protocol,
-    this.capabilities,
+    required this.capabilities,
     this.lang,
     this.uiScale,
     this.theme,
@@ -2648,7 +2593,9 @@ final class ServerEventHello extends ServerEvent {
   factory ServerEventHello.fromJson(Map<String, Object?> json) {
     return ServerEventHello(
       protocol: json['protocol'] as num,
-      capabilities: _opt(json['capabilities'], _obj(Capabilities.fromJson)),
+      capabilities: Capabilities.fromJson(
+        json['capabilities'] as Map<String, Object?>,
+      ),
       lang: _opt(json['lang'], UiLang.fromJson),
       uiScale: json['uiScale'] as num?,
       theme: _opt(json['theme'], ThemeId.fromJson),
@@ -2658,7 +2605,7 @@ final class ServerEventHello extends ServerEvent {
   }
 
   final num protocol;
-  final Capabilities? capabilities;
+  final Capabilities capabilities;
   final UiLang? lang;
   final num? uiScale;
   final ThemeId? theme;
@@ -2670,7 +2617,7 @@ final class ServerEventHello extends ServerEvent {
     return {
       'kind': 'hello',
       'protocol': protocol,
-      if (capabilities != null) 'capabilities': capabilities!.toJson(),
+      'capabilities': capabilities.toJson(),
       if (lang != null) 'lang': lang!.toJson(),
       if (uiScale != null) 'uiScale': uiScale,
       if (theme != null) 'theme': theme!.toJson(),
@@ -2756,19 +2703,6 @@ final class ServerEventModels extends ServerEvent {
   @override
   Map<String, Object?> toJson() {
     return {'kind': 'models', 'models': _jsonList(models)};
-  }
-}
-
-final class ServerEventOccupied extends ServerEvent {
-  const ServerEventOccupied();
-
-  factory ServerEventOccupied.fromJson(Map<String, Object?> json) {
-    return const ServerEventOccupied();
-  }
-
-  @override
-  Map<String, Object?> toJson() {
-    return {'kind': 'occupied'};
   }
 }
 

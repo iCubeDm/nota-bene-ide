@@ -24,8 +24,8 @@ export function troubleWhy(s: RemoteState | null, t: ReturnType<typeof useT>): s
 export function RemoteMenuRow() {
   const t = useT();
   const d = useAppDispatch();
-  const { supported, state } = useAppSelector(selectRemote);
-  if (!supported || remotePage()) return null;
+  const { state } = useAppSelector(selectRemote);
+  if (remotePage()) return null;
   const ind = indicator(state);
   const phones = state?.devices.filter((x) => x.online).length ?? 0;
   return (
@@ -43,8 +43,7 @@ export function RemoteMenuRow() {
 
 /** The access state as a dot on the settings button, while access is on and a relay is saved. */
 export function RemoteDot() {
-  const { supported, state } = useAppSelector(selectRemote);
-  const ind = indicator(state);
-  if (!supported || ind === 'off' || ind === 'elsewhere' || remotePage()) return null;
+  const ind = indicator(useAppSelector(selectRemote).state);
+  if (ind === 'off' || ind === 'elsewhere' || remotePage()) return null;
   return <span id="settingsDot" data-state={ind} className={`pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full ${DOT[ind]}`} />;
 }
