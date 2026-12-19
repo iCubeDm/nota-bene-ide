@@ -28,6 +28,8 @@ export const FORWARDED = ['accept', 'content-type', 'range', 'if-none-match', 'i
 const DROPPED = new Set(['set-cookie', 'connection', 'keep-alive', 'transfer-encoding']);
 export const MAX_BODY = 32 * 1024 * 1024; // a request body is buffered whole, so a refused bearer can be retried
 const INFO_MS = 5000;
+/** How often a socket paused for the phone's credit tells the window it is alive: well inside the window's heartbeat (agent.ts HEARTBEAT_MS). */
+const BEAT_MS = 10_000;
 const RECENT_LISTED = 10; // as many as the switcher shows
 
 /**
@@ -117,6 +119,8 @@ export type DeviceOptions = {
   hostName?: string;
   /** the way into a running server that the `open` stream takes (default: attach.ts `attachAgent`) */
   attach?: typeof attachAgent;
+  /** for tests: BEAT_MS */
+  beatMs?: number;
 };
 
 /** A socket from another device never follows the launcher (epic 383, `go=1`): only a page on this computer is moved. */
@@ -341,16 +345,27 @@ export class DeviceChannel {
     up.once('open', () => (wasOpen = true));
     // after the open, an error is the window going away (a reset before the close frame)
     up.on('error', () => s.close(wasOpen ? UNKNOWN_WINDOW : UNREACHABLE, wasOpen ? 'the window has gone' : 'the window could not be reached'));
+    // A paused socket reads nothing, the window's ping included, and the window ends a socket whose ping got no pong: while
+    // the phone is only slow (a long history over a weak link) the pong is sent unasked.
+    let beat: NodeJS.Timeout | undefined;
+    const resume = () => {
+      clearInterval(beat);
+      beat = undefined;
+      up.resume();
+    };
     up.on('message', (data: Buffer, binary: boolean) => {
-      if (!s.write(data, binary)) up.pause();
+      if (s.write(data, binary) || s.closed) return;
+      up.pause();
+      beat ??= setInterval(() => up.pong(undefined, undefined, () => {}), this.#o.beatMs ?? BEAT_MS).unref();
     });
-    s.on('drain', () => up.resume());
+    s.on('drain', resume);
     up.on('close', (code: number, reason: Buffer) => s.close(code === 1005 || code === 1006 ? UNKNOWN_WINDOW : code, reason.toString() || undefined));
     s.ondata = async (chunk, fin, binary) => {
       if (!(await opened) || up.readyState !== WebSocket.OPEN) return;
       await new Promise<void>((r) => up.send(chunk, { binary, fin }, () => r()));
     };
     this.#track(s, () => {
+      resume(); // the closing handshake ends when the window's answer is read
       if (up.readyState === WebSocket.OPEN) up.close(1000);
       else up.terminate();
     });
