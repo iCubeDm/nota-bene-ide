@@ -14,7 +14,7 @@ import '../chat/code_marks.dart';
 import '../chat/code_screen.dart' show highlightLineMax;
 import '../chat/window_tab.dart';
 import '../comments/anchor.dart';
-import '../comments/comment_sheet.dart';
+import '../comments/comment_strip.dart';
 import '../l10n/app_localizations.dart';
 import '../theme.dart';
 import '../ui/nb_icon.dart';
@@ -154,24 +154,13 @@ class _DiffScreenState extends State<DiffScreen> {
       );
       return;
     }
-    final res = await showCommentSheet(
-      context,
-      quote: r.text.substring(at.start, at.end),
-      tab: widget.tab,
+    final a = makeAnchor(
+      AnchorSourceFile(path: widget.file.path, ref: widget.ref),
+      r.text,
+      at.start,
+      at.end,
     );
-    if (res is! SheetSave) return;
-    widget.tab.comments.add(
-      makeAnchor(
-        AnchorSourceFile(path: widget.file.path, ref: widget.ref),
-        r.text,
-        at.start,
-        at.end,
-      ),
-      res.text,
-      res.label,
-      voice: res.voice,
-      images: res.imageIds,
-    );
+    await commentOn(context, widget.tab, a, a.quote);
   }
 
   Widget _note(String text) => Center(

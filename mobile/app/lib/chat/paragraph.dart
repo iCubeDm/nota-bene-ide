@@ -17,7 +17,7 @@ import 'package:nb_protocol/nb_protocol.dart';
 
 import '../comments/anchor.dart';
 import '../comments/chat_anchor.dart';
-import '../comments/comment_sheet.dart';
+import '../comments/comment_strip.dart';
 import '../comments/target_menu.dart';
 import '../comments/strings.g.dart';
 import '../l10n/app_localizations.dart';
@@ -147,19 +147,8 @@ class ParagraphTargets extends ChangeNotifier {
     super.dispose();
   }
 
-  Comment _add(
-    _Para p,
-    QuickLabelId? label,
-    String text, {
-    List<VoiceClip>? voice,
-    List<String>? images,
-  }) => tab.comments.add(
-    makeAnchor(AnchorSourceMessage(id: p.item.id), p.text, p.start, p.end),
-    text,
-    label,
-    voice: voice,
-    images: images,
-  );
+  TextAnchor _anchor(_Para p) =>
+      makeAnchor(AnchorSourceMessage(id: p.item.id), p.text, p.start, p.end);
 
   /// The target as the reply is now, not as it was when tapped (null: the reply is gone from the feed).
   _Para? _fresh(_Para p) {
@@ -229,7 +218,7 @@ class ParagraphTargets extends ChangeNotifier {
         ? t.paragraphLabelAdded(name)
         : t.paragraphLabelRemoved(name);
     if (again == null) {
-      _add(p, l.id, '');
+      tab.comments.add(_anchor(p), '', l.id);
     } else {
       tab.comments.remove(again.id);
     }
@@ -253,10 +242,7 @@ class ParagraphTargets extends ChangeNotifier {
     if (!ctx.mounted) return;
     final p = _fresh(_Para(ctx, item, block, li, '', 0, 0));
     if (p == null) return;
-    final res = await showCommentSheet(ctx, quote: cutQuote(p.quote), tab: tab);
-    if (res is SheetSave) {
-      _add(p, res.label, res.text, voice: res.voice, images: res.imageIds);
-    }
+    await commentOn(ctx, tab, _anchor(p), cutQuote(p.quote));
   }
 
   void _copy() {
