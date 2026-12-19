@@ -17,7 +17,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, 
 import { EventHub } from '../hub.ts';
 import { BACKOFF_FAILURES, BACKOFF_WINDOW_MS, ClientClosed, clientDeadlineMs, FALLBACK_MS, HELLO_WAIT_MS, HostClient, hostClient, hostEntryFile, HostLost, JOB_MARGIN_MS, LOCK_MARGIN_MS, WhisperBusy, WhisperOff, type HostClientOptions } from './hostClient.ts';
 import { encodeFrame, FrameDecoder, helloProof, HOST_PINS, HOST_PROTO, hostDir, hostSecret, hostSocketPath, jobDeadlineMs, LOAD_DEADLINE_MS, newNonce, pcmFromInt16, privateDir, type Header } from './hostWire.ts';
-import { readPrefs, setWhisperPref } from '../prefs.ts';
+import { readPrefs, setPref } from '../prefs.ts';
 import { dictationRoutes } from './routes.ts';
 import { resetTranscriber, transcribe } from './transcribe.ts';
 import { WHISPER_MODEL, WHISPER_PACKAGE, WHISPER_REVISION, WHISPER_VERSION } from './whisper.ts';
@@ -1337,7 +1337,7 @@ describe('the HTTP route', { timeout: 30_000 }, () => {
   /** Whisper is on and installed, as the route checks. */
   const on = (): void => {
     markReady(home);
-    setWhisperPref(true);
+    setPref('whisper', true);
   };
 
   it('a client that hangs up while the host has its job: the host is told to cancel it', async () => {

@@ -12,11 +12,11 @@ import fs from 'node:fs';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { isThemeId, isUiLang, isUiScale, MODES, type AgentMode as Mode } from '@nota-bene/shared';
+import { isUiLang, MODES, type AgentMode as Mode } from '@nota-bene/shared';
 import { stateSecret } from './auth.ts';
 import { reportError } from './errors.ts';
 import type { EventHub } from './hub.ts';
-import { DEFAULT_SOUNDS, isShellChoice, isSounds, readPrefs, setAuditPref, setDefaultModePref, setLangPref, setProjectRailPref, setShellPref, setSoundsPref, setThemePref, setUiScalePref, setUpdateCheckPref } from './prefs.ts';
+import { DEFAULT_SOUNDS, GLOBAL_PREFS, readPrefs, updateRawPrefs, type GlobalPref } from './prefs.ts';
 import { winShells } from './session/shell.ts';
 import { auditDir } from './audit.ts';
 import { defaultProjectsDir } from './sessions.ts';
@@ -31,6 +31,8 @@ export const CONTROL_HEADER = 'x-nota-bene-control';
 /** gh-422: `restart-server` waits for the agent's pause; `-now` cuts the turn, `-cancel` drops a pending one */
 export const CONTROL_ACTIONS = ['restart-agent', 'restart-server', 'restart-server-now', 'restart-server-cancel', 'stop'] as const;
 export type ControlAction = (typeof CONTROL_ACTIONS)[number];
+/** What POST /system/prefs sets: every server-wide pref but dictation's, which its own routes gate (dictation/routes.ts). */
+const POSTED = (Object.keys(GLOBAL_PREFS) as GlobalPref[]).filter((k) => k !== 'whisper' && k !== 'dictationLang');
 /** An attachment younger than this is kept by "clean": an open draft may hold it (the server cannot see drafts). */
 export const CLEAN_MIN_AGE_MS = 24 * 3600_000;
 const ID_RE = /[0-9a-f]{64}/g;
@@ -345,27 +347,19 @@ export function systemRoutes(o: {
     '/system/prefs': (req, res) => {
       if (req.method === 'POST') {
         void readJson(req).then((b) => {
-          const { defaultMode: mode, lang, uiScale, theme, ifUnset, updateCheck, audit, sounds, shell, projectRail } = b as { defaultMode?: unknown; lang?: unknown; uiScale?: unknown; theme?: unknown; ifUnset?: unknown; updateCheck?: unknown; audit?: unknown; sounds?: unknown; shell?: unknown; projectRail?: unknown };
-          if (mode === undefined && lang === undefined && uiScale === undefined && theme === undefined && updateCheck === undefined && audit === undefined && sounds === undefined && shell === undefined && projectRail === undefined) return text(res, 400, 'bad defaultMode');
-          if (mode !== undefined && !((o.modes ?? MODES) as readonly unknown[]).includes(mode)) return text(res, 400, 'bad defaultMode');
-          if (lang !== undefined && !isUiLang(lang)) return text(res, 400, 'bad lang');
-          if (uiScale !== undefined && !isUiScale(uiScale)) return text(res, 400, 'bad uiScale');
-          if (theme !== undefined && !isThemeId(theme)) return text(res, 400, 'bad theme');
-          if (updateCheck !== undefined && typeof updateCheck !== 'boolean') return text(res, 400, 'bad updateCheck');
-          if (audit !== undefined && typeof audit !== 'boolean') return text(res, 400, 'bad audit');
-          if (sounds !== undefined && !isSounds(sounds)) return text(res, 400, 'bad sounds');
-          if (shell !== undefined && !isShellChoice(shell)) return text(res, 400, 'bad shell');
-          if (projectRail !== undefined && typeof projectRail !== 'boolean') return text(res, 400, 'bad projectRail');
-          if (mode !== undefined) setDefaultModePref(mode as Mode);
-          if (lang !== undefined) setLangPref(lang, ifUnset === true);
-          if (uiScale !== undefined) setUiScalePref(uiScale);
-          if (theme !== undefined) setThemePref(theme);
-          if (updateCheck !== undefined) setUpdateCheckPref(updateCheck);
-          if (audit !== undefined) setAuditPref(audit);
-          if (sounds !== undefined) setSoundsPref(sounds);
-          if (shell !== undefined) setShellPref(shell);
-          if (projectRail !== undefined) setProjectRailPref(projectRail);
-          json(res, 200, { ...(mode !== undefined ? { defaultMode: mode } : {}), ...(lang !== undefined ? { lang: readPrefs().lang ?? lang } : {}), ...(uiScale !== undefined ? { uiScale } : {}), ...(theme !== undefined ? { theme } : {}), ...(updateCheck !== undefined ? { updateCheck } : {}), ...(audit !== undefined ? { audit } : {}), ...(sounds !== undefined ? { sounds } : {}), ...(shell !== undefined ? { shell } : {}), ...(projectRail !== undefined ? { projectRail } : {}) });
+          const { ifUnset, ...given } = b as Record<string, unknown>;
+          const set: Record<string, unknown> = {};
+          for (const [k, v] of Object.entries(given)) {
+            if (!(POSTED as readonly string[]).includes(k)) return text(res, 400, `unknown ${k}`);
+            const ok = GLOBAL_PREFS[k as GlobalPref](v);
+            if (ok === undefined || (k === 'defaultMode' && !((o.modes ?? MODES) as readonly unknown[]).includes(ok))) return text(res, 400, `bad ${k}`);
+            set[k] = ok;
+          }
+          if (!Object.keys(set).length) return text(res, 400, 'no prefs');
+          // ifUnset (the migration of an old localStorage choice) is decided inside the read-modify-write, so it never
+          // overwrites a language another window chose a moment earlier
+          updateRawPrefs((raw) => Object.assign(raw, set, ifUnset === true && isUiLang(raw.lang) ? { lang: raw.lang } : {}));
+          json(res, 200, { ...set, ...('lang' in set ? { lang: readPrefs().lang ?? set.lang } : {}) });
         }).catch((e: unknown) => (e instanceof SyntaxError || (e instanceof Error && e.message === 'body too large') ? text(res, 400, 'bad request') : fail(res, '/system/prefs', e)));
         return;
       }

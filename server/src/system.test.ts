@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { fakeBackend } from './agent/fake.ts';
-import { readPrefs } from './prefs.ts';
+import { readPrefs, setPref, type GlobalPref, type Prefs } from './prefs.ts';
 import { agentServer } from './testing.ts';
 import { accessToken } from './auth.ts';
 import { EventHub } from './hub.ts';
@@ -351,6 +351,37 @@ describe('defaults and about', () => {
     expect(readPrefs().lang).toBe('ru');
     const other = await boot(mkExtra('nb-system-lang-')); // another folder's window: same state dir, same language
     expect((await hello(other.url)).lang).toBe('ru');
+  });
+
+  it('every server-wide pref round-trips alone; an unknown key or a bad value is refused by its name, and nothing is stored', async () => {
+    const s = await boot();
+    // a new pref does not compile here until it has a value
+    const sample: { [K in GlobalPref]-?: NonNullable<Prefs[K]> } = {
+      defaultMode: 'plan', lang: 'ru', uiScale: 1.25, theme: 'plannotator', updateCheck: false, audit: false,
+      sounds: { ask: false, done: true }, whisper: true, dictationLang: 'fr', shell: 'pwsh', projectRail: false,
+    };
+    const send = async (body: unknown) => {
+      const r = await post(`${s.url}/system/prefs`, body, { origin: s.origin });
+      return { status: r.status, body: await r.text() };
+    };
+    const file = () => JSON.parse(fs.readFileSync(path.join(home, 'prefs.json'), 'utf8')) as Record<string, unknown>;
+    for (const [k, v] of Object.entries(sample) as [GlobalPref, never][]) {
+      if (k === 'whisper' || k === 'dictationLang') {
+        expect(await send({ [k]: v }), k).toEqual({ status: 400, body: `unknown ${k}` }); // their own routes gate them
+        setPref(k, v);
+      } else {
+        expect(await send({ [k]: 'nope' }), k).toEqual({ status: 400, body: `bad ${k}` });
+        const r = await send({ [k]: v });
+        expect(r.status, k).toBe(200);
+        expect(JSON.parse(r.body), k).toEqual({ [k]: v });
+      }
+      expect(readPrefs()[k], k).toEqual(v);
+      expect(file()[k], k).toEqual(v);
+    }
+    const before = file();
+    expect(await send({ audit: true, bogus: 1 })).toEqual({ status: 400, body: 'unknown bogus' });
+    expect(await send({ audit: true, shell: 'fish' })).toEqual({ status: 400, body: 'bad shell' });
+    expect(file()).toEqual(before);
   });
 
   it('an installed package (no .git next to it) reports its package.json version, never git describe', async () => {
