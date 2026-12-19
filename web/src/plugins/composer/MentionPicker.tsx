@@ -1,7 +1,7 @@
-import { FileIcon } from '@/sdk/ui';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { FileIcon, PickerList } from '@/sdk/ui';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useStore } from 'react-redux';
-import { useT, connection, routes, placeListFor, revealSelected, AT_RE, useComposerField, type Field, type RootState } from '@/sdk';
+import { useT, connection, routes, AT_RE, useComposerField, type Field, type RootState } from '@/sdk';
 import { selectShellMode } from './shellMode.ts';
 
 // the `:` shortcode trigger (ShortcodePicker); when it is closer to the caret than the `@`, it owns the keys
@@ -16,21 +16,18 @@ export function highlight(text: string, q: string): ReactNode[] {
   return [...text].map((ch, k) => (i < q.length && ch.toLowerCase() === q[i] ? (i++, <mark key={k} className="bg-transparent font-semibold text-link">{ch}</mark> ) : ch));
 }
 
-/**
- * `@path` mention autocomplete for any textarea (composer, comment popup). Same key contract as ShortcodePicker:
- * while open, keys are taken at WINDOW capture so Enter/Tab/Esc never reach the host's own handlers.
- */
 /** A path as a shell word: as it is when it is safe, else in single quotes. */
 const shellWord = (p: string): string => (/^[\w@%+=:,./-]+$/.test(p) ? p : `'${p.replaceAll("'", "'\\''")}'`);
 
-/** `shell`: the field holds a `! cmd` draft right now; the pick is then the plain path (a shell word), not an `@` mention the shell would not know. */
+/**
+ * `@path` mention autocomplete for any message field (composer, comment popup).
+ * `shell`: the field holds a `! cmd` draft right now; the pick is then the plain path (a shell word), not an `@` mention the shell would not know.
+ */
 export function MentionPicker({ target, shell }: { target: RefObject<Field | null>; shell?: () => boolean }) {
   const t = useT();
   const [state, setState] = useState<Open | null>(null);
   const live = useRef<Open | null>(null);
-  const inserter = useRef<(p: string, start: number) => void>(() => {});
-  const menu = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const ops = useRef({ close: () => {}, insert: (_p: string, _start: number) => {} });
   const set = (s: Open | null) => { live.current = s; setState(s); };
 
   useEffect(() => {
@@ -81,80 +78,37 @@ export function MentionPicker({ target, shell }: { target: RefObject<Field | nul
       // the update that follows re-queries for a folder and closes for a file
       f.replace(start, end, ref + tail);
     };
-    inserter.current = insert;
-    const onKey = (e: KeyboardEvent) => {
-      const s = live.current;
-      if (!s || e.target !== f.element || e.isComposing) return;
-      const plainEnter = e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey;
-      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) return close(); // send / add: let it through
-      if (e.key === 'Tab' && e.shiftKey) return close(); // the composer's mode cycle: close, let it through
-      if ((plainEnter || e.key === 'Tab') && !s.items.length) return close(); // nothing to pick: do not swallow the key
-      let handled = true;
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        if (!s.items.length) return;
-        const d = e.key === 'ArrowDown' ? 1 : -1;
-        set({ ...s, sel: (s.sel + d + s.items.length) % s.items.length });
-      } else if (plainEnter || e.key === 'Tab') insert(s.items[s.sel], s.start);
-      else if (e.key === 'Escape') close();
-      else handled = false;
-      if (handled) { e.preventDefault(); e.stopPropagation(); }
-    };
+    ops.current = { close, insert };
     // typing and a click look again; a caret moved by keys only while the list is open
     const off = f.onUpdate((u) => { if (u.doc || u.pointer || live.current) update(); });
-    f.element.addEventListener('blur', close);
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      cancel();
-      off();
-      f.element.removeEventListener('blur', close);
-      window.removeEventListener('keydown', onKey, true);
-    };
+    return () => { cancel(); off(); };
   }, [target]);
 
-  // above the field when it fits, else the roomier side, height capped to that side (placeList)
-  useLayoutEffect(() => {
-    const f = target.current;
-    if (!state || !f || !menu.current) return;
-    setPos(placeListFor(menu.current, f.element));
-  }, [state?.items, target]);
-  // the selected option scrolls into view inside the list only: scrollIntoView would scroll the document too
-  useLayoutEffect(() => {
-    if (menu.current) revealSelected(menu.current);
-  }, [state?.sel, state?.items, pos]);
-
-  if (!state) return null;
-  const pick = (k: number) => {
-    target.current?.focus();
-    inserter.current(state.items[k], state.start);
-  };
   return (
-    <div
-      ref={menu}
-      role="listbox"
-      className="fixed z-20 max-h-[min(20rem,40vh)] overflow-y-auto w-80 max-w-[90vw] rounded-[10px] border border-border bg-popover p-1 shadow-[0_10px_32px_color-mix(in_oklch,var(--shade)_50%,transparent)]"
-      style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden' }}
-    >
-      {state.items.length === 0 && <div className="px-2 py-1 text-xs text-muted-foreground">{t('atNone')}</div>}
-      {state.items.map((p, k) => {
+    <PickerList
+      field={target}
+      items={state && state.items}
+      sel={state?.sel ?? 0}
+      onSel={(sel) => state && set({ ...state, sel })}
+      onPick={(p) => state && ops.current.insert(p, state.start)}
+      onClose={() => ops.current.close()}
+      keyOf={(p) => p}
+      className="w-80 max-w-[90vw]"
+      rowClass="flex items-center gap-2"
+      empty={<div className="px-2 py-1 text-xs text-muted-foreground">{t('atNone')}</div>}
+      row={(p) => {
         const dir = p.endsWith('/');
         const clean = p.replace(/\/$/, '');
         const cut = clean.lastIndexOf('/') + 1;
         return (
-          <div
-            key={p}
-            role="option"
-            aria-selected={k === state.sel}
-            onMouseDown={(e) => e.preventDefault() /* keep focus in the field */}
-            onClick={() => pick(k)}
-              className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-[0.78125rem] text-foreground ${k === state.sel ? 'bg-primary/15' : 'hover:bg-accent'}`}
-          >
+          <>
             <FileIcon path={p} dir={dir} />
-            <span className="flex-none">{highlight(clean.slice(cut) + (dir ? '/' : ''), state.q)}</span>
+            <span className="flex-none">{highlight(clean.slice(cut) + (dir ? '/' : ''), state?.q ?? '')}</span>
             <span className="truncate text-muted-foreground">{clean.slice(0, cut)}</span>
-          </div>
+          </>
         );
-      })}
-    </div>
+      }}
+    />
   );
 }
 

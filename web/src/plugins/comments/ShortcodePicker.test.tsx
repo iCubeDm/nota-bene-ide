@@ -116,6 +116,15 @@ it('Enter without an open picker adds the comment only with ⌘', () => {
   expect(store.getState().comments.items).toHaveLength(1);
 });
 
+it('⌘Enter with the list open closes it and adds the comment as typed', () => {
+  const { box, type, store } = setup();
+  type('nice :smil');
+  expect(screen.getByRole('listbox')).toBeInTheDocument();
+  fireEvent.keyDown(box, { key: 'Enter', metaKey: true });
+  expect(screen.queryByRole('listbox')).toBeNull();
+  expect(store.getState().comments.items).toMatchObject([{ text: 'nice :smil' }]);
+});
+
 it('mouse click inserts the row', () => {
   const { box, type } = setup();
   type(':+1');
