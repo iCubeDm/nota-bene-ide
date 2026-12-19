@@ -1,10 +1,27 @@
-// Finding ffmpeg for the video editor's export (epic 406) and asking it what a source holds.
-import { execFile } from 'node:child_process';
+// Finding ffmpeg for the video editor (epic 406), asking it what a source holds, and running it.
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { CutIssue } from '@nota-bene/shared/cut';
 import { HIDDEN } from '../platform.ts';
 
 type Env = Record<string, string | undefined>;
+
+/** A refusal or failure of the video editor's server side: the HTTP status, the code the page knows, what it is about. */
+export class CutError extends Error {
+  status: number;
+  code: string;
+  detail: string;
+  /** `invalid-edit`: what validateCut found */
+  issues?: CutIssue[];
+  constructor(status: number, code: string, detail = '', issues?: CutIssue[]) {
+    super(`${code}${detail ? `: ${detail}` : ''}`);
+    this.status = status;
+    this.code = code;
+    this.detail = detail;
+    if (issues) this.issues = issues;
+  }
+}
 
 const isExecutable = (p: string): boolean => {
   try {
@@ -89,6 +106,91 @@ export function probe(ffmpeg: string, file: string): Promise<Probed> {
       resolve(probeSource(String(stderr)));
     });
   });
+}
+
+const TAIL_BYTES = 16384;
+const TAIL_LINES = 12;
+/** after SIGTERM, how long a stopped ffmpeg has before SIGKILL */
+const GRACE_MS = 3000;
+
+// every running ffmpeg, killed when this process exits: one handler, there while any runs
+const running = new Set<ChildProcess>();
+const killRunning = () => { for (const c of running) c.kill('SIGKILL'); };
+
+export type FfmpegRun = {
+  cwd?: string;
+  /** what it writes to stdout; ignored without */
+  stdout?: (d: Buffer) => void;
+  /** a run that takes longer is killed */
+  timeoutMs?: number;
+  /** aborted: SIGTERM, SIGKILL after GRACE_MS */
+  signal?: AbortSignal;
+};
+
+/** The ffmpegs one owner runs: each through spawn with an argument list, never a shell, with no secrets in its environment. */
+export class Ffmpegs {
+  /** each running child and how it is killed at once */
+  private readonly live = new Map<ChildProcess, () => void>();
+  private closed = false;
+
+  /**
+   * Resolves once ffmpeg exits 0. Rejects with the spawn's own error, or a CutError: 503 closing once stopped (aborted or
+   * closed), 504 timeout, 422 failed with the last lines of its stderr.
+   */
+  run(ffmpeg: string, args: string[], o: FfmpegRun = {}): Promise<void> {
+    return new Promise((resolve, reject) => {
+      if (this.closed || o.signal?.aborted) return reject(new CutError(503, 'closing'));
+      let child: ChildProcess;
+      try {
+        child = spawn(ffmpeg, args, { cwd: o.cwd, env: ffmpegEnv(), stdio: ['ignore', o.stdout ? 'pipe' : 'ignore', 'pipe'], shell: false, ...HIDDEN });
+      } catch (e) {
+        return reject(e);
+      }
+      if (running.size === 0) process.on('exit', killRunning);
+      running.add(child);
+      let tail = '';
+      child.stderr!.on('data', (d: Buffer) => { tail = (tail + d.toString('utf8')).slice(-TAIL_BYTES); });
+      if (o.stdout) child.stdout!.on('data', o.stdout);
+      let late = false;
+      let stopped = false;
+      let grace: NodeJS.Timeout | undefined;
+      const timer = o.timeoutMs === undefined ? undefined : setTimeout(() => {
+        late = true;
+        child.kill('SIGKILL');
+      }, o.timeoutMs);
+      const stop = () => {
+        stopped = true;
+        child.kill('SIGTERM');
+        grace = setTimeout(() => child.kill('SIGKILL'), GRACE_MS);
+      };
+      o.signal?.addEventListener('abort', stop, { once: true });
+      this.live.set(child, () => {
+        clearTimeout(grace);
+        child.kill('SIGKILL');
+      });
+      const done = (code: number | null, signal: NodeJS.Signals | null, e?: Error) => {
+        clearTimeout(timer);
+        clearTimeout(grace);
+        o.signal?.removeEventListener('abort', stop);
+        if (!this.live.delete(child)) return;
+        if (running.delete(child) && running.size === 0) process.off('exit', killRunning);
+        if (e) return reject(e);
+        if (this.closed || stopped) return reject(new CutError(503, 'closing'));
+        if (late) return reject(new CutError(504, 'timeout'));
+        const last = tail.split('\n').map((l) => l.trimEnd()).filter(Boolean).slice(-TAIL_LINES).join('\n');
+        if (code !== 0) return reject(new CutError(422, 'failed', last || `ffmpeg exited with ${signal ?? code}`));
+        resolve();
+      };
+      child.on('error', (e) => done(null, null, e));
+      child.on('close', (code, signal) => done(code, signal));
+    });
+  }
+
+  /** Kills every running ffmpeg (SIGKILL) and refuses new ones. The owner calls it on close: it never throws. */
+  close(): void {
+    this.closed = true;
+    for (const kill of this.live.values()) kill();
+  }
 }
 
 /** The release in the first line of `ffmpeg -version` (`9.0.2`, `n4.3.1`, `4.3.6-0+deb11u1`); null for a git build (`N-…`) or no answer. */

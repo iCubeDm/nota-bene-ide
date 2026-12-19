@@ -8,10 +8,11 @@ import { EXPORT_MODES, type ExportMode } from '@nota-bene/shared/cut';
 import { readCapped } from '../attachments.ts';
 import type { EventHub } from '../hub.ts';
 import { reportError } from '../errors.ts';
-import { CutExportError, type CutExporter } from './exporter.ts';
+import type { CutExporter } from './exporter.ts';
+import { CutError } from './ffmpeg.ts';
 import { createEdit } from './newEdit.ts';
-import { PeaksError, type CutPeaks } from './peaks.ts';
-import { ReverseError, type CutReverse } from './reverse.ts';
+import type { CutPeaks } from './peaks.ts';
+import type { CutReverse } from './reverse.ts';
 
 function json(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
@@ -47,7 +48,7 @@ export function cutRoutes(o: {
       return json(res, 413, { error: 'too-large' });
     }
     if (e instanceof SyntaxError) return json(res, 400, { error: 'bad json' });
-    if (e instanceof CutExportError) return json(res, e.status, { error: e.code, detail: e.detail, ...(e.issues && { issues: e.issues }) });
+    if (e instanceof CutError) return json(res, e.status, { error: e.code, ...(e.detail && { detail: e.detail }), ...(e.issues && { issues: e.issues }) });
     reportError(o.hub, req.url ?? '/cut/export', e);
     if (!res.headersSent) json(res, 500, { error: 'internal', detail: e instanceof Error ? e.message : String(e) });
   };
@@ -86,10 +87,7 @@ export function cutRoutes(o: {
       o.peaks.get(p).then((b) => {
         res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': b.length, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
         res.end(b);
-      }, (e: unknown) => {
-        if (e instanceof PeaksError) return json(res, e.status, { error: e.code });
-        failed(req, res)(e);
-      });
+      }, failed(req, res));
     },
     '/cut/reverse': (req, res) => {
       if (!sameSite(req, res)) return;
@@ -98,10 +96,7 @@ export function cutRoutes(o: {
       const from = Number(q.get('in') ?? 0);
       const to = Number(q.get('out'));
       if (!isPath(p) || !Number.isFinite(from) || !Number.isFinite(to)) return json(res, 400, { error: 'path, in and out must be a part of a source' });
-      o.reverse.get(p, from, to, q.get('sound') === '1').then((out) => (out === null ? json(res, 202, { making: true }) : json(res, 200, { path: out })), (e: unknown) => {
-        if (e instanceof ReverseError) return json(res, e.status, { error: e.code });
-        failed(req, res)(e);
-      });
+      o.reverse.get(p, from, to, q.get('sound') === '1').then((out) => (out === null ? json(res, 202, { making: true }) : json(res, 200, { path: out })), failed(req, res));
     },
     '/cut/new': post(async (b, res) => {
       if (typeof b.dir !== 'string' || b.dir.length > 4096 || b.cut === undefined) return json(res, 400, { error: 'dir and cut are needed' });

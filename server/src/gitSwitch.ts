@@ -1,7 +1,6 @@
-import { execFile } from 'node:child_process';
 import type { GitSwitchError } from '@nota-bene/shared';
-import { gitEnv } from './files.ts';
 import { forgetRepo, repo } from './git.ts';
+import { git, type GitError } from './gitRun.ts';
 import { holders } from './vcs.ts';
 
 /**
@@ -11,7 +10,6 @@ import { holders } from './vcs.ts';
  * Refused while an agent of a Nota Bene window works in this checkout: the switch would change files under its turn.
  */
 
-const TIMEOUT = 5_000;
 const LINES = 12;
 
 /** status: what the route answers; code: what the page translates; detail: git's own words for 'git'. */
@@ -33,16 +31,6 @@ export function gitWords(stderr: string): string {
   return lines.slice(0, LINES).join('\n');
 }
 
-function run(cwd: string, branch: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    execFile('git', ['switch', '--no-guess', '--', branch], { cwd, env: gitEnv(), timeout: TIMEOUT, encoding: 'utf8', windowsHide: true }, (err, _out, stderr) => {
-      if (!err) return resolve();
-      if (err.killed) return reject(new SwitchRefused(503, 'timeout'));
-      reject(new SwitchRefused(409, 'git', gitWords(stderr) || err.message));
-    });
-  });
-}
-
 /**
  * Switches `root`'s checkout to the local branch `branch`. `working`: the roots of the busy Nota Bene windows;
  * Answers the branch it left (null: detached) and the new one; SwitchRefused otherwise.
@@ -53,18 +41,17 @@ export async function switchBranch(
   o: { working: () => Promise<string[]> },
 ): Promise<{ from: string | null; branch: string }> {
   forgetRepo(root); // the list the name is checked against is git's of now, not of 5 s ago
-  const { top, sources, checkouts } = await repo(root);
+  const { top, sources, branches, checkouts } = await repo(root);
   if (!top) throw new SwitchRefused(404, 'not-a-repo');
-  const here = sources[0]!;
-  const local = sources.filter((s) => s.id.startsWith('ref:')).map((s) => s.ref);
-  if (here.ref) local.push(here.ref);
-  if (!local.includes(branch)) throw new SwitchRefused(404, 'unknown-branch');
-  const from = here.ref || null;
+  const from = sources[0]!.ref || null;
   if (branch === from) return { from, branch };
+  if (!branches.includes(branch)) throw new SwitchRefused(404, 'unknown-branch');
   // the deepest checkout holding each busy window: an agent in a worktree inside the project does not hold this one
   if (holders(checkouts, await o.working().catch(() => [])).has(checkouts[0]!)) throw new SwitchRefused(409, 'busy');
   try {
-    await run(root, branch);
+    await git(root, ['switch', '--no-guess', '--', branch]).catch((e: GitError) => {
+      throw e.killed ? new SwitchRefused(503, 'timeout') : new SwitchRefused(409, 'git', gitWords(e.stderr) || e.message);
+    });
   } finally {
     forgetRepo(root);
   }
