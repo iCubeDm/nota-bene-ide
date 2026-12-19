@@ -30,16 +30,11 @@ export { landingSession } from '../net/auth.ts';
 export { makeAnchor, offsetsHold, resolveAnchor } from '../anchors/resolve.ts';
 export { textOf, collapse, collapsedLength, rawIndexOf, offsetsOf, rangeForAnchor, anchorResolves, selectionAnchorOffsets, revealAnchor, modelRange } from '../anchors/text.ts';
 export { registerTextModel, textModelOf, type TextModel } from '../anchors/model.ts';
-export { QUICK_LABELS, labelsFor, labelText, labelOf, instructionOf } from '../anchors/labels.ts';
+export { QUICK_LABELS, labelText, labelOf, instructionOf } from '../anchors/labels.ts';
 export { anchorLine, batchQuote, mediaTime, cutWhere, cutLine } from '../anchors/quote.ts';
 
 // the connection
-export {
-  connection,
-  useFeature,
-  selectFeature,
-  type Route,
-} from './connections.ts';
+export { connection, type Route } from './connections.ts';
 export { routes } from './routes.ts';
 export { defineResource, send, useResource, repository, pageVisible } from './repository.ts';
 export { SettingsContext, useSettings, systemPrefs, type SettingsHost } from './settings.ts';
@@ -94,7 +89,7 @@ export {
 export {
   dictationSet, dictationLangSet, dictationAsk, planApproved, controlsListeners,
   selectMode, selectSuggestion, selectCapabilitiesKnown, selectCapabilities, selectSwitching, selectRestarting, selectRestartPending,
-  selectCompactPending, selectHeld, selectOrderWaits, selectCanOrderCompact, selectModel, selectModels, selectCommands,
+  selectCompactPending, selectHeld, selectOrderWaits, selectModel, selectModels, selectCommands,
   selectModelSwitchable, selectIdleCompact, selectTmpDirs, pickMode, pickModel, toggleIdleCompact, nextMode, reportActivity, runCommand,
   switchSession, restartAgent, stopWindow, restartServer, restartInPause, cancelCompact, cancelRestart, type SwitchResult,
 } from '../store/controls.ts';

@@ -59,7 +59,7 @@ flowchart TB
 
 | Package | Contents |
 |---|---|
-| `shared/` | The contract shared by web and server. `protocol.ts`: the protocol types (`ClientMessage`, `ServerEvent`, `Comment`, `Anchor`, `MediaShape`, `Capabilities`), the validator `parseClientMessage` and the `PROTOCOL` version. `features.ts`: `FEATURES`, the additions a client gates on, by name, and `has`. `agent.ts`: the normalized `AgentEvent` and `AgentProvider`. `host.ts`: the host stream's window list (`HostWindow`, [2.3](#23-remote-relay)). `tasks.ts`: the pure task reducer `reduceTasks`. |
+| `shared/` | The contract shared by web and server. `protocol.ts`: the protocol types (`ClientMessage`, `ServerEvent`, `Comment`, `Anchor`, `MediaShape`, `Capabilities`), the validator `parseClientMessage` and the `PROTOCOL` version. `features.ts`: `MIN_SERVER_PROTOCOL`, the oldest server a page works with, and `FEATURES`, the additions a client gates on above its floor, by name, and `has`. `agent.ts`: the normalized `AgentEvent` and `AgentProvider`. `host.ts`: the host stream's window list (`HostWindow`, [2.3](#23-remote-relay)). `tasks.ts`: the pure task reducer `reduceTasks`. |
 | `server/` | In a checkout, Node >= 23.6 runs the `.ts` files directly, with no build. The published package ships the server compiled to plain JS (Node >= 22). Dependencies: `@anthropic-ai/claude-agent-sdk` and `ws`, nothing else (no HTTP framework). |
 | `web/` | React 19, Redux Toolkit 2, Radix UI, Tailwind 4, Vite 8. Markdown on `marked` + `dompurify` + `highlight.js` + `mermaid`. Fonts (Inter, Geist Mono) are bundled; the page makes no request to a font service. |
 | `bin/nota-bene.mjs` | The launcher: port choice, folder lock, rebuild of a stale `web/dist`, supervision, and the helpers `--find`, `--last`, `--url`, `--front`. |
@@ -224,7 +224,7 @@ Two channels with a clear split:
 
 | Channel | What goes through it | Why |
 |---|---|---|
-| **WebSocket `/ws`** | Live session state: `agent` (`AgentEvent`), `user`, `permission*` (including structured interactions), `session`, `mode`, `stats`, `comments`, `draft`, `seen`, `idle-compact`, `commands`, `shell-start` / `shell-out` / `shell-end` / `shell-refused`, `hello{capabilities}`, `replay{earlier}`, `send-refused`, `server-error` | Needs push and ordering of events. Every socket of the window receives them (a server before 39 had one owner tab: `occupied`, `taken-over`, `takeover`, code 4001). |
+| **WebSocket `/ws`** | Live session state: `agent` (`AgentEvent`), `user`, `permission*` (including structured interactions), `session`, `mode`, `stats`, `comments`, `draft`, `seen`, `idle-compact`, `commands`, `shell-start` / `shell-out` / `shell-end` / `shell-refused`, `hello{capabilities}`, `replay{earlier}`, `send-refused`, `server-error` | Needs push and ordering of events. Every socket of the window receives them. |
 | **HTTP** | Files, tree, search, attachments, media markup, temp images (`/tmpimage`), the session list, `/history` (the archive before compactions), `/subagent` (a subagent's conversation), `/task-output` (the tail of a shell task's output), Settings, `/agent-account`, `/info`, `/restart-server` | Request and response, cacheable, Range for video. |
 
 Protocol rules:
@@ -232,7 +232,7 @@ Protocol rules:
 - `parseClientMessage` validates incoming messages strictly and **rebuilds them only from known fields** (`toComment`, `toAnchor`), so stray keys reach neither the store nor the broadcast.
 - **Transient events** are not kept in the history (`store:false`): `comments`, `draft`, `seen`, `stats`, `mode`, `idle-compact`, `commands` and `shell-out` (the output of a `! cmd` run; its `shell-start` and `shell-end` are stored). A connecting socket gets them as separate frames after the replay, and `hello{protocol}` comes last.
 - **Subagents.** A message anchor can name a subagent (`{kind:'message', id, agent?}`, `agent` the Agent call's tool-use id); such comments go to the main session.
-- **Versioning.** All windows serve one shared `web/dist`, so a reloaded page can be newer than its server. The server announces `PROTOCOL` in `hello` (`shared/src/protocol.ts`). A protocol change raises `PROTOCOL`; one a client must ask about before using it also adds a named entry to `FEATURES` (`shared/src/features.ts`, generated for Dart as `Feature`). The rule: a client sends a new message type or field only to a server that announced it, `has(protocol, name)` (Dart `hasFeature`), never a comparison with a number, and otherwise hides the feature (absent, not disabled). The reverse skew (page newer than server) is covered by the reducers' `default` branches, which return the state for an unknown `kind` or `t`. Roll out by restarting the server first, then reloading the page. Each entry says what it gates; CHANGELOG has the user-visible side.
+- **Versioning.** A published server serves its own `web/dist`; in a dev checkout a rebuilt page can be newer than its server. The server announces `PROTOCOL` in `hello` (`shared/src/protocol.ts`). The page works with a server from `MIN_SERVER_PROTOCOL` (the last release's protocol, raised at each release) up; to an older one it sends nothing and asks for a server restart. A protocol change raises `PROTOCOL`; one a client must ask about before using it above its floor also adds a named entry to `FEATURES` (`shared/src/features.ts`, generated for Dart as `Feature`; the phone's floor is `Feature.looking`). The rule: a client sends a new message type or field only to a server that announced it, `has(protocol, name)`, never a comparison with a number, and otherwise hides the feature (absent, not disabled). The reverse skew (page newer than server) is covered by the reducers' `default` branches, which return the state for an unknown `kind` or `t`. Roll out by restarting the server first, then reloading the page. Each entry says what it gates; CHANGELOG has the user-visible side.
 - **Generated types.** `shared/schema/protocol.schema.json` and the Dart types in `mobile/protocol/` are generated from these types (`npm run gen:protocol`; CI fails on stale output). A protocol change adds a fixture for each new variant to `shared/fixtures/protocol.json`.
 
 ### 3.4 Stores (server)
@@ -574,8 +574,7 @@ sequenceDiagram
 **Several clients of one window (issue 174):** every socket is attached as it connects and gets the `replay` and the
 state; there is no owner. A reload is a new socket like any other. Each socket is pinged every 30 s, and one whose last
 ping got no pong is ended, so a sleeping laptop holds no update or pending restart. A second answer to an ask
-gets `server-error {where:'permission'}` "already answered" on its socket only. A page that meets an older server's
-`occupied` shows a toast to restart the server and never sends `takeover`.
+gets `server-error {where:'permission'}` "already answered" on its socket only.
 
 ## 6. Security (the local threat model)
 

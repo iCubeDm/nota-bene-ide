@@ -447,10 +447,10 @@ describe('history before a compaction (R-M7-4)', () => {
   });
 });
 
-describe('a page newer than its server (I3)', () => {
+describe('a page older than its server (I3)', () => {
   test('a frame this page has no kind for leaves the state as it was and does not throw', () => {
     const s = fold([user(), start(), delta('x')]);
-    const old = { kind: 'sdk', message: { type: 'assistant' } } as unknown as ServerEvent; // protocol 4's raw SDK frame
+    const old = { kind: 'later', at: 1 } as unknown as ServerEvent; // a kind of a newer protocol
     expect(() => reduce(s, old)).not.toThrow();
     expect(reduce(s, old)).toBe(s);
     // inside a replay too: the events around it still apply

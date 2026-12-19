@@ -2,7 +2,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { ClientMessage, ServerEvent } from '@nota-bene/shared';
+import { PROTOCOL, CLAUDE_CAPABILITIES, type ClientMessage, type ServerEvent } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { Composer } from '@/plugins/composer/Composer.tsx';
 import { setLang } from '@/core/i18n/index.ts';
@@ -32,7 +32,7 @@ function setup(id = 's1') {
     </Provider>,
   );
   const emit = (...es: ServerEvent[]) => act(() => es.forEach(ev));
-  emit({ kind: 'hello', protocol: 5 }, { kind: 'session', id, root: '/r', title: null, model: null });
+  emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'session', id, root: '/r', title: null, model: null });
   const ctx = (pct: number) => emit({ kind: 'stats', stats: { context: { used: 1, max: 4, pct }, limits: null, cost: null } });
   const nudge = () => screen.queryByTestId('ctx-nudge');
   return { emit, ctx, nudge, commands: () => sent.filter((m) => m.type === 'command') };

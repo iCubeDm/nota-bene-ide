@@ -7,7 +7,6 @@ import { getLang, t } from '../i18n/index.ts';
 import { toast } from '../shell/toast.ts';
 import { routes } from '../sdk/routes.ts';
 import { send } from '../sdk/repository.ts';
-import { selectFeature } from '../sdk/connections.ts';
 import { tmpDirsOf } from '../refs/tmpImages.ts';
 import { connState, serverEvent, type AppThunk, type RootState, type StartListening } from './store.ts';
 
@@ -25,36 +24,33 @@ export type ControlsState = { mode: Mode | null; modeBeforePlan: Mode | null; re
   suggestion: string;
   /** the session last announced, to tell a real change from the server's title refresh (same id, new title) */
   seen: { id: string | null; root: string } | null;
-  /** protocol 41 (issue 174): when the person last saw the session on any client (`seen`, ms; 0: never, or an older server) */
+  /** when the person last saw the session on any client (`seen`, ms; 0: never) */
   seenAt: number;
   /** the model the agent runs and its effort, as the server last said (null until it has); `model` null: not known yet */
   model: { model: string | null; effort?: EffortLevel } | null;
-  /** the models the agent offers (empty until it is up, or for a server older than protocol 6) */
+  /** the models the agent offers (empty until it is up) */
   models: ModelOption[];
-  /** the slash commands and skills of the session, for the composer's `/` menu (empty until the agent is up, or for a server older than protocol 10) */
+  /** the slash commands and skills of the session, for the composer's `/` menu (empty until the agent is up) */
   commands: SlashCommand[];
   /** idle compaction of this project, as the server last said (null until it has) */
   idleCompact: IdleCompact | null;
-  /** what the connected server announced in `hello` (0: an older server, or none yet); see PROTOCOL */
-  protocol: number;
   /**
-   * what the agent behind the server can do (R-M7-15), from `hello`. A `hello` without it (a server older than protocol 5)
-   * means Claude's full set, so nothing disappears against an old server. null until the first `hello`: the gated controls
+   * what the agent behind the server can do (R-M7-15), from `hello`. null until the first `hello`: the gated controls
    * (mode pill, meters, idle toggle) wait for it, so they do not flash and vanish. Kept over a dropped socket until the next `hello`.
    */
   capabilities: AgentCapabilities | null;
   /** the host's spoken language for dictation, from `hello` / Settings: `auto` or an ISO 639 code; undefined = none chosen (auto) */
   dictationLang?: string;
-  /** protocol 22: a server restart waits for the agent's pause (`restart-pending`; false on a dropped socket until the next one says) */
+  /** a server restart waits for the agent's pause (`restart-pending`; false on a dropped socket until the next one says) */
   restartPending: boolean;
-  /** protocol 45 (issue 769): the agent's login is gone and a sign-in from here brings it back (`sign-in`; false on a dropped socket until the next one says) */
+  /** the agent's login is gone and a sign-in from here brings it back (`sign-in`; false on a dropped socket until the next one says) */
   signIn: boolean;
   /**
    * gh-422: this page's pause ask was accepted and the socket has not dropped since: a `restart-pending` now means the
    * server did not go after all (declined at the reply: still pending; or cancelled), so the restarting phase ends
    */
   restartAsked: boolean;
-  /** protocol 27 (issue 499): a compaction waits for the next pause, and the sends held behind it and a pending restart (`compact-pending`) */
+  /** a compaction waits for the next pause, and the sends held behind it and a pending restart (`compact-pending`) */
   compactPending: boolean;
   held: HeldSend[];
   /** the temp folders the server named in its hello, whose images it serves; none until then (nothing is linked on a guess) */
@@ -62,7 +58,7 @@ export type ControlsState = { mode: Mode | null; modeBeforePlan: Mode | null; re
 };
 
 /** The mode as the UI shows it: null until the server has told us (or the user picked one). */
-const initial: ControlsState = { mode: null, modeBeforePlan: null, restoreAfterPlan: null, switching: null, modeInFlight: [], restarting: false, suggestion: '', seen: null, seenAt: 0, model: null, models: [], commands: [], idleCompact: null, protocol: 0, capabilities: null, restartPending: false, signIn: false, restartAsked: false, compactPending: false, held: [], tmpDirs: [] };
+const initial: ControlsState = { mode: null, modeBeforePlan: null, restoreAfterPlan: null, switching: null, modeInFlight: [], restarting: false, suggestion: '', seen: null, seenAt: 0, model: null, models: [], commands: [], idleCompact: null, capabilities: null, restartPending: false, signIn: false, restartAsked: false, compactPending: false, held: [], tmpDirs: [] };
 
 /** Entering `plan` from X remembers X (prototype setModeUI). */
 function setMode(s: ControlsState, m: Mode): void {
@@ -102,14 +98,12 @@ export const controlsSlice = createSlice({
     });
     b.addCase(dictationLangSet, (s, a) => void (s.dictationLang = a.payload));
     b.addCase(idleCompactSet, (s, a) => void (s.idleCompact && (s.idleCompact.on = a.payload)));
-    // a dropped socket may come back to another server (a restart): until its hello, assume an old one
-    b.addCase(connState, (s, a) => void (a.payload === 'closed' && ((s.protocol = 0), (s.restartPending = false), (s.signIn = false), (s.restartAsked = false), (s.compactPending = false), (s.held = []))));
+    b.addCase(connState, (s, a) => void (a.payload === 'closed' && ((s.restartPending = false), (s.signIn = false), (s.restartAsked = false), (s.compactPending = false), (s.held = []))));
     b.addCase(serverEvent, (s, a) => {
       const ev = a.payload;
       if (ev.kind === 'hello') {
-        s.protocol = ev.protocol;
-        // an older server's Claude names none of these, and can do both task actions
-        s.capabilities = ev.capabilities ? { provider: 'claude', taskBackground: true, taskOutput: true, ...ev.capabilities } : CLAUDE_CAPABILITIES;
+        // a phone's `Capabilities` may lack these; every agent a page meets names them
+        s.capabilities = { provider: 'claude', taskBackground: true, taskOutput: true, ...ev.capabilities };
         s.dictationLang = ev.dictationLang;
         const dirs = tmpDirsOf(ev.tmpDirs);
         if (dirs.join('\n') !== s.tmpDirs.join('\n')) s.tmpDirs = dirs;
@@ -181,7 +175,6 @@ export const selectCompactPending = (s: RootState): boolean => s.controls.compac
 export const selectHeld = (s: RootState): HeldSend[] => s.controls.held;
 /** a compaction is pending or sends are held (issue 499): a /clear would run ahead of them */
 export const selectOrderWaits = (s: RootState): boolean => s.controls.compactPending || s.controls.held.length > 0;
-export const selectCanOrderCompact = (s: RootState): boolean => selectFeature(s, 'compactOrder');
 
 /** Optimistic: set locally, then send. The server answers every `mode` with one echo (to every socket). */
 export const pickMode = (mode: Mode): AppThunk => (dispatch, getState, { connection }) => {
@@ -189,8 +182,6 @@ export const pickMode = (mode: Mode): AppThunk => (dispatch, getState, { connect
   // mid-switch the server ignores it and announces the new session's mode: an optimistic pill would lie
   if (c.mode === mode || c.switching) return;
   dispatch(modeSet(mode));
-  // an older server answers no ack: then echoes apply as they come (the quick Shift+Tab race comes back, nothing hangs)
-  if (!selectFeature(getState(), 'modeAck')) return void connection.send({ type: 'mode', mode });
   const id = crypto.randomUUID();
   if (connection.send({ type: 'mode', mode, id })) dispatch(modeSent(id));
 };
@@ -200,13 +191,11 @@ const whisperLang = (): string => getLang().split('-')[0]!;
 
 /**
  * What a dictation request says about the language: Auto (the default, `dictationLang` absent or `auto`) asks the server to
- * detect it, the UI language being the hint; a pinned code is sent as `lang` alone. A server older than protocol 18 only
- * knows `lang`, so it gets the UI language as before. Core (issue 511): the voice plugin's sends and the comment popup's
- * clips both ask, and it reads only this state.
+ * detect it, the UI language being the hint; a pinned code is sent as `lang` alone. Core (issue 511): the voice plugin's
+ * sends and the comment popup's clips both ask, and it reads only this state.
  */
 export const dictationAsk = (s: RootState): { lang: string; detect?: true } => {
   const pref = s.controls.dictationLang;
-  if (!selectFeature(s, 'voiceDetect')) return { lang: whisperLang() };
   return !pref || pref === 'auto' ? { lang: whisperLang(), detect: true } : { lang: pref };
 };
 
@@ -214,9 +203,8 @@ export const selectModel = (s: RootState): ControlsState['model'] => s.controls.
 export const selectModels = (s: RootState): ModelOption[] => s.controls.models;
 export const selectCommands = (s: RootState): SlashCommand[] => s.controls.commands;
 export const selectTmpDirs = (s: RootState): string[] => s.controls.tmpDirs;
-/** the model switch is usable: a server that has it (protocol 6, `capabilities.models`) */
-export const selectModelSwitchable = (s: RootState): boolean =>
-  selectFeature(s, 'models') && (s.controls.capabilities ?? CLAUDE_CAPABILITIES).models === true && s.controls.models.length > 0;
+/** the model switch is usable: the agent has it (`capabilities.models`) and has listed its models */
+export const selectModelSwitchable = (s: RootState): boolean => selectCapabilities(s).models && s.controls.models.length > 0;
 
 /**
  * Not optimistic (unlike pickMode): nobody flips models in quick succession, and the pill must show what the agent
@@ -241,9 +229,8 @@ export const toggleIdleCompact = (): AppThunk => (dispatch, getState, { connecti
 export const ACTIVITY_THROTTLE_MS = 30_000;
 let lastActivity = -Infinity;
 /** The user touched the UI: tell the server at most once per ACTIVITY_THROTTLE_MS (the idle clock is minutes). */
-export const reportActivity = (now = Date.now()): AppThunk => (_d, getState, { connection }) => {
+export const reportActivity = (now = Date.now()): AppThunk => (_d, _g, { connection }) => {
   if (now - lastActivity < ACTIVITY_THROTTLE_MS) return;
-  if (!selectFeature(getState(), 'activity')) return; // an older server has no idle compaction and refuses `activity`
   if (connection.send({ type: 'activity' })) lastActivity = now;
 };
 /** tests */
@@ -273,13 +260,13 @@ export const controlsListeners = (start: StartListening): void => void start({
 
 /**
  * compact / clear. Refused while busy or switching (the server would answer `busy` too); the confirmation for clear is the caller's.
- * A Compact while busy goes to a server of protocol 27: it waits there for the next pause (`compact-pending`).
+ * A Compact while busy waits on the server for the next pause (`compact-pending`).
  */
 export type CommandResult = 'sent' | 'busy' | 'switching' | 'offline';
 export const runCommand = (name: 'compact' | 'clear'): AppThunk<CommandResult> => (_d, getState, { connection }) => {
   const st = getState();
   if (st.controls.switching) return 'switching';
-  if (st.feed.busy && !(name === 'compact' && selectCanOrderCompact(st))) return 'busy';
+  if (st.feed.busy && name !== 'compact') return 'busy';
   if (name === 'clear' && selectOrderWaits(st)) return 'busy';
   return connection.send({ type: 'command', name }) ? 'sent' : 'offline';
 };
@@ -339,7 +326,7 @@ let serverRestartTimer: ReturnType<typeof setTimeout> | undefined;
  * connection close (the old socket closes before the new server is up); it ends on the reconnect's replay carrying the
  * session, or, if the server never returns (no supervisor, crash loop), after 30 s with a `restartFail` toast.
  * gh-422: while the agent works the server answers `pending` instead (it restarts at the next pause, `restart-pending`
- * tells the header); `now` is Restart now, which cuts the running turn. An older server always restarts at once.
+ * tells the header); `now` is Restart now, which cuts the running turn.
  */
 export const restartServer = (o: { now?: boolean } = {}): AppThunk<Promise<boolean>> => (dispatch) =>
   dispatch(restartVia(routes.restartServer(), o.now ? { now: true } : undefined));

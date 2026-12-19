@@ -166,7 +166,8 @@ A release follows the workflow above, then publishes from a tag on `main`.
 1. Open an issue for the release; its body is the version's changelog.
 2. Bump the version on its branch. Root `package.json` is the source (`server/src/version.ts` reads it). Keep in sync:
    the lockfile root entries, `plugin/.claude-plugin/plugin.json`, `codex/plugin.json`, the npm pin in
-   `codex/skills/nb/SKILL.md` and the README pins.
+   `codex/skills/nb/SKILL.md` and the README pins. Raise `MIN_SERVER_PROTOCOL` (`shared/src/features.ts`) to the previous
+   release's `PROTOCOL`, dropping the `FEATURES` entries and checks it makes always true.
 3. Move the notes under `## Unreleased` in CHANGELOG to the version's section. Update README and guide for user-visible
    changes.
 4. Run types and the package, skill and launcher tests. Run browser suites one at a time when behavior changes; a
@@ -258,9 +259,11 @@ its `/remote` answers 503. Tests use a temporary `NOTA_BENE_HOME` and an in-proc
 
 ## Session rules
 
-- **Protocol features.** A protocol change raises `PROTOCOL`, and adds an entry to `FEATURES` (`shared/src/features.ts`)
-  when a client has to ask before using it; a client gates on `has(protocol, name)` (phone: `has(protocol, Feature.name)`), never on a number (the boundary check counts
-  such comparisons in `web/src` and `mobile/app/lib`).
+- **Protocol features.** The page works with a server from `MIN_SERVER_PROTOCOL` (`shared/src/features.ts`, the last
+  release's protocol) up; below it, it asks for a server restart and sends nothing. A protocol change raises `PROTOCOL`, and
+  adds an entry to `FEATURES` when a client has to ask before using it above its floor (the phone's is `Feature.looking`);
+  a client gates on `has(protocol, name)` (phone: `has(protocol, Feature.name)`), never on a number (the boundary check
+  counts such comparisons in `web/src` and `mobile/app/lib`).
 - **One tab per window.** The first socket owns the session; a second tab can take over, and the old one gets close code
   4001. A reload of the owner within 700 ms is not a second tab.
 - **Switch and ↻ are in-process**: the server closes the agent and resumes (another) session. A new session may start

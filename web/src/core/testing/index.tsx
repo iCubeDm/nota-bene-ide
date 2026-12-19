@@ -3,7 +3,7 @@
 import type { ReactElement, ReactNode } from 'react';
 import { act, render } from '@testing-library/react';
 import { Provider } from 'react-redux';
-import { PROTOCOL, type ClientMessage, type ServerEvent, type WireAgentEvent } from '@nota-bene/shared';
+import { CLAUDE_CAPABILITIES, PROTOCOL, type ClientMessage, type ServerEvent, type WireAgentEvent } from '@nota-bene/shared';
 import { EditorView } from '@codemirror/view';
 import { fieldFor, type Field } from '@/core/components/field/field.ts';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
@@ -18,7 +18,7 @@ type Of<K extends ServerEvent['kind']> = Extract<ServerEvent, { kind: K }>;
 
 /** Typed builders of the server's events, with neutral defaults. */
 export const events = {
-  hello: (p: Partial<HelloEvent> = {}): HelloEvent => ({ kind: 'hello', protocol: PROTOCOL, ...p }),
+  hello: (p: Partial<HelloEvent> = {}): HelloEvent => ({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES, ...p }),
   session: (p: Partial<Of<'session'>> = {}): Of<'session'> => ({ kind: 'session', id: 's1', root: '/project', title: null, model: null, ...p }),
   user: (p: Partial<Of<'user'>> = {}): Of<'user'> => ({ kind: 'user', id: 'u1', text: '', ts: 0, ...p }),
   agent: (e: WireAgentEvent, ts = 0): Of<'agent'> => ({ kind: 'agent', e, ts }),
@@ -33,7 +33,7 @@ export interface FakeConnection {
 }
 
 export interface TestStoreOptions {
-  /** given: sent first, on today's protocol unless it names one; absent: no hello (protocol 0) */
+  /** given: sent first, on today's protocol unless it names one; absent: no hello */
   hello?: Partial<HelloEvent>;
   /** sent after the hello */
   events?: ServerEvent[];

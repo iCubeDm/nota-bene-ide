@@ -1,66 +1,47 @@
 import { createSelector, createSlice, type PayloadAction } from '@reduxjs/toolkit';
-import { has, anchorSource, isCutAnchor, isMediaAnchor, type Comment, type CommentOp, type CutAnchor } from '@nota-bene/shared';
+import { anchorSource, isCutAnchor, isMediaAnchor, type Comment, type CommentOp, type CutAnchor } from '@nota-bene/shared';
 // every use of serverEvent below is lazy (inside callbacks): this file may load inside the store's import cycle.
 import { bool, connState, serverEvent, storage, type AppThunk, type MediaComment, type RootState, fileKey } from '@/sdk';
 
 export type CommentCard = { id: string; x: number; y: number };
-/** a local change on its way to the server (protocol 19): it shows at once and is sent until the server acks or refuses it */
+/** a local change on its way to the server: it shows at once and is sent until the server acks or refuses it */
 type QueuedOp = { opId: string; sessionId: string | null; ops: CommentOp[] };
 type CommentsState = {
   /** what the user sees: the server's set with the queued changes of this session on top */
   items: Comment[];
-  /** protocol 19 (from `hello`): changes go as ops; before it, as the whole set */
-  ops: boolean;
   /** the server's set as last received, and the session it belongs to */
   server: Comment[]; sessionId: string | null;
   /**
    * local changes the server has not acked, oldest first. All go on the wire at once (`wired`: sent on this socket): the
    * socket keeps their order, every op may be applied twice, and a message sent after them finds them applied
    */
-  queue: QueuedOp[]; wired: string[]; /** a local change the server has not received */ unsynced: boolean; /** local set re-sent on reconnect; the server's initial (stale) push is still to come and must be ignored once */ resent: boolean; /** ids handed to the socket whose `comments` echo has not arrived yet (client-only; keeps a double send out) */ sendingIds: string[]; ui: { panelOpen: boolean; card: CommentCard | null } };
+  queue: QueuedOp[]; wired: string[]; /** ids handed to the socket whose `comments` echo has not arrived yet (client-only; keeps a double send out) */ sendingIds: string[]; ui: { panelOpen: boolean; card: CommentCard | null } };
 
 export const savedPanelOpen = storage.local('panel:comments', bool, true);
 
 export const commentsSlice = createSlice({
   name: 'comments',
-  initialState: (): CommentsState => ({ items: [], ops: false, server: [], sessionId: null, queue: [], wired: [], unsynced: false, resent: false, sendingIds: [], ui: { panelOpen: savedPanelOpen.get(), card: null } }),
+  initialState: (): CommentsState => ({ items: [], server: [], sessionId: null, queue: [], wired: [], sendingIds: [], ui: { panelOpen: savedPanelOpen.get(), card: null } }),
   reducers: {
-    setItems: (s, a: PayloadAction<Comment[]>) => void (s.items = a.payload),
     markSending: (s, a: PayloadAction<string[]>) => void (s.sendingIds = [...s.sendingIds, ...a.payload]),
     unmarkSending: (s, a: PayloadAction<string[]>) => void (s.sendingIds = s.sendingIds.filter((id) => !a.payload.includes(id))),
-    setUnsynced: (s, a: PayloadAction<boolean>) => void (s.unsynced = a.payload),
     enqueue: (s, a: PayloadAction<QueuedOp>) => void ((s.queue = [...s.queue, a.payload]), (s.items = view(s))),
     setWired: (s, a: PayloadAction<string[]>) => void (s.wired = [...s.wired, ...a.payload]),
-    markResent: (s) => void ((s.unsynced = false), (s.resent = true)),
     setPanelOpen: (s, a: PayloadAction<boolean>) => void (s.ui.panelOpen = a.payload),
     openCommentCard: (s, a: PayloadAction<CommentCard>) => void (s.ui.card = a.payload),
     closeCommentCard: (s) => void (s.ui.card = null),
   },
-  // only a `comments` event replaces items; `replay` must not clear them (the server sends replay first)
+  // only a `comments` event replaces the server's set; `replay` must not clear it (the server sends replay first)
   extraReducers: (b) =>
     b.addCase(connState, (s, a) => {
       if (a.payload === 'open') return;
       s.sendingIds = []; // the in-flight send may be lost with the socket
       s.wired = []; // the ops too: they are sent again on the next open (ops are idempotent)
-      // the re-send was never confirmed (its stale initial push did not arrive): it may be lost too, so send it again next open
-      if (s.resent) { s.resent = false; s.unsynced = true; }
     }).addCase(serverEvent, (s, a) => {
       const ev = a.payload;
-      if (ev.kind === 'hello') {
-        s.ops = has(ev.protocol, 'commentOps');
-        if (s.ops && !s.unsynced) s.items = view(s);
-        if (!s.ops && s.queue.length) {
-          // an older server after all (a downgrade): what is queued goes as the whole set, as before protocol 19
-          s.items = view(s);
-          s.queue = [];
-          s.wired = [];
-          s.unsynced = true;
-        }
-        return;
-      }
       if (ev.kind === 'session') {
         s.sessionId = ev.id;
-        s.items = s.ops ? view(s) : s.items;
+        s.items = view(s);
         return;
       }
       if (ev.kind === 'comment-ack' || ev.kind === 'comment-refused') {
@@ -73,26 +54,14 @@ export const commentsSlice = createSlice({
         s.items = view(s);
         return;
       }
-      // the set arrives before `hello`, so it is kept whatever the protocol turns out to be
-      if (ev.kind === 'comments') s.server = ev.items;
-      if (ev.kind === 'comments' && s.ops && !s.unsynced) {
-        // one socket delivers in order, so the latest set is the server's; the queued changes stay on top of it
-        if (ev.ack?.length) s.queue = s.queue.filter((o) => !ev.ack!.includes(o.opId));
-        s.items = view(s);
-        const items = s.items;
-        s.sendingIds = s.sendingIds.filter((id) => items.find((c) => c.id === id)?.status === 'pending');
-        return;
-      }
-      if (a.payload.kind === 'comments') {
-        // drop an id once the echo shows it sent or gone; a foreign echo that still lists it as pending keeps it in flight
-        const items = a.payload.items;
-        s.sendingIds = s.sendingIds.filter((id) => items.find((c) => c.id === id)?.status === 'pending');
-      }
-      // while unsynced, local offline edits win; they are re-sent on reconnect (resyncComments)
-      if (a.payload.kind !== 'comments') return;
-      if (s.unsynced) return;
-      if (s.resent) { s.resent = false; return; } // the server's initial push predates our re-send: stale, skip it once
-      s.items = a.payload.items;
+      if (ev.kind !== 'comments') return;
+      // one socket delivers in order, so the latest set is the server's; the queued changes stay on top of it
+      s.server = ev.items;
+      if (ev.ack?.length) s.queue = s.queue.filter((o) => !ev.ack!.includes(o.opId));
+      s.items = view(s);
+      // drop an id once the echo shows it sent or gone; a foreign echo that still lists it as pending keeps it in flight
+      const items = s.items;
+      s.sendingIds = s.sendingIds.filter((id) => items.find((c) => c.id === id)?.status === 'pending');
     }),
 });
 
@@ -117,12 +86,9 @@ function fold(items: Comment[], o: CommentOp): Comment[] {
   return at < 0 || items[at]!.status === 'sent' ? items : items.map((c, i) => (i === at ? o.comment : c));
 }
 
-/** Sends the queued changes not on the wire yet, in order (protocol 19); an offline whole set goes first. */
+/** Sends the queued changes not on the wire yet, in order. */
 export const flushComments = (): AppThunk => (d, getState, { connection }) => {
   const st = getState().comments;
-  // a whole set changed offline before the server was known to take ops goes first, as a whole set (a 19 server merges it)
-  if (st.unsynced || !st.ops) d(resyncComments());
-  if (!st.ops) return;
   const wired: string[] = [];
   for (const q of st.queue) {
     if (st.wired.includes(q.opId)) continue;
@@ -132,48 +98,32 @@ export const flushComments = (): AppThunk => (d, getState, { connection }) => {
   if (wired.length) d(commentsSlice.actions.setWired(wired));
 };
 
-/** A local change: queued as an op for a protocol-19 server, else the whole set as before. */
-const change = (op: CommentOp, items: Comment[]): AppThunk => (d, getState) => {
-  if (!getState().comments.ops) return void d(sync(items));
+/** A local change: queued, shown at once, and sent. */
+const change = (op: CommentOp): AppThunk => (d, getState) => {
   d(commentsSlice.actions.enqueue({ opId: crypto.randomUUID(), sessionId: getState().feed.session?.id ?? null, ops: [op] }));
   d(flushComments());
 };
 
-/** Update locally first, then send the FULL set; a closed socket keeps the local change for the next sync. */
-// Accepted race: two edits within one round trip can see the first echo overwrite the second locally until the second echo lands.
-const sync = (items: Comment[]): AppThunk => (d, getState, { connection }) => {
-  d(commentsSlice.actions.setItems(items));
-  d(commentsSlice.actions.setUnsynced(!connection.send({ type: 'comments', sessionId: getState().feed.session?.id ?? null, items })));
-};
-
-/** On socket open: re-send local changes made while offline (local wins; last-writer-wins between windows is accepted). */
-const resyncComments = (): AppThunk => (d, getState, { connection }) => {
-  const st = getState().comments;
-  if (st.unsynced && connection.send({ type: 'comments', sessionId: getState().feed.session?.id ?? null, items: st.items })) d(commentsSlice.actions.markResent());
-};
-
 /** `id`: caller-given (a media comment's mark folder is named by it, so it exists before the comment); else a fresh one. */
-export const addComment = (c: Omit<Comment, 'id' | 'status' | 'createdAt'> & { id?: string }): AppThunk => (d, getState) => {
+export const addComment = (c: Omit<Comment, 'id' | 'status' | 'createdAt'> & { id?: string }): AppThunk => (d) => {
   const next: Comment = { ...c, id: c.id ?? crypto.randomUUID(), status: 'pending', createdAt: Date.now() };
-  d(change({ op: 'add', comment: next }, [...selectComments(getState()), next]));
+  d(change({ op: 'add', comment: next }));
 };
 
 export const editComment = (id: string, text: string): AppThunk => (d, getState) => {
-  const items = selectComments(getState()).map((c) => (c.id === id ? { ...c, text } : c));
-  const edited = items.find((c) => c.id === id);
-  if (edited) d(change({ op: 'edit', comment: edited }, items));
+  const cur = selectComments(getState()).find((c) => c.id === id);
+  if (cur) d(change({ op: 'edit', comment: { ...cur, text } }));
 };
 
-/** A pending cut comment follows its clip (issue 430, protocol 23): an edit with its new anchor; anything else is left. */
+/** A pending cut comment follows its clip (issue 430): an edit with its new anchor; anything else is left. */
 export const moveCutComment = (id: string, anchor: CutAnchor): AppThunk => (d, getState) => {
   const cur = selectComments(getState()).find((c) => c.id === id);
   if (!cur || cur.status !== 'pending' || !isCutAnchor(cur.anchor)) return;
-  const edited = { ...cur, anchor };
-  d(change({ op: 'edit', comment: edited }, selectComments(getState()).map((c) => (c.id === id ? edited : c))));
+  d(change({ op: 'edit', comment: { ...cur, anchor } }));
 };
 
-export const removeComment = (id: string): AppThunk => (d, getState) => {
-  d(change({ op: 'remove', id }, selectComments(getState()).filter((c) => c.id !== id)));
+export const removeComment = (id: string): AppThunk => (d) => {
+  d(change({ op: 'remove', id }));
 };
 
 export const selectComments = (s: RootState): Comment[] => s.comments.items;

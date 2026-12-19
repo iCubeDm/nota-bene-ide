@@ -1,7 +1,7 @@
 // The test harness of issue 511 proves itself: routes, the fake connection, the render wrapper and the event builders.
 import { act, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import { PROTOCOL } from '@nota-bene/shared';
+import { CLAUDE_CAPABILITIES, PROTOCOL } from '@nota-bene/shared';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/core/components/ui/tooltip.tsx';
 import { connectionOf } from '@/sdk/connections.ts';
 import { selectConn, selectSession, useAppSelector } from '@/core/store/store.ts';
@@ -37,9 +37,9 @@ it('stubRoutes answers by path; an unmatched route answers 404 and is recorded',
 });
 
 it('testStore: the connection is open, the hello and events given are applied, and emit reaches the store', () => {
-  const { store, conn } = testStore({ hello: { protocol: 20 }, events: [events.session({ title: 'First' })] });
+  const { store, conn } = testStore({ hello: {}, events: [events.session({ title: 'First' })] });
   expect(selectConn(store.getState())).toBe('open');
-  expect(store.getState().controls.protocol).toBe(20);
+  expect(connectionOf(store).hello()).toEqual(events.hello());
   expect(selectSession(store.getState())?.title).toBe('First');
   conn.emit(events.session({ title: 'Second' }));
   expect(selectSession(store.getState())?.title).toBe('Second');
@@ -47,13 +47,12 @@ it('testStore: the connection is open, the hello and events given are applied, a
   expect(selectConn(store.getState())).toBe('closed');
 });
 
-it('sent records what the store sends; without a hello the protocol is 0, with an empty one the current', () => {
+it('sent records what the store sends; without a hello there is none, an empty one is today\'s', () => {
   const { store, conn } = testStore();
-  expect(store.getState().controls.protocol).toBe(0);
+  expect(connectionOf(store).hello()).toBeNull();
   connectionOf(store).send({ type: 'interrupt' });
   expect(conn.sent).toEqual([{ type: 'interrupt' }]);
-  expect(testStore({ hello: {} }).store.getState().controls.protocol).toBe(PROTOCOL);
-  expect(events.hello()).toEqual({ kind: 'hello', protocol: PROTOCOL });
+  expect(events.hello()).toEqual({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES });
 });
 
 it('renderWith wraps the store and tooltips, also on rerender', () => {

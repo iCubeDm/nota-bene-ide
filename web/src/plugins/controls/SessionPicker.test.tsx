@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ClientMessage, ServerEvent } from '@nota-bene/shared';
+import { PROTOCOL, CLAUDE_CAPABILITIES, type ClientMessage, type ServerEvent } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { CommentsPanel } from '@/plugins/comments/CommentsPanel.tsx';
 import { Composer } from '@/plugins/composer/Composer.tsx';
@@ -72,7 +72,7 @@ function setup() {
     </Provider>,
   );
   const emit = (...es: ServerEvent[]) => act(() => es.forEach(ev));
-  emit({ kind: 'hello', protocol: 5 }); // capability-gated controls wait for hello (M7-09)
+  emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }); // capability-gated controls wait for hello (M7-09)
   emit({ kind: 'session', id: A, root: '/Users/me/proj', title: null, model: null });
   const switches = () => sent.filter((m) => m.type === 'switch');
   return { sent, store, emit, switches, offline: () => act(() => state('closed')) };
@@ -376,7 +376,7 @@ describe('archive and delete', () => {
     return new Response('[]');
   });
   const withDelete = (emit: ReturnType<typeof setup>['emit'], on = true) =>
-    emit({ kind: 'hello', protocol: 5, capabilities: { compact: true, clear: true, modes: ['default'], usage: true, fileSuggestions: true, fork: true, idleCompact: true, models: true, ...(on ? { deleteSession: true } : {}) } });
+    emit({ kind: 'hello', protocol: PROTOCOL, capabilities: { compact: true, clear: true, modes: ['default'], usage: true, fileSuggestions: true, fork: true, idleCompact: true, models: true, ...(on ? { deleteSession: true } : {}) } });
 
   it('Archive hides a row; "Show archive (N)" lists it with Restore, which brings it back', async () => {
     setup();

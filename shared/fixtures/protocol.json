@@ -646,9 +646,6 @@
   ],
   "server": [
     {
-      "kind": "occupied"
-    },
-    {
       "kind": "hello",
       "protocol": 13,
       "capabilities": {
@@ -674,10 +671,6 @@
         "/tmp"
       ],
       "dictationLang": "auto"
-    },
-    {
-      "kind": "hello",
-      "protocol": 0
     },
     {
       "kind": "replay",

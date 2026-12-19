@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import type { ServerEvent } from '@nota-bene/shared';
+import { PROTOCOL, CLAUDE_CAPABILITIES, type ServerEvent } from '@nota-bene/shared';
 import { serverEvent } from '@/core/store/store.ts';
 import { setLang } from '@/core/i18n/index.ts';
 import { makeStore } from '@/core/testing';
@@ -16,7 +16,7 @@ const item = (name: string, input: Record<string, unknown>) => ({ kind: 'tool', 
 /** `tmpDirs`: the temp folders the server's hello names */
 const mount = (it: ReturnType<typeof item>, tmpDirs = ['/tmp', '/private/tmp']) => {
   const store = makeStore({ url: 'ws://x', connect: () => ({ send: () => true, close() {} }) });
-  store.dispatch(serverEvent({ kind: 'hello', protocol: 30, tmpDirs } as ServerEvent));
+  store.dispatch(serverEvent({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES, tmpDirs } as ServerEvent));
   render(<Provider store={store}><ToolLine item={it} /></Provider>);
   return store;
 };

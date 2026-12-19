@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from 'react-redux';
 import { isTextAnchor, VOICE_MAX_CLIPS, type Anchor, type QuickLabelId, type Voice, type VoiceError } from '@nota-bene/shared';
-import { getLang, useT, useAppDispatch, useAppSelector, anchorLine, type Field, type PendingComment, type RootState, toast, clearPageSelections, selectCapabilities, selectSwitching, labelsFor, labelText, dictationAsk, insertPaths, hasFiles, ComposerFieldContext, type ImageEntry, useService, useFeature } from '@/sdk';
+import { getLang, useT, useAppDispatch, useAppSelector, anchorLine, type Field, type PendingComment, type RootState, toast, clearPageSelections, selectCapabilities, selectSwitching, QUICK_LABELS, labelText, dictationAsk, insertPaths, hasFiles, ComposerFieldContext, type ImageEntry, useService } from '@/sdk';
 import { Button, MessageInput, MicButton, Slots, Tooltip, TooltipTrigger } from '@/sdk/ui';
 import { LabelTip } from './LabelTip.tsx';
 import { EmojiMenu } from './EmojiMenu.tsx';
@@ -37,10 +37,6 @@ export function CommentPopup({ pending, onClose, onAdded, onBusy, hidden = false
   const switching = useAppSelector(selectSwitching);
   // read from the store at decision time: after an unmount there are no renders to refresh a ref
   const store = useStore<RootState>();
-  const protocol = useAppSelector((s) => s.controls.protocol);
-  // images or a drawing without words: an older server would refuse the comment
-  const imagesAlone = useFeature('imagesAlone');
-  const voiceOk = useFeature('voice');
   const root = useRef<HTMLDivElement>(null);
   const area = useRef<Field>(null);
   const host = useMemo(() => ({ kind: 'comment' as const, field: area }), []);
@@ -113,9 +109,7 @@ export function CommentPopup({ pending, onClose, onAdded, onBusy, hidden = false
     const body = text.trim();
     const { prepare, id } = pending;
     // a drawing is content of its own: no text and no label is still a comment
-    const has = !!(body || label || clips.length || (imagesAlone && (prepare || images.length)));
-    // images or a drawing an older server would refuse (issue 497): the popup stays, nothing is saved or lost
-    if (!has && (prepare || images.length)) return;
+    const has = !!(body || label || clips.length || prepare || images.length);
     let prepared: string[] = [];
     let anchor = pending.anchor;
     if (prepare) {
@@ -210,7 +204,7 @@ export function CommentPopup({ pending, onClose, onAdded, onBusy, hidden = false
   // the mic inside the field hides once it has something (text, an image); a recorded clip keeps it (one more can be recorded)
   const hasContent = !!text.trim() || images.length > 0 || intake.pending.length > 0;
   // as in the composer, Add is always beside the field (off with nothing to add); a drawing and the clips are content of their own
-  const canAdd = !!text.trim() || clips.length > 0 || (imagesAlone && (hasContent || !!pending.prepare));
+  const canAdd = clips.length > 0 || hasContent || !!pending.prepare;
   const addButton = (
     <Button className="h-8" disabled={off || !canAdd} aria-busy={busy || waiting || undefined} title={switching ? t('switching') : waiting ? t('voiceClipsWait') : undefined} onClick={() => void add()}>
       {(busy || waiting) && <span aria-hidden className="inline-block size-3 animate-spin rounded-full border-2 border-current border-t-transparent" />}
@@ -256,7 +250,7 @@ export function CommentPopup({ pending, onClose, onAdded, onBusy, hidden = false
           ariaLabel={t('commentPh')}
           // as in the composer: the mic while the field is empty, Add once it has something
           hasContent={hasContent}
-          mic={voiceOk ? (
+          mic={
             <MicButton
               testId="popup-mic"
               anchor={micAnchor}
@@ -265,7 +259,7 @@ export function CommentPopup({ pending, onClose, onAdded, onBusy, hidden = false
               disabled={switching || recording || busy || (whisper && clips.length >= VOICE_MAX_CLIPS)}
               onClick={() => (whisper ? rec.start(false) : setSetup((o) => !o))}
             />
-          ) : undefined}
+          }
           send={addButton}
         />
       </div>
@@ -291,7 +285,7 @@ export function CommentPopup({ pending, onClose, onAdded, onBusy, hidden = false
       {note && <div className="mt-1 text-[0.6875rem] text-warn">{note}</div>}
       <ComposerFieldContext.Provider value={host}><Slots at="composer.pickers" /></ComposerFieldContext.Provider>
       <div className="mt-1.5 flex flex-wrap gap-1">
-        {labelsFor(protocol).map((l) => (
+        {QUICK_LABELS.map((l) => (
           <Tooltip key={l.id}>
             <TooltipTrigger asChild>
               <button
@@ -331,7 +325,7 @@ export function CommentPopup({ pending, onClose, onAdded, onBusy, hidden = false
           >
             📎
           </button>
-          {voiceOk && !whisper && <WhisperPrompt open={setup} onOpenChange={setSetup} anchor={micAnchor} />}
+          {!whisper && <WhisperPrompt open={setup} onOpenChange={setSetup} anchor={micAnchor} />}
           <span data-slot="emoji"><EmojiMenu target={area} /></span>
         </span>
       </div>

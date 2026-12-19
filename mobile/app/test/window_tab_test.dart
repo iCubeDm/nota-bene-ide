@@ -14,6 +14,7 @@ import 'package:nb_protocol/nb_protocol.dart';
 
 import 'support/fakes.dart';
 import 'support/voice_fakes.dart';
+import 'support/rig.dart' show Rig;
 
 Future<void> settle() async {
   for (var i = 0; i < 8; i++) {
@@ -75,7 +76,11 @@ void main() {
   test('opens /ws?held=1 and waits for the replay', () async {
     expect(ch.wsOpens.single['path'], '/ws?held=1');
     expect(tab.connection.state, TabState.connecting);
-    ch.event(ch.lastWsId, {'kind': 'hello', 'protocol': floor.protocol});
+    ch.event(ch.lastWsId, {
+      'kind': 'hello',
+      'protocol': floor.protocol,
+      'capabilities': Rig.caps(),
+    });
     ch.event(ch.lastWsId, replay([user('u1')]));
     await settle();
     expect(tab.connection.state, TabState.open);
@@ -101,7 +106,11 @@ void main() {
           if (m['type'] == 'looking') m['on'],
       ];
       ch.event(ch.lastWsId, replay([]));
-      ch.event(ch.lastWsId, {'kind': 'hello', 'protocol': floor.protocol});
+      ch.event(ch.lastWsId, {
+        'kind': 'hello',
+        'protocol': floor.protocol,
+        'capabilities': Rig.caps(),
+      });
       await settle();
       expect(looks(), [false], reason: 'its chat is not open yet');
       visible.open(link.host.id, seen.connection.key);
@@ -122,7 +131,11 @@ void main() {
       ch.host(Close(ch.lastWsId, 1006));
       await settle();
       ch.event(ch.lastWsId, replay([]));
-      ch.event(ch.lastWsId, {'kind': 'hello', 'protocol': floor.protocol});
+      ch.event(ch.lastWsId, {
+        'kind': 'hello',
+        'protocol': floor.protocol,
+        'capabilities': Rig.caps(),
+      });
       await settle();
       expect(looks(), [true], reason: 'told again on the new socket');
     },
@@ -163,7 +176,11 @@ void main() {
       Future<void> connect(int id) async {
         ch.event(id, replay([]));
         ch.event(id, {'kind': 'comments', 'items': <Object?>[]});
-        ch.event(id, {'kind': 'hello', 'protocol': 41});
+        ch.event(id, {
+          'kind': 'hello',
+          'protocol': 41,
+          'capabilities': Rig.caps(),
+        });
         await settle();
       }
 
@@ -197,7 +214,11 @@ void main() {
         isEmpty,
         reason: 'nothing goes before the hello',
       );
-      ch.event(ch.lastWsId, {'kind': 'hello', 'protocol': 41});
+      ch.event(ch.lastWsId, {
+        'kind': 'hello',
+        'protocol': 41,
+        'capabilities': Rig.caps(),
+      });
       await settle();
       final ops = [
         for (final m in ch.sentOn(ch.lastWsId))
@@ -459,7 +480,11 @@ void main() {
   group('send', () {
     // the replay leaves the agent working: a user message with no reply yet
     Future<void> openBusy({bool busy = true, num protocol = 41}) async {
-      ch.event(ch.lastWsId, {'kind': 'hello', 'protocol': protocol});
+      ch.event(ch.lastWsId, {
+        'kind': 'hello',
+        'protocol': protocol,
+        'capabilities': Rig.caps(),
+      });
       ch.event(
         ch.lastWsId,
         replay([

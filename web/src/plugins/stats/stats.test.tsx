@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import type { ServerEvent, Stats } from '@nota-bene/shared';
+import { PROTOCOL, CLAUDE_CAPABILITIES, type ServerEvent, type Stats } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { setLang } from '@/core/i18n/index.ts';
 import { serverEvent } from '@/core/store/store.ts';
@@ -20,7 +20,7 @@ function setup() {
       <TooltipProvider><Meters /></TooltipProvider>
     </Provider>,
   );
-  act(() => { store.dispatch(serverEvent({ kind: 'hello', protocol: 5 } as ServerEvent)); }); // gated on hello (M7-09)
+  act(() => { store.dispatch(serverEvent({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES } as ServerEvent)); }); // gated on hello (M7-09)
   const stats = (s: Stats) => act(() => { store.dispatch(serverEvent({ kind: 'stats', stats: s } as ServerEvent)); });
   return { stats, container };
 }
@@ -119,7 +119,7 @@ it('the meters sit in the composer tools row, left of the compact and clear butt
   const { Composer } = await import('@/plugins/composer/Composer.tsx');
   const store = makeStore({ url: 'ws://x', connect: () => ({ send: () => true, close() {} }) });
   render(<Provider store={store}><TooltipProvider><Composer /></TooltipProvider></Provider>);
-  act(() => { store.dispatch(serverEvent({ kind: 'hello', protocol: 5 } as ServerEvent)); }); // gated on hello (M7-09)
+  act(() => { store.dispatch(serverEvent({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES } as ServerEvent)); }); // gated on hello (M7-09)
   act(() => { store.dispatch(serverEvent({ kind: 'stats', stats: { context: ctx(40), limits: null, cost: null } } as ServerEvent)); });
   const meter = screen.getByRole('meter');
   const compact = screen.getByRole('button', { name: /Compact context/ });

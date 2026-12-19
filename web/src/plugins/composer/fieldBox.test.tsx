@@ -2,7 +2,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { ClientMessage, PromptEntry } from '@nota-bene/shared';
+import { PROTOCOL, CLAUDE_CAPABILITIES, type ClientMessage, type PromptEntry } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { CommentPopup } from '@/plugins/comments/CommentPopup.tsx';
 import { setLang } from '@/core/i18n/index.ts';
@@ -17,7 +17,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 function store() {
   const s = makeStore({ url: 'ws://x', connect: ((_u: unknown, _e: unknown, onState: (st: 'open') => void) => (onState('open'), { send: (_m: ClientMessage) => true, close() {} })) as never });
   act(() => {
-    s.dispatch(serverEvent({ kind: 'hello', protocol: 16 }));
+    s.dispatch(serverEvent({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }));
     s.dispatch(serverEvent({ kind: 'session', id: 's1', root: '/p', title: null, model: null }));
     s.dispatch(historySlice.actions.loaded([{ id: '1', ts: Date.now(), text: 'old', src: 'typed' } as PromptEntry]));
   });

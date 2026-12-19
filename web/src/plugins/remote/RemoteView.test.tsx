@@ -38,11 +38,10 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-function setup(o: { protocol?: number; state?: RemoteState } = {}) {
+function setup(o: { state?: RemoteState } = {}) {
   const store = makeStore({ url: 'ws://x', connect: () => ({ send: () => true, close() {} }) });
   render(<Provider store={store}><App /></Provider>);
   act(() => {
-    store.dispatch(serverEvent({ kind: 'hello', protocol: o.protocol ?? 21 }));
     if (o.state) store.dispatch(serverEvent({ kind: 'remote', state: o.state }));
   });
   return store;
@@ -58,14 +57,6 @@ describe('settings menu: Remote access and Usage', () => {
     setup({ state: ONLINE });
     expect(document.getElementById('remoteBtn')).toBeNull();
     expect(document.getElementById('usageBtn')).toBeNull();
-  });
-
-  it('is hidden for a server older than protocol 20, with no dot on the gear', () => {
-    setup({ protocol: 19, state: ONLINE });
-    expect(dot()).toBeNull();
-    menu();
-    expect(row()).toBeNull();
-    expect(document.getElementById('usageMenu')).not.toBeNull();
   });
 
   it.each([
@@ -225,13 +216,6 @@ describe('Remote tab', () => {
     expect(screen.queryByLabelText('Access key')).toBeNull();
   });
 
-  it('a protocol-20 server takes no access key: no key row', () => {
-    setup({ protocol: 20, state: ONLINE });
-    open();
-    expect(screen.queryByLabelText('Access key')).toBeNull();
-    expect(screen.queryByText('Saved')).toBeNull();
-  });
-
   it('the relay\'s refusals are explained in the tab', () => {
     const store = setup({ state: { ...ONLINE, online: false, running: false, lastError: { code: 4402, message: 'x', at: 1 } } });
     open();
@@ -241,7 +225,7 @@ describe('Remote tab', () => {
   });
 
   it('connect to a computer: shown without a relay of its own; the code is posted, the outcome or the refusal shown (issue 297)', async () => {
-    setup({ protocol: 28, state: OFF });
+    setup({ state: OFF });
     open();
     answer = () => Response.json({ error: 'the computer refused the code: it expired, was already used, or was withdrawn' }, { status: 400 });
     fireEvent.change(screen.getByLabelText('Pairing code'), { target: { value: ' nbremote://pair?v=1&s=x ' } });
@@ -253,12 +237,12 @@ describe('Remote tab', () => {
     expect(posts.map((p) => p.body)).toEqual([{ code: 'nbremote://pair?v=1&s=x' }, { code: 'nbremote://pair?v=1&s=x' }]);
   });
 
-  it('paired computers: name, state; Forget asks first, then posts the id; an older server shows no section', async () => {
+  it('paired computers: name, state; Forget asks first, then posts the id', async () => {
     const hosts = [
       { id: 'wxyz', name: 'Studio', fingerprint: 'hhhh-hhhh-hhhh-hhhh', state: 'online' as const, pairedAt: 1 },
       { id: 'vvvv', fingerprint: 'gggg-gggg-gggg-gggg', state: 'revoked' as const, pairedAt: 1 },
     ];
-    setup({ protocol: 28, state: { ...OFF, hosts } });
+    setup({ state: { ...OFF, hosts } });
     open();
     const studio = document.querySelector('[data-computer="wxyz"]')!;
     expect(studio).toHaveTextContent('Studio');
@@ -271,15 +255,11 @@ describe('Remote tab', () => {
     expect(studio).toHaveTextContent('Forget this computer here?');
     fireEvent.click(within(studio as HTMLElement).getAllByRole('button', { name: 'Forget' })[0]!);
     await waitFor(() => expect(posts).toEqual([{ url: '/remote/forget', body: { id: 'wxyz' } }]));
-    cleanup();
-    setup({ protocol: 27, state: { ...OFF, hosts } });
-    open();
-    expect(document.getElementById('remoteComputers')).toBeNull();
   });
 
   it('a known refusal is shown by its code in the UI language, with its value; an unknown one as the server said it (issue 507)', async () => {
     setLang('de');
-    setup({ protocol: 28, state: OFF });
+    setup({ state: OFF });
     open();
     answer = () => Response.json({ error: 'the relay could not be reached (closed with 1006)', code: 'relayUnreachable', detail: '1006' }, { status: 400 });
     fireEvent.change(document.getElementById('remoteConnectCode')!, { target: { value: 'nbremote://pair?v=1' } });
@@ -290,10 +270,4 @@ describe('Remote tab', () => {
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Fehlgeschlagen: something new'));
   });
 
-  it('an older server: the tab says to restart it', () => {
-    const store = setup({ protocol: 20, state: ONLINE });
-    open();
-    act(() => { store.dispatch(serverEvent({ kind: 'hello', protocol: 19 })); });
-    expect(screen.getByText(/older than remote access from the window/)).toBeTruthy();
-  });
 });

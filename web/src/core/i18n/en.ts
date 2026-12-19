@@ -131,9 +131,7 @@ export const en: Dict = {
   agentLoading: 'Loading the subagent…',
   agentGone: 'This subagent is not in the current session.',
   agentFailed: (m) => `Could not load the subagent: ${m}`,
-  agentOldServer: 'The server is older than this page: restart it (▾ → Restart the server), then the tab reads again.',
   agentPrompt: 'prompt',
-  agentNoComment: 'Commenting here needs a server restart (code updated).',
   batchHead: BATCH_HEADS.en,
   resumed: (id) => `↻ resumed session ${id}`,
   // quick labels (M1-08)
@@ -259,7 +257,6 @@ export const en: Dict = {
   usage: 'Usage',
   remote: 'Remote',
   remoteNotStarted: 'the connector did not start (see remote/connector.log in the Nota Bene folder)',
-  remoteOldServer: 'This window\'s server is older than remote access from the window. Restart the server to use it.',
   remoteAccess: 'Access',
   remoteIntro: 'A relay passes the end-to-end encrypted connection between your devices (a phone, another computer) and this computer; it sees no content. Save the address of your relay to turn access on.',
   remoteGuide: 'How to set up a relay',
@@ -740,7 +737,6 @@ export const en: Dict = {
   shellGoneShort: 'unknown',
   shellFailed: (m) => `Could not read the output: ${m}`,
   shellStale: (m) => `The last read failed (${m}); showing the previous output`,
-  shellNeedsRestart: 'The task output is available after the server restart (code updated).',
   // meters (M4-08)
   ctx: 'context',
   ctxTip: (u: string, m: string) => `${u} of ${m} tokens`,

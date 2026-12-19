@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useT, selectBusy, selectConn, useAppDispatch, useAppSelector, useRegistry, keysLabel, modKey, withKey, chat, sendCount, sendWaiting, nextMode, pickMode, selectCapabilities, selectMode, selectSuggestion, selectSwitching, draggedPaths, useSeekStep, insertPaths, hasFiles, ComposerFieldContext, addImage, selectBuilding, selectImages, selectUploading, uploadFinished, uploadStarted, PLAYER_HELP, useService, useFeature, pageVisible, type Field } from '@/sdk';
+import { useT, selectBusy, selectConn, useAppDispatch, useAppSelector, useRegistry, keysLabel, modKey, withKey, chat, sendCount, sendWaiting, nextMode, pickMode, selectCapabilities, selectMode, selectSuggestion, selectSwitching, draggedPaths, useSeekStep, insertPaths, hasFiles, ComposerFieldContext, addImage, selectBuilding, selectImages, selectUploading, uploadFinished, uploadStarted, PLAYER_HELP, useService, pageVisible, type Field } from '@/sdk';
 import { Button, MessageInput, MicButton, SendIcon, Slots, Tooltip, TooltipContent, TooltipTrigger } from '@/sdk/ui';
 import { SlashPicker } from './SlashPicker.tsx';
 import { selectShellMode } from './shellMode.ts';
@@ -54,8 +54,7 @@ export function Composer() {
   const host = useMemo(() => ({ kind: 'chat' as const, field: ref }), []);
   // ↑/↓ through the prompts sent before, and a prompt picked in the history list
   const { stepHistory, pickHistory, placeOf, reset: endRecall } = usePromptRecall({ items, sid, text, ref });
-  // voice messages: only a server that speaks protocol 14 has the mic; without Whisper it opens Settings → Dictation
-  const voiceOk = useFeature('voice');
+  // voice messages: without Whisper the mic opens Settings → Dictation
   const whisper = caps.dictation === 'whisper';
   const fileIn = useRef<HTMLInputElement>(null);
   // the mic without Whisper asks to set it up in a prompt anchored to the mic
@@ -114,14 +113,13 @@ export function Composer() {
   // Alt+R (the keymap): start a voice message, or send the one being made; with Cmd/Ctrl, the forcing send
   useEffect(() => {
     const onKey = (e: Event) => {
-      if (!voiceOk) return;
       if (!whisper) return setSetup(true);
       const r = recRef.current;
       if (r.st.phase === 'idle') { if (!switching) r.start(false); } else voiceSubmitRef.current(!!(e as CustomEvent<{ force?: boolean }>).detail?.force);
     };
     document.addEventListener(VOICE_KEY, onKey);
     return () => document.removeEventListener(VOICE_KEY, onKey);
-  }, [voiceOk, whisper, switching]);
+  }, [whisper, switching]);
   // back to typing after a recording: the caret returns to the field
   const wasRecording = useRef(false);
   useEffect(() => {
@@ -312,7 +310,7 @@ export function Composer() {
           leading={<PromptHistory anchor={fieldBox} onPick={pickHistory} onClosed={() => ref.current?.focus({ preventScroll: true })} />}
           // the mic only while the field has no text; Send is always there (off with nothing to send), its badge counts the comments it carries
           hasContent={hasText}
-          mic={voiceOk ? (
+          mic={
             <MicButton
               testId="mic"
               anchor={micBox}
@@ -322,7 +320,7 @@ export function Composer() {
               onPointerDown={micDown}
               onClick={(e) => (whisper ? e.detail === 0 && rec.start(false) : setSetup((o) => !o))}
             />
-          ) : undefined}
+          }
           // Send and Stop have no tooltip (issue 463): their icons say it; a disabled Send still says why it waits
           send={
             <span className="inline-flex" title={switching ? t('switching') : building ? t('buildingImage') : uploading ? t('uploadWait') : undefined}>
@@ -349,7 +347,7 @@ export function Composer() {
           <ComposerFieldContext.Provider value={host}><Slots at="composer.pickers" /></ComposerFieldContext.Provider>
           <SlashPicker target={ref} suppress={() => placeOf(ref.current?.text() ?? '') >= 0} />
         </MessageInput>
-        {voiceOk && !whisper && <WhisperPrompt open={setup} onOpenChange={setSetup} anchor={hasText ? fieldEl : micBox} />}
+        {!whisper && <WhisperPrompt open={setup} onOpenChange={setSetup} anchor={hasText ? fieldEl : micBox} />}
       </div>
       <div data-tools-row className="flex min-h-[30px] flex-wrap items-center gap-x-2 gap-y-1 pb-2">
         <input

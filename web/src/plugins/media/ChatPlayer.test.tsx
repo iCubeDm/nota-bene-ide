@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { Comment, ServerEvent } from '@nota-bene/shared';
+import { PROTOCOL, CLAUDE_CAPABILITIES, type Comment, type ServerEvent } from '@nota-bene/shared';
 import { Markdown } from '@/core/components/markdown/Markdown.tsx';
 import { takeStartAt } from '@/core/refs/startAt.ts';
 import { setLang } from '@/core/i18n/index.ts';
@@ -45,7 +45,7 @@ const comment = (id: string, time: number): Comment => ({
 function mount(text: string, comments: Comment[] = []) {
   const store = makeStore({ url: 'ws://x', connect: () => ({ send: () => true, close() {} }) });
   act(() => {
-    store.dispatch(serverEvent({ kind: 'hello', protocol: 4 } as ServerEvent));
+    store.dispatch(serverEvent({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES } as ServerEvent));
     store.dispatch(serverEvent({ kind: 'comments', items: comments }));
   });
   const composer = document.createElement('textarea');

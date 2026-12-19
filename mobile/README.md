@@ -63,8 +63,8 @@ The window's task events (background shells, subagents, workflows) are kept by `
 `shared/src/tasks.ts` and of the drawer's rows and counts in `web/src/plugins/tasks/slice.ts`, pinned by
 `web/src/plugins/tasks/mobileParity.test.ts`, which writes `app/test/fixtures/tasks/` (`UPDATE_FIXTURES=1`) for
 `app/test/tasks_test.dart`; the shell output's text and the elapsed times are pinned the same way. The header's count opens
-a sheet of them (`tasks_sheet.dart`) with Stop and To background as the desktop's (protocol 8, `taskControl`; To
-background also by the window's `taskBackground`). A tap opens a subagent's conversation (`agent_screen.dart`, `/subagent`,
+a sheet of them (`tasks_sheet.dart`) with Stop and To background as the desktop's (To background also by the window's
+`taskBackground`). A tap opens a subagent's conversation (`agent_screen.dart`, `/subagent`,
 drawn by the chat's feed) or a shell's output (`shell_screen.dart`, `/task-output`), each read again while it runs and its
 screen and the app are up. The elapsed times run on the window's clock, taken from its live events. Their words are the
 web's own, through the strings generator.
@@ -83,7 +83,7 @@ minutes. The microphone permission is asked on first use.
 
 The comment sheet records clips the same way: each is uploaded and transcribed (`POST /voice/<id>/text`) and the
 comment's text for the agent carries the transcripts after what was typed. The app works with a window that speaks
-protocol 18 or later (an older one says to update Nota Bene on the computer). Without Whisper the microphone opens a sheet that installs it or turns it on (`/dictation/install`,
+protocol 41 or later (an older one says to update Nota Bene on the computer). Without Whisper the microphone opens a sheet that installs it or turns it on (`/dictation/install`,
 `/dictation/on`) and follows the install to the end. The phone has no recognizer of its own.
 
 ## Panes and files

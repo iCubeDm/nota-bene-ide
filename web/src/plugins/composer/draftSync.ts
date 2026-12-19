@@ -1,7 +1,7 @@
 // The composer's draft is the server's, per session (issue 174): every client of the window shows the open session's
 // draft, the last write to arrive wins (no merge, no revision: one socket's frames are ordered).
 import { isAnyOf } from '@reduxjs/toolkit';
-import { DRAFT_MAX, has, type ClientMessage, type DraftImage, type ServerEvent } from '@nota-bene/shared';
+import { DRAFT_MAX, type ClientMessage, type DraftImage, type ServerEvent } from '@nota-bene/shared';
 import { addImage, imagesApplied, removeImage, serverEvent, type AppThunk, type RootState, type StartListening } from '@/sdk';
 import { draftApplied, draftEdited, draftSynced, draftWritten, flushDraft, setDraft, type DraftSync } from './slice.ts';
 
@@ -12,8 +12,7 @@ export const DRAFT_THROTTLE_MS = 300;
 
 /**
  * What a `draft` event does to this client: the sync after it, whether its text and images replace the local ones, and
- * `owed`: the session a dirty text is written to before it goes (a scope change). The receive side needs no feature
- * check: the event proves the server has drafts.
+ * `owed`: the session a dirty text is written to before it goes (a scope change).
  * - its own echo (`ack` = pending): the wait ends, the text stays, so the typing client's caret never moves;
  * - the same session (or the first event): applied only while clean, otherwise this client's next write wins;
  * - from an id-less session to an id: as the same session, retagged (an adoption carries the adopted draft, which
@@ -46,11 +45,11 @@ function put(connection: { send(m: ClientMessage): boolean }, sessionId: string 
   return connection.send({ type: 'draft', id, sessionId, text: d.text, ...(d.images.length ? { images: d.images } : {}) }) ? id : null;
 }
 
-/** Writes the local edits, when there are some and they may go: a server of protocol 40, no switch of this client. */
+/** Writes the local edits, when there are some and they may go: no switch of this client, and the socket's attach is over (its hello comes last, after the draft it carries). */
 export const writeDraft = (): AppThunk<boolean> => (d, getState, { connection }) => {
   const st = getState();
   const s = st.composer.sync;
-  if (!s.dirty || s.typedInSwitch || st.controls.switching || !has(st.controls.protocol, 'draft')) return false;
+  if (!s.dirty || s.typedInSwitch || st.controls.switching || !connection.hello()) return false;
   const id = put(connection, s.scope ?? null, local(st));
   if (id) d(draftWritten(id));
   return id !== null;
@@ -103,7 +102,7 @@ export function draftListeners(start: StartListening): void {
         api.dispatch(receive(ev));
         soon(api);
       }
-      // what was typed offline, or before the attach draft, goes now (an older server takes none)
+      // what was typed offline, or before the attach draft, goes now
       if (ev.kind === 'hello') flush(api);
     },
   });

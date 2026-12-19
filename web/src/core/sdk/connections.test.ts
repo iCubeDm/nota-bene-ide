@@ -1,15 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { createElement, type ReactNode } from 'react';
-import { act, renderHook } from '@testing-library/react';
-import { Provider, useSelector } from 'react-redux';
-import type { ClientMessage, ServerEvent } from '@nota-bene/shared';
+import { CLAUDE_CAPABILITIES, MIN_SERVER_PROTOCOL, PROTOCOL, type ClientMessage, type ServerEvent } from '@nota-bene/shared';
 import { makeStore } from '@/core/testing';
 import { cancelRestart } from '../store/controls.ts';
-import { selectConn } from '../store/store.ts';
 import { getToasts, resetToasts } from '../shell/toast.ts';
 import { t } from '../i18n/index.ts';
 import type { SocketState } from '../net/socket.ts';
-import { agentConnection, connectionOf, useFeature, type AgentConnection, type ConnState } from './connections.ts';
+import { agentConnection, connectionOf, type AgentConnection, type ConnState } from './connections.ts';
 
 // the comment flush, called through, records which connection it found (the open-after-registration test below)
 const flushed = vi.hoisted(() => [] as AgentConnection[]);
@@ -46,9 +42,9 @@ it('a store has one connection, opened once', () => {
   expect(connectionOf(store).base).toBe('');
 });
 
-it('a socket that reports open inside connect already finds the connection, and the comment flush runs', () => {
+it('a socket that opens and says hello inside connect already finds the connection, and the comment flush runs', () => {
   flushed.length = 0;
-  const store = makeStore({ url: 'u', connect: (_u, _e, onState) => (onState('open'), { send: () => true, close() {} }) });
+  const store = makeStore({ url: 'u', connect: (_u, onEvent, onState) => (onState('open'), onEvent({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }), { send: () => true, close() {} }) });
   expect(store.getState().conn.state).toBe('open');
   expect(flushed).toEqual([connectionOf(store)]);
 });
@@ -89,16 +85,25 @@ it('the socket url carries no tab= or passive=1', () => {
   expect(typeof url === 'function' ? url() : url).toMatch(/^ws:\/\/x\/ws\?pause=1&held=1(&go=1)?$/);
 });
 
-it('an older server\'s occupied leaves the page connecting, answered by no takeover, and shows one oldServer toast', () => {
+it('a server below the minimum protocol gets nothing from the page, which shows one oldServer toast', () => {
   resetToasts();
   const f = fake();
   const store = makeStore({ url: 'u', connect: f.connect });
-  f.ev({ kind: 'occupied' });
-  f.ev({ kind: 'hello', protocol: 38 } as ServerEvent);
-  f.ev({ kind: 'occupied' }); // its retry after a drop: the same toast, counted, not a second one
-  expect(store.getState().conn.state).toBe('connecting');
+  const conn = connectionOf(store);
+  const old = { kind: 'hello', protocol: MIN_SERVER_PROTOCOL - 1, capabilities: CLAUDE_CAPABILITIES } as const;
+  // the server's order: the replay opens the socket, its hello comes after it
+  f.state('open');
+  f.ev(old);
+  expect(conn.send({ type: 'interrupt' })).toBe(false);
+  f.state('closed');
+  f.state('open');
+  f.ev(old); // its reconnect: the same toast, counted, not a second one
   expect(f.sent).toEqual([]);
   expect(getToasts().map((x) => x.title)).toEqual([t('oldServer')]);
+  f.state('closed');
+  f.state('open');
+  f.ev({ ...old, protocol: MIN_SERVER_PROTOCOL });
+  expect(conn.send({ type: 'interrupt' })).toBe(true);
 });
 
 it('onEvent sees each event after the store applied it', () => {
@@ -113,19 +118,16 @@ it('onEvent sees each event after the store applied it', () => {
   expect(items).toEqual([1]);
 });
 
-it('hello is adopted in one place: hello() and the feature hook follow it; a drop forgets it', () => {
+it('hello is adopted in one place: hello() follows it; a drop forgets it', () => {
   const f = fake();
-  const store = makeStore({ url: 'u', connect: f.connect });
-  const conn = connectionOf(store);
-  const wrapper = ({ children }: { children: ReactNode }) => createElement(Provider, { store, children });
-  const hook = renderHook(() => ({ state: useSelector(selectConn), models: useFeature('models') }), { wrapper });
+  const conn = connectionOf(makeStore({ url: 'u', connect: f.connect }));
+  const hello = { kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES } as const;
   expect(conn.hello()).toBeNull();
-  act(() => { f.state('open'); f.ev({ kind: 'hello', protocol: 6 }); });
-  expect(conn.hello()).toEqual({ kind: 'hello', protocol: 6 });
-  expect(hook.result.current).toMatchObject({ state: 'open', models: true });
-  act(() => f.state('closed'));
+  f.state('open');
+  f.ev(hello);
+  expect(conn.hello()).toEqual(hello);
+  f.state('closed');
   expect(conn.hello()).toBeNull();
-  expect(hook.result.current).toMatchObject({ state: 'closed', models: false });
 });
 
 it('stop parks the connection: the socket closes and a later drop does not turn stopped into closed', () => {

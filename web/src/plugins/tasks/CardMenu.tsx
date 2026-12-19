@@ -1,17 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useT, useAppSelector } from '@/sdk';
-import { selectTaskControls, selectTaskIdByCall } from './slice.ts';
+import { selectTaskIdByCall } from './slice.ts';
 import { BackgroundButton, BTN, StopButton, useForeground } from './TaskButtons.tsx';
 
 /**
  * The small menu on a subagent's card in the feed (Stop, To background), so the common case does not need the drawer.
- * Present only while a task of that call runs, and only on a server that has the controls.
+ * Present only while a task of that call runs.
  */
 export function CardMenu({ call }: { call: string }) {
   const t = useT();
   const id = useAppSelector((s) => selectTaskIdByCall(s, call));
   const task = useAppSelector((s) => (id ? s.tasks[id] : undefined));
-  const controls = useAppSelector(selectTaskControls);
   const foreground = useForeground(id);
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
@@ -24,7 +23,7 @@ export function CardMenu({ call }: { call: string }) {
     return () => { document.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey, true); };
   }, [open]);
   useEffect(() => { if (!id) setOpen(false); }, [id]);
-  if (!id || !task || !controls) return null;
+  if (!id || !task) return null;
   return (
     <span ref={box} data-anchor-skip className="relative flex-none">
       <button type="button" data-agent-menu aria-haspopup="menu" aria-expanded={open} aria-label={t('taskMenu')} title={t('taskMenu')} onClick={() => setOpen((v) => !v)} className={`${BTN} px-1.5`}>⋯</button>

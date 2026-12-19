@@ -2,7 +2,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { ClientMessage, ServerEvent, WireAgentEvent } from '@nota-bene/shared';
+import { PROTOCOL, CLAUDE_CAPABILITIES, type ClientMessage, type ServerEvent, type WireAgentEvent } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { Composer } from '@/plugins/composer/Composer.tsx';
 import { Feed } from '@/plugins/feed/Feed.tsx';
@@ -35,7 +35,7 @@ function setup() {
     </Provider>,
   );
   const emit = (...es: ServerEvent[]) => act(() => es.forEach(ev));
-  act(() => ev({ kind: 'hello', protocol: 5 })); // capability-gated controls wait for hello (M7-09)
+  act(() => ev({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES })); // capability-gated controls wait for hello (M7-09)
   const commands = () => sent.filter((m) => m.type === 'command');
   return { sent, store, emit, commands };
 }
@@ -73,10 +73,10 @@ it('Compact sends at once without asking', async () => {
   expect(commands()).toEqual([{ type: 'command', name: 'compact' }]);
 });
 
-it('both buttons are disabled while busy', () => {
+it('Clear is disabled while busy; Compact stays on, ordered for the next pause', () => {
   const { emit } = setup();
   emit({ kind: 'user', id: 'u1', text: 'hi', ts: 1 });
-  expect(screen.getByRole('button', { name: /Compact context/ })).toBeDisabled();
+  expect(screen.getByRole('button', { name: /Compact context/ })).toBeEnabled();
   expect(screen.getByRole('button', { name: /Clear context/ })).toBeDisabled();
 });
 
@@ -127,7 +127,7 @@ it('a Clear refused because the agent turned busy after the dialog opened shows 
 
 it.each([[/Compact context/], [/Clear context/]])('the tooltip of the disabled %s button still shows on hover (the span wrapper takes the pointer)', async (name) => {
   const { emit } = setup();
-  emit({ kind: 'user', id: 'u1', text: 'hi', ts: 1 });
+  emit({ kind: 'user', id: 'u1', text: 'hi', ts: 1 }, { kind: 'compact-pending', pending: true, held: [] });
   const btn = screen.getByRole('button', { name });
   expect(btn).toBeDisabled();
   expect(btn.parentElement!.tagName).toBe('SPAN');
@@ -170,10 +170,10 @@ it("the server's idle /compact is a muted line, not the user's bubble", () => {
   expect(document.querySelector('[data-kind="compacting"]')).not.toBeNull();
 });
 
-// issue 499: a server of protocol 27 orders a Compact while the agent works for the next pause
-it('protocol 27: Compact while busy is sent (ordered); once pending it is off, and the held sends show last, waiting', async () => {
+// issue 499: the server orders a Compact while the agent works for the next pause
+it('Compact while busy is sent (ordered); once pending it is off, and the held sends show last, waiting', async () => {
   const { emit, commands, store } = setup();
-  emit({ kind: 'hello', protocol: 27 }, { kind: 'user', id: 'u1', text: 'hi', ts: 1 });
+  emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'user', id: 'u1', text: 'hi', ts: 1 });
   expect(screen.getByRole('button', { name: /Clear context/ })).toBeDisabled();
   await userEvent.click(screen.getByRole('button', { name: /Compact context/ }));
   expect(commands()).toEqual([{ type: 'command', name: 'compact' }]);
@@ -193,21 +193,15 @@ it('protocol 27: Compact while busy is sent (ordered); once pending it is off, a
 
 it('the pending chip offers Cancel, which sends compact-cancel', async () => {
   const { emit, sent } = setup();
-  emit({ kind: 'hello', protocol: 27 }, { kind: 'compact-pending', pending: true, held: [] });
+  emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'compact-pending', pending: true, held: [] });
   await userEvent.click(screen.getByRole('button', { name: 'Compact pending' }));
   await userEvent.click(await screen.findByRole('button', { name: 'Cancel the compaction' }));
   expect(sent.filter((m) => m.type === 'compact-cancel')).toEqual([{ type: 'compact-cancel' }]);
 });
 
-it('an older server: Compact stays off while busy', () => {
-  const { emit } = setup();
-  emit({ kind: 'hello', protocol: 26 }, { kind: 'user', id: 'u1', text: 'hi', ts: 1 });
-  expect(screen.getByRole('button', { name: /Compact context/ })).toBeDisabled();
-});
-
 it('Clear is off while a compaction is pending or sends are held, the agent idle (a `!` run or a task holds the pause)', () => {
   const { emit, store } = setup();
-  emit({ kind: 'hello', protocol: 27 }, { kind: 'compact-pending', pending: true, held: [] });
+  emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }, { kind: 'compact-pending', pending: true, held: [] });
   expect(store.getState().feed.busy).toBe(false);
   expect(screen.getByRole('button', { name: /Clear context/ })).toBeDisabled();
   emit({ kind: 'compact-pending', pending: false, held: [{ id: 'h1', text: 'x', ts: 1 }] });
