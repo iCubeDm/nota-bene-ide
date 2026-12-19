@@ -24,6 +24,7 @@ import 'message_menu.dart';
 import 'message_selection.dart';
 import 'paragraph.dart';
 import 'tool_group.dart';
+import 'turn_cut.dart';
 import 'window_tab.dart';
 import '../ui/paper.dart';
 
@@ -322,9 +323,11 @@ class _ChatScreenState extends State<ChatScreen> {
                       onReply: widget.onReply ?? (_) {},
                       child:
                           widget.itemBuilder?.call(context, it) ??
-                          (chatSource(it) == null
-                              ? FeedItemView(it)
-                              : _Marked(tab: widget.tab, item: it)),
+                          switch (it) {
+                            NoticeItem(cut: true) => TurnCut(widget.tab, it),
+                            _ when chatSource(it) == null => FeedItemView(it),
+                            _ => _Marked(tab: widget.tab, item: it),
+                          },
                     );
               // keyed by the row, not the index: a new item shifts every index of a reversed list
               return KeyedSubtree(

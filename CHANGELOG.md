@@ -3,6 +3,8 @@
 ## Unreleased
 
 - **A deleted session and a removed project leave nothing behind.** A deleted session kept its read mark. A profile deleted with **Remove from the list** kept its sessions' prompts, drafts and pending compactions, and its folders still remembered their last session. All of it goes with the session now; a removed project's files go to `trash/`.
+- **Phone: Continue after a cut turn.** When the server stopped during a turn, the phone now says so under the resumed line and offers **Continue**, as the desktop does.
+- **Phone: a Claude chat shows its C.** The chat header showed "?" for a Claude window instead of its letter. The computer needs this release.
 - **Storage → Clean keeps a Codex or omp window's history archives.** Clean looked for their sessions in Claude's folders, found none, and moved every archive older than a day to the trash. Only Claude's archives of deleted sessions are cleaned now.
 - **Export takes an edit with an upper-case ending.** The video editor opened `Trip.NBCUT.JSON`, but Export answered that it was not an edit.
 - **A closed window stops reading its project's inbox.** It kept looking every two seconds until the server stopped, and could take a game's note into the closed session instead of the open one.

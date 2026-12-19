@@ -6,7 +6,8 @@ import { MediaController } from '../store/mediaController.ts';
 import { setFileLoad } from '../../plugins/files/slice.ts';
 import { requestJump } from './jump.ts';
 import { setSource, toggleDir } from '../../plugins/files/treeSlice.ts';
-import { activate, CLOSED_MAX, closeAll, closeOthers, closeRight, closeTab, diagramTabId, moveTab, fileTabId, openView, openDiagram, openFile, readSavedTabs, reopenClosed, selectActiveTab, selectTabs, tabsKey } from './slice.ts';
+import { diagramTabId, diagramTabOf } from '../../plugins/diagram/tab.ts';
+import { activate, CLOSED_MAX, closeAll, closeOthers, closeRight, closeTab, moveTab, fileTabId, openView, openFile, openTab, readSavedTabs, reopenClosed, selectActiveTab, selectTabs, tabsKey } from './slice.ts';
 
 function mk() {
   let onEvent!: (e: ServerEvent) => void;
@@ -256,6 +257,7 @@ it('another folder empties the closed-tab stack: its paths are other files (M6-1
 // M7-01: a diagram opens in its own tab
 const SRC = 'graph TD; A-->B';
 const diagramIds = (s: ReturnType<typeof mk>['store']) => ids(s).filter((i) => i.startsWith('diagram:'));
+const openDiagram = (d: Parameters<typeof diagramTabOf>[0]) => openTab(diagramTabOf(d));
 
 it('a diagram opens as a tab titled by its first line (40 chars), id diagram:<8 hex>', () => {
   const { store } = mk();
@@ -329,6 +331,29 @@ it('the Settings, Usage, Remote, Changes and Log tabs survive a reload in their 
   expect(selectActiveTab(b.store.getState())).toEqual({ id: 'usage', kind: 'usage' });
 });
 
+it('a saved tab of every kind opens again as it was, and is saved in the same form', () => {
+  const saved = {
+    tabs: [{ file: { path: 'a.md' } }, { file: { path: 'b.md', src: 'ref:main', ref: 'main' } }, { view: 'usage' }, { diagram: { source: SRC, lang: 'svg' } }, { agent: { tool: 'toolu_A', title: 'look' } }, { shell: { task: 'sh1', title: 'tail' } }],
+    active: 'diagram:90bf051b',
+  };
+  localStorage.setItem('tabs:/p', JSON.stringify(saved));
+  const m = mk();
+  m.session('/p');
+  expect(selectTabs(m.store.getState())).toMatchObject({
+    open: [
+      { id: 'chat', kind: 'chat' },
+      { id: 'file:a.md', kind: 'file', path: 'a.md', src: 'here' },
+      { id: 'file:ref:main:b.md', kind: 'file', path: 'b.md', src: 'ref:main', ref: 'main' },
+      { id: 'usage', kind: 'usage' },
+      { id: 'diagram:90bf051b', kind: 'diagram', source: SRC, lang: 'svg', title: SRC },
+      { id: 'agent:toolu_A', kind: 'agent', tool: 'toolu_A', title: 'look' },
+      { id: 'shell:sh1', kind: 'shell', task: 'sh1', title: 'tail' },
+    ],
+    active: 'diagram:90bf051b',
+  });
+  expect(JSON.parse(localStorage.getItem('tabs:/p')!)).toEqual(saved);
+});
+
 it('an unknown saved view is dropped', () => {
   localStorage.setItem('tabs:/v', JSON.stringify({ tabs: [{ view: 'chat' }, { view: 'nope' }, { view: 'log' }], active: 'log' }));
   const m = mk();
@@ -395,5 +420,5 @@ it('the first root keeps the ref cache; another root drops it (its paths get oth
 
 it('a saved view no plugin shows is dropped; a view named as one of the core\'s own kinds is no view', () => {
   localStorage.setItem(tabsKey('/v'), JSON.stringify({ tabs: [{ view: 'usage' }, { view: 'gone' }, { view: 'file' }, { view: 'chat' }], active: 'usage' }));
-  expect(readSavedTabs('/v', new Set(['usage', 'file', 'chat']))?.tabs).toEqual([{ view: 'usage' }]);
+  expect(readSavedTabs('/v', new Map([['usage', {}], ['file', {}], ['chat', {}]]))?.tabs).toEqual([{ id: 'usage', kind: 'usage' }]);
 });

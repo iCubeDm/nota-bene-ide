@@ -1,5 +1,6 @@
 import DOMPurify from 'dompurify';
-import { t, type DiagramLang, theme, HARDEN } from '@/sdk';
+import { t, theme, HARDEN } from '@/sdk';
+import type { DiagramLang } from './tab.ts';
 
 /** An svg string safe to put in the DOM, or the message to show instead (already in the current language). */
 export type Rendered = { svg: string } | { error: string };

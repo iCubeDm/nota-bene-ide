@@ -75,7 +75,12 @@ Map<String, Object?> project(FeedItem i) => switch (i) {
     'running': i.running,
     'code': i.code,
   },
-  NoticeItem() => {'kind': 'notice', 'key': i.key, 'text': i.text},
+  NoticeItem() => {
+    'kind': 'notice',
+    'key': i.key,
+    'text': i.text,
+    'cut': i.cut,
+  },
 };
 
 Feed run(List<Map<String, Object?>> events) {

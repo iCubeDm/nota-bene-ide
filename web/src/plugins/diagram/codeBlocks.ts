@@ -1,5 +1,6 @@
-import { t, theme, openDiagram, type AppDispatch, type CodeBlock, type DiagramLang } from '@/sdk';
+import { t, theme, openTab, type AppDispatch, type CodeBlock } from '@/sdk';
 import { renderMermaid, sanitizeSvg } from './render.ts';
+import { diagramTabOf, type DiagramLang } from './tab.ts';
 
 /**
  * The ⤢ button, made after sanitizing and skipped by comment anchors; shown on hover (markdown.css). Its source and
@@ -14,7 +15,7 @@ function addOpenButton(out: HTMLElement, source: string, lang: DiagramLang, d: A
   b.setAttribute('aria-label', t('openDiagram'));
   b.title = t('openDiagram');
   const open = { source: source.replace(/\s+$/, ''), lang };
-  b.addEventListener('click', () => void d(openDiagram(open)));
+  b.addEventListener('click', () => void d(openTab(diagramTabOf(open))));
   out.appendChild(b);
 }
 

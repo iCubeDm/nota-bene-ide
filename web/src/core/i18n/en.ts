@@ -354,6 +354,7 @@ export const en: Dict = {
   usageExtraMark: 'orange: extra usage',
   usageBarTotal: 'total',
   usageBarLimit: 'within limits',
+  usageBarExtra: 'extra usage',
   usageByWindow: '5-hour windows',
   usageByWeek: 'Weeks',
   usageWhen: 'When',
