@@ -29,6 +29,7 @@ beforeAll(async () => {
         '/boom': () => {
           throw new Error('kaboom');
         },
+        '/things/': (req, res) => res.end(`thing ${req.url}`),
       },
     }),
   );
@@ -78,6 +79,10 @@ describe('httpHandler', () => {
     expect(r.status).toBe(200);
     expect(r.type).toContain('text/html');
     expect(r.body).toBe('<h1>index</h1>');
+  });
+
+  it('a key ending in / takes every path below it', async () => {
+    expect(await raw('GET', '/things/1/x?y=2')).toMatchObject({ status: 200, body: 'thing /things/1/x?y=2' });
   });
 
   it('path traversal is 403', async () => {
