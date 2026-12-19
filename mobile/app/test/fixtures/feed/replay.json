@@ -71,7 +71,8 @@
     },
     {
      "kind": "resumed",
-     "id": "0123456789abcdef"
+     "id": "0123456789abcdef",
+     "cut": true
     }
    ]
   },
@@ -121,7 +122,8 @@
   {
    "kind": "notice",
    "key": "l1",
-   "text": "01234567"
+   "text": "01234567",
+   "cut": true
   },
   {
    "kind": "user",

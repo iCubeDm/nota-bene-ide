@@ -120,7 +120,7 @@ function Bars({ title, bars, first, last }: { title: string; bars: BarItem[]; fi
             <div className="mb-0.5 text-muted-foreground">{tip.label}</div>
             <TipRow name={t('usageBarTotal')} value={compact(tip.w)} />
             {tip.extra && tip.w > tip.extra ? <TipRow name={t('usageBarLimit')} value={compact(tip.w - tip.extra)} /> : null}
-            {tip.extra ? <TipRow name="extra usage" value={compact(tip.extra)} color="bg-warn" /> : null}
+            {tip.extra ? <TipRow name={t('usageBarExtra')} value={compact(tip.extra)} color="bg-warn" /> : null}
             {tip.hit && <TipRow name={t('usageHitShort')} color="bg-destructive" />}
           </div>
         )}

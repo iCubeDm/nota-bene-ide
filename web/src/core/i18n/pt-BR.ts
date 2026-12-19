@@ -344,6 +344,7 @@ export const ptBR: Dict = {
   usageExtraMark: 'laranja: extra usage',
   usageBarTotal: 'total',
   usageBarLimit: 'dentro do limite',
+  usageBarExtra: 'extra usage',
   usageByWindow: 'Janelas de 5 horas',
   usageByWeek: 'Semanas',
   usageWhen: 'Quando',

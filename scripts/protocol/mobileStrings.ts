@@ -39,6 +39,8 @@ export const WEB_KEYS: readonly string[] = [
   'shellGone', 'shellGoneShort', 'agentLoading', 'agentGone', 'agentRunning',
   // signing Claude in again (issue 771)
   'agentSignInClaude', 'agentSignInTip', 'agentSignInCode', 'agentSignInSend',
+  // a turn the server's stop cut off: the line under the resumed notice, its Continue and what Continue sends
+  'turnCut', 'turnCutContinue', 'turnCutMessage',
 ];
 /**
  * Web strings that count (`nComments(n)`): kept as the forms of 1, 2 and 5 with the number as `{0}`, which

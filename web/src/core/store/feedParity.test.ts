@@ -42,7 +42,7 @@ function project(it: FeedItem): Record<string, unknown> {
     case 'shell':
       return { kind: it.kind, id: it.id, cmd: it.cmd, output: it.output, running: it.running, code: it.code };
     case 'notice':
-      return { kind: it.kind, key: it.key, text: it.text };
+      return { kind: it.kind, key: it.key, text: it.text, cut: !!it.cut };
   }
 }
 
@@ -66,7 +66,7 @@ const CASES: Record<string, ServerEvent[]> = {
       tool('t1', 'Read', { file_path: 'src/a.ts' }),
       result('t1', 'line 1'),
       end({ answers: ['u1'] }),
-      { kind: 'resumed', id: '0123456789abcdef' },
+      { kind: 'resumed', id: '0123456789abcdef', cut: true },
     ] },
     user('u2', 'after the replay'),
   ],
