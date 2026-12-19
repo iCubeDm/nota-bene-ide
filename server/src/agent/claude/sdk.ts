@@ -89,7 +89,7 @@ class SdkSession implements AgentSession {
       prompt: this.input,
       options: {
         cwd: o.cwd,
-        // the SDK's env replaces the CLI's environment: a profile's folder goes on top of the server's (issue 776)
+        // the SDK's env replaces the CLI's environment: a profile's folder goes on top of the server's
         ...(env ? { env: { ...process.env, ...env } } : {}),
         ...(o.resume ? { resume: o.resume } : {}),
         ...(o.resume && o.fork ? { forkSession: true } : {}),
@@ -133,7 +133,7 @@ class SdkSession implements AgentSession {
   }
 
   async fileSuggestions(query: string): Promise<string[]> {
-    // `request` is the SDK's internal control channel, not public API (the prototype does the same), so it is
+    // `request` is the SDK's internal control channel, not public API, so it is
     // reached through a narrow cast; any throw or odd shape is the caller's cue to fall back
     const { q } = this as unknown as {
       q: { request(r: { subtype: 'file_suggestions'; query: string }, o?: { signal?: AbortSignal }): Promise<{ response: { suggestions: { path: string }[] } }> };
@@ -222,7 +222,7 @@ class SdkSession implements AgentSession {
 }
 
 /**
- * `env`: what a profile's agent runs with on top of the server's environment (its CLAUDE_CONFIG_DIR, issue 776); none for
+ * `env`: what a profile's agent runs with on top of the server's environment (its CLAUDE_CONFIG_DIR); none for
  * main, which runs in the server's own folders. The transcripts are then the profile's, and so are its session helpers.
  */
 export function sdkBackend(o: { env?: Record<string, string> } = {}): AgentBackend {

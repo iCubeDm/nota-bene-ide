@@ -1,5 +1,5 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-// the fake backend speaks SDK frames through this mapper (R-M7-13); it takes the frame type from here, not the SDK
+// the fake backend speaks SDK frames through this mapper; it takes the frame type from here, not the SDK
 export type { SDKMessage };
 import { MODES, TASK_ID, TOOL_USE_ID, taskKind } from '@nota-bene/shared';
 import type { AgentEvent, Mode, SlashCommand } from '@nota-bene/shared';
@@ -7,9 +7,8 @@ import { toSlash } from './commands.ts';
 import { auditNote, type Fields } from '../../audit.ts';
 
 /**
- * The one place that knows the Claude SDK's frame shapes (R-M7-13). Pure but for the audit note of what it drops: one frame gives zero or more events.
- * It carries the reading that used to sit in the consumers (web feed/tasks/controls, session pump, stats), so
- * the rest of the app sees only AgentEvent. Real shapes: server/test/fixtures/real-frames.json.
+ * The one place that knows the Claude SDK's frame shapes. Pure but for the audit note of what it drops: one frame gives zero or more events.
+ * The rest of the app (web feed, tasks, controls, session pump, stats) sees only AgentEvent. Real shapes: server/test/fixtures/real-frames.json.
  */
 
 type Block = { type?: string; text?: string; id?: string; name?: string; input?: Record<string, unknown>; tool_use_id?: string; is_error?: boolean; content?: unknown };
@@ -170,7 +169,7 @@ export function mapSdk(msg: SDKMessage): AgentEvent[] {
       return [];
     }
     case 'assistant': {
-      // the login expired or is gone: the reply is the error text, and the server offers to sign in again (issue 769)
+      // the login expired or is gone: the reply is the error text, and the server offers to sign in again
       const out: AgentEvent[] = m.error === 'authentication_failed' ? [{ t: 'signed-out' }] : [];
       blocks(m).forEach((b, idx) => {
         if (b.type === 'text' && !sub) out.push({ t: 'message', id: `${m.uuid}:${idx}`, text: b.text ?? '' });

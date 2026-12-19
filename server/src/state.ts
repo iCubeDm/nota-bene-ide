@@ -29,7 +29,7 @@ export function sharedHomeRefusal(real: string, profile: string, env: Record<str
     + 'Unset NOTA_BENE_HOME or point it at a folder inside your profile, or, if only you can read that folder, set NOTA_BENE_ALLOW_SHARED_HOME=1';
 }
 
-/** Which agent a set of per-agent stores belongs to, and the folder they keep their data in (epic 383, step 2a). */
+/** Which agent a set of per-agent stores belongs to, and the folder they keep their data in. */
 export type AgentContext = { provider: AgentProvider; stateDir: string };
 
 /** `provider`'s context under `base`: its folder created and checked as every state folder is. */
@@ -41,7 +41,7 @@ export const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
 
 export { AGENT_ID, agentPath } from '@nota-bene/shared';
 
-/** An agent's id (epic 383): `<provider>-<6 base32>`, what `/a/<id>/` addresses. */
+/** An agent's id: `<provider>-<6 base32>`, what `/a/<id>/` addresses. */
 export function newAgentId(provider: AgentProvider): string {
   return `${provider}-${randomId()}`;
 }

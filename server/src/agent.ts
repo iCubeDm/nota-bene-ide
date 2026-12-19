@@ -1,4 +1,4 @@
-// One agent of a server (epic 383): a provider's session line in a folder, with its stores, routes, socket and one-tab rule,
+// One agent of a server: a provider's session line in a folder, with its stores, routes, socket and one-tab rule,
 // under `/a/<id>/`. The server (server.ts) starts it and gives it what its agents share.
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
@@ -57,16 +57,16 @@ import { cutRoutes } from './cut/routes.ts';
 import { usageRoutes } from './usage/routes.ts';
 import { KEY_PROTOCOL } from './auth.ts';
 
-/** ping period of every socket: one whose last ping got no pong is ended (R-M7-7) */
+/** ping period of every socket: one whose last ping got no pong is ended */
 export const HEARTBEAT_MS = 30_000;
-/** how often a window looks into its project's inbox for a game's notes (issue 758) */
+/** how often a window looks into its project's inbox for a game's notes */
 const INBOX_EVERY_MS = 2000;
 
 // every running agent's hub: the process-wide handlers report to them (server.ts)
 export const hubs = new Set<EventHub>();
 let attaches = 0; // orders the attaches of the pages that follow (`go=1`) across a server's agents: the launcher moves the last one (Agent.shownSince)
 
-/** One agent of a server (epic 383): a provider's session line in a folder, today's window minus the process. */
+/** One agent of a server: a provider's session line in a folder. */
 export type AgentOptions = {
   agent: AgentContext;
   id: string;
@@ -90,9 +90,9 @@ export type Shared = {
   control: string;
   port: () => number;
   projectIcons: ProjectIconStore;
-  /** the profiles' pictures (issue 776) */
+  /** the profiles' pictures */
   profileIcons: ProjectIconStore;
-  /** Settings → Profiles' routes for a page's hub, built once: one queue of moves and deletes for every page (issue 776) */
+  /** Settings → Profiles' routes for a page's hub, built once: one queue of moves and deletes for every page */
   profileRoutes: (hub: EventHub) => Record<string, http.RequestListener>;
   supervised: () => boolean;
   codeChanged: () => boolean;
@@ -105,7 +105,7 @@ export type Shared = {
   exitWith: (code: number) => void;
   /** every agent (their /info and home's list them: the switcher's rows, projects.ts) */
   agents: () => { id: string; provider: AgentProvider; root: string }[];
-  /** every agent's folder, session and whether it is at work (issue 676: an agent's guards read its neighbours here, not over HTTP) */
+  /** every agent's folder, session and whether it is at work (an agent's guards read its neighbours here, not over HTTP) */
   live: () => { id: string; root: string; session: string | null; working: boolean }[];
   /** some agent but this one is not in a pause */
   othersBusy: (id: string) => boolean;
@@ -113,7 +113,7 @@ export type Shared = {
   closeAgent: (id: string) => number;
   /** POST /control/open, set once the server is up */
   controlOpen: (body: unknown) => Promise<{ status: number; body: unknown }>;
-  /** the server as its own pages' project routes ask it (issue 691) */
+  /** the server as its own pages' project routes ask it */
   self: Self;
 };
 
@@ -135,11 +135,11 @@ export type Agent = {
   working(): boolean;
   /** not a pause: at work, a `! cmd` run, or a finished task's report still due */
   notPaused(): boolean;
-  /** its sockets that ask for a pending restart in their own pause (gh-422) */
+  /** its sockets that ask for a pending restart in their own pause */
   askers(): number;
   /** when its newest page that follows the launcher (`go=1`) attached (a growing count); 0 with no such page */
   shownSince(): number;
-  /** sends that page to the agent `id` (protocol 30 `open-agent`) */
+  /** sends that page to the agent `id` (`open-agent`) */
   show(id: string): void;
   restartChanged(pending: boolean): void;
   onSwitch(fn: (restart: boolean) => void): void;
@@ -147,7 +147,7 @@ export type Agent = {
   onSessionId(fn: () => void): void;
   /** a turn the exit cuts stays marked */
   freeze(): void;
-  /** the server's own ask in its feed (issue 776's `/nb` card): true for allow */
+  /** the server's own ask in its feed (the `/nb` card): true for allow */
   ask(toolName: string, input: Record<string, unknown>): Promise<boolean>;
   /** its session switch, as a page's; a refusal is reported to its pages */
   switch(o: { id: string; dir: string; fork?: boolean }): Promise<void>;
@@ -195,8 +195,8 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
   try {
     const attachments = new AttachmentStore({ dir: path.join(agent.stateDir, 'attachments') });
     const archive = new HistoryArchive({ dir: path.join(agent.stateDir, 'history'), report: (e) => reportError(hub, 'archive', e) });
-    // gh-422: the mark of a turn the server is in the middle of, so the start after a cut one can say so
-    // issue 769: the agent's login is gone (its `signed-out`) until a sign-in from any client ends; every socket hears it
+    // the mark of a turn the server is in the middle of, so the start after a cut one can say so
+    // the agent's login is gone (its `signed-out`) until a sign-in from any client ends; every socket hears it
     let signIn = false;
     const setSignIn = (needed: boolean) => {
       if (needed === signIn) return;
@@ -236,7 +236,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
     const store = new CommentStore({ dir: path.join(agent.stateDir, 'comments') });
     // comments are live state, not history: never stored in the replay, a new socket gets the set directly
     const currentComments = () => store.get(manager.info().id);
-    /** the current session's set with its revision (protocol 19); `ack` names the ops this change applied */
+    /** the current session's set with its revision; `ack` names the ops this change applied */
     const commentsEvent = (ack?: string): Extract<ServerEvent, { kind: 'comments' }> => {
       const { items, rev } = store.state(manager.info().id);
       return { kind: 'comments', items, rev, ...(ack ? { ack: [ack] } : {}) };
@@ -256,7 +256,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
         broadcastComments();
       },
     });
-    // the composer's draft of each session (issue 174): live state as the comments, the last write wins; never cleared by a send
+    // the composer's draft of each session: live state as the comments, the last write wins; never cleared by a send
     const drafts = new DraftStore({ dir: path.join(agent.stateDir, 'drafts'), report: (e) => reportError(hub, 'draft', e) });
     const draftEvent = (ack?: string): Extract<ServerEvent, { kind: 'draft' }> => {
       const sessionId = manager.info().id;
@@ -301,7 +301,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       forget: (id) => prompts.forget(id),
     });
     hub.tap((ev) => { if (changesWork(ev)) turnMarks.schedule(); });
-    // issue 174: the read state is the server's. While a client looks at the window (`looking`), its session is seen:
+    // the read state is the server's. While a client looks at the window (`looking`), its session is seen:
     // when one turns on, on a switch or a new id, and at each final reply and turn end, marked at the event's own time
     // before any later /info is read (a client's favicon clears on a mark at or after the turn's end)
     const lookers = new Set<WebSocket>();
@@ -324,19 +324,19 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
     );
     // the one source of the project root: a switch changes it, so every route reads it per request
     const root = () => manager.info().root;
-    // the two answers to "is this agent busy" (issue 689). At work: a turn, a waiting question or approval, a switch or a
+    // the two answers to "is this agent busy". At work: a turn, a waiting question or approval, a switch or a
     // running task; what the lists show and what holds a checkout
     const working = () => manager.busy() || hub.tasksRunning() > 0;
     // not a pause: at work, a `! cmd` run, or a finished task's report still due. The update's hand-over (77), a pending
     // restart (75) and an ordered compaction wait for the pause
     const notPaused = () => working() || manager.shellRunning() || hub.reportDue();
-    // this server's agents and the other servers' (issue 680), each with its folder, session and work
+    // this server's agents and the other servers', each with its folder, session and work
     const running = async (): Promise<{ id?: string; root: string; session: string | null; working: boolean }[]> => [
       ...s.live(),
       ...(await listProjects({ port: s.port(), agent: a.id, self: s.self })).running
         .filter((r) => r.port !== s.port()).map((r) => ({ root: r.root, session: r.session, working: r.state === 'working' || r.state === 'waiting' })),
     ];
-    // issue 499: a compaction ordered while the agent works waits for the next pause, after a pending restart; the sends
+    // a compaction ordered while the agent works waits for the next pause, after a pending restart; the sends
     // of pages that understand it (`held=1`) wait behind both
     const order = compactOrder({
       dir: path.join(agent.stateDir, 'compact-pending'),
@@ -384,7 +384,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       },
     );
     const marks = new MarkFiles({ root, stateDir: () => agent.stateDir });
-    // notes from a running game (issue 758): its stops in the project's inbox become the current session's comments
+    // notes from a running game: its stops in the project's inbox become the current session's comments
     const takeInbox = () => {
       if (manager.switching()) return;
       try {
@@ -404,7 +404,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
     const inboxTimer = setInterval(takeInbox, INBOX_EVERY_MS);
     inboxTimer.unref();
     parts.push({ name: 'inbox', dispose: () => clearInterval(inboxTimer) });
-    // the video editor's export (epic 406): ffmpeg is looked up again at each connect and start, so one installed later is found
+    // the video editor's export: ffmpeg is looked up again at each connect and start, so one installed later is found
     const cutExporter = new CutExporter({ root, ...(o.ffmpeg ? { ffmpeg: o.ffmpeg } : {}) });
     cutExporter.ffmpegState(); // warm: ffmpeg's version is asked now, in the background, so the first hello already knows it
     // the waveforms need any ffmpeg that decodes, not one new enough for the export
@@ -433,7 +433,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
     const info = () => {
       const { id, root, title, model } = manager.info();
       const asks = manager.asks();
-      // busy (a turn or a running task, issue 667) and clients: for the lists of
+      // busy (a turn or a running task) and clients: for the lists of
       // projects; pending, last, replies: the phone's list
       const profile = profiles.tagOf(root);
       return { agent: a.id, root, session: id, title, model, supervised: supervised(), codeChanged: codeChanged(), busy: working(), restartPending: restart.pending(), pending: manager.pending(), ...hub.summary(seenAt()), clients: hub.clients(), icon: projectIcons.versionOrNull(root), agents: s.agents(), ...(profile ? { profile } : {}), ...(asks.length ? { asks: asks.map(clipAsk) } : {}) };
@@ -451,22 +451,22 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
           working: async () => (await running().catch(() => s.live())).filter((w) => w.working).map((w) => w.root), ...(audit ? { audit: (ev, f) => audit.write(ev, f) } : {}),
         }),
         ...attachmentRoutes(attachments, hub),
-        // issue 461: any file into the project's attachments/, and Show in Finder / Open (this machine's page only)
+        // any file into the project's attachments/, and Show in Finder / Open (this machine's page only)
         ...osFileRoutes({ root, hub }),
         ...voiceRoutes({ hub, store: attachments }),
-        // the project folder's picture, set from the phone (protocol 15)
+        // the project folder's picture, set from the phone
         ...projectIconRoutes({ store: projectIcons, root, hub }),
-        // the picture of the folder's profile (read only, issue 776)
+        // the picture of the folder's profile (read only)
         ...profileIconRoute({ store: profileIcons, profiles, root, hub }),
-        // Settings → Profiles, as on the home page (issue 776)
+        // Settings → Profiles, as on the home page
         ...s.profileRoutes(hub),
         // only the current conversation's archive: a page of another one (before a switch or a /clear) gets 409
         ...historyRoutes(archive, () => manager.archiveId(), hub),
         // the web's prompt history (HTTP only): the current conversation's sent prompts
         ...promptRoutes({ store: prompts, current: () => manager.info().id, own: () => manager.archiveId(), hub }),
-        // a subagent's conversation (protocol 7); same rule: only the current conversation's
+        // a subagent's conversation; same rule: only the current conversation's
         ...subagentRoutes({ backend: a.backend, attachments, hub, current: () => manager.archiveId(), root }),
-        // a shell task's output tail (protocol 8)
+        // a shell task's output tail
         ...taskOutputRoutes({ hub, current: () => manager.archiveId(), taskOutput: (id) => manager.taskOutput(id) }),
         ...markRoutes(marks, hub, {
           isSent: (id) => store.get(manager.info().id).some((c) => c.id === id && c.status === 'sent'),
@@ -489,7 +489,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
             const code = req.method === 'POST' ? (await readJson(req) as { code?: unknown }).code : undefined;
             const { account, login, loginCode } = a.backend;
             if (req.method === 'GET' ? !account : typeof code === 'string' ? !loginCode : !login) { res.writeHead(404); res.end(); return; }
-            // signed in again (issue 769): every client hears it, and the agent starts over on the new login
+            // signed in again: every client hears it, and the agent starts over on the new login
             const signedIn = () => { setSignIn(false); manager.restart().catch(switchFailed); };
             const value = req.method === 'GET' ? await account!() : typeof code === 'string' ? (await loginCode!(code), { signedIn: true }) : await login!(signedIn);
             res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(value));
@@ -529,7 +529,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
           res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
           res.end('{"ok":true}', () => exitWith(0));
         },
-        // issue 651: the home page's inbox answers an open ask, as the socket's `permission` message does
+        // the home page's inbox answers an open ask, as the socket's `permission` message does
         '/permission': (req, res) => {
           if (!only('POST', req, res)) return;
           void readJson(req).then((b) => {
@@ -579,8 +579,8 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
     const caps = a.backend.capabilities;
     const refuse = (what: string) => reportError(hub, 'capability', new Error(`${what}: the agent does not support it`));
 
-    // issue 174: every socket is attached (a page, the phone, another computer's page). Each is pinged; one whose last
-    // ping got no pong is ended (R-M7-7), so a dead one holds no update or pending restart. `alive`: false while a ping waits
+    // every socket is attached (a page, the phone, another computer's page). Each is pinged; one whose last
+    // ping got no pong is ended, so a dead one holds no update or pending restart. `alive`: false while a ping waits
     const alive = new WeakMap<WebSocket, boolean>();
     const heartbeat = setInterval(() => {
       for (const ws of wss.clients) {
@@ -591,7 +591,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
     }, o.heartbeatMs ?? HEARTBEAT_MS);
     heartbeat.unref();
     parts.push({ name: 'heartbeat', dispose: () => clearInterval(heartbeat) });
-    // the pages that follow the launcher (`go=1`, protocol 30), by when they attached: `open-agent` goes to the newest
+    // the pages that follow the launcher (`go=1`), by when they attached: `open-agent` goes to the newest
     const shown = new Map<WebSocket, number>();
     const newestShown = (): WebSocket | null => {
       let top: WebSocket | null = null;
@@ -599,7 +599,6 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       return top;
     };
 
-    // the hello every socket gets
     const sendHello = (ws: WebSocket) => {
       try {
         const { lang, uiScale, theme, whisper, dictationLang } = readPrefs(); // the user's UI language, scale and theme, shared by every window; absent until chosen
@@ -627,11 +626,10 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       });
     };
 
-    // a socket's messages
     const handle = (ws: WebSocket, msg: ClientMessage) => {
         switch (msg.type) {
           case 'send':
-            // issue 499: a typed /compact while the agent works (or behind a pending order) is the pending compaction
+            // a typed /compact while the agent works (or behind a pending order) is the pending compaction
             if (holds.has(ws) && caps.compact && !msg.commentIds?.length && !manager.switching() && trackedCommand(msg.text, manager.commands()) === 'compact'
               && (manager.busy() || order.holding())) {
               order.order(msg.text);
@@ -640,7 +638,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
             }
             {
               // before markSent: a refused send must not flip its comments to sent. Only the asking socket hears
-              // of it (not stored, not broadcast). A /clear waits for nobody: refused behind a pending order (issue 499)
+              // of it (not stored, not broadcast). A /clear waits for nobody: refused behind a pending order
               const why = manager.refusal(msg.text) ?? (order.holding() && trackedCommand(msg.text, manager.commands()) === 'clear' ? 'busy' : null);
               if (why) {
                 ws.send(JSON.stringify({ kind: 'send-refused', id: msg.id, reason: why }));
@@ -669,7 +667,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
             }
             {
               const send = { id: msg.id, text: msg.text, ...(msg.images?.length ? { images: msg.images } : {}), ...(msg.voice ? { voice: msg.voice, lang: msg.lang, ...(msg.detect ? { detect: true as const } : {}) } : {}) };
-              // issue 499: behind a pending restart or compaction a send waits; a forced one (Send now) goes at once, as before
+              // behind a pending restart or compaction a send waits; a forced one (Send now) goes at once
               if (holds.has(ws) && !msg.force && order.holding()) {
                 order.hold({ ...send, ts: Date.now() });
                 ws.send(JSON.stringify({ kind: 'send-held', id: msg.id }));
@@ -751,7 +749,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
             break;
           case 'command':
             if (!caps[msg.name]) return refuse(`command ${msg.name}`);
-            // issue 499: Compact while the agent works (or behind a pending restart) is ordered for the next pause
+            // Compact while the agent works (or behind a pending restart) is ordered for the next pause
             if (msg.name === 'compact' && holds.has(ws) && !manager.switching() && (manager.busy() || order.holding())) order.order('/compact');
             // a /clear must not run ahead of a pending compaction and the sends held behind it
             else if (msg.name === 'clear' && order.holding()) reportError(hub, 'busy', new Error('a compaction or restart is pending; the command was not sent'));
@@ -801,12 +799,12 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
         }
     };
 
-    // gh-422: sockets of a page (protocol 22+, `?pause=1`) that asks for a pending restart in its own pause; while one
+    // sockets of a page (`?pause=1`) that asks for a pending restart in its own pause; while one
     // is attached the server leaves that moment to it, otherwise its own pause rule restarts
     const asksInPause = new WeakSet<WebSocket>();
-    // issue 499: sockets of a page (protocol 27+, `?held=1`) that knows `send-held`: only their sends are held
+    // sockets of a page (`?held=1`) that knows `send-held`: only their sends are held
     const holds = new WeakSet<WebSocket>();
-    // protocol 30: sockets of a page on this computer (`?go=1`, never the phone's) that moves to the agent the launcher
+    // sockets of a page on this computer (`?go=1`, never the phone's) that moves to the agent the launcher
     // opens. Any other socket is another device's: its replay is the end of the history, the rest comes in pages
     const follows = new WeakSet<WebSocket>();
     const askers = new Set<WebSocket>();
@@ -825,7 +823,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
         const msg = parseClientMessage(String(data));
         if ('error' in msg) {
           reportError(hub, 'ws', msg.error);
-          // a comment op that can never be applied: answered, so the client drops it instead of sending it forever (issue 494)
+          // a comment op that can never be applied: answered, so the client drops it instead of sending it forever
           if (msg.opId !== undefined) ws.send(JSON.stringify({ kind: 'comment-refused', opId: msg.opId, reason: 'invalid' }));
           return;
         }
@@ -840,7 +838,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
     const close = () => (closing ??= new Promise<void>((resolve) => {
       hubs.delete(hub);
       turnMarks.freeze(); // a stop (SIGTERM, ⏻) during a turn keeps its mark: the close ends the turn
-      // answers with the agent's process gone: nothing of it writes after (a profile's move, issue 776)
+      // answers with the agent's process gone: nothing of it writes after (a profile's move)
       const ended = dispose((where, e) => reportError(hub, where, e));
       for (const c of wss.clients) c.terminate();
       wss.close(() => { void ended.then(() => resolve()); });

@@ -1,7 +1,7 @@
 /**
  * A refused switch or restart. Reported as `where: 'switch'`, also when it was refused for being busy (a turn, a
  * permission or another switch in progress): the client ends its "switching" state on exactly this, never on a `busy`
- * error, which may answer some other socket's send or command (M4-10).
+ * error, which may answer some other socket's send or command.
  */
 export class SwitchError extends Error {
   readonly where: 'busy' | 'switch';
@@ -14,7 +14,7 @@ export class SwitchError extends Error {
 export type PhaseKind = 'live' | 'switching' | 'closed';
 
 /**
- * The session's global phase (R-M7-11), strict because it is truly exclusive: `live → switching → live`, and
+ * The session's global phase, strict because it is truly exclusive: `live → switching → live`, and
  * `close()` from anywhere, final. A close that lands mid-switch makes the phase `closed` at once, but the switch's
  * own work is still unwinding: `switching` stays true until its `endSwitch()` (busy() and switching() say so, and no
  * other switch may start meanwhile), and the switch then starts no agent.

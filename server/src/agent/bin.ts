@@ -1,4 +1,4 @@
-// How an agent CLI (codex, omp, an ACP agent) is spawned. POSIX: the name as given, exactly as before (spawn's own PATH
+// How an agent CLI (codex, omp, an ACP agent) is spawned. POSIX: the name as given (spawn's own PATH
 // lookup, a script runs by its shebang). Windows: resolved through PATHEXT (`codex` is `codex.cmd`), a `.cmd` shim through
 // cmd.exe (platform.ts spawnSpec), a `.js`/`.mjs`/`.cjs` script through this Node, and the Codex npm shim replaced by the
 // native codex.exe it would start anyway. Plain TS on node and platform.ts only: the launcher imports choice.ts, which uses it.

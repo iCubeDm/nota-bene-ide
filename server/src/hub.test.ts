@@ -173,7 +173,7 @@ describe('EventHub.cut (R-M7-1, R-M7-2)', () => {
     const archived: ServerEvent[][] = [];
     hub.keep = (ev) => ev.kind === 'user' && ev.id === 'b';
     const cut = hub.cut({ archive: (pages) => { archived.push(...pages); return 1; } });
-    expect(cut).toEqual(before); // segments are whole: the kept items are in it too (R-M7-12 ruling)
+    expect(cut).toEqual(before); // segments are whole: the kept items are in it too
     expect(archived).toEqual([before]);
     // t2 finished: its started and end stay too (finished tasks replay like running ones)
     expect(replayOf(hub).events).toEqual([task('t1', 'started'), task('t2', 'started'), ask('p2'), task('t1', 'progress'), task('t2', 'done'), session, user('b'), boundary]);

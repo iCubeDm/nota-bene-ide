@@ -34,7 +34,7 @@ export type ServerEntry = {
 export const rootHash = (root: string): string => createHash('sha1').update(root).digest('hex').slice(0, 16);
 
 /**
- * The stable id of a host-stream window (`HostWindow.id`, issue 511): the same across restarts and port changes, no state
+ * The stable id of a host-stream window (`HostWindow.id`): the same across restarts and port changes, no state
  * kept. The host stream sends it (remote/device.ts, which makes a second window of one folder and agent `<id>:<port>`);
  * clients treat it as opaque.
  */
@@ -70,7 +70,7 @@ export function readServers(): Record<string, ServerEntry> {
   return out;
 }
 
-/** The entry's writers (the launcher and its server) take its lock (issue 562): a read and its write stay together. */
+/** The entry's writers (the launcher and its server) take its lock: a read and its write stay together. */
 function put(port: number, root: string, pid: number, launcherPid?: number, version?: string, nonce?: string): void {
   const entry: ServerEntry = { root, pid, ...(launcherPid !== undefined ? { launcherPid } : {}), startedAt: Date.now(), ...(version !== undefined ? { version } : {}), ...(nonce !== undefined ? { nonce } : {}) };
   writeJsonAtomic(fileOf(port), entry, { space: 2 });
@@ -113,8 +113,10 @@ export function unregisterServer(port: number, pid: number): void {
   });
 }
 
-/** An extra agent of a server (epic 383), kept so a relaunch of the same launch reopens it under its id. */
-/** `session`: the agent's own conversation, resumed on the relaunch; none yet: the folder's last */
+/**
+ * An extra agent of a server, kept so a relaunch of the same launch reopens it under its id. `session`: the agent's own
+ * conversation, resumed on the relaunch; none yet: the folder's last.
+ */
 export type KeptAgent = { id: string; provider: AgentProvider; root: string; session?: string };
 export type KeptAgents = { launcherPid?: number; nonce: string; agents: KeptAgent[] };
 const keptFile = (port: number) => path.join(dir(), `${port}.agents.json`);
@@ -148,7 +150,7 @@ export async function probeInfo(port: number, timeoutMs = 500): Promise<{ root: 
     if (!r.ok) return null;
     const j: unknown = await r.json();
     const { root, agents } = j && typeof j === 'object' ? (j as { root?: unknown; agents?: unknown }) : {};
-    // issue 639: a server's agents, each with its page under /a/<id>/
+    // a server's agents, each with its page under /a/<id>/
     const own = (Array.isArray(agents) ? agents : []).filter((a): a is { id: string; root: string } => !!a && typeof a.id === 'string' && AGENT_ID.test(a.id) && typeof a.root === 'string');
     return typeof root === 'string' ? { root, agents: own.map(({ id, root }) => ({ id, root })) } : null;
   } catch (e) {

@@ -13,7 +13,7 @@ import { array, itemId, record, string } from './map.ts';
 const real = (p: string) => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } };
 export function codexBackend(options: {
   connect?: (cwd?: string) => CodexConnection; /** the agent's state folder, for the replay history; default: the env-chosen one (tests) */ stateDir?: string;
-  /** a profile's CODEX_HOME, on top of the server's environment (issue 776); none: the server's own */ env?: Record<string, string>;
+  /** a profile's CODEX_HOME, on top of the server's environment; none: the server's own */ env?: Record<string, string>;
 } = {}): AgentBackend {
   const agentDir = () => options.stateDir ?? envAgentContext().stateDir;
   const { env } = options;

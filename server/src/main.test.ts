@@ -106,7 +106,7 @@ describe('stateLine', () => {
   });
 });
 
-// issue 457: the server keeps the /nb plugin version for itself; the agent and `! cmd` runs it spawns do not inherit it
+// the server keeps the /nb plugin version for itself; the agent and `! cmd` runs it spawns do not inherit it
 describe('takePluginVersion', () => {
   it('returns the version and takes it out of the environment', () => {
     const env: NodeJS.ProcessEnv = { NOTA_BENE_PLUGIN_VERSION: '1.7.1', OTHER: 'x' };

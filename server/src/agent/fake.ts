@@ -115,7 +115,7 @@ type TaskState = {
 
 const TAIL_BYTES = 8192;
 
-/** A --fake script: the turns alone (the M0-M3 format), or the turns and a session list. */
+/** A --fake script: the turns alone, or the turns and a session list. */
 export type FakeScript = FakeTurn[] | {
   turns: FakeTurn[]; sessions?: FakeSessionScript[]; historyDelayMs?: number;
   /** what the fake agent can do; default: Claude's full set */ capabilities?: Partial<Capabilities>;
@@ -143,7 +143,7 @@ type ModelState = { options: ModelOption[]; running?: string; sets: (string | nu
  * parent_tool_use_id, message.content, event, duration_ms, is_error, result, terminal_reason,
  * queued_turn_count, user_message_uuid(s)), with the values the real CLI uses (server/test/fixtures/real-frames.json).
  * The rest of the real SDK shape is deliberately not invented, so the objects are cast once, here. They reach the
- * server through the Claude mapper (R-M7-13), so the scripts and the real-frames fixture keep testing the real shapes.
+ * server through the Claude mapper, so the scripts and the real-frames fixture keep testing the real shapes.
  */
 function sdk(m: Record<string, unknown>): SDKMessage {
   return m as unknown as SDKMessage;

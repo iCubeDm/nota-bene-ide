@@ -9,7 +9,7 @@ import { EventHub } from '../hub.ts';
 import { createSessionManager } from '../session.ts';
 import { quiet } from '../quiet.ts';
 
-// R-M7-1…3: the server cuts its history at each compaction and archives the part before it, per session id
+// the server cuts its history at each compaction and archives the part before it, per session id
 
 let home: string;
 const prevHome = process.env.NOTA_BENE_HOME;
@@ -213,7 +213,7 @@ describe('archive cut at a compaction', () => {
     push({ t: 'reset', newId: S2 });
     await until(() => live.some((e) => e.kind === 'session' && e.id === S2));
     expect(replay().earlier).toBeUndefined();
-    // a compaction of the new conversation goes under the new id; the old id's archive stays (R-M7-3)
+    // a compaction of the new conversation goes under the new id; the old id's archive stays
     push(msg('m2'), compacted);
     await until(() => replay().earlier === 1);
     expect(has(archiveAt().segment(S2, 1)!, 'message', 'm2')).toBe(true);

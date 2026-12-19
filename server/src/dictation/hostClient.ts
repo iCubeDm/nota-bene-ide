@@ -81,7 +81,6 @@ const dial = (socketPath: string): Promise<net.Socket> => new Promise((resolve, 
   s.once('error', reject);
 });
 
-/** Is something listening on `socketPath`? */
 const answering = (socketPath: string): Promise<boolean> => dial(socketPath).then((s) => { s.destroy(); return true; }, () => false);
 
 /** Rejects with the signal's reason as soon as it aborts; `p`'s own late failure is handled here, not left unhandled. */
@@ -132,7 +131,6 @@ class HostConn {
   closed = false;
   /** Why the connection ended, for the one that counts it as a death. */
   lost = WENT;
-  /** Resolves when the connection has ended. */
   readonly ended: Promise<void>;
   private readonly sock: net.Socket;
   private readonly o: ConnOptions;
@@ -356,10 +354,8 @@ export class HostClient {
     this.o = { ...o, idleMs: o.idleMs ?? IDLE_CLOSE_MS, now: o.now ?? Date.now, spawnWaitMs: o.spawnWaitMs ?? SPAWN_WAIT_MS, statusWaitMs: o.statusWaitMs ?? STATUS_WAIT_MS, deadlineMs: o.deadlineMs ?? clientDeadlineMs };
   }
 
-  /** Where problems are told from now on. */
   reportTo(report: (where: string, e: unknown) => void): void { this.o.report = report; }
 
-  /** Is a connection to a host open? */
   connected(): boolean { return this.conn !== undefined && !this.conn.closed; }
 
   /** Deaths and failed starts counted so far toward the fallback (those within the last BACKOFF_WINDOW_MS; the count restarts when the fallback begins). */

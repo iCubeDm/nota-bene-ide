@@ -34,7 +34,7 @@ function agent(out: ServerEvent[], frame: Record<string, unknown>, ts: number): 
   for (const e of mapSdk(frame as unknown as SDKMessage).filter(isWire)) out.push({ kind: 'agent', e, ts });
 }
 
-/** Ports the prototype's "rebuild the feed from the transcript" block; pasted images go into `attachments`. */
+/** The feed rebuilt from a transcript; pasted images go into `attachments`. */
 export function transcriptToEvents(msgs: SessionMessage[], attachments: AttachmentStore, onError?: (e: unknown) => void, opts: { subagent?: boolean; times?: ReadonlyMap<string, number> } = {}): ServerEvent[] {
   // A subagent's own file (getSubagentMessages) tags every message with the parent Agent call's id; that tag is what makes
   // the live mapper treat a frame as a nested one (no text). In its own view the messages are the conversation itself.

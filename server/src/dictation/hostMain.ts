@@ -74,7 +74,6 @@ type Why = 'idle' | 'shutdown' | 'failed' | 'stuck';
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-/** Is something answering on `socketPath`? */
 const answering = (socketPath: string): Promise<boolean> => new Promise((resolve) => {
   const s = net.connect(socketPath);
   s.once('connect', () => { s.destroy(); resolve(true); });

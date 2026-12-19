@@ -44,7 +44,7 @@ beforeAll(async () => {
       info: () => ({}),
       extra: {
         ...fileRoutes({ root: () => root, hub, complete: async (q) => [q] }),
-        '/attach': (_req, res) => res.end('ok'), // filled in M3-03
+        '/attach': (_req, res) => res.end('ok'),
       },
     }),
   );
@@ -141,7 +141,7 @@ describe('/file', () => {
   it('content types: octet-stream default, media table, Cyrillic name', async () => {
     expect((await req('GET', '/file?path=blob.bin')).headers['content-type']).toBe('application/octet-stream');
     expect((await req('GET', '/file?path=pic.png')).headers['content-type']).toBe('image/png');
-    // the browser shows a PDF in its viewer rather than saving it as "file" (issue 762); the sandbox stays
+    // the browser shows a PDF in its viewer rather than saving it as "file"; the sandbox stays
     const pdf = await req('GET', '/file?path=doc.PDF');
     expect(pdf.headers['content-type']).toBe('application/pdf');
     expect(pdf.headers['content-security-policy']).toMatch(/^sandbox;/);

@@ -8,7 +8,7 @@ import type { EventHub } from './hub.ts';
 import { only, text } from './http.ts';
 
 /**
- * `GET /subagent?session=<id>&tool=<toolUseId>` (protocol 7): the conversation of the subagent that the Agent call `tool`
+ * `GET /subagent?session=<id>&tool=<toolUseId>`: the conversation of the subagent that the Agent call `tool`
  * started, as feed events, with `running`, `type` and `description`. Read-only. 400 for an id that is not a plain id
  * (both go into file paths downstream), 409 when `session` is not the current conversation (like /history: a page from
  * before a switch must not read another session's agents), 404 when no subagent matches.

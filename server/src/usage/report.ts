@@ -238,7 +238,7 @@ function weeksOf(calls: readonly CallRecord[], events: readonly HitEvent[], isEx
 const RESET_JITTER_MS = 10 * 60_000;
 
 /**
- * A provider may reset a limit early, keeping the window's reset time (issue 486): a fall of more than this many points
+ * A provider may reset a limit early, keeping the window's reset time: a fall of more than this many points
  * to at most this many is a reset, and the next rise counts from 0. Two interleaved sources jitter by 1–2 points and
  * outliers dip and return; neither lands near 0, so neither counts twice.
  */
@@ -270,7 +270,7 @@ function limitWindows(calls: readonly CallRecord[], records: readonly UsageRecor
 }
 
 /**
- * Tokens per percent of the weekly limit, one entry per weekly window, each its own dataset (issue 482): `perPct` is that
+ * Tokens per percent of the weekly limit, one entry per weekly window, each its own dataset: `perPct` is that
  * window's tokens over its percent, and `h5` the same over that week's five-hour windows (by their first reading).
  */
 function tanksOf(calls: readonly CallRecord[], records: readonly UsageRecord[]): UsageTank[] {

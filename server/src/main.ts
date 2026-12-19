@@ -108,12 +108,12 @@ export function dropInheritedLauncherEnv(env: NodeJS.ProcessEnv, ppid: number): 
   delete env.NOTA_BENE_NONCE; // that launcher's launch, not ours
   delete env.NOTA_BENE_HANDOVER; // nobody would hand us over
   delete env.NOTA_BENE_UPDATED_FROM;
-  delete env.NOTA_BENE_PLUGIN_VERSION; // issue 457: that launcher's plugin, not ours
+  delete env.NOTA_BENE_PLUGIN_VERSION; // that launcher's plugin, not ours
   return true;
 }
 
 /**
- * Issue 457: the /nb plugin version the launcher passed (bin/nota-bene.mjs pluginOriginEnv; '' is "not a plugin's"), taken out of
+ * The /nb plugin version the launcher passed (bin/nota-bene.mjs pluginOriginEnv; '' is "not a plugin's"), taken out of
  * `env`: the agent and the `! cmd` runs spawned with this process's environment would otherwise pass it to a launcher they start.
  */
 export function takePluginVersion(env: NodeJS.ProcessEnv): string | undefined {
@@ -124,7 +124,7 @@ export function takePluginVersion(env: NodeJS.ProcessEnv): string | undefined {
 
 /**
  * A backend per agent, as a window had its own (the ACP one keeps a session slot per instance), running in the folders of
- * the profile `cwd` belongs to (issue 776). A folder whose profile cannot be resolved gets none: ProfileMissingError,
+ * the profile `cwd` belongs to. A folder whose profile cannot be resolved gets none: ProfileMissingError,
  * never the main profile's folders. `base`: the state folder the profiles' folders are in.
  */
 export function backendFactory(store: ProfileStore, base: string = stateBaseDir()): (p: AgentProvider, cwd: string) => AgentBackend {
@@ -175,7 +175,7 @@ async function main(): Promise<void> {
   const agent = agentContext(parseProvider(args.agent));
   const profiles = new ProfileStore();
   try {
-    profiles.migrate(); // issue 776: the projects opened before are main's by record
+    profiles.migrate(); // the projects opened before are main's by record
   } catch (e) {
     console.error('[profiles] could not bring in the projects opened before:', e);
   }

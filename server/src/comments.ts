@@ -130,7 +130,7 @@ export class CommentStore {
     });
   }
 
-  /** Runs a change of a stored set under its file's lock (issue 562: two windows may hold one session); nested calls share it. */
+  /** Runs a change of a stored set under its file's lock (two windows may hold one session); nested calls share it. */
   private locked<T>(sessionId: string | null, fn: () => T): T {
     if (sessionId === null || this.holding) return fn();
     fs.mkdirSync(this.dir, { recursive: true });

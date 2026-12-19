@@ -43,7 +43,7 @@ describe('Phase', () => {
     p.beginSwitch();
     p.close();
     expect(p.kind).toBe('closed');
-    expect(p.switching).toBe(true); // busy() and switching() stay true while the switch unwinds (M7-10 test 10)
+    expect(p.switching).toBe(true); // busy() and switching() stay true while the switch unwinds
     expect(() => p.beginSwitch()).toThrow(SwitchError); // the unwinding switch still blocks another
     p.endSwitch();
     expect(p.kind).toBe('closed');

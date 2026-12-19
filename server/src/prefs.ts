@@ -61,7 +61,7 @@ export type Prefs = GlobalPrefs & {
   modes: Record<string, Mode>;
   /**
    * `[prefsKey(provider, root)]`: the model (and effort) a project's next session of that agent starts with; absent = the
-   * agent's default. Issue 662: an entry keyed by the folder alone (before it) is never read: it cannot say whose model it is
+   * agent's default. An entry keyed by the folder alone is never read: it cannot say whose model it is
    */
   models: Record<string, ModelChoice>;
   /** `[prefsKey(provider, root)]`: idle compaction of that agent's sessions in a project dir; absent = on (the default) */
@@ -176,7 +176,7 @@ export function setIdleCompactPref(provider: AgentProvider, dir: string, on: boo
   });
 }
 
-/** Read-modify-write of the raw prefs object, locked against other windows' (issue 562): unknown keys survive. */
+/** Read-modify-write of the raw prefs object, locked against other windows': unknown keys survive. */
 export function updateRawPrefs(fn: (raw: Record<string, unknown>) => void): void {
   const f = file();
   withLock(f, () => {

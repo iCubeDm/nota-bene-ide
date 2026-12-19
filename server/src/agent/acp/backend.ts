@@ -31,7 +31,7 @@ export type AcpProfile = {
 
 const real = (p: string) => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } };
 
-/** `env`: a profile's folder variable, on top of the server's environment (issue 776); none: the server's own. */
+/** `env`: a profile's folder variable, on top of the server's environment; none: the server's own. */
 export function acpBackend(profile: AcpProfile, options: { connect?: (mode: AgentMode, cwd?: string) => AcpConnection; env?: Record<string, string> } = {}): AgentBackend {
   const { env } = options;
   const connect = options.connect ?? ((mode: AgentMode, cwd?: string) => new AcpRpc({ name: profile.name, command: profile.command(), args: profile.args(mode), cwd, ...(env ? { env: { ...process.env, ...env } } : {}), clientVersion: packageVersion() ?? 'unknown', installHint: profile.errors.install }));

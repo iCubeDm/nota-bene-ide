@@ -1,4 +1,4 @@
-// "A turn was cut" across a restart (gh-422). While the agent works (a turn, a waiting question or approval, a running
+// "A turn was cut" across a restart. While the agent works (a turn, a waiting question or approval, a running
 // task of the agent) the server keeps a mark `<dir>/<sessionId>`; when the work ends it removes it. A server that exits
 // in a pause leaves none; a forced restart, a stop during a turn or a crash leaves it, and the next start that resumes
 // that session reads it (take) and shows "The server restarted during a turn". A file per session, written at the

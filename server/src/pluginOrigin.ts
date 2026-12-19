@@ -1,4 +1,4 @@
-// Issue 457: which Claude Code plugin version opened this window. The /nb skill (plugin/skills/nb/open.mjs) installs the
+// Which Claude Code plugin version opened this window. The /nb skill (plugin/skills/nb/open.mjs) installs the
 // package of its own version into <plugin data>/<version>/node_modules/nota-bene-ide and stamps <plugin data>/<version>/.nb-installed.
 // A launcher run from such an install says so to its window (NOTA_BENE_PLUGIN_VERSION, bin/nota-bene.mjs); after an in-app update the
 // window runs a newer version than that plugin, which Claude Code does not update by itself, and the page says how to update it.
@@ -64,8 +64,8 @@ function commandLine(pid: number): string | null {
 }
 
 /**
- * The plugin version of the outer launcher that handed this window over (our parent, `pid`), when that launcher is older
- * than this change and so does not pass NOTA_BENE_PLUGIN_VERSION on. Read from its command line; not on Windows (null).
+ * The plugin version of the outer launcher that handed this window over (our parent, `pid`), when that launcher is an older
+ * one that does not pass NOTA_BENE_PLUGIN_VERSION on. Read from its command line; not on Windows (null).
  */
 export function parentPluginVersion(pid: number): string | null {
   if (isWindows() || !Number.isInteger(pid) || pid <= 1) return null;

@@ -26,7 +26,6 @@ type RawUsage = {
   } | null;
 };
 
-/** Prototype mapping: used = totalTokens, max = rawMaxTokens || maxTokens, pct = percentage. */
 export function mapContextUsage(r: RawContext): NonNullable<Stats['context']> {
   return { used: r.totalTokens, max: r.rawMaxTokens || r.maxTokens, pct: r.percentage };
 }
@@ -60,7 +59,7 @@ function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
   });
 }
 
-// "At most one server-error per process": the set outlives any one service (M4-04 restarts it on a switch).
+// "At most one server-error per process": the set outlives any one service (a switch restarts it).
 const reported = new Set<string>();
 /** Tests only. */
 export function resetStatsReports(): void {

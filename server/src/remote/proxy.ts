@@ -1,4 +1,4 @@
-// A window of a paired computer on a loopback listener of this one (issue 297): the desktop client. The page and the
+// A window of a paired computer on a loopback listener of this one: the desktop client. The page and the
 // window's routes come from that computer over the channel (CHANNEL.md, `http`/`public`/`ws` streams); this listener runs
 // its own auth as a window does (auth.ts: its own token, nonce, login, cookie and key) and strips it, so the other computer
 // gets only the channel's helper bearer.
@@ -21,14 +21,14 @@ import { CLOSED, collect, TOO_LARGE, UNREACHABLE, type Stream } from './mux.ts';
 export const LINGER_MS = 60_000;
 
 /** Where `/system/remote/enter` goes: another window of a paired computer, or one of this computer's. */
-export type EnterTarget = ({ host: string; port: number } | { provider: string; port: number; root: string }) & { /** epic 383: one of that server's agents */ agent?: string };
+export type EnterTarget = ({ host: string; port: number } | { provider: string; port: number; root: string }) & { /** one of that server's agents */ agent?: string };
 
 export type ProxyOptions = {
   /** a stream to the paired computer, null while its channel is down */
   open: (o: unknown) => Stream | null;
   /** the window's port on that computer */
   port: number;
-  /** epic 383: the agent of that server the page opens on (its prefix); none: the server's first */
+  /** the agent of that server the page opens on (its prefix); none: the server's first */
   agent?: string;
   computer: { host: string; name: string };
   /** this computer's projects list with the paired computers' windows (projects.ts), this one current */
@@ -170,7 +170,7 @@ export class WindowProxy {
     if (!this.#hostOk(req)) return text(res, 403, 'forbidden host');
     const raw = req.url ?? '/';
     const qi = raw.indexOf('?');
-    // under an agent's prefix (epic 383) the page asks for what it asks for at the top: the window takes the prefix off too
+    // under an agent's prefix the page asks for what it asks for at the top: the window takes the prefix off too
     const path = unprefixed(qi === -1 ? raw : raw.slice(0, qi));
     const method = req.method ?? 'GET';
     const read = method === 'GET' || method === 'HEAD';

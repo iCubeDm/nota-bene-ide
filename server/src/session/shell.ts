@@ -41,7 +41,6 @@ type Run = {
   killTimer?: ReturnType<typeof setTimeout>;
   /** polls whether the group is gone, to cancel the KILL (a pgid may be recycled) */
   poll?: ReturnType<typeof setInterval>;
-  /** a flush of the output is scheduled */
   flush?: ReturnType<typeof setTimeout>;
   done: boolean;
 };
@@ -56,7 +55,7 @@ type Options = {
   timeoutMs?: number;
   killMs?: number;
   env?: () => NodeJS.ProcessEnv;
-  /** the agent's profile folder (issue 776), on top of that: `! claude …` in a Work window is Work's */
+  /** the agent's profile folder, on top of that: `! claude …` in a Work window is Work's */
   agentEnv?: Record<string, string>;
   /** Windows: the shell setting (Settings → Defaults), read for every run; tests pick one */
   shell?: () => ShellChoice;
@@ -228,7 +227,7 @@ function oemCodePage(): number | null {
 }
 
 /**
- * The window's `! cmd` runs (protocol 11): one at a time, outside the agent. `$SHELL -lc cmd` in the project folder, stdin
+ * The window's `! cmd` runs: one at a time, outside the agent. `$SHELL -lc cmd` in the project folder, stdin
  * /dev/null, its own process group, the launcher's variables left out. The run is a block in the feed: `shell-start` (stored),
  * the output so far (`shell-out`, live, the whole tail at most ten times a second), `shell-end` (stored, with the last 64 K
  * characters). A finished run is also queued for the agent: `take` puts the queued runs, as Claude Code writes them, in front

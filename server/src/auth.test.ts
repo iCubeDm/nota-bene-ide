@@ -16,7 +16,7 @@ import { controlToken } from './system.ts';
 import { shellEnv } from './session/shellText.ts';
 import { launchServer } from './testing.ts';
 
-// The local access token (B1d): nothing reaches the API or the socket without it. Two tiers: the cookie alone reads (GET/HEAD);
+// The local access token: nothing reaches the API or the socket without it. Two tiers: the cookie alone reads (GET/HEAD);
 // the socket and every write need the page's key too. Every derived value is bound to the port and to the launch's nonce.
 
 let tmp: string;
@@ -288,7 +288,7 @@ async function boot(o: { allowedOrigins?: string[]; nonce?: string; id?: string;
   const port = Number(new URL(s.url).port);
   const token = accessToken();
   const nonce = o.nonce ?? '';
-  // the launch agent's prefix (issue 639: the top is the server's home; most routes are an agent's)
+  // the launch agent's prefix (the top is the server's home; most routes are an agent's)
   const bearer = o.nonce ? `Bearer ${helperCredential(token, port, o.nonce)}` : (await verifiedBearer(port, 2000))!;
   const at = `/a/${JSON.parse((await req(port, '/info', { headers: { authorization: bearer } })).body).agents[0].id}`;
   return {
@@ -481,7 +481,7 @@ describe('the agent prefix (epic 383): /a/<id>/… is the route below it, every 
     const s = await boot({ nonce: N1, id });
     const keyed = { cookie: s.cookie, 'x-nota-bene-key': s.key };
     expect(JSON.parse((await req(s.port, `/a/${id}/info`, { headers: keyed })).body).agent).toBe(id);
-    const home = JSON.parse((await req(s.port, '/info', { headers: keyed })).body); // the server's (issue 639)
+    const home = JSON.parse((await req(s.port, '/info', { headers: keyed })).body); // the server's
     expect([home.agent, home.agents[0].id]).toEqual([undefined, id]);
     for (const p of [`/a/${id}`, `/a/${id}/`, `/a/${id}/app.js`]) expect((await req(s.port, p)).status, p).toBe(200);
     expect((await wsTry(`${s.server}/a/${id}`, { cookie: s.cookie, origin: s.origin }, [`nb.${s.key}`])).frame).toBeDefined();
@@ -496,7 +496,7 @@ describe('the agent prefix (epic 383): /a/<id>/… is the route below it, every 
         r.on('error', reject);
         r.end();
       });
-      expect(status, p).toBe(p.startsWith(`/a/`) ? 400 : 404); // the top has no socket (issue 639)
+      expect(status, p).toBe(p.startsWith(`/a/`) ? 400 : 404); // the top has no socket
     }
     // /control/ takes only the control token and never an Origin, under the prefix as at the top
     const control = { 'x-nota-bene-control': controlToken() };

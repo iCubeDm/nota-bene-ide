@@ -34,7 +34,7 @@ export class ProjectIconStore {
   private readonly dir: string;
   private readonly plain: boolean;
 
-  /** `plain`: the keys are not folders (profile ids, issue 776): hashed as given, never resolved as a path. */
+  /** `plain`: the keys are not folders (profile ids): hashed as given, never resolved as a path. */
   constructor(o: { dir: string; plain?: boolean }) {
     this.dir = o.dir;
     this.plain = o.plain === true;
@@ -137,10 +137,10 @@ export class ProjectIconStore {
 }
 
 /**
- * `/project-icon` (protocol 15), key tier like every route: GET/HEAD the picture of the window's project folder (404 when
+ * `/project-icon`, key tier like every route: GET/HEAD the picture of the window's project folder (404 when
  * none, the version as its ETag), PUT raw png/jpeg/webp bytes (answers `{icon: version}`), DELETE (204, idempotent).
  * The window list (`/info.icon`) carries the version, so the phone and any other client notice a change on the next poll.
- * The profile pictures (issue 776) are the same route under another `path`: `root` answers the key of the request, null
+ * The profile pictures are the same route under another `path`: `root` answers the key of the request, null
  * for none (404), and `changed` hears every put and delete.
  */
 export function projectIconRoutes(o: {

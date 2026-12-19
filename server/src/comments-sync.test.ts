@@ -442,7 +442,7 @@ describe('comment ops', () => {
     await until(() => ack(a, 'ok') !== undefined);
     expect(lastComments(a)).toEqual([c('b')]);
     expect(b.events.some((e) => e.kind === 'comment-refused')).toBe(false);
-    // issue 494: one with a usable opId is answered invalid, so the client drops it; the error names the op and the field
+    // one with a usable opId is answered invalid, so the client drops it; the error names the op and the field
     const refusals = a.events.filter((e) => e.kind === 'comment-refused').slice(1);
     expect(refusals).toEqual([{ kind: 'comment-refused', opId: 'm1', reason: 'invalid' }, { kind: 'comment-refused', opId: 'm2', reason: 'invalid' }]);
     expect(a.events.filter((e) => e.kind === 'server-error').map((e) => (e as { message: string }).message)).toContainEqual(expect.stringContaining('ops[0]'));

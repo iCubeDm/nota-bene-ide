@@ -1,4 +1,4 @@
-// This computer as a device of another one (issue 297). The device end of the channel (CHANNEL.md), as the phone runs it:
+// This computer as a device of another one. The device end of the channel (CHANNEL.md), as the phone runs it:
 // relay admission as a device, the Noise initiator pinning the host's key, the mux as the side that opens streams. On it,
 // `pairHost` pairs with a code the other computer shows, and a HostLink per paired computer keeps the channel up with
 // its host stream's `windows` list. The connector runs the links (connector.ts); testPhone.ts drives the same end.
@@ -134,7 +134,7 @@ function pairFailure(code: number): Refusal {
  */
 export async function pairHost(code: string, o: { timeoutMs?: number; name?: string } = {}): Promise<Host> {
   const p = parsePairUri(code.trim());
-  // issue 505: its own code would make this computer its own device
+  // its own code would make this computer its own device
   if (savedHostKey()?.pub.equals(p.hostPub)) throw new Refusal('ownPairCode', 'this is this computer\'s own pairing code: paste it on the other computer');
   const key = deviceKey();
   const name = o.name ?? computerName();
@@ -164,12 +164,6 @@ export async function pairHost(code: string, o: { timeoutMs?: number; name?: str
 /** Closes after which the relay protocol says not to retry unchanged (4403: the computer revoked this one). */
 const FINAL = new Set([4401, 4403, 4409, 4413]);
 
-/**
- * The link to one paired computer: reconnects with backoff (as the connector's relay connection does) and keeps the host
- * stream's latest `windows` list, empty while the channel is down. Events: `state(RemoteHostState)`, `windows(list)`,
- * `name(string)`: what the computer calls itself, on every connection. `connecting` until a channel is up and after it
- * dropped, `failing` after an attempt that did not get one, `revoked` when the computer refused this one (no retry).
- */
 const isWindow = (w: Partial<HostWindow> | null): w is HostWindow =>
   typeof w?.port === 'number' && typeof w.provider === 'string' && typeof w.root === 'string';
 
@@ -183,6 +177,12 @@ export function hostStreamWindows(m: unknown): HostWindow[] | null {
   return h.windows.filter(isWindow);
 }
 
+/**
+ * The link to one paired computer: reconnects with backoff (as the connector's relay connection does) and keeps the host
+ * stream's latest `windows` list, empty while the channel is down. Events: `state(RemoteHostState)`, `windows(list)`,
+ * `name(string)`: what the computer calls itself, on every connection. `connecting` until a channel is up and after it
+ * dropped, `failing` after an attempt that did not get one, `revoked` when the computer refused this one (no retry).
+ */
 export class HostLink extends EventEmitter {
   state: RemoteHostState = 'connecting';
   windows: HostWindow[] = [];

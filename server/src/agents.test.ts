@@ -14,8 +14,8 @@ import { startServer } from './server.ts';
 import { launchServer } from './testing.ts';
 import { quiet } from './quiet.ts';
 
-// Several agents in one server (epic 383, step 2c): each its own folder, session, socket and one-tab rule, under /a/<id>/;
-// the top is the server's home (issue 639).
+// Several agents in one server: each its own folder, session, socket and one-tab rule, under /a/<id>/;
+// the top is the server's home.
 
 // a reopen that takes a while, as a real agent's does (its session's history): the session manager comes late when set
 const slow = vi.hoisted(() => ({ ms: 0 }));
@@ -65,7 +65,7 @@ async function socket(url: string, query = ''): Promise<{ ws: WebSocket; events:
 }
 
 const json = async (url: string) => (await fetch(url)).json() as Promise<{ agent: string; root: string }>;
-/** the server's first agent (issue 639: home lists it, its page is under /a/<id>/) */
+/** the server's first agent (home lists it, its page is under /a/<id>/) */
 const firstAgent = async (url: string) => {
   const agent = ((await (await fetch(`${url}/info`)).json()) as { agents: { id: string }[] }).agents[0]!.id;
   return { agent, url: `${url}/a/${agent}` };

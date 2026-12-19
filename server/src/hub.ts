@@ -23,7 +23,7 @@ export type EmitInput = Exclude<Unstamped<ServerEvent>, { kind: 'replay' }>;
 
 export class EventHub {
   private history: ServerEvent[] = [];
-  /** archived segments of the current conversation (R-M7-4): every replay carries it while it is > 0 */
+  /** archived segments of the current conversation: every replay carries it while it is > 0 */
   private earlier = 0;
   /**
    * Events of the history that a cut already wrote to the archive (kept for a reload, never written twice).
@@ -40,7 +40,7 @@ export class EventHub {
   /** where each page of the history after the first begins; the last one begins the part no page holds yet, `tail` its size */
   private pages: number[] = [];
   private tail = 0;
-  /** what reduceTasks makes of the history, kept as the history grows (issue 471) */
+  /** what reduceTasks makes of the history, kept as the history grows */
   private tasks: TasksState = {};
   /** a background task ended and the agent has not started a turn since: the time the wait counts from */
   private due: number | null = null;
@@ -105,7 +105,7 @@ export class EventHub {
 
   /**
    * A background task ended and its report is still to come: the CLI tells it in a turn of its own, seconds later, and
-   * a restart in between loses it (issue 612). Not a pause, for at most REPORT_WAIT_MS.
+   * a restart in between loses it. Not a pause, for at most REPORT_WAIT_MS.
    */
   reportDue(now = Date.now()): boolean {
     return this.due !== null && now - this.due < REPORT_WAIT_MS;
@@ -116,7 +116,6 @@ export class EventHub {
     return Object.entries(this.tasks).filter(([, t]) => t.status === 'running').map(([id]) => id);
   }
 
-  /** Attached sockets. */
   clients(): number {
     return this.socks.size;
   }
@@ -153,7 +152,7 @@ export class EventHub {
   }
 
   /**
-   * A compaction (R-M7-1, R-M7-2): every event before the last stored `compacted` event (the boundary, which stays
+   * A compaction: every event before the last stored `compacted` event (the boundary, which stays
    * with everything after it) goes to `archive`, each page a segment of its own (so the numbers a paged socket holds
    * stay true), which returns the last one's number (the new `earlier`); when it throws, nothing changes. Segments
    * never overlap: an event already written by an earlier cut is not written again. What a reloaded page still needs

@@ -106,7 +106,7 @@ it('leaves the Codex rollouts in place and counts only that folder\'s', async ()
   put(path.join(main.codex, day, 'rollout-a.jsonl'), rollout(root, 'a'));
   put(path.join(main.codex, day, 'rollout-b.jsonl'), rollout('/tmp/other', 'b'));
   const moved = await moveSessions(root, MAIN, work.id, { base, main });
-  // Codex indexes its threads in its own database: a moved file would not be listed (issue 781)
+  // Codex indexes its threads in its own database: a moved file would not be listed
   expect(moved).toEqual({ claude: 0, codex: 0, codexKept: 1, kept: [] });
   expect(fs.existsSync(path.join(profileDirs(work.id, base)!.codex, day, 'rollout-a.jsonl'))).toBe(false);
   expect(fs.existsSync(path.join(main.codex, day, 'rollout-a.jsonl'))).toBe(true);

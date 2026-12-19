@@ -7,8 +7,8 @@ import { stateCheck, stateRelativeTo, underState } from './stateGuard.ts';
 export const HIDDEN = new Set(['.git', 'node_modules', '.DS_Store']);
 /** the temp files of uploads into `attachments/` (osFiles.ts) until they get their name: never listed */
 export const UPLOAD_PREFIX = '.nb-upload-';
-// the tree shows build output and the media comments' `.nota-bene` folder; the file walk (the prototype's SKIP_DIRS,
-// so @ completion) does not: frame.jpg/layer.png of every comment would crowd out the project's own files
+// the tree shows build output and the media comments' `.nota-bene` folder; the file walk (so @ completion)
+// does not: frame.jpg/layer.png of every comment would crowd out the project's own files
 const SKIP_DIRS = new Set([...HIDDEN, 'dist', 'build', '.next', '__pycache__', '.venv', 'venv', '.cache', '.nota-bene']);
 const CAP = 20_000;
 const TTL = 10_000;
@@ -83,7 +83,7 @@ export async function listDir(abs: string, root: string): Promise<TreeEntry[]> {
   return sortEntries(out);
 }
 
-/** Folders first, then names in `localeCompare(…, 'ru', { numeric: true })` order (the prototype's tree order). */
+/** Folders first, then names in `localeCompare(…, 'ru', { numeric: true })` order. */
 export const sortEntries = (out: TreeEntry[]): TreeEntry[] =>
   out.sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name, 'ru', { numeric: true }));
 
@@ -171,7 +171,7 @@ async function existingFiles(root: string, rels: string[]): Promise<string[]> {
     .slice(0, CAP);
 }
 
-// folders as `dir/` entries (the prototype's way, so that an @ pick of a folder works), folders first
+// folders as `dir/` entries (so that an @ pick of a folder works), folders first
 export function withDirs(files: string[]): string[] {
   const dirs = new Set<string>();
   for (const f of files) for (let i = f.indexOf('/'); i >= 0; i = f.indexOf('/', i + 1)) dirs.add(f.slice(0, i + 1));

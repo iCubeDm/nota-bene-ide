@@ -21,8 +21,8 @@ const PROBE_MS = 700;
 
 export type ProbedInfo = {
   root: string; session?: string | null; title?: string | null; busy?: boolean; pending?: boolean; clients?: number;
-  unseen?: number; last?: LastMessage | null; /** epic 383: its agent id */ agent?: string; asks?: OpenAsk[]; /** issue 776 */ profile?: ProfileTag;
-  /** epic 383: the agents of that server, each its own /a/<id>/info (probeWith) */
+  unseen?: number; last?: LastMessage | null; /** its agent id */ agent?: string; asks?: OpenAsk[]; profile?: ProfileTag;
+  /** the agents of that server, each its own /a/<id>/info (probeWith) */
   extra?: (ProbedInfo & { agent: string; provider: AgentProvider })[];
 };
 export type Probe = (port: number, token: string) => Promise<ProbedInfo | null>;
@@ -46,7 +46,7 @@ const folder = (root: string) => root.split(/[\\/]/).filter(Boolean).pop() ?? ro
 const sameRoot = (stored: string, given: string) => stored === given || wirePath(stored) === given;
 
 /**
- * The asking page's own server (issue 691): it holds its agents, so nothing about them is asked over HTTP. Absent in the
+ * The asking page's own server: it holds its agents, so nothing about them is asked over HTTP. Absent in the
  * connector, which is no server.
  */
 export type Self = {
@@ -87,7 +87,7 @@ export async function listProjects(own: Own, probe: Probe = probeWith, warn: (m:
       // its own /info says; a window that is restarting, or an older one, is read from the folder's record
       ...tagged(i?.profile ?? profiles.tagOf(root)),
     });
-    // its agents, each its own row (issue 639: the top is the server's home): as they answer, or while it restarts the
+    // its agents, each its own row (the top is the server's home): as they answer, or while it restarts the
     // ones it keeps (they come back with it). The server's own row only for a server that is not answering
     const kept = alive ? null : readKeptAgents(port);
     // only its launcher's: the file outlives a Stop, and a later launch on this port does not reopen them
@@ -106,8 +106,8 @@ export async function listProjects(own: Own, probe: Probe = probeWith, warn: (m:
 export type Computer = { id: string; name: string; windows: HostWindow[] };
 
 /**
- * The windows of the paired computers as rows (issue 297), the state from what the host stream says (`pending`, `busy`,
- * `unseen`: 0 from a host before protocol 41);
+ * The windows of the paired computers as rows, the state from what the host stream says (`pending`, `busy`,
+ * `unseen`: 0 from an older host);
  * `current`: the one a desktop proxy's page shows. An unknown agent's window is left out (the page names the agents).
  */
 export function remoteRows(computers: Computer[], current?: { host: string; port: number; agent?: string }): RunningRow[] {
@@ -126,13 +126,13 @@ export function remoteRows(computers: Computer[], current?: { host: string; port
 }
 
 /**
- * A row as another computer's page gets it (issue 297, the desktop proxy): what the switcher lists and moves with (folder,
+ * A row as another computer's page gets it (the desktop proxy): what the switcher lists and moves with (folder,
  * agent, port, state, computer), none of the window's content (title, session, last message, counts).
  */
 export const bareRow = (r: RunningRow): RunningRow => ({ ...r, title: null, session: null, clients: 0, unseen: 0, last: null });
 
 export type EnterResult = { url: string } | { error: 'no such window' | 'window not answering' };
-/** A server, or with `agent` (epic 383) an agent the server on `port` opened: `provider` is then that agent's */
+/** A server, or with `agent` an agent the server on `port` opened: `provider` is then that agent's */
 type Target = { provider: AgentProvider; port: number; root: string; agent?: string };
 
 /** `o` as an agent of the asking server itself: null when it has no such agent on that folder; undefined: another server's. */

@@ -1,4 +1,4 @@
-// Files between the project and the computer (issue 461).
+// Files between the project and the computer.
 //   POST /attach-file?name=<file name>   any file, streamed into `<project>/attachments/` (made on demand; a clash gets
 //                                        ` (2)`); answers `{path}`, the project-relative path the composer inserts
 //   POST /os/reveal {path}               shows a project file or folder in Finder / Explorer / the folder on Linux
@@ -74,7 +74,6 @@ export function openAllowed(file: string, platform: NodeJS.Platform): boolean {
 /** The command that reveals or opens `abs` on `platform` (no shell: `cmd` and its arguments). */
 export function osCommand(platform: NodeJS.Platform, action: 'reveal' | 'open', abs: string, isDir: boolean): { cmd: string; args: string[] } {
   if (platform === 'darwin') return { cmd: 'open', args: action === 'reveal' ? ['-R', abs] : [abs] };
-  // explorer takes `/select,<path>` as one argument
   if (platform === 'win32') {
     // explorer takes `/select,<path>` as one argument, but splits it at a comma: such a path opens its folder instead
     // (a comma in a folder above it can still confuse explorer; accepted)

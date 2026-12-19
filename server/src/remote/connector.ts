@@ -1,7 +1,7 @@
 // Remote access of this computer, run by the server that holds remote/host.lock (keeper.ts). As a host (while a relay is
 // saved and access is on) it keeps the relay connection, a DeviceChannel per device connection and the pairing in flight;
 // devices.json is the source of truth for who may connect, and the relay's filter is updated from it live. As a device of
-// other computers (issue 297) it keeps a HostLink per computer in hosts.json.
+// other computers it keeps a HostLink per computer in hosts.json.
 //
 // Pairing: one code at a time (a new `pair` cancels the previous one). While a code is valid the relay holds its
 // ticket, so any phone presenting it reaches the host; the first valid proof is paired, and every later one is refused
@@ -170,13 +170,13 @@ export class Connector extends EventEmitter {
     return this.#links.get(id)?.link.windows ?? [];
   }
 
-  /** The paired computers whose channel is up, with their windows (issue 297: A's switcher lists them). */
+  /** The paired computers whose channel is up, with their windows (A's switcher lists them). */
   computers(): Computer[] {
     return [...this.#links.values()].filter((l) => l.link.state === 'online')
       .map((l) => ({ id: l.host.id, name: l.host.name ?? fingerprint(fromB64u(l.host.pub, 32)), windows: l.link.windows }));
   }
 
-  /** A desktop proxy for that window of a paired computer, or with `agent` (epic 383) that agent of its server (proxy.ts): its login URL, or why not. */
+  /** A desktop proxy for that window of a paired computer, or with `agent` that agent of its server (proxy.ts): its login URL, or why not. */
   async openProxy(host: string, port: number, agent?: string): Promise<{ url: string } | { error: string }> {
     const l = this.#links.get(host);
     if (!l || l.link.state !== 'online') return { error: 'not connected' };

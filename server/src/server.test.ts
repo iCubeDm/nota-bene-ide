@@ -448,11 +448,11 @@ describe('server', () => {
       expect(codes).toEqual([75]);
     });
 
-    // gh-422: a restart while the agent works waits for the pause
+    // a restart while the agent works waits for the pause
     const long = () => fakeBackend([{ text: 'x'.repeat(4000), chunk: 1, delayMs: 5 }, { text: 'again' }]);
     const postJson = (url: string, p: string, body: unknown = {}) =>
       fetch(`${url}${p}`, { method: 'POST', headers: { origin: new URL(url).origin, 'content-type': 'application/json' }, body: JSON.stringify(body) });
-    // `pause=1`: a page of protocol 22+ that asks for the restart in its own pause (the phone and an older page do not)
+    // `pause=1`: a page that asks for the restart in its own pause (the phone and an older page do not)
     // a pending restart looks for a pause every EVERY ms (1 s in a real window); a wait of `lull` outlasts several looks
     const EVERY = 100;
     const lull = () => new Promise((r) => setTimeout(r, 3 * EVERY));
@@ -541,7 +541,7 @@ describe('server', () => {
       expect(await info(s.url)).toMatchObject({ restartPending: false });
     });
 
-    // issue 499: a compaction ordered while the agent works, and the sends held behind it
+    // a compaction ordered while the agent works, and the sends held behind it
     const users = (c: Client) => c.events.flatMap((e) => (e.kind === 'user' ? [e.text] : []));
     const lastOrder = (c: Client) => c.events.filter((e) => e.kind === 'compact-pending').at(-1);
 

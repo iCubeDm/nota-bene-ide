@@ -52,7 +52,7 @@ export function isAllowedHost(host: string | undefined, allowed: readonly string
 }
 
 /**
- * `/a/<id>/…` (epic 383): the agent's id and the path below it, which always starts with `/` (`/a/<id>?x` is `/?x`);
+ * `/a/<id>/…`: the agent's id and the path below it, which always starts with `/` (`/a/<id>?x` is `/?x`);
  * null when `url` has no prefix. The server and the remote channel (remote/device.ts) read it the same way.
  */
 export function agentPrefix(url: string): { id: string; rest: string } | null {

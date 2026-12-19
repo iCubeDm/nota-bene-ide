@@ -1,6 +1,6 @@
 // Whole-file writes and read-modify-writes of the files every window shares (prefs.json, sessions.json, ...): a write is a
 // tmp file renamed over the old one, so a reader never sees half of it; an update holds `<file>.lock` across its read and
-// write, so two windows updating one file at once both keep their change (issue 562). Sync: the critical part is short.
+// write, so two windows updating one file at once both keep their change. Sync: the critical part is short.
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';

@@ -93,7 +93,7 @@ export class AcpSession implements AgentSession {
   private readonly connect: (mode: Mode) => AcpConnection;
   private readonly adopted: { mode: Mode; configOptions: unknown; commands?: Record<string, unknown> } | undefined;
 
-  /** `adopted`: the replay's process and what it learned (3d); `blocks`: reply blocks the conversation already has */
+  /** `adopted`: the replay's process and what it learned; `blocks`: reply blocks the conversation already has */
   constructor(o: StartOptions, profile: AcpProfile, connect: (mode: Mode) => AcpConnection, adopted?: { rpc: AcpConnection; mode: Mode; sessionId: string; configOptions: unknown; blocks: number; commands?: Record<string, unknown> }, blocks = adopted?.blocks ?? 0) {
     this.o = o; this.profile = profile; this.connect = connect;
     this.mode = adopted?.mode ?? o.permissionMode; this.effort = o.effort ?? null;

@@ -1,4 +1,4 @@
-// A clip played backwards (issue 492): the preview plays a reversed copy of the clip's used part forwards. ffmpeg makes it
+// A clip played backwards: the preview plays a reversed copy of the clip's used part forwards. ffmpeg makes it
 // once (`reverse` for the picture, `areverse` for the sound, both holding the part in memory) into the project's
 // `<root>/.nota-bene/reverse/`, kept out of git like the marks and served by /file as any project file. A copy is named
 // by a hash of the source's path, size and mtime and the part, so an edited source or another part is a new copy; the

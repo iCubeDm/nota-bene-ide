@@ -1,8 +1,8 @@
 // `GET /cut/export?path=`, `POST /cut/export {path, mode}`, `POST /cut/export/cancel {path}`: the video editor's export.
 // A long job polled over HTTP, as the Whisper install is: the start answers 202, the page asks for the state until it ends.
-// `GET /cut/peaks?path=<source>`: a source's waveform for the timeline (issue 431), peaks.ts.
-// `GET /cut/reverse?path=<source>&in=&out=[&sound=1]`: a reversed copy of that part for the preview (issue 492), reverse.ts.
-// `POST /cut/new {dir, cut}`: a new edit beside the files it was made from (issue 426), newEdit.ts.
+// `GET /cut/peaks?path=<source>`: a source's waveform for the timeline, peaks.ts.
+// `GET /cut/reverse?path=<source>&in=&out=[&sound=1]`: a reversed copy of that part for the preview, reverse.ts.
+// `POST /cut/new {dir, cut}`: a new edit beside the files it was made from, newEdit.ts.
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import { EXPORT_MODES, type ExportMode } from '@nota-bene/shared/cut';
 import { readCapped } from '../attachments.ts';

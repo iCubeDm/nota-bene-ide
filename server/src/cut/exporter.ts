@@ -1,4 +1,4 @@
-// The export job of the video editor (epic 406): an edit rendered by ffmpeg into the project's `exports/` folder.
+// The export job of the video editor: an edit rendered by ffmpeg into the project's `exports/` folder.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -86,7 +86,7 @@ export class CutExporter {
   }
 
   /**
-   * ffmpeg is looked up anew; its version is asked once per binary, in the background (issue 468: never block the event
+   * ffmpeg is looked up anew; its version is asked once per binary, in the background (never block the event
    * loop on a tab's hello). Until it answers the state is ok, the benefit of the doubt an unknown version gets anyway;
    * `start` waits for the answer.
    */
@@ -248,7 +248,7 @@ export class CutExporter {
       r.temp = null;
       // the failure; none when cancelled
       const why = r.stop.signal.aborted ? undefined : e instanceof CutError ? e.detail : e instanceof Error ? e.message : String(e);
-      // the job ends once its temp file is gone, so an ended export never leaves one behind (issue 550)
+      // the job ends once its temp file is gone, so an ended export never leaves one behind
       return this.remove(temp).then(() => {
         if (why === undefined) r.job.phase = 'cancelled';
         else {

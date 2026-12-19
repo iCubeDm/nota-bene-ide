@@ -1,4 +1,4 @@
-// Settings → Profiles' routes (issue 776, key tier like every route): the list, create and edit, the picture, a project's
+// Settings → Profiles' routes (key tier like every route): the list, create and edit, the picture, a project's
 // move to another profile and a profile's delete. A delete moves its folders and records to Nota Bene's trash, never erases.
 import fs from 'node:fs';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
@@ -58,7 +58,7 @@ export function profileIconRoute(o: { store: ProjectIconStore; profiles: Profile
 }
 
 /**
- * Built once per server: every page's routes (home's and each agent's, `routes(hub)`, issue 776) share one queue of
+ * Built once per server: every page's routes (home's and each agent's, `routes(hub)`) share one queue of
  * changes, and report to the page that asked.
  */
 export function profileRoutes(o: {
@@ -135,7 +135,7 @@ export function profileRoutes(o: {
       }),
 
       // a project to another profile with its conversations: its agents stop, the sessions move, the folder is assigned, and
-      // they come back on their sessions under the new profile (an agent keeps the env it started with, issue 776)
+      // they come back on their sessions under the new profile (an agent keeps the env it started with)
       '/system/profiles/move': post('/system/profiles/move', async (b, res) => {
         if (typeof b.root !== 'string' || !path.isAbsolute(b.root) || typeof b.id !== 'string') return text(res, 400, 'bad request', NO_STORE);
         const root = b.root, to = b.id;

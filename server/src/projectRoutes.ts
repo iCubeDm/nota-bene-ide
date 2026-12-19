@@ -1,7 +1,7 @@
-// The project switcher's and the starter's routes (phase 1): the projects list, the move to another window, the folder
+// The project switcher's and the starter's routes: the projects list, the move to another window, the folder
 // picker, the installed agents, and opening or creating a folder in a new window.
 //
-// A folder opens as an agent of this server, which opens it itself (issue 691). The URL it answers carries the login: it
+// A folder opens as an agent of this server, which opens it itself. The URL it answers carries the login: it
 // goes only into the answer to the page, never into a log or a report.
 import fs from 'node:fs';
 import type { RequestListener, ServerResponse } from 'node:http';
@@ -70,9 +70,9 @@ export function projectRoutes(o: {
   /** this server: it opens the folders and answers for its own agents */
   self: Self;
   agents?: Agents;
-  /** issue 297: the paired computers online and their windows (the connector's, remote/keeper.ts); none when absent */
+  /** the paired computers online and their windows (the connector's, remote/keeper.ts); none when absent */
   computers?: () => Promise<Computer[]>;
-  /** where a folder opens (issue 776); default: the state folder's */
+  /** where a folder opens; default: the state folder's */
   profiles?: ProfileStore;
 }): Record<string, RequestListener> {
   const agents = o.agents ?? defaultAgents();
@@ -152,7 +152,7 @@ export function projectRoutes(o: {
     '/system/projects/stop': post('/system/projects/stop', async (b, res) => {
       const w = rowOf(b);
       if (!w) return text(res, 400, 'bad request');
-      // this page's server stops from its header; any of its agents closes from here, this page's own too (issue 639)
+      // this page's server stops from its header; any of its agents closes from here, this page's own too
       if (w.port === o.port() && !w.agent) return text(res, 409, 'this window');
       const r = await stopAt(w, undefined, own());
       if ('ok' in r) return json(res, 200, r);
@@ -233,7 +233,7 @@ export function projectRoutes(o: {
       await open(res, dir, b.provider, true, b.profile);
     }),
 
-    // Open folder's Profile field (issue 776): `fixed` when the folder has its profile already (assigned, or opened before) and
+    // Open folder's Profile field: `fixed` when the folder has its profile already (assigned, or opened before) and
     // `id` is that one; else the profile its siblings agree on, or main, for the person to confirm
     '/system/profiles/propose': (req, res) => {
       if (!only('GET', req, res)) return;

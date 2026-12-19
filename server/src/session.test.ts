@@ -420,7 +420,7 @@ describe('session manager', () => {
     await until(() => agentOf(events, 'turn-end').length === 1);
     s.send({ id: 'u2', text: 'two' });
     await until(() => agentOf(events, 'turn-end').length === 2);
-    // the CLI sends init at the start of every turn; it is server-internal (R-M7-14), never sent to the clients
+    // the CLI sends init at the start of every turn; it is server-internal, never sent to the clients
     expect(events.some((e) => e.kind === 'agent' && (e.e as AgentEvent).t === 'init')).toBe(false);
     expect(events.filter((e) => e.kind === 'resumed')).toHaveLength(1);
     expect(events.filter((e) => e.kind === 'session')).toHaveLength(1); // same id: no new session event
