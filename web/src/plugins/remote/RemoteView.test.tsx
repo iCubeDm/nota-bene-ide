@@ -10,7 +10,7 @@ import { openView, selectTabs } from '@/core/tabs/slice.ts';
 
 const OFF: RemoteState = {
   configured: false, enabled: true, running: false, online: false, relay: null, hostFingerprint: null, devices: [],
-  pairing: null, legacy: false, lastError: null, startFailed: false, accessKey: false, hosts: [],
+  pairing: null, lastError: null, startError: null, accessKey: false, hosts: [], elsewhere: null,
 };
 const ONLINE: RemoteState = {
   ...OFF, configured: true, running: true, online: true, relay: 'wss://relay.example.com', hostFingerprint: 'abcd-efgh-ijkl-mnop',
@@ -26,7 +26,7 @@ beforeEach(() => {
   localStorage.clear();
   setLang('en');
   posts = [];
-  answer = () => Response.json({ state: ONLINE, stopped: null });
+  answer = () => Response.json({ state: ONLINE });
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === 'POST') {
       const body: unknown = JSON.parse(String(init.body ?? '{}'));
@@ -66,10 +66,11 @@ describe('settings menu: Remote access and Usage', () => {
     ['trouble', { ...ONLINE, online: false, running: false, lastError: { code: 4401, message: 'the relay refused the host key proof', at: 1 } }, /the relay refused the host key proof/],
     ['trouble', { ...ONLINE, online: false, running: false, lastError: { code: 4402, message: 'x', at: 1 } }, /the relay does not admit this computer: enter the access key/],
     ['trouble', { ...ONLINE, online: false, lastError: { code: 4405, message: 'x', at: 1 } }, /used on the most computers allowed/],
-    ['trouble', { ...ONLINE, online: false, running: false, startFailed: true }, /connector\.log/],
+    ['trouble', { ...ONLINE, online: false, running: false, startError: 'remote/hosts.json is not valid JSON' }, /hosts\.json is not valid JSON/],
+    ['elsewhere', { ...ONLINE, online: false, running: false, elsewhere: 4777 }, null],
   ] as [string, RemoteState, RegExp | null][])('%s', (want, state, why) => {
     setup({ state });
-    if (want === 'off') expect(dot()).toBeNull();
+    if (want === 'off' || want === 'elsewhere') expect(dot()).toBeNull();
     else expect(dot()!.dataset.state).toBe(want);
     menu();
     expect(row()!.dataset.state).toBe(want);
@@ -115,20 +116,22 @@ describe('Remote tab', () => {
     expect(posts).toEqual([{ url: '/remote/config', body: { relay: 'http://relay.example.com' } }]);
   });
 
-  it('the switch posts access off, and says so when it stopped a terminal\'s connector', async () => {
+  it('the switch posts access off', async () => {
     setup({ state: ONLINE });
     open();
-    answer = () => Response.json({ state: { ...ONLINE, enabled: false }, stopped: 'hand' });
+    answer = () => Response.json({ state: { ...ONLINE, enabled: false } });
     fireEvent.click(screen.getByLabelText('Allow access from paired devices'));
-    expect(await screen.findByText('The connector that was started in a terminal has been stopped.')).toBeTruthy();
-    expect(posts).toEqual([{ url: '/remote/config', body: { enabled: false } }]);
+    await waitFor(() => expect(posts).toEqual([{ url: '/remote/config', body: { enabled: false } }]));
   });
 
-  it('a terminal connector of an older version: the switch is disabled, with the reason', () => {
-    setup({ state: { ...ONLINE, legacy: true } });
+  it('another server runs remote access: the tab names it and offers nothing to change here', () => {
+    setup({ state: { ...ONLINE, online: false, running: false, elsewhere: 4777 } });
     open();
-    expect((screen.getByLabelText('Allow access from paired devices') as HTMLInputElement).disabled).toBe(true);
-    expect(document.getElementById('remoteLegacy')).toHaveTextContent(/older version/);
+    expect(document.getElementById('remoteAccess')).toHaveTextContent('In another server127.0.0.1:4777');
+    expect(screen.queryByLabelText('Allow access from paired devices')).toBeNull();
+    expect(screen.queryByLabelText('Relay')).toBeNull();
+    expect(document.getElementById('remotePair')).toBeNull();
+    expect(document.getElementById('remoteComputers')).toBeNull();
   });
 
   it('pairing shows the server\'s QR, the code text and the fingerprint; the outcome replaces it', async () => {
@@ -163,12 +166,12 @@ describe('Remote tab', () => {
     expect(posts.map((p) => p.url)).toEqual(['/remote/pair', '/remote/pair/cancel']);
   });
 
-  it('pairing waits for the connector online; another window\'s pairing is named', () => {
+  it('pairing waits for the connector online', () => {
     const store = setup({ state: { ...ONLINE, online: false } });
     open();
     expect((screen.getByRole('button', { name: 'Pair a device' }) as HTMLButtonElement).disabled).toBe(true);
-    act(() => { store.dispatch(serverEvent({ kind: 'remote', state: { ...ONLINE, pairing: { expiresAt: 1, mine: false } } })); });
-    expect(screen.getByText('A pairing is in progress in another window.')).toBeTruthy();
+    act(() => { store.dispatch(serverEvent({ kind: 'remote', state: ONLINE })); });
+    expect((screen.getByRole('button', { name: 'Pair a device' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('phones: name, fingerprint, online; Revoke asks first, then posts the id', async () => {
@@ -196,7 +199,7 @@ describe('Remote tab', () => {
     fireEvent.change(field, { target: { value: ' nbremote://pair?v=1 ' } });
     fireEvent.click(within(document.getElementById('remoteAccess')!).getAllByRole('button', { name: 'Save' }).at(-1)!);
     expect(await screen.findByRole('alert')).toHaveTextContent('phone pairing code');
-    answer = () => Response.json({ state: { ...ONLINE, accessKey: true }, stopped: null });
+    answer = () => Response.json({ state: { ...ONLINE, accessKey: true } });
     fireEvent.change(field, { target: { value: 'nbk1_abc' } });
     fireEvent.click(within(document.getElementById('remoteAccess')!).getAllByRole('button', { name: 'Save' }).at(-1)!);
     await waitFor(() => expect(posts.at(-1)).toEqual({ url: '/remote/config', body: { accessKey: 'nbk1_abc' } }));

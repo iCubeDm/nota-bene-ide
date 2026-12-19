@@ -140,9 +140,6 @@ class Task {
 /// task_id → task: the running ones and the last [finishedCap] finished. Never changed in place.
 typedef TasksState = Map<String, Task>;
 
-/// The most finished tasks kept (a workflow's agents go first, then the oldest ended).
-const finishedCap = 20;
-
 /// [list] sorted by [cmp], equal ones kept in their order (as JavaScript's sort does).
 List<T> _stable<T>(Iterable<T> list, int Function(T, T) cmp) {
   final indexed = list.indexed.toList()

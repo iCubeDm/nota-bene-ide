@@ -1,7 +1,7 @@
 // The JSON Schema of the browser/server protocol, generated from shared/src/protocol.ts. The schema is the contract
 // other-language clients (the Dart types, a later task) are generated from; `npm run gen:protocol -- --check` fails on drift.
 import { fileURLToPath } from 'node:url';
-import { FEATURES, PROTOCOL } from '@nota-bene/shared';
+import * as shared from '@nota-bene/shared';
 import type { JSONSchema7Definition } from 'json-schema';
 import { createGenerator } from 'ts-json-schema-generator';
 
@@ -15,6 +15,8 @@ export type ProtocolSchema = {
   'x-protocol': number;
   /** `FEATURES`: each feature's name and the protocol that added it */
   'x-features': Record<string, number>;
+  /** the protocol's limits: every upper-case number protocol.ts exports but PROTOCOL */
+  'x-constants': Record<string, number>;
   definitions: Record<string, JSONSchema7Definition>;
 };
 
@@ -33,8 +35,11 @@ export function buildSchema(): ProtocolSchema {
     Object.assign(definitions, reached, { [type]: root });
   }
   const sorted = Object.fromEntries(Object.entries(definitions).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
-  return { $schema: 'http://json-schema.org/draft-07/schema#', 'x-protocol': PROTOCOL, 'x-features': { ...FEATURES }, definitions: sorted };
+  return { $schema: 'http://json-schema.org/draft-07/schema#', 'x-protocol': shared.PROTOCOL, 'x-features': { ...shared.FEATURES }, 'x-constants': constants(), definitions: sorted };
 }
+
+const constants = (): Record<string, number> =>
+  Object.fromEntries(Object.entries(shared).filter((e): e is [string, number] => /^[A-Z][A-Z0-9_]*$/.test(e[0]) && e[0] !== 'PROTOCOL' && typeof e[1] === 'number'));
 
 // Stable key order for objects, so the file only changes when the protocol does. Arrays keep their order.
 function sortKeys(v: unknown): unknown {

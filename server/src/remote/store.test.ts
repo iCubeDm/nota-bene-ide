@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { publicOf } from './noise.ts';
 import {
-  addDevice, addHost, b64u, controlSecret, deviceHash, deviceKey, fingerprint, fromB64u, hostId, hostKey, pairProof, readHosts, removeHost, pairTicket, pairUri, parsePairUri,
+  addDevice, addHost, b64u, deviceHash, deviceKey, fingerprint, fromB64u, hostId, hostKey, pairProof, readHosts, removeHost, pairTicket, pairUri, parsePairUri,
   clearLastError, memberPub, memberSign, parseAccessKey, readAccessKey, readConfig, readDevices, readLastError, remoteDir, removeDevice,
   writeAccessKey, writeConfig, writeLastError,
 } from './store.ts';
@@ -67,14 +67,11 @@ describe('remote store', () => {
   });
 
   for (const code of ['EPERM', 'ENOTSUP']) {
-    it(`no hard links (FAT, a share: link() -> ${code}): the host key and the control secret are made with O_EXCL, once`, () => {
+    it(`no hard links (FAT, a share: link() -> ${code}): the host key is made with O_EXCL, once`, () => {
       const spy = vi.spyOn(fs, 'linkSync').mockImplementation(() => { throw Object.assign(new Error(code), { code }); });
       const a = hostKey();
       expect(spy).toHaveBeenCalled();
       expect(hostKey().priv.equals(a.priv)).toBe(true);
-      const s = controlSecret();
-      expect(s).toMatch(/^[0-9a-f]{64}$/);
-      expect(controlSecret()).toBe(s);
       expect(fs.readdirSync(remoteDir()).filter((f) => f.includes('.new'))).toEqual([]);
       // a key that appeared in between is never overwritten: the loser reads it
       const file = path.join(remoteDir(), 'host.key');

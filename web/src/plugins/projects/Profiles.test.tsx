@@ -22,7 +22,7 @@ beforeEach(() => {
   setLang('en');
   calls = [];
   profiles = [MAIN, WORK];
-  list = { running: [row('/tmp/work-api', WORK), row('/tmp/blog', MAIN, true)], recent: [{ root: '/tmp/billing', provider: 'claude', at: 1, running: false, profile: tag(WORK) }] };
+  list = { running: [row('/tmp/work-api', WORK), row('/tmp/blog', MAIN, true)], recent: [{ root: '/tmp/billing', provider: 'claude', at: 1, running: false, profile: tag(WORK) }], hidden: [] };
   del = () => Response.json({ moved: { claude: 0, codex: 0 } });
   vi.stubGlobal('fetch', vi.fn(async (u: string, init?: RequestInit) => {
     const url = String(u);

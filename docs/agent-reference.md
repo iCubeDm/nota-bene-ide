@@ -80,9 +80,8 @@ Native since 1.9.0. What differs from POSIX goes through `server/src/platform.ts
   kills it by that mark from inside MSYS.
 - Absolute paths on the wire use the slash form (`C:/Users/x/proj`, `server/src/wirePath.ts`); `/info` and the window
   registry keep the native form, so compare them with `samePath`.
-- No unix sockets: the remote connector and the Whisper host listen on named pipes whose clients prove a per-home
-  secret (`remote/control-secret`, `whisper-host/host-secret`). A pipe name stays held while any accepted connection to
-  it is open.
+- No unix sockets: the Whisper host listens on a named pipe whose clients prove a per-home secret
+  (`whisper-host/host-secret`). A pipe name stays held while any accepted connection to it is open.
 - Private files: no modes or owners to check, so the profile's ACL is trusted and links are refused with `lstat` (there
   is no `O_NOFOLLOW`; never OR an undefined `fs.constants` flag in); the
   state folder must be inside `%USERPROFILE%` unless `NOTA_BENE_ALLOW_SHARED_HOME=1`. State writes go through
@@ -169,7 +168,8 @@ A release follows the workflow above, then publishes from a tag on `main`.
    `codex/skills/nb/SKILL.md` and the README pins. Raise `MIN_SERVER_PROTOCOL` (`shared/src/features.ts`) to the previous
    release's `PROTOCOL`, dropping the `FEATURES` entries and checks it makes always true.
 3. Move the notes under `## Unreleased` in CHANGELOG to the version's section. Update README and guide for user-visible
-   changes.
+   changes; when the UI their pictures show has changed, regenerate `docs/media/` with `node scripts/demo-media/make.mjs`
+   (the real UI on the fake agent; needs and options in its header).
 4. Run types and the package, skill and launcher tests. Run browser suites one at a time when behavior changes; a
    documentation or version-only release needs focused checks.
 5. Merge, wait for CI on `main`, then put an annotated tag `vX.Y.Z` on that commit and push it by name (never `--tags`:
@@ -250,12 +250,14 @@ The canonical security model. Nothing on the machine reaches the API or the sock
 - Smoke on 4790: with a temp `NOTA_BENE_HOME`, log a browser in with `node bin/nota-bene.mjs --front 4790`; for the API
   use the raw token in your own shell: `curl -H "Authorization: Bearer $(cat "$NOTA_BENE_HOME/token")" http://127.0.0.1:4790/info`.
 
-**Remote connector** (`nota-bene remote`, `server/src/remote/`). It reads each provider's `token` (never creates one),
-sends the helper bearer only to a window that proved itself, and adds `Host` and, on non-GET, `Origin` to what it
-proxies. Its secrets are `remote/host.key`, `devices.json` and `access-key` (mode 600, never logged; the page only learns
-`accessKey: true`); its only listener is `remote/control.sock` (600; a named pipe on Windows). Every launcher window keeps
-one running while a relay is saved (`keeper.ts`); a window outside the registry (dev, a test server) has no keeper and
-its `/remote` answers 503. Tests use a temporary `NOTA_BENE_HOME` and an in-process connector.
+**Remote connector** (`server/src/remote/`). It runs inside the launcher's server that holds `remote/host.lock`
+(`keeper.ts`; the lock names that server's port; a lock whose pid lives but whose port proves nothing for three passes
+is taken over, and a holder that finds its lock taken stops its connector). It reads each provider's `token` (never creates one), sends the helper bearer only to a window that proved itself,
+and adds `Host` and, on non-GET, `Origin` to what it proxies. Its secrets are `remote/host.key`, `devices.json` and
+`access-key` (mode 600, never logged; the page only learns `accessKey: true`). `nota-bene remote` calls the holder's
+`/remote` routes with the helper bearer. A server outside the launcher (dev, a test server) has no remote access and its
+`/remote` answers 503; another launcher server reports `elsewhere` (the holder's port) and takes over when it goes.
+Tests use a temporary `NOTA_BENE_HOME` and an in-process connector or keeper.
 
 ## Session rules
 
@@ -264,8 +266,8 @@ its `/remote` answers 503. Tests use a temporary `NOTA_BENE_HOME` and an in-proc
   adds an entry to `FEATURES` when a client has to ask before using it above its floor (the phone's is `Feature.looking`);
   a client gates on `has(protocol, name)` (phone: `has(protocol, Feature.name)`), never on a number (the boundary check
   counts such comparisons in `web/src` and `mobile/app/lib`).
-- **One tab per window.** The first socket owns the session; a second tab can take over, and the old one gets close code
-  4001. A reload of the owner within 700 ms is not a second tab.
+- **Every socket is a client** (a page, the phone, another computer's page): it attaches as it connects, none owns the
+  session. Each is pinged every 30 s and one with no pong is ended, so a dead one holds no update or pending restart.
 - **Switch and ↻ are in-process**: the server closes the agent and resumes (another) session. A new session may start
   only in the current root or in a folder that already has sessions.
 - **Restart.** ↻ restarts the agent, never the server, and works while it is busy. "Restart the server" (only when
@@ -278,7 +280,7 @@ its `/remote` answers 503. Tests use a temporary `NOTA_BENE_HOME` and an in-proc
   after the compaction's turn; a forced send does not wait, and `/clear` is refused meanwhile. `<state>/compact-pending/<sessionId>.json` keeps both across a restart.
 - **Cut turns** (`server/src/turnMarks.ts`): while the agent works, `<state>/turns-open/<sessionId>` exists; a start that
   finds it offers **Continue**. Nothing is sent by itself.
-- **`!` commands** (`server/src/session/shell.ts`, `shellText.ts`): owner socket only, one at a time, no turn of its own.
+- **`!` commands** (`server/src/session/shell.ts`, `shellText.ts`): any socket, one at a time, no turn of its own.
   The environment drops the launcher's variables and Claude Code's own state (`shellEnv`, tested). Each run has its own
   process group, stopped with TERM then KILL on Stop, timeout, a switch, `/clear` or server exit. Finished runs go in
   front of the next message in Claude Code's own `<bash-input>` / `<bash-stdout>` / `<bash-stderr>` form.
@@ -305,8 +307,8 @@ jq -c 'select(.ev == "client" and .type == "interrupt")' ~/.nota-bene/audit/*.js
 ## Whisper host
 
 Dictation and voice messages run Whisper in one detached process per state folder, shared by every window of every
-agent: the **Whisper host** (`server/src/dictation/`: `hostWire.ts` holds the framing, caps and deadlines, `hostMain.ts`
-the host, `hostClient.ts` the window's side, `transcribe.ts` the in-process fallback `transcribeLocal`).
+agent: the **Whisper host** (`server/src/dictation/`: `hostWire.ts` holds the framing, frame caps and deadlines, `hostMain.ts`
+the host and its queue and client caps, `hostClient.ts` the window's side, `transcribe.ts` the in-process fallback `transcribeLocal`).
 
 - **Where.** `<NOTA_BENE_HOME>/whisper-host/` (700): the socket `h<HOST_PROTO>-<sha8 of the pins>.sock` (600; another
   protocol or other pins get another name, so incompatible windows never share a host), `host.log` and `host.log.1`,

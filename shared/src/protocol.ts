@@ -204,31 +204,31 @@ export type RemoteHost = { id: string; name?: string; fingerprint: string; state
  */
 export type RemoteRefusalCode =
   | 'notPairCode' | 'pairCodeVersion' | 'ownPairCode' | 'hostSilent' | 'codeRefused' | 'hostOffline' | 'hostFull' | 'relayUnreachable'
-  | 'notUrl' | 'relayNotWss' | 'phoneCodeNotKey' | 'badAccessKey' | 'noRelay' | 'legacy' | 'notRunning' | 'unavailable';
+  | 'notUrl' | 'relayNotWss' | 'phoneCodeNotKey' | 'badAccessKey' | 'noRelay' | 'notRunning' | 'unavailable';
 
-/** What a window knows of the remote-access connector (`nota-bene remote`), shared by every window of the user. */
+/** What a server knows of remote access: one server of the user runs the connector (server/src/remote/keeper.ts). */
 export type RemoteState = {
   /** a relay address is saved */
   configured: boolean;
   /** access is not turned off */
   enabled: boolean;
-  /** the connector answers on its control socket */
+  /** this server runs the connector */
   running: boolean;
   /** the connector is connected to the relay */
   online: boolean;
   relay: string | null;
   hostFingerprint: string | null;
   devices: RemoteDevice[];
-  /** a pairing code is valid; `mine`: this window started it (only that one shows the code) */
-  pairing: { expiresAt: number; mine: boolean } | null;
-  /** the connector was started in a terminal by an older version: it cannot be switched from a window */
-  legacy: boolean;
-  /** the relay refused the host: for good (4402 and the like: the connector stopped), or 4405 while it retries (the access key is on the most computers allowed) */
+  /** a pairing code is valid */
+  pairing: { expiresAt: number } | null;
+  /** the relay refused the host: for good (4402 and the like: the host side stopped), or 4405 while it retries (the access key is on the most computers allowed) */
   lastError: { code: number; message: string; at: number } | null;
   /** protocol 21: an access key for the relay is saved (the key itself never leaves the server) */
   accessKey: boolean;
-  /** a window tried to start the connector and it did not come up (no relay refusal explains it) */
-  startFailed: boolean;
+  /** why the connector did not start (a broken state file) */
+  startError: string | null;
+  /** the port of another server of the user that runs remote access; this one runs none */
+  elsewhere: number | null;
   /** protocol 28: the computers this one connects to as a device (an older server sends none) */
   hosts?: RemoteHost[];
 };
@@ -814,6 +814,8 @@ export { HOST_WINDOW_INFO, PALETTE, type HostOpenAnswer, type HostRecent, type H
 export { FINISHED_CAP, orderedTasks, reduceTasks, shortModel, taskKind, type Task, type TaskKind, type TasksState, type TaskStatus } from './tasks.ts';
 export { BATCH_HEAD, BATCH_HEADS, DEFAULT_THEME, isThemeId, isUiLang, isUiScale, THEME_KIND, THEMES, UI_LANGS, UI_SCALES, type ThemeId, type UiLang, type UiScale } from './lang.ts';
 export type { GitSwitchAnswer, GitSwitched, GitSwitchError, GitSwitchRefusal, VcsBaseHow, VcsBranch, VcsCommit, VcsCommitDetail, VcsDiff, VcsFile, VcsLog, VcsNoRepo, VcsPatch, VcsRepoDiff } from './vcs.ts';
+export type { OpenAsk, ProjectsList, ProjectState, RecentRow, RunningRow } from './projects.ts';
+export type { UpdatePhase, UpdateStatus } from './update.ts';
 export { USAGE_PERIODS, type TokenCounts, type UsageAgentRow, type UsageCallRow, type UsageExtra, type UsageHit, type UsagePeriod, type UsageProvider, type UsageReport, type UsageRow, type UsageTank, type UsageTaskRow } from './usage.ts';
 
 /** `GET /subagent` (protocol 7): a subagent's conversation as feed events, whether it still runs, and what the Agent call named it. */

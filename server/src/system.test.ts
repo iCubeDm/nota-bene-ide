@@ -9,7 +9,8 @@ import { readPrefs, setPref, type GlobalPref, type Prefs } from './prefs.ts';
 import { agentServer } from './testing.ts';
 import { accessToken } from './auth.ts';
 import { EventHub } from './hub.ts';
-import type { Updater, UpdateStatus } from './updater.ts';
+import type { UpdateStatus } from '@nota-bene/shared';
+import type { Updater } from './updater.ts';
 import { CLEAN_MIN_AGE_MS, CONTROL_HEADER, cleanAttachments, cleanCandidates, cleanStaleArchives, controlToken, describeVersion, dirSize, staleArchives, systemRoutes } from './system.ts';
 import { serverStateDir, stateBaseDir } from './state.ts';
 

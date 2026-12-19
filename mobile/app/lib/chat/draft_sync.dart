@@ -11,9 +11,6 @@ import 'package:nb_protocol/nb_protocol.dart';
 import 'agent_connection.dart' show uuidV4;
 import 'markdown_text.dart';
 
-/// The longest text a draft write carries (`DRAFT_MAX`); a longer one stays on the phone.
-const draftMax = 256 * 1024;
-
 /// At most one write this often: the first of a burst at once, the last after it.
 const draftThrottle = Duration(milliseconds: 300);
 
@@ -172,34 +169,23 @@ class DraftSync extends ChangeNotifier {
     return sent ? id : null;
   }
 
-  /// The window's draft, after a write (its [ServerEventDraft.ack]) or as its state:
-  /// - this phone's own echo: the wait ends and the text stays, so the caret never moves;
-  /// - the same session (or the first, or an id-less one getting its id): applied only while clean, else the next
-  ///   write here wins;
-  /// - another session (a switch, a /clear, a fork, from any client): a dirty text goes to the old session first (kept
-  ///   here when it cannot go, a text over [draftMax]).
-  /// One without ack is the window's state, not someone's write: it ends a wait no ack will answer.
+  /// The window's draft, after a write (its [ServerEventDraft.ack]) or as its state, by [draftReceived]; a dirty text
+  /// owed to the old session that cannot go (over [draftMax]) stays here, and the event is not applied.
   void received(ServerEventDraft e) {
-    if (e.ack != null && e.ack == _pending) {
-      _scope = e.sessionId;
-      _scoped = true;
-      _pending = null;
-      return;
-    }
-    if (!_scoped || _scope == null || e.sessionId == _scope) {
-      final clean = _pending == null && !_dirty;
-      if (e.ack == null) _pending = null;
-      _scope = e.sessionId;
-      _scoped = true;
-      if (clean) _apply(e);
-    } else {
-      final old = _scope;
-      _scope = e.sessionId;
-      _pending = null;
-      if (!_dirty || _put(old) != null) {
-        _dirty = false;
-        _apply(e);
-      }
+    final r = draftReceived((
+      scoped: _scoped,
+      scope: _scope,
+      pending: _pending,
+      dirty: _dirty,
+    ), e);
+    _scoped = r.sync.scoped;
+    _scope = r.sync.scope;
+    _pending = r.sync.pending;
+    _dirty = r.sync.dirty;
+    if (r.owed case final old? when _put(old) == null) {
+      _dirty = true;
+    } else if (r.apply) {
+      _apply(e);
     }
     _soon();
   }
@@ -245,6 +231,50 @@ class DraftSync extends ChangeNotifier {
     text.dispose();
     super.dispose();
   }
+}
+
+/// The draft rule's state: the session the writes are tagged with ([scoped] false before the first draft), the write
+/// the window has not acked, and whether there are local edits since it.
+typedef DraftState = ({
+  bool scoped,
+  String? scope,
+  String? pending,
+  bool dirty,
+});
+
+/// What a draft event does to this phone (the desktop's `received`; test/fixtures/draft pins the two together): the
+/// state after it, whether its text and images replace the local ones, and [owed], the session a dirty text goes to
+/// before them.
+/// - this phone's own echo: the wait ends and the text stays, so the caret never moves;
+/// - the same session (or the first, or an id-less one getting its id): applied only while clean, else the next write
+///   here wins;
+/// - another session (a switch, a /clear, a fork, from any client): a dirty text is owed to the old session.
+/// One without ack is the window's state, not someone's write: it ends a wait no ack will answer.
+({DraftState sync, bool apply, String? owed}) draftReceived(
+  DraftState s,
+  ServerEventDraft e,
+) {
+  final scope = e.sessionId;
+  if (e.ack != null && e.ack == s.pending) {
+    return (
+      sync: (scoped: true, scope: scope, pending: null, dirty: s.dirty),
+      apply: false,
+      owed: null,
+    );
+  }
+  if (!s.scoped || s.scope == null || scope == s.scope) {
+    final pending = e.ack == null ? null : s.pending;
+    return (
+      sync: (scoped: true, scope: scope, pending: pending, dirty: s.dirty),
+      apply: s.pending == null && !s.dirty,
+      owed: null,
+    );
+  }
+  return (
+    sync: (scoped: true, scope: scope, pending: null, dirty: false),
+    apply: true,
+    owed: s.dirty ? s.scope : null,
+  );
 }
 
 /// [v] changed to [next] by the smallest change (the common start and end kept), its selection mapped across it: the
