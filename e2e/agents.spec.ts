@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// M2 step 1: a subagent's conversation in its own tab, against server/test/fixtures/controls.json ([agents] turn: one
+// A subagent's conversation in its own tab, against server/test/fixtures/controls.json ([agents] turn: one
 // finished and one running subagent). Tagged @controls: the fixtures are tied to the five ports the e2e may use.
 const composer = (page: Page) => page.locator('#composer-input');
 let seq = 0;

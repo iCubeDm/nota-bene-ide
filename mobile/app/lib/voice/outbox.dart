@@ -57,7 +57,7 @@ class PendingVoice {
   final String key;
   final String lang;
 
-  /// Recorded under Automatic: [lang] is the hint, and a host that can (protocol 18) detects the language.
+  /// Recorded under Automatic: [lang] is the hint, and the host detects the language.
   final bool detect;
   final int ms;
   List<num> wave;
@@ -65,7 +65,7 @@ class PendingVoice {
   /// In memory until it is on the host; after that the disk has it.
   Uint8List? wav;
 
-  /// The pending comments riding along (protocol 16): their ids and the language of their batch, which is written
+  /// The pending comments riding along: their ids and the language of their batch, which is written
   /// when the recording leaves (what is still pending then), with the images that go along.
   List<String> commentIds;
   final String commentLang;
@@ -294,7 +294,7 @@ class VoiceOutbox extends ChangeNotifier {
       final send = _send;
       if (send == null) return;
       if (e.commentIds.isNotEmpty) {
-        // now, not at record time: what is still pending (and the window's protocol) decides what rides along
+        // now, not at record time: what is still pending decides what rides along
         final c = _compose?.call(e.commentIds, e.commentLang);
         if (c == null) return _fail(e);
         e.commentIds = c.ids;
@@ -422,7 +422,7 @@ class VoiceOutbox extends ChangeNotifier {
   bool _reconcileHeld = false;
 
   /// An event of the window, once [state] has applied it: what the window answered of the sends, and after a replay
-  /// the [reconcile]. The window may hold a message it never told this socket of (issue 499): it is judged once its
+  /// the [reconcile]. The window may hold a message it never told this socket of: it is judged once its
   /// `compact-pending`, which follows the replay, says what it holds.
   void event(ServerEvent e, WindowState state) {
     switch (e) {

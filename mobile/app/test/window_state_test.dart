@@ -1,4 +1,4 @@
-// What a window said, on its own (issue 511): [WindowState.apply] over event sequences, without a socket.
+// What a window said, on its own: [WindowState.apply] over event sequences, without a socket.
 import 'dart:convert';
 import 'dart:io';
 

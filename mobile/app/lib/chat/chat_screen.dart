@@ -57,19 +57,19 @@ class ChatScreen extends StatefulWidget {
   final Widget? bottom;
   final List<Widget> actions;
 
-  /// Tapping the header pill (the settings sheet, #143); null leaves the pill inert.
+  /// Tapping the header pill (the window sheet); null leaves the pill inert.
   final VoidCallback? onTapTitle;
 
   /// Tapping the context ring (the context sheet); null leaves it inert.
   final VoidCallback? onTapRing;
 
-  /// Covers the feed (the one-tab rule's Work here).
+  /// Covers the feed (a window that went, or one too old for the app).
   final Widget? overlay;
 
   /// Reply in a message's menu: puts [quote] into the draft; null drops the entry's effect.
   final void Function(String quote)? onReply;
 
-  /// Overrides the default look of an item (Task 10 answers permissions in the feed); null falls back.
+  /// Overrides the default look of an item (the asks answered in the feed); null falls back.
   final Widget? Function(BuildContext, FeedItem)? itemBuilder;
 
   @override
@@ -230,17 +230,17 @@ class _ChatScreenState extends State<ChatScreen> {
     return built.reduce((a, b) => a < b ? a : b) > fromEnd;
   }
 
-  /// The feed, newest at the bottom: the only part of the chat that listens to the window as it streams (issue 565).
+  /// The feed, newest at the bottom: the only part of the chat that listens to the window as it streams.
   Widget _feed(EdgeInsets inset, double top) => ListenableBuilder(
     listenable: Listenable.merge([widget.tab, widget.tab.voiceOutbox]),
     builder: (context, _) {
       final t = AppLocalizations.of(context);
       final f = widget.tab.windowState.feed;
       final pending = widget.tab.voiceOutbox.entries;
-      // issue 499: the messages the window holds behind a pending restart or compaction, and the pending compaction's chip
+      // the messages the window holds behind a pending restart or compaction, and the pending compaction's chip
       final held = widget.tab.windowState.held;
       final chip = widget.tab.windowState.compactPending ? 1 : 0;
-      // issue 771: the agent's login is gone; its chip sits lowest, by the field
+      // the agent's login is gone; its chip sits lowest, by the field
       final signIn = widget.tab.windowState.signIn ? 1 : 0;
       final below = signIn + chip + pending.length + held.length;
       final items = f.items;

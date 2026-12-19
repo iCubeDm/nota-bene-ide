@@ -294,8 +294,8 @@ class ParagraphBlock extends StatelessWidget {
       child: child,
       builder: (context, child) {
         final on = targets.isTarget(item.id, block, li);
-        // a button holding the paragraph's own nodes: links and comment badges stay reachable inside it. Pin joins
-        // the custom actions with pins (#181).
+        // a button holding the paragraph's own nodes: links and comment badges stay reachable inside it. Pin does
+        // nothing yet, so it is no custom action.
         return Semantics(
           container: true,
           button: true,

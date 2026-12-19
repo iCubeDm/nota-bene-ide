@@ -21,7 +21,7 @@ String fmtNum(num n, String lang) =>
 final _compact = <String, NumberFormat>{};
 
 /// A large count the short way, in the language's own units (`1.5K`, `2,5 млн`, `250万`), as the desktop's one
-/// formatter writes it (web/src/core/lib/format.ts, issue 469).
+/// formatter writes it (web/src/core/lib/format.ts).
 /// German has no short unit for thousands: such a count keeps every digit, grouped (`45.678`), as ICU writes it.
 String fmtTokens(num n, String lang) {
   final s = (_compact[lang] ??= NumberFormat.compact(locale: lang)).format(n);

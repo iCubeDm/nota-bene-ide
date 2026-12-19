@@ -23,8 +23,8 @@ class VoiceLang extends ChangeNotifier {
 
   static const _key = 'voiceLang';
 
-  /// The default: the host detects the language, the app's language being the hint. Nothing is stored for it, so the
-  /// old default (nothing stored, "app language") is Automatic now.
+  /// The default: the host detects the language, the app's language being the hint. Nothing is stored for it, so a phone
+  /// that never picked a language is on Automatic.
   static const auto = 'auto';
 
   static Future<VoiceLang> load(Vault v) async {
@@ -66,8 +66,7 @@ String voiceLangOf(BuildContext context) {
       : c.code;
 }
 
-/// Whether a recording made now asks the host to detect the language (Automatic, the default). The host's protocol is
-/// checked where the request is made.
+/// Whether a recording made now asks the host to detect the language (Automatic, the default).
 bool voiceDetectOf(BuildContext context) =>
     context.getInheritedWidgetOfExactType<VoiceLangScope>()?.choice?.isAuto ??
     true;

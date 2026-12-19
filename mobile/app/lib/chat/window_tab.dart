@@ -1,9 +1,8 @@
-// One window on the phone (issue 511): its [AgentConnection] (the socket, reconnects), its
-// [Repository] (the window's data over it), its [WindowState] (what the window said), its [Tasks] (issue 573) and the
-// window's comments, draft (issue 174), voice outbox and media cache, wired together for the window's lifetime. The
-// screens read the parts themselves (issue 547) and send through [WindowTab.send] and [WindowTab.sendVoice], giving the
-// question (issue 565). It tells the window whether the person looks at it (`looking`, issue 174): the window marks
-// its replies read then, on every client.
+// One window on the phone: its [AgentConnection] (the socket, reconnects), its [Repository] (the window's data over
+// it), its [WindowState] (what the window said), its [Tasks] and the window's comments, draft, voice outbox and media
+// cache, wired together for the window's lifetime. The screens read the parts themselves and send through
+// [WindowTab.send] and [WindowTab.sendVoice], giving the question. It tells the window whether the person looks at it
+// (`looking`): the window marks its replies read then, on every client.
 
 import 'package:flutter/foundation.dart';
 import 'package:nb_protocol/nb_protocol.dart';
@@ -86,7 +85,7 @@ class WindowTab extends ChangeNotifier {
   /// Whether the app is on screen and which chat is; none (as in tests): the window is not told.
   final AppVisible? visible;
 
-  /// Every paired host's link, to see how many profiles the phone has (issue 776); none: this window's host only.
+  /// Every paired host's link, to see how many profiles the phone has; none: this window's host only.
   final Links? links;
 
   /// The window's socket: reconnects, sends.
@@ -169,8 +168,7 @@ class WindowTab extends ChangeNotifier {
 
   /// Sends recording [wav] as a voice message of its own (never with text or images) through the outbox, after the
   /// same question as [send]; the pending comments ride along by id, their batch written when it leaves
-  /// ([Comments.composeFor]). A window older than 16 gets the recording alone and they stay pending. False when [ask]
-  /// was dismissed.
+  /// ([Comments.composeFor]). False when [ask] was dismissed.
   Future<bool> sendVoice(
     Uint8List wav,
     String lang, {
@@ -213,7 +211,7 @@ class WindowTab extends ChangeNotifier {
 
   /// The window is told when that changes, and on each socket once it speaks `looking`.
   void _look() {
-    // below the floor (41) no window opens: `has` here means the window said hello
+    // below the floor no window opens: `has` here means the window said hello
     if (visible == null ||
         _told == looking ||
         !connection.has(Feature.looking)) {
@@ -232,7 +230,7 @@ class WindowTab extends ChangeNotifier {
     _look();
   }
 
-  /// A new socket: the comment queue waits for its hello (issue 494), a draft write it did not ack is typed again, and
+  /// A new socket: the comment queue waits for its hello, a draft write it did not ack is typed again, and
   /// the window says its state again.
   void _socket() {
     comments.closed();

@@ -23,8 +23,8 @@ class ChannelError implements Exception {
       'ChannelError($message${relayCode == null ? '' : ', $relayCode'})';
 }
 
-/// Where an agent's streams open on its host: its server's port and, on that port, the agent's prefix (epic 383,
-/// issue 639). No agent on a host before them, whose one agent answers at the top. The one place that writes the prefix.
+/// Where an agent's streams open on its host: its server's port and, on that port, the agent's prefix. No agent on an
+/// older host, whose one agent answers at the top. The one place that writes the prefix.
 class AgentAddress {
   const AgentAddress(this.port, [this.agent]);
   final int port;
@@ -36,7 +36,7 @@ class AgentAddress {
 
 /// The phone's names for a window of the host stream (its generated `HostWindow`, shared/src/host.ts).
 extension HostWindowKey on HostWindow {
-  /// The window's identity on its host (issue 511): its stable id, or `port:<n>` from a host before ids. Nothing else
+  /// The window's identity on its host: its stable id, or `port:<n>` from a host before ids. Nothing else
   /// in the app reads `id` or `port` for identity; `port` only opens the window's streams.
   String get key => id ?? 'port:$port';
 
@@ -88,7 +88,7 @@ List<HostWindow> parseWindows(List<Object?> raw, List<HostWindow>? before) => [
               },
 ];
 
-/// The recent folders of a host stream message (issue 750): none from a host before them. One that does not parse, or
+/// The recent folders of a host stream message: none from an older host. One that does not parse, or
 /// whose agent this app does not know (it could not ask for it), is left out.
 List<HostRecent> parseRecent(Object? raw) => [
   if (raw is List)
@@ -417,10 +417,10 @@ class Channel {
 
   List<HostWindow>? get lastWindows => _last;
 
-  /// The recent folders with no window, as the latest list named them (issue 750).
+  /// The recent folders with no window, as the latest list named them.
   List<HostRecent> get recent => _recent;
 
-  /// Asks the host to open a recent folder's window (the `open` stream, issue 750): where its agent opened, a row of the
+  /// Asks the host to open a recent folder's window (the `open` stream): where its agent opened, a row of the
   /// host stream's next list. Fails with [StreamClosed] when the host refuses it or could not open it.
   Future<AgentAddress> open(HostRecent r) async {
     final s = _mux.open({

@@ -41,7 +41,7 @@ class SlowFile extends MemoryFiles {
   }
 }
 
-/// The window's side of the ops (protocol 19): what was sent, and whether the tab is open.
+/// The window's side of the ops: what was sent, and whether the tab is open.
 class Window {
   var open = true;
   var session = 's1';

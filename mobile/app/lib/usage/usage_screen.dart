@@ -197,7 +197,7 @@ class _UsageScreenState extends State<UsageScreen> {
               ],
             ),
             const SizedBox(height: 16),
-            // 409: the window's folder has no profile (issue 776), so no account to report on
+            // 409: the window's folder has no profile, so no account to report on
             if (_error case final e?)
               Text(
                 e == '409'

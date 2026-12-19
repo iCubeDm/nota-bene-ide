@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-// Issue 776: profiles from an agent's page (`/a/<id>/`, where a window lives), not only from the server's home. Tagged
+// Profiles from an agent's page (`/a/<id>/`, where a window lives), not only from the server's home. Tagged
 // @ask: its fixture has one other test, which does not look at the project list, so a second profile here changes nothing
 // for the rest.
 test('an agent page creates a profile; its chip and the Profile menu show with two @ask', async ({ page }) => {

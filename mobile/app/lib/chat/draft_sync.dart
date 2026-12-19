@@ -1,4 +1,4 @@
-// The composer's draft is the window's, per session (issue 174): every client of the window shows the open session's
+// The composer's draft is the window's, per session: every client of the window shows the open session's
 // draft and the last write to arrive wins (no merge, no revision: one socket's frames are ordered). The rule is the
 // desktop's (web/src/plugins/composer/draftSync.ts) without a switch of its own: the phone sends none.
 import 'dart:async';
@@ -141,7 +141,7 @@ class DraftSync extends ChangeNotifier {
   void flush() {
     _timer?.cancel();
     _timer = null;
-    // below the floor (41) no window opens: `has` here means the window said hello
+    // below the floor no window opens: `has` here means the window said hello
     if (!_dirty || !_has(Feature.looking)) return;
     final id = _put(_scope);
     if (id == null) return;

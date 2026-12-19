@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fieldText } from './field.ts';
 
-// M6-16: the workspace frame of Package B and C in a real browser — strips, tab overflow, Alt+E, the hotkeys and
+// The workspace frame in a real browser — strips, tab overflow, Alt+E, the hotkeys and
 // the Settings tab. The `files` fixture (its project has docs/, src/, media/ and big.log).
 const composer = (page: Page) => page.getByRole('textbox', { name: /Message the agent|Сообщение агенту/ });
 const sheet = (page: Page) => page.locator('#tree-sheet');

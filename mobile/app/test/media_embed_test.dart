@@ -1,4 +1,4 @@
-// A project image or video embedded in a reply (issue 459): a preview in the feed and in a Markdown file opened full
+// A project image or video embedded in a reply: a preview in the feed and in a Markdown file opened full
 // screen, a tap opening the phone's own viewer.
 import 'dart:async';
 import 'dart:typed_data';

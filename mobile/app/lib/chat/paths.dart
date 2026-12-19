@@ -1,10 +1,10 @@
-// What a project path names, by its name alone (issue 511: apart from the screens that open it).
+// What a project path names, by its name alone.
 export '../comments/strings.g.dart' show soundPath;
 
 bool isMarkdownPath(String path) =>
     RegExp(r'\.(md|markdown)$', caseSensitive: false).hasMatch(path);
 
-/// [src] without its `?query` or `#fragment` (`shot.png?v=2` is `shot.png`; issue 459).
+/// [src] without its `?query` or `#fragment` (`shot.png?v=2` is `shot.png`).
 String embedPath(String src) => src.split(RegExp(r'[?#]')).first;
 
 enum FileKind { markdown, image, video, html }

@@ -1,4 +1,4 @@
-// A background shell task's output (issue 573), as the desktop's shell tab (web/src/plugins/tasks/ShellView.tsx): plain
+// A background shell task's output, as the desktop's shell tab (web/src/plugins/tasks/ShellView.tsx): plain
 // text in monospace, escape sequences removed. `/task-output` is read every second while the task runs and the screen
 // is up; the read that says it ended (and one more once its end reaches the tasks) is the last.
 import 'dart:convert';

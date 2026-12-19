@@ -1,4 +1,4 @@
-// An HTML file of the window, opened over the chat as the page (issue 754): read through the window's `/file` with the
+// An HTML file of the window, opened over the chat as the page: read through the window's `/file` with the
 // pictures and stylesheets beside it, shown by the desktop's own page code in a WebView (page_engine.dart) at the
 // phone's width. Source shows its text. On a host that takes them it is commented as the desktop's Mark does: a tap on
 // a block (or a diagram's shape) offers the labels, Comment and Copy, as a paragraph of a reply does; a picture of the

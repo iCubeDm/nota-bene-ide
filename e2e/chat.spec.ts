@@ -51,7 +51,7 @@ test('streams a markdown reply and shows the done line @chat', async ({ page }) 
   await expect(page.locator('.mermaid-out svg').last()).toBeVisible();
 });
 
-// M7-01: a rendered diagram opens full size in its own tab (the chat reply above holds a mermaid block)
+// A rendered diagram opens full size in its own tab (the chat reply above holds a mermaid block)
 test('a diagram opens in its own tab and keeps its tab after a reload @chat', async ({ page }) => {
   await open(page);
   const text = uniq('diagram');
@@ -132,7 +132,7 @@ test('only Stop interrupts; Esc leaves the turn running @slow', async ({ page })
   await expect(stop).toBeDisabled();
 });
 
-// M7-09: the ask fixture's script declares capabilities {compact: false, modes: ['default']}
+// The ask fixture's script declares capabilities {compact: false, modes: ['default']}
 test('an agent without compact and modes: no Compact button, no mode pill, Clear stays @ask', async ({ page }) => {
   await open(page);
   await expect(page.getByRole('button', { name: en.clearTip })).toBeVisible(); // the toolbar is up, so absence below is real
@@ -158,7 +158,7 @@ test('reload replays the conversation @chat', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Hello' }).last()).toBeVisible();
 });
 
-// M6-05: real key events (the picker listens at window capture and writes through the native value setter)
+// Real key events (the picker listens at window capture and writes through the native value setter)
 test('typing ":smi" in the composer opens the emoji list; Enter inserts 😄 and sends nothing @chat', async ({ page }) => {
   await open(page);
   await composer(page).click();
@@ -171,12 +171,12 @@ test('typing ":smi" in the composer opens the emoji list; Enter inserts 😄 and
   await expect(page.getByRole('option').first()).toContainText(':smile');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('listbox')).toBeHidden();
-  // nothing was sent: no bubble holds what was typed (a count would race the replay, issue 551)
+  // nothing was sent: no bubble holds what was typed (a count would race the replay)
   await expect(userBubbles(page).filter({ hasText: /:smi|😄/ })).toHaveCount(0);
   await composer(page).fill('');
 });
 
-// gh-94: a long unbreakable token in inline code wraps inside the message instead of running past it
+// A long unbreakable token in inline code wraps inside the message instead of running past it
 test('long inline code wraps inside the message @chat', async ({ page }) => {
   await open(page);
   const text = uniq('wrap');
@@ -189,7 +189,7 @@ test('long inline code wraps inside the message @chat', async ({ page }) => {
   expect(codeBox!.x + codeBox!.width).toBeLessThanOrEqual(box!.x + box!.width + 0.5);
 });
 
-// gh-440: a long unbroken word in plain text (a paragraph, a list item, a link) breaks inside the message; a table's
+// A long unbroken word in plain text (a paragraph, a list item, a link) breaks inside the message; a table's
 // words stay whole, so its columns keep their widths
 test('a long word in plain text wraps inside the message; table cells stay whole @chat', async ({ page }) => {
   await open(page);
@@ -215,7 +215,7 @@ test('a long word in plain text wraps inside the message; table cells stay whole
   expect(lines).toEqual(cols.map(() => 1));
 });
 
-// issue 453: a reply's tables of sounds (the `table of takes` turn of chat.json) stay within the reply, scrolling sideways
+// A reply's tables of sounds (the `table of takes` turn of chat.json) stay within the reply, scrolling sideways
 // when wider; a player in a cell keeps its controls on one line inside its frame; short row labels do not wrap
 test('a table of audio players scrolls inside the reply; its players and labels do not wrap @chat', async ({ page }) => {
   await open(page);
@@ -263,7 +263,7 @@ test('a table of audio players scrolls inside the reply; its players and labels 
   expect(await tables.nth(1).locator('tbody td:first-child').evaluateAll(lines)).toEqual([1, 1]);
 });
 
-// issue 453: an audio bar sheds the seek-step chip, then speed, only when they no longer fit; the volume slider never
+// An audio bar sheds the seek-step chip, then speed, only when they no longer fit; the volume slider never
 // pushes the row past the bar; a chip's menu in a table's scroll box is not cut off by it
 const STEP = /^(Seek step|Шаг перемотки)/;
 const SPEED = /^(Playback speed|Скорость)/;
@@ -316,7 +316,7 @@ test('an audio bar keeps its chips while they fit and never overflows; a chip me
   expect(await inTable.evaluate((b) => (b.parentElement!.querySelector('audio') as HTMLAudioElement).playbackRate)).toBe(1.5);
 });
 
-// M6-06: the user's message is markdown (and a single newline stays a line break)
+// The user's message is markdown (and a single newline stays a line break)
 test('the language menu switches the placeholder @chat', async ({ page }) => {
   await open(page);
   // the choice is saved in the server's prefs (shared by every window, and by the later tests of this server): wait for each save
