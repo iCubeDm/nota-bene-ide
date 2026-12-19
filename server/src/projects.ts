@@ -5,38 +5,20 @@
 // (remote/discover.ts). The login is the launcher's (`loginTarget` in bin/nota-bene.mjs): derived from the token, that port
 // and the nonce the listener proved. It goes only into the JSON
 // answer to the page, which navigates to it; never into a log, an error or a URL query.
-import type { HostWindow, LastMessage, ProfileTag } from '@nota-bene/shared';
+import type { HostWindow, LastMessage, OpenAsk, ProfileTag, ProjectsList, ProjectState, RunningRow } from '@nota-bene/shared';
 import { PROVIDERS, type AgentProvider } from './agent/provider.ts';
 import path from 'node:path';
 import { helperCredential, loginCredential, proveListener, readSecret } from './auth.ts';
 import { ProfileStore } from './profiles.ts';
-import { readHidden, readRecent, type RecentEntry } from './recent.ts';
+import { readHidden, readRecent } from './recent.ts';
 import { CONTROL_HEADER } from './system.ts';
 import { infoAt, registry, SERVER_PROVIDER, serverAgents } from './servers.ts';
 import { AGENT_ID, agentPath, serverStateDir, stateBaseDir } from './state.ts';
 import { pidAlive, readKeptAgents, type WindowEntry } from './windows.ts';
 import { wirePath } from './wirePath.ts';
-import type { OpenAsk } from './session/permissions.ts';
 
 const PROBE_MS = 700;
 
-export type ProjectState = 'working' | 'waiting' | 'idle' | 'restarting' | 'silent';
-export type RunningRow = {
-  provider: AgentProvider; port: number; root: string; title: string | null; session: string | null;
-  state: ProjectState; current: boolean; clients: number;
-  /** final replies of its session after the person last saw it (seen.ts) */
-  unseen: number;
-  last: LastMessage | null;
-  /** issue 297: a window of a paired computer (its host id and name), reached through this computer's connector */
-  remote?: { host: string; name: string };
-  /** epic 383: an agent the server on `port` opened beside its window's, at `/a/<agent>/` */
-  agent?: string;
-  /** issue 651: its open asks (clipped), for an agent of the asking page's server only: the page answers it there */
-  asks?: OpenAsk[];
-  /** issue 776: the profile of its folder; none when it cannot be resolved, or from a computer of an older protocol */
-  profile?: ProfileTag;
-};
-export type ProjectsList = { running: RunningRow[]; recent: (RecentEntry & { running: boolean; profile?: ProfileTag })[]; /** folders removed from Recent (recent.ts): the page drops them from its session history too */ hidden: string[] };
 export type ProbedInfo = {
   root: string; session?: string | null; title?: string | null; busy?: boolean; pending?: boolean; clients?: number;
   unseen?: number; last?: LastMessage | null; /** epic 383: its agent id */ agent?: string; asks?: OpenAsk[]; /** issue 776 */ profile?: ProfileTag;

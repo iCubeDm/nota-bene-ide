@@ -778,7 +778,7 @@ Everything is in `~/.nota-bene/` (`NOTA_BENE_HOME` to move it; `npm run dev` use
 | `comments/<sessionId>.v2.json` | *per agent*: comments, pending and sent |
 | `prompts/<sessionId>.jsonl` | *per agent*: the prompts you sent (↑/↓ and Alt+H) |
 | `attachments/<sha256>.<ext>` | *per agent*: pasted images and recordings (`.wav`) |
-| `windows/<port>.json`, `locks/` | running servers, launch locks |
+| `windows/<port>.json`, `locks/server` | running servers, the launch lock |
 | `history/<sessionId>.jsonl` | *per agent*: conversation before each compaction |
 | `voice.jsonl` | *per agent*: which messages were voice messages, and their transcripts |
 | `turns-open/` | *per agent*: a mark per session while the agent works, so a restart mid-turn offers **Continue** |

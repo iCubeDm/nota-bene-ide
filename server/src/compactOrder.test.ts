@@ -172,16 +172,15 @@ describe('compactOrder', () => {
     expect(agent).toEqual(['/compact']);
   });
 
-  it('a corrupted record is dropped; forget removes a deleted session\'s record', () => {
+  it('a corrupted record is dropped; forget drops the deleted current session\'s record in memory', () => {
     fs.writeFileSync(path.join(dir, 's1.json'), '{nope');
     const { order } = server();
     expect(order.view()).toEqual({ pending: false, held: [] });
     expect(fs.readdirSync(dir)).toEqual([]);
     order.order('/compact');
-    expect(fs.readdirSync(dir)).toEqual(['s1.json']);
     order.forget('s3');
-    expect(fs.readdirSync(dir)).toEqual(['s1.json']);
+    expect(order.view().pending).toBe(true);
     order.forget('s1');
-    expect(fs.readdirSync(dir)).toEqual([]);
+    expect(order.view().pending).toBe(false);
   });
 });

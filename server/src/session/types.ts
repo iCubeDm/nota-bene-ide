@@ -1,4 +1,4 @@
-import type { AgentEffort as EffortLevel, IdleCompact, ImageRef, Voice, AgentMode as Mode, ModelOption, SlashCommand, Stats } from '@nota-bene/shared';
+import type { AgentEffort as EffortLevel, IdleCompact, ImageRef, Voice, AgentMode as Mode, ModelOption, OpenAsk, SlashCommand, Stats } from '@nota-bene/shared';
 
 export type SessionManager = {
   /** Returns the reason for a send refused (nothing sent or emitted; the server tells the asking socket): 'switching' during a switch, 'busy' for a /compact or /clear typed while the agent is busy; else null. */
@@ -30,7 +30,7 @@ export type SessionManager = {
   /** A permission or interaction prompt waits for an answer in this window. */
   pending(): boolean;
   /** the open asks, oldest first (issue 651) */
-  asks(): import('./permissions.ts').OpenAsk[];
+  asks(): OpenAsk[];
   /** True from the start of a switch's checks to the new session's announcement. */
   switching(): boolean;
   /**

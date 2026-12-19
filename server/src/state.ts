@@ -107,12 +107,13 @@ export function saveSession(dir: string, projectDir: string, id: string | null):
   }, { space: 2 });
 }
 
-/** A deleted session: every project whose last session it was forgets it (one atomic write); returns how many did. */
-export function forgetSession(dir: string, id: string): number {
+/** Sessions that are gone: every project whose last session one was forgets it (one atomic write); returns how many did. */
+export function forgetLastSessions(dir: string, ids: string[]): number {
+  const gone = new Set(ids.map((id) => id.toLowerCase()));
   let n = 0;
   updateJson(path.join(dir, 'sessions.json'), (d) => {
     const data = asMap(d);
-    const dirs = Object.keys(data).filter((k) => data[k] === id);
+    const dirs = Object.keys(data).filter((k) => gone.has(String(data[k]).toLowerCase()));
     n = dirs.length;
     if (n === 0) return undefined;
     for (const k of dirs) delete data[k];
