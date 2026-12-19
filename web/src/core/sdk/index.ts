@@ -88,7 +88,7 @@ export {
 // the agent's session-wide state: mode, model, commands, hello, a switch or restart, held sends
 export {
   dictationSet, dictationLangSet, dictationAsk, planApproved, controlsListeners,
-  selectMode, selectSuggestion, selectCapabilitiesKnown, selectCapabilities, selectSwitching, selectRestarting, selectRestartPending,
+  selectMode, selectSuggestion, selectCapabilitiesKnown, selectCapabilities, selectSwitching, selectRestarting, selectRestartPending, selectOldServer,
   selectCompactPending, selectHeld, selectOrderWaits, selectModel, selectModels, selectCommands,
   selectModelSwitchable, selectIdleCompact, selectTmpDirs, pickMode, pickModel, toggleIdleCompact, nextMode, reportActivity, runCommand,
   switchSession, restartAgent, stopWindow, restartServer, restartInPause, cancelCompact, cancelRestart, type SwitchResult,

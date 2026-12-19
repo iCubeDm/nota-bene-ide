@@ -234,11 +234,16 @@ export const sendMessage =
 export const refusedWhy = (reason: Extract<ServerEvent, { kind: 'send-refused' }>['reason']): string =>
   t(reason === 'busy' ? 'sendRefusedBusy' : reason === 'detached' ? 'sendRefusedDetached' : 'sendRefused');
 
+/** A message that did not go to a server below the page's floor says so; offline the header already does. */
+const told = (went: boolean, s: RootState): void => {
+  if (!went && s.controls.oldServer) toast(t('oldServer'), '');
+};
+
 export const interrupt = (): AppThunk => (_d, getState, { connection }) => {
-  if (selectBusy(getState())) connection.send({ type: 'interrupt' });
+  if (selectBusy(getState())) told(connection.send({ type: 'interrupt' }), getState());
 };
 
 
-export const answerPermission = (id: string, allow: boolean, response?: import('@nota-bene/shared').InteractionAnswer): AppThunk => (_d, _g, { connection }) => {
-  connection.send({ type: 'permission', id, allow, ...(response ? { response } : {}) });
+export const answerPermission = (id: string, allow: boolean, response?: import('@nota-bene/shared').InteractionAnswer): AppThunk => (_d, getState, { connection }) => {
+  told(connection.send({ type: 'permission', id, allow, ...(response ? { response } : {}) }), getState());
 };
