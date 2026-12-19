@@ -5,7 +5,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { realpathNative, samePath } from '../server/src/platform.ts';
 
-/** The env for the dev processes: an existing NOTA_BENE_HOME wins; empty counts as unset. */
+/**
+ * The env for the dev processes: an existing NOTA_BENE_HOME wins; empty counts as unset.
+ * @param {NodeJS.ProcessEnv} env
+ * @param {string} home
+ * @returns {NodeJS.ProcessEnv}
+ */
 export function devEnv(env, home) {
   return {
     ...env,

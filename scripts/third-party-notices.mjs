@@ -12,9 +12,17 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const NOTICES = path.join(ROOT, 'THIRD-PARTY-NOTICES.md');
 const LICENSE_FILE = /^(licen[cs]e|copying|notice)([.-].*)?$/i;
 
-/** The lockfile entries of `roots` and everything they depend on (dependencies, optional ones), outside our workspaces. */
+/** @typedef {{ version: string, license?: string, link?: boolean, dependencies?: Record<string, string>, optionalDependencies?: Record<string, string> }} LockEntry */
+
+/**
+ * The lockfile entries of `roots` and everything they depend on (dependencies, optional ones), outside our workspaces.
+ * @param {{ packages: Record<string, LockEntry> }} lock
+ * @param {string} workspace
+ */
 function closure(lock, workspace) {
+  /** @type {Map<string, LockEntry>} */
   const found = new Map();
+  /** @type {(from: string, name: string) => string | null} */
   const resolve = (from, name) => {
     for (let dir = from; ; dir = dir.includes('/node_modules/') ? dir.slice(0, dir.lastIndexOf('/node_modules/')) : '') {
       const key = `${dir ? `${dir}/` : ''}node_modules/${name}`;
@@ -22,6 +30,7 @@ function closure(lock, workspace) {
       if (!dir) return null;
     }
   };
+  /** @param {string} key */
   const visit = (key) => {
     const e = lock.packages[key];
     if (found.has(key) || e.link) return;
@@ -36,17 +45,23 @@ function closure(lock, workspace) {
     const key = resolve(workspace, name);
     if (key) visit(key);
   }
-  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0); // not localeCompare: the order must not depend on ICU
+  const cmp = (/** @type {string} */ a, /** @type {string} */ b) => (a < b ? -1 : a > b ? 1 : 0); // not localeCompare: the order must not depend on ICU
   return [...found].map(([key, e]) => ({ key, name: key.slice(key.lastIndexOf('node_modules/') + 13), version: e.version, license: e.license ?? ownJson(key).license ?? 'UNKNOWN' }))
     .sort((a, b) => cmp(a.name, b.name) || cmp(a.version, b.version));
 }
 
-/** The installed package's own package.json ({} when it is not installed). */
+/**
+ * The installed package's own package.json ({} when it is not installed).
+ * @param {string} key
+ */
 function ownJson(key) {
   try { return JSON.parse(fs.readFileSync(path.join(ROOT, key, 'package.json'), 'utf8')); } catch { return {}; }
 }
 
-/** The standard MIT text for a package that says MIT but ships no license file, with its author from its package.json. */
+/**
+ * The standard MIT text for a package that says MIT but ships no license file, with its author from its package.json.
+ * @param {string} key
+ */
 function mitText(key) {
   const a = ownJson(key).author;
   const author = typeof a === 'string' ? a : a?.name;
@@ -74,9 +89,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.`;
 }
 
-/** The license and notice files a package ships, joined; '' when it ships none. */
+/**
+ * The license and notice files a package ships, joined; '' when it ships none.
+ * @param {string} key
+ */
 function licenseText(key) {
   const dir = path.join(ROOT, key);
+  /** @type {string[]} */
   let files = [];
   try { files = fs.readdirSync(dir).filter((f) => LICENSE_FILE.test(f) && fs.statSync(path.join(dir, f)).isFile()).sort(); } catch { /* not installed */ }
   return files.map((f) => fs.readFileSync(path.join(dir, f), 'utf8').replace(/\r\n/g, '\n').trim()).join('\n\n');
@@ -87,6 +106,7 @@ export function notices() {
   const web = closure(lock, 'web');
   const runtime = closure(lock, 'server');
   // one block per distinct license text: most MIT texts differ only in their copyright line, so they stay apart
+  /** @type {Map<string, typeof web>} */
   const byText = new Map();
   for (const p of web) {
     let text = licenseText(p.key);

@@ -9,7 +9,8 @@ export const DART_PATH = 'mobile/protocol/lib/src/protocol.g.dart';
 type Ty =
   | { k: 'prim'; d: 'String' | 'num' | 'int' | 'bool' | 'Object?'; nullable: boolean }
   | { k: 'class' | 'enum'; name: string; nullable: boolean }
-  | { k: 'list' | 'map'; of: Ty; nullable: boolean };
+  | { k: 'list'; of: Ty; nullable: boolean }
+  | { k: 'map'; of: Ty; nullable: boolean };
 type Field = { json: string; dart: string; ty: Ty; required: boolean };
 /** a discriminator's wire value: a string, or a boolean (`{ repo: false } | { repo: true, … }`) */
 type Lit = string | boolean;
