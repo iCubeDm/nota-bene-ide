@@ -1,5 +1,6 @@
 import { EFFORT_LEVELS, type AgentEvent, type AgentEffort as EffortLevel, type Interaction, type AgentMode as Mode, type ModelOption, type ServerEvent, type SlashCommand, type Stats } from '@nota-bene/shared';
 import type { ProviderSession as AgentSession, ProviderStartOptions as StartOptions } from '../types.ts';
+import { EventQueue, isWire, sendChain, within } from '../events.ts';
 import { validateForm } from '../form.ts';
 import { array, record, string } from '../json.ts';
 import type { AcpProfile } from './backend.ts';
@@ -40,7 +41,7 @@ export async function captureReplay(rpc: AcpConnection, sessionId: string, cwd: 
   const events: ServerEvent[] = [], mapper = new AcpMapper();
   let user: string | undefined, userMid = '', n = 0, commands: Record<string, unknown> | undefined;
   const agent = (list: AgentEvent[]) => {
-    for (const e of list) if (!['init', 'rate-limit', 'commands', 'message-start', 'message-chunk'].includes(e.t)) events.push({ kind: 'agent', e: e as Extract<ServerEvent, { kind: 'agent' }>['e'], ts: 0 });
+    for (const e of list) if (isWire(e) && e.t !== 'message-start' && e.t !== 'message-chunk') events.push({ kind: 'agent', e, ts: 0 });
   };
   const flushUser = () => { if (user !== undefined) { events.push({ kind: 'user', id: 'acp-u' + (++n), text: user, ts: 0, historic: true }); user = undefined; userMid = ''; } };
   const off = rpc.onNotification((method, p) => {
@@ -68,13 +69,9 @@ export async function captureReplay(rpc: AcpConnection, sessionId: string, cwd: 
 /** One owned ACP agent process per conversation; an approval-level change respawns it while idle. */
 export class AcpSession implements AgentSession {
   readonly ready: Promise<void>;
-  readonly messages: AsyncIterable<AgentEvent>;
-  private readonly events: AgentEvent[] = [];
-  private wake: (() => void) | undefined;
-  private ended = false;
-  private failure: Error | undefined;
-  private chain = Promise.resolve();
-  private stopGeneration = 0;
+  private readonly out = new EventQueue();
+  readonly messages: AsyncIterable<AgentEvent> = this.out;
+  private readonly sends = sendChain(this.out, () => this.ready, (m) => this.dispatch(m), errorText);
   private askCtl = new AbortController();
   private rpc: AcpConnection;
   private respawning = false;
@@ -100,7 +97,6 @@ export class AcpSession implements AgentSession {
   constructor(o: StartOptions, profile: AcpProfile, connect: (mode: Mode) => AcpConnection, adopted?: { rpc: AcpConnection; mode: Mode; sessionId: string; configOptions: unknown; blocks: number; commands?: Record<string, unknown> }, blocks = adopted?.blocks ?? 0) {
     this.o = o; this.profile = profile; this.connect = connect;
     this.mode = adopted?.mode ?? o.permissionMode; this.effort = o.effort ?? null;
-    this.messages = { [Symbol.asyncIterator]: () => this.read() };
     this.closed = new Promise((r) => { this.closedResolve = r; });
     this.mapper = new AcpMapper(blocks);
     this.rpc = adopted?.rpc ?? connect(o.permissionMode);
@@ -118,17 +114,9 @@ export class AcpSession implements AgentSession {
   private bind(rpc: AcpConnection) {
     rpc.onNotification((m, p) => { if (rpc === this.rpc) this.notification(m, p); });
     rpc.onRequest((r, s) => this.answer(r, AbortSignal.any([s, this.askCtl.signal])));
-    void rpc.closed.then(() => { if (!this.ended && !this.respawning && rpc === this.rpc) this.fail(new Error(this.profile.errors.disconnected)); });
+    void rpc.closed.then(() => { if (!this.out.ended && !this.respawning && rpc === this.rpc) this.fail(new Error(this.profile.errors.disconnected)); });
   }
-  private push(e: AgentEvent) { if (!this.ended) { this.events.push(e); this.wake?.(); } }
-  private async *read(): AsyncGenerator<AgentEvent> {
-    for (;;) {
-      if (this.events.length) { yield this.events.shift()!; continue; }
-      if (this.ended) { if (this.failure) throw this.failure; return; }
-      await new Promise<void>((r) => { this.wake = r; }); this.wake = undefined;
-    }
-  }
-  private fail(e: unknown) { this.failure = e instanceof Error ? e : new Error(String(e)); this.close(); }
+  private fail(e: unknown) { this.close(); this.out.fail(e); }
 
   private async handshake(rpc: AcpConnection) {
     const init = record(await rpc.ready);
@@ -169,17 +157,17 @@ export class AcpSession implements AgentSession {
       const r = record(await this.rpc.request('session/new', { cwd: o.cwd, mcpServers: [] }));
       this.sid = string(r.sessionId); configOptions = r.configOptions;
     }
-    if (this.ended) return;
+    if (this.out.ended) return;
     if (!this.sid) throw new Error(`${this.profile.name} did not return a session id`);
     await this.configure(configOptions, o.model ?? null);
     if (this.mode !== o.permissionMode) await this.changeMode(o.permissionMode);
-    if (this.ended) return;
-    this.push({ t: 'init', sessionId: this.sid, ...(this.model ? { model: this.model } : {}), mode: this.mode });
+    if (this.out.ended) return;
+    this.out.push({ t: 'init', sessionId: this.sid, ...(this.model ? { model: this.model } : {}), mode: this.mode });
     if (this.adopted?.commands) this.notification('session/update', { sessionId: this.sid, update: this.adopted.commands });
   }
 
   private notification(method: string, p: Record<string, unknown>): void {
-    if (this.ended || method !== 'session/update' || p.sessionId !== this.sid) return;
+    if (this.out.ended || method !== 'session/update' || p.sessionId !== this.sid) return;
     const u = record(p.update);
     // the replay is not shown, but it counts the reply blocks so that live ids continue its numbering
     if (this.replaying) { this.mapper.update(u); return; }
@@ -187,7 +175,7 @@ export class AcpSession implements AgentSession {
     if (u.sessionUpdate === 'current_mode_update') {
       // omp leaves plan mode itself when a plan is approved: follow it
       const mode = this.profile.capabilities.modes.find((m) => this.profile.sameProcess(m, this.mode) && this.profile.acpMode(m) === string(u.currentModeId));
-      if (mode && mode !== this.mode && !this.respawning) { this.mode = mode; this.push({ t: 'mode', mode }); }
+      if (mode && mode !== this.mode && !this.respawning) { this.mode = mode; this.out.push({ t: 'mode', mode }); }
       return;
     }
     if (u.sessionUpdate === 'usage_update') {
@@ -197,7 +185,7 @@ export class AcpSession implements AgentSession {
       return;
     }
     for (const e of this.mapper.update(u)) {
-      if (e.t === 'commands') { this.commandsSeen(); this.push({ t: 'commands', commands: this.visibleCommands() }); } else this.push(e);
+      if (e.t === 'commands') { this.commandsSeen(); this.out.push({ t: 'commands', commands: this.visibleCommands() }); } else this.out.push(e);
     }
   }
   private visibleCommands(): SlashCommand[] {
@@ -255,23 +243,14 @@ export class AcpSession implements AgentSession {
     throw new Error(`Unsupported ACP request: ${r.method}`);
   }
 
-  send(m: Parameters<AgentSession['send']>[0]): void {
-    if (this.ended) return;
-    const generation = this.stopGeneration;
-    const run = this.chain.then(async () => {
-      await this.ready; if (this.ended) return;
-      if (generation !== this.stopGeneration) { this.push({ t: 'cancelled', sendId: m.uuid }); return; }
-      await this.dispatch(m);
-    });
-    this.chain = run.catch((e) => { this.push({ t: 'turn-end', stop: 'failed', secs: 0, answers: [m.uuid], queued: 0, error: errorText(e) }); });
-  }
+  send(m: Parameters<AgentSession['send']>[0]): void { this.sends.send(m); }
   private async dispatch(m: Parameters<AgentSession['send']>[0]): Promise<void> {
     const name = this.profile.name;
     if (m.priority === 'now' && this.active.length) {
-      const waiting = this.active.map((t) => t.done);
+      const waiting = Promise.all(this.active.map((t) => t.done));
       this.cancelAsks(); this.rpc.notify('session/cancel', { sessionId: this.sid });
-      await Promise.race([Promise.all(waiting), new Promise<never>((_, reject) => { const t = setTimeout(() => reject(new Error(`${name} has not finished cancelling; retry after it stops.`)), 30_000); t.unref(); void Promise.all(waiting).then(() => clearTimeout(t)); })]);
-      if (this.ended) return;
+      await within(waiting, 30_000, `${name} has not finished cancelling; retry after it stops.`);
+      if (this.out.ended) return;
     }
     if (/^\/clear\s*$/.test(m.text)) {
       if (this.active.length) throw new Error(`Wait for ${name} to finish before clearing`);
@@ -281,9 +260,9 @@ export class AcpSession implements AgentSession {
       this.sid = string(r.sessionId); this.mapper = new AcpMapper(); this.context = null; this.cost = 0; this.cancelAsks();
       void this.rpc.request('session/close', { sessionId: old }).catch(() => {});
       await this.configure(r.configOptions, this.model);
-      this.push({ t: 'reset', newId: this.sid });
-      this.push({ t: 'init', sessionId: this.sid, ...(this.model ? { model: this.model } : {}), mode: this.mode });
-      this.push({ t: 'turn-end', stop: 'done', secs: 0, answers: [m.uuid], queued: 0 });
+      this.out.push({ t: 'reset', newId: this.sid });
+      this.out.push({ t: 'init', sessionId: this.sid, ...(this.model ? { model: this.model } : {}), mode: this.mode });
+      this.out.push({ t: 'turn-end', stop: 'done', secs: 0, answers: [m.uuid], queued: 0 });
       return;
     }
     const t = ticket(m.uuid);
@@ -302,24 +281,19 @@ export class AcpSession implements AgentSession {
       // a steer: the agent goes on with both messages in the newer prompt; what the old run asked will not be read
       next.uuids.unshift(...t.uuids); next.at = Math.min(next.at, t.at); this.cancelAsks(); t.resolve(); return;
     }
-    for (const ev of this.mapper.flush()) this.push(ev);
+    for (const ev of this.mapper.flush()) this.out.push(ev);
     const error = e ? (e instanceof AcpError && e.code === -32000 ? this.profile.errors.auth : errorText(e)) : stop === 'refusal' ? `${this.profile.name} refused the request` : '';
-    this.push({ t: 'turn-end', stop: e || stop === 'refusal' ? 'failed' : stop === 'cancelled' ? 'interrupted' : 'done', secs: (Date.now() - t.at) / 1000, answers: t.uuids, queued: 0, ...(error ? { error } : {}) });
+    this.out.push({ t: 'turn-end', stop: e || stop === 'refusal' ? 'failed' : stop === 'cancelled' ? 'interrupted' : 'done', secs: (Date.now() - t.at) / 1000, answers: t.uuids, queued: 0, ...(error ? { error } : {}) });
     t.resolve();
   }
   private cancelAsks() { this.askCtl.abort(); this.askCtl = new AbortController(); }
   async interrupt(): Promise<void> {
-    this.stopGeneration++; this.cancelAsks();
+    this.sends.stop(); this.cancelAsks();
     if (this.active.length) this.rpc.notify('session/cancel', { sessionId: this.sid });
   }
 
-  /** one at a time, in order with the sends: a send during a respawn waits for the new process */
-  private serial<T>(fn: () => Promise<T>): Promise<T> {
-    const run = this.chain.then(async () => { await this.ready; return fn(); });
-    this.chain = run.then(() => {}, () => {});
-    return run;
-  }
-  setPermissionMode(next: Mode): Promise<void> { return this.serial(() => this.changeMode(next)); }
+  /** in its turn among the sends: a send during a respawn waits for the new process */
+  setPermissionMode(next: Mode): Promise<void> { return this.sends.serial(() => this.changeMode(next)); }
   private async changeMode(next: Mode): Promise<void> {
     if (!this.profile.capabilities.modes.includes(next)) throw new Error(`Unsupported ${this.profile.name} mode`);
     if (next === this.mode) return;
@@ -334,7 +308,7 @@ export class AcpSession implements AgentSession {
     this.respawning = true;
     try {
       await this.rpc.close();
-      if (this.ended) return;
+      if (this.out.ended) return;
       const rpc = this.connect(next);
       this.rpc = rpc; this.mapper = new AcpMapper(); this.cancelAsks(); this.bind(rpc);
       await this.handshake(rpc);
@@ -356,7 +330,7 @@ export class AcpSession implements AgentSession {
     return this.config.models.map((m) => ({ value: m.value, name: m.name, description: m.value, resolved: m.value, efforts, ...(defaultEffort ? { defaultEffort } : {}) }));
   }
   setModel(model: string | null): Promise<void> {
-    return this.serial(async () => {
+    return this.sends.serial(async () => {
       if (model && !this.config.models.some((m) => m.value === model)) throw new Error(`Unknown ${this.profile.name} model`);
       const value = model ?? this.config.model;
       if (value) await this.set('model', value);
@@ -364,7 +338,7 @@ export class AcpSession implements AgentSession {
     });
   }
   setEffort(effort: EffortLevel | null): Promise<void> {
-    return this.serial(async () => {
+    return this.sends.serial(async () => {
       if (effort && !this.efforts().includes(effort)) throw new Error(`Unsupported ${this.profile.name} reasoning effort`);
       const value = effort ? thinkingOf(effort) : this.config.thinking.includes('auto') ? 'auto' : this.config.level;
       if (value) await this.set('thinking', value);
@@ -389,8 +363,8 @@ export class AcpSession implements AgentSession {
   async backgroundTask(): Promise<boolean> { throw new Error(`${this.profile.name} cannot move a task to the background`); }
   async taskOutput(): Promise<never> { throw new Error(`${this.profile.name} does not expose task output`); }
   close(): void {
-    if (this.ended) return; this.ended = true; this.askCtl.abort();
+    if (this.out.ended) return; this.out.end(); this.askCtl.abort();
     for (const t of this.active) t.resolve();
-    this.wake?.(); void this.rpc.close().finally(this.closedResolve);
+    void this.rpc.close().finally(this.closedResolve);
   }
 }
