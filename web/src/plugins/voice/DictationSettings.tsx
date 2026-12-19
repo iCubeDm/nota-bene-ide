@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { LANGS, routes, useAppDispatch, useFeature, useResource, useSettings, useT, dictationLangSet, type SettingsSection } from '@/sdk';
+import { LANGS, routes, useAppDispatch, useResource, useSettings, useT, dictationLangSet, type SettingsSection } from '@/sdk';
 import { Button, SettingsFail, SettingsRow } from '@/sdk/ui';
 import { dictationChanged, dictationResource } from './dictation.ts';
 import { langName } from './lang.ts';
@@ -9,7 +9,6 @@ function Dictation({ active }: { active: boolean }) {
   const t = useT();
   const dispatch = useAppDispatch();
   const { post, ask } = useSettings();
-  const detect = useFeature('voiceDetect');
   // an install runs on the server with nobody awaiting it: its phase is polled until it settles
   const dict = useResource(dictationResource, undefined, { on: active, every: (now) => (now.data?.phase === 'installing' ? 2000 : 0) });
   const dictPost = async (url: string, body: unknown = {}) => {
@@ -49,7 +48,7 @@ function Dictation({ active }: { active: boolean }) {
           </Button>
         </div>
       )}
-      {d?.phase === 'ready' && detect && (
+      {d?.phase === 'ready' && (
         <SettingsRow label={t('dictLang')}>
           <select aria-label={t('dictLang')} value={lang} onChange={(e) => void dictPost(routes.dictation('lang'), { lang: e.target.value })}
             className="rounded-md border border-border-soft bg-transparent px-2 py-1 text-[0.8125rem] text-foreground">

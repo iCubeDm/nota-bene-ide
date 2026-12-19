@@ -162,18 +162,18 @@ export type Comment = {
 export const generatedImages = (c: Comment): number =>
   byKind(c.anchor, { media: () => c.genImages ?? 2, attachment: () => c.genImages ?? 1, page: () => 0, cut: () => 0, text: () => 0 }) ?? 0;
 
-export { FEATURES, has, type Feature } from './features.ts';
+export { FEATURES, has, MIN_SERVER_PROTOCOL, supportedServer, type Feature } from './features.ts';
 /**
  * The protocol this server speaks, announced in `hello`; `FEATURES` names the additions a client gates on. 30 to 37 are
  * the agents of one server (epic 383, issue 639: `open-agent`, agents in the host stream and the connector's `open`,
  * every agent under `/a/<id>/`), 38 the host stream as one list of them: nothing asks for them by name; a managed
  * connector of an older protocol is replaced. 39 (issue 174): every socket of a window is attached and live, with no
- * `occupied`, `taken-over`, `takeover` or close code 4001 (only `occupied` is still typed: the page's notice of an older
- * server). 40: the shared draft (`FEATURES.draft`).
+ * `occupied`, `taken-over`, `takeover` or close code 4001. 40: the shared draft.
  * 41: the shared read state (`FEATURES.looking`). 42 (issue 750): the host stream's `recent` and the channel's `open`
  * stream; only the connector speaks them, so a managed connector of an older protocol is replaced.
- * 44 (issue 764): `POST /snapshot` and a page snapshot's `MediaPage.near` (`FEATURES.pageSnapshot`).
- * 45 (issue 769): `sign-in`, and `POST /agent-account` with a code (`FEATURES.signIn`).
+ * 43 (issue 754): a media anchor's `page` (`FEATURES.pageMedia`).
+ * 44 (issue 764): `POST /snapshot` and a page snapshot's `MediaPage.near`.
+ * 45 (issue 769): `sign-in`, and `POST /agent-account` with a code.
  * 46 (issue 776): a window's and a row's `profile` (`ProfileTag`), in `/info` and the host stream; the `/usage` report's `profile` and `profiles`.
  */
 export const PROTOCOL = 46;
@@ -281,7 +281,7 @@ export type Capabilities = {
 };
 /** What an agent declares, and what a page reads: a page comes from the server it talks to. */
 export type AgentCapabilities = Capabilities & Required<Pick<Capabilities, 'provider' | 'taskBackground' | 'taskOutput'>>;
-/** Claude Code's set; the web assumes it when `hello` carries none (a server older than protocol 5). */
+/** Claude Code's set; the page assumes it until the first `hello`. */
 export const CLAUDE_CAPABILITIES: AgentCapabilities = {
   provider: 'claude', compact: true, clear: true, modes: [...MODES], usage: true, fileSuggestions: true, fork: true, idleCompact: true, models: true,
   taskBackground: true, taskOutput: true,
@@ -327,8 +327,6 @@ export const COMMENT_OPS_MAX = 50;
 export type ClientMessage =
   /** protocol 14 (comments riding along: 16): with `voice`, `text` is '' and there are no `images` or `commentIds`, unless pending comments ride along (protocol 16): then `commentIds` is not empty, `text` is their batch (what a typed send carries after the typed words) and `images` theirs; the agent gets the transcript, then the batch. `force` works as for text (the turn is interrupted once the transcript is in); the server transcribes it in `lang` (ISO 639) and the agent gets the text */
   | { type: 'send'; id: string; text: string; force?: boolean; commentIds?: string[]; images?: ImageRef[]; voice?: Voice; lang?: string; /** protocol 18, voice only: detect the spoken language (`lang` is the fallback when unsure); absent = transcribe in `lang` */ detect?: true }
-  /** full replacement of this session's comment set */
-  | { type: 'comments'; sessionId: string | null; items: Comment[] }
   /** protocol 19: applied to `sessionId`'s set (null: the window's current one), all or none */
   | { type: 'comment-op'; opId: string; sessionId: string | null; ops: CommentOp[] }
   /** protocol 40: the composer's draft of `sessionId` (null: the window's current one); the last write wins. `id`: echoed as the `draft` event's `ack` */
@@ -369,10 +367,8 @@ export type ClientMessage =
 export type IdleCompact = { on: boolean; blocked: boolean; minutes: number; awayMinutes: number; minTokens: number };
 
 export type ServerEvent =
-  /** a server before 39: another tab owns the window (R-M7-5), to a later socket only, followed by `hello`; no replay, no state */
-  | { kind: 'occupied' }
-  /** right after the replay on every connection (servers before it send none: protocol 0) */
-  | { kind: 'hello'; protocol: number; capabilities?: Capabilities; /** the UI language chosen on any window (server prefs.json); absent = none chosen yet */ lang?: UiLang; /** the interface scale chosen on any window, the same way; absent = none chosen (1) */ uiScale?: UiScale; /** the colour theme chosen on any window, the same way; absent = none chosen (the default theme) */ theme?: ThemeId; /** the temp folders (real and as named) whose images /tmpimage serves; the page links a path under one of them */ tmpDirs?: string[]; /** protocol 18: where the user chose the spoken language of dictation (server prefs.json): `auto` or an ISO 639 code; absent = none chosen (auto) */ dictationLang?: string }
+  /** on every connection, after its replay and state */
+  | { kind: 'hello'; protocol: number; capabilities: Capabilities; /** the UI language chosen on any window (server prefs.json); absent = none chosen yet */ lang?: UiLang; /** the interface scale chosen on any window, the same way; absent = none chosen (1) */ uiScale?: UiScale; /** the colour theme chosen on any window, the same way; absent = none chosen (the default theme) */ theme?: ThemeId; /** the temp folders (real and as named) whose images /tmpimage serves; the page links a path under one of them */ tmpDirs?: string[]; /** where the user chose the spoken language of dictation (server prefs.json): `auto` or an ISO 639 code; absent = none chosen (auto) */ dictationLang?: string }
   /**
    * `earlier`: how many pages `/history` holds before these events (R-M7-4): the segments from before the conversation's
    * compactions and, for a socket of another device, the pages of the history its replay left out; absent for none
@@ -738,10 +734,6 @@ export function parseClientMessage(raw: string): ClientMessage | { error: string
         ...(m.images === undefined ? {} : { images: (m.images as ImageRef[]).map(toImageRef) }),
         ...(m.voice === undefined ? {} : { voice: toVoice(m.voice as Voice), lang: m.lang as string, ...(m.detect === true ? { detect: true as const } : {}) }),
       };
-    case 'comments':
-      if (m.sessionId !== null && typeof m.sessionId !== 'string') return { error: 'comments needs sessionId: string | null' };
-      if (!Array.isArray(m.items) || !m.items.every(isComment)) return { error: 'comments needs items: valid Comment[]' };
-      return { type: 'comments', sessionId: m.sessionId, items: (m.items as Comment[]).map(toComment) };
     case 'comment-op':
       if (typeof m.opId !== 'string' || m.opId === '' || m.opId.length > 100) return { error: 'comment-op needs opId: a short string' };
       // past here the opId is usable: the server answers it `invalid`, so the client does not keep the op forever (issue 494)

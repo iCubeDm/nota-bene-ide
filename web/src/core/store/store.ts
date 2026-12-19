@@ -1,6 +1,6 @@
 import { combineSlices, configureStore, createAction, createListenerMiddleware, createSlice, type Middleware, type Reducer, type ThunkAction, type ThunkDispatch, type TypedStartListening, type UnknownAction } from '@reduxjs/toolkit';
 import { useDispatch, useSelector, useStore, type TypedUseSelectorHook } from 'react-redux';
-import type { ImageRef, ServerEvent, Voice } from '@nota-bene/shared';
+import { supportedServer, type ImageRef, type ServerEvent, type Voice } from '@nota-bene/shared';
 
 /** A recording a message carries, with what its dictation asks about the language (`dictationAsk`, store/controls.ts). */
 export type VoiceSend = { voice: Voice; ask: { lang: string; detect?: true } };
@@ -36,8 +36,8 @@ export const toastMiddleware: Middleware = () => (next) => (action) => {
     else if (action.payload.where === 'permission') toast(t('alreadyAnswered'), '');
     else toast(t('serverError', action.payload.where), action.payload.message);
   }
-  // a server before 39 parks a later socket (issue 174): the page waits for a restart of the server, and never takes over
-  if (serverEvent.match(action) && action.payload.kind === 'occupied') toast(t('oldServer'), '');
+  // the page's connection sends such a server nothing
+  if (serverEvent.match(action) && action.payload.kind === 'hello' && !supportedServer(action.payload.protocol)) toast(t('oldServer'), '');
   return next(action);
 };
 
@@ -234,11 +234,16 @@ export const sendMessage =
 export const refusedWhy = (reason: Extract<ServerEvent, { kind: 'send-refused' }>['reason']): string =>
   t(reason === 'busy' ? 'sendRefusedBusy' : reason === 'detached' ? 'sendRefusedDetached' : 'sendRefused');
 
+/** A message that did not go to a server below the page's floor says so; offline the header already does. */
+const told = (went: boolean, s: RootState): void => {
+  if (!went && s.controls.oldServer) toast(t('oldServer'), '');
+};
+
 export const interrupt = (): AppThunk => (_d, getState, { connection }) => {
-  if (selectBusy(getState())) connection.send({ type: 'interrupt' });
+  if (selectBusy(getState())) told(connection.send({ type: 'interrupt' }), getState());
 };
 
 
-export const answerPermission = (id: string, allow: boolean, response?: import('@nota-bene/shared').InteractionAnswer): AppThunk => (_d, _g, { connection }) => {
-  connection.send({ type: 'permission', id, allow, ...(response ? { response } : {}) });
+export const answerPermission = (id: string, allow: boolean, response?: import('@nota-bene/shared').InteractionAnswer): AppThunk => (_d, getState, { connection }) => {
+  told(connection.send({ type: 'permission', id, allow, ...(response ? { response } : {}) }), getState());
 };

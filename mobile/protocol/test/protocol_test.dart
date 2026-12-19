@@ -134,9 +134,9 @@ void main() {
   });
 
   test('has: at, below and above its protocol, and with none', () {
-    expect(has(Feature.voice.protocol, Feature.voice), isTrue);
-    expect(has(Feature.voice.protocol - 1, Feature.voice), isFalse);
-    expect(has(protocolVersion, Feature.voice), isTrue);
-    expect(has(null, Feature.activity), isFalse);
+    expect(has(Feature.pageMedia.protocol, Feature.pageMedia), isTrue);
+    expect(has(Feature.pageMedia.protocol - 1, Feature.pageMedia), isFalse);
+    expect(has(protocolVersion, Feature.pageMedia), isTrue);
+    expect(has(null, Feature.looking), isFalse);
   });
 }

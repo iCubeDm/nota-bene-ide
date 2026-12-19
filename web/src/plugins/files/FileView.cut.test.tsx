@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { PROTOCOL, CLAUDE_CAPABILITIES } from '@nota-bene/shared';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
@@ -61,7 +62,7 @@ it('issue 430: a comment on the timeline jumps to the timeline, also from Source
   const { store, container } = setup('edits/trip.nbcut.json');
   await screen.findByText('clip.mp4');
   const path = 'edits/trip.nbcut.json';
-  store.dispatch(serverEvent({ kind: 'hello', protocol: 23 } as never));
+  store.dispatch(serverEvent({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES } as never));
   store.dispatch(serverEvent({ kind: 'comments', rev: 1, items: [
     { id: 'k', text: 'cut off', status: 'pending', createdAt: 1, anchor: { kind: 'cut', source: { kind: 'file', path }, time: 1.5 } },
     { id: 't', text: 'typo', status: 'pending', createdAt: 1, anchor: { source: { kind: 'file', path }, start: 0, end: 1, quote: '{', prefix: '', suffix: '' } },

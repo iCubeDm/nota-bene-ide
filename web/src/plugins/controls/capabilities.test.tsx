@@ -3,7 +3,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { CLAUDE_CAPABILITIES, type Capabilities, type ClientMessage, type ServerEvent } from '@nota-bene/shared';
+import { CLAUDE_CAPABILITIES, PROTOCOL, type Capabilities, type ClientMessage, type ServerEvent } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { Composer } from '@/plugins/composer/Composer.tsx';
 import { setLang } from '@/core/i18n/index.ts';
@@ -25,8 +25,7 @@ function setup() {
   const store = makeStore({ url: 'ws://x', connect: connect as never });
   render(<Provider store={store}><TooltipProvider><Composer /></TooltipProvider></Provider>);
   const emit = (...es: ServerEvent[]) => act(() => es.forEach(ev));
-  const hello = (capabilities?: Partial<Capabilities>) =>
-    emit({ kind: 'hello', protocol: 5, ...(capabilities ? { capabilities: { ...CLAUDE_CAPABILITIES, ...capabilities } } : {}) });
+  const hello = (capabilities?: Partial<Capabilities>) => emit({ kind: 'hello', protocol: PROTOCOL, capabilities: { ...CLAUDE_CAPABILITIES, ...capabilities } });
   const idle = { kind: 'idle-compact', state: { on: true, blocked: false, minutes: 5, awayMinutes: 5, minTokens: 1000 } } as const;
   const stats = { kind: 'stats', stats: { context: { used: 100, max: 1000, pct: 10 }, limits: null, cost: null } } as const;
   return { sent, store, emit, hello, idle, stats };
@@ -42,7 +41,7 @@ it('before hello the gated controls (pill, meters, idle toggle) are hidden: they
   expect(screen.getByRole('button', { name: /Agent mode/ })).toBeInTheDocument();
 });
 
-it('a hello without capabilities (an older server) leaves every control: the web assumes Claude\'s set', () => {
+it('Claude\'s set leaves every control', () => {
   const { emit, hello, idle, stats, store } = setup();
   emit({ kind: 'mode', mode: 'default' }, idle, stats);
   hello();

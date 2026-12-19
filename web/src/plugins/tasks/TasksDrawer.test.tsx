@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ClientMessage, ServerEvent, WireAgentEvent } from '@nota-bene/shared';
+import { PROTOCOL, CLAUDE_CAPABILITIES, type ClientMessage, type ServerEvent, type WireAgentEvent } from '@nota-bene/shared';
 import { App } from '@/App.tsx';
 import { setLang } from '@/core/i18n/index.ts';
 import { serverEvent } from '@/core/store/store.ts';
@@ -24,12 +24,11 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-function setup(protocol = 8) {
+function setup() {
   const sent: ClientMessage[] = [];
   const store = makeStore({ url: 'ws://x', connect: () => ({ send: (m) => (sent.push(m), true), close() {} }) });
   const ev = (e: ServerEvent) => act(() => void store.dispatch(serverEvent(e)));
   ev({ kind: 'session', id: 's1', root: '/p', title: null, model: null });
-  if (protocol) ev({ kind: 'hello', protocol });
   const task = (e: Task, ts = Date.now()) => ev({ kind: 'agent', e, ts });
   const tool = (id: string, withResult: boolean) => {
     ev({ kind: 'agent', ts: 1, e: { t: 'tool-call', id, name: 'Bash', input: { command: 'sleep 60' }, sub: false } });
@@ -341,26 +340,13 @@ describe('actions', () => {
     // the finished parent leads its running child, and both stay above the finished block (here there is none left)
     expect([...document.querySelectorAll('[data-task]')].map((n) => n.getAttribute('data-task'))).toEqual(['w', 'o', 'p', 'k']);
   });
-
-  it('a server older than protocol 8 gets no Stop and no To background (absent, not disabled); Open of a shell is absent too', () => {
-    for (const protocol of [0, 7]) {
-      cleanup();
-      const { task, tool } = setup(protocol);
-      tool('toolu_FG', false);
-      task(start('a', { call: 'toolu_FG' }));
-      fireEvent.click(indicator()!);
-      expect(row('a').querySelector('[data-task-stop]')).toBeNull();
-      expect(row('a').querySelector('[data-task-background]')).toBeNull();
-      expect(row('a').querySelector('[data-task-open]')).toBeNull();
-    }
-  });
 });
 
 describe('Esc and the comment popup', () => {
   it('the REAL comment popup: typing in it, Alt+T, Esc closes only the drawer and the draft survives; the next Esc closes the popup', async () => {
     cleanup();
     const store = makeStore({ url: 'ws://x', connect: () => ({ send: () => true, close() {} }) });
-    store.dispatch(serverEvent({ kind: 'hello', protocol: 8 }));
+    store.dispatch(serverEvent({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }));
     store.dispatch(serverEvent({ kind: 'agent', ts: 1, e: { t: 'task', phase: 'started', id: 'a', desc: 'a', type: 'local_bash' } }));
     const onClose = vi.fn();
     const pending = { anchor: { source: { kind: 'message', id: 'a1' }, start: 0, end: 1, quote: 'x', prefix: '', suffix: '' }, rect: { left: 10, right: 50, top: 20, bottom: 40, width: 40, height: 20, x: 10, y: 20, toJSON() {} } } as never;

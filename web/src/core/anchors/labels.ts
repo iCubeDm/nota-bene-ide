@@ -1,4 +1,4 @@
-import { has, type Comment, type Feature, type QuickLabelId } from '@nota-bene/shared';
+import type { Comment, QuickLabelId } from '@nota-bene/shared';
 // core (issue 511): a label's instruction is part of the batch the agent reads, like quote.ts. A relative import of
 // i18n, not @/sdk: the protocol generator loads this file in plain Node (scripts/protocol/mobileStrings.ts)
 import { t, tIn, type I18nKey, type Lang } from '../i18n/index.ts';
@@ -23,15 +23,6 @@ export const QUICK_LABELS: QuickLabel[] = [
   { id: 'out-of-scope', emoji: '🚫', bar: true, instruction: 'This is not part of the current task. Remove it and stay focused on what was actually requested.' },
   { id: 'needs-tests', emoji: '🧪' },
 ];
-
-/** a label an older server does not know (it would refuse the comment): offered from this feature on */
-const SINCE: Partial<Record<QuickLabelId, Feature>> = { fire: 'fireLabel' };
-/** The labels the connected server accepts. */
-export const labelsFor = (protocol: number): QuickLabel[] =>
-  QUICK_LABELS.filter((l) => {
-    const f = SINCE[l.id];
-    return !f || has(protocol, f);
-  });
 
 const byId = new Map(QUICK_LABELS.map((l) => [l.id, l]));
 const keyOf = (id: QuickLabelId) => `label_${id}` as I18nKey;

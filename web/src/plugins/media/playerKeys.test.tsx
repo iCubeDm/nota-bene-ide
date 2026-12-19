@@ -1,11 +1,9 @@
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { ServerEvent } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { FileView } from '@/plugins/files/FileView.tsx';
 import { setLang } from '@/core/i18n/index.ts';
-import { serverEvent } from '@/core/store/store.ts';
 import { makeStore } from '@/core/testing';
 import { selectDraft } from './markup/slice.ts';
 import { PLAYER_HELP } from '@/sdk';
@@ -22,9 +20,8 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); document.body.replaceChildren(); });
 
 /** A media tab over jsdom, whose element is a recording stub (jsdom plays nothing). */
-function setup(path = 'v.mp4', { protocol = 4, active = true }: { protocol?: number; active?: boolean } = {}) {
+function setup(path = 'v.mp4', { active = true }: { active?: boolean } = {}) {
   const store = makeStore({ url: 'ws://x', connect: () => ({ send: () => true, close() {} }) });
-  store.dispatch(serverEvent({ kind: 'hello', protocol } as ServerEvent));
   const chat = document.createElement('div');
   chat.setAttribute('data-chat-pane', '');
   const feedBtn = document.createElement('button');
@@ -194,7 +191,7 @@ it('a flash shows the last key and fades out', async () => {
   } finally { vi.useRealTimers(); }
 });
 
-it('N annotates: pauses a playing video and turns the markup mode on; image tabs too; not on a server below protocol 4', () => {
+it('N annotates: pauses a playing video and turns the markup mode on; image tabs too', () => {
   const s = setup();
   s.st.paused = false;
   expect(s.press('KeyN')).toBe(false);
@@ -204,10 +201,6 @@ it('N annotates: pauses a playing video and turns the markup mode on; image tabs
   const img = setup('p.png');
   expect(img.press('KeyN')).toBe(false);
   expect(selectDraft(img.store.getState(), img.tabId).on).toBe(true);
-  cleanup();
-  const old = setup('v.mp4', { protocol: 3 });
-  expect(old.press('KeyN')).toBe(true);
-  expect(selectDraft(old.store.getState(), old.tabId).on).toBe(false);
 });
 
 it('while marking, the player keys are off', () => {

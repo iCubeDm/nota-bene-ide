@@ -2,7 +2,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { CLAUDE_CAPABILITIES, type ClientMessage, type Comment } from '@nota-bene/shared';
+import { type ClientMessage, type Comment } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { addImage, selectImages, selectMarking } from '@/core/store/message.ts';
 import { setLang } from '@/core/i18n/index.ts';
@@ -19,10 +19,9 @@ const onA = (id: string, image = A): Comment => ({
   anchor: { kind: 'attachment', image, width: 10, height: 10, shapes: [{ kind: 'rect', color: '#ff3b30', x: 0, y: 0, w: 0.5, h: 0.5 }] },
 });
 
-function setup({ protocol = 17, items = [] as Comment[] } = {}) {
+function setup({ items = [] as Comment[] } = {}) {
   const store = makeStore({ url: 'ws://x', connect: ((_u: unknown, _e: unknown, onState: (s: 'open') => void) => (onState('open'), { send: (_m: ClientMessage) => true, close() {} })) as never });
   act(() => {
-    store.dispatch(serverEvent({ kind: 'hello', protocol, capabilities: CLAUDE_CAPABILITIES }));
     store.dispatch(serverEvent({ kind: 'comments', items }));
     store.dispatch(addImage({ id: A, mediaType: 'image/png' }));
     store.dispatch(addImage({ id: B, mediaType: 'image/png' }));
@@ -31,19 +30,13 @@ function setup({ protocol = 17, items = [] as Comment[] } = {}) {
   return store;
 }
 
-it('each image has a mark button with its comment count, from protocol 17', () => {
+it('each image has a mark button with its comment count', () => {
   setup({ items: [onA('c1'), onA('c2'), onA('c3', B)] });
   const pens = screen.getAllByRole('button', { name: /Mark up and comment on the image/ });
   expect(pens).toHaveLength(2);
   expect(pens[0]).toHaveAccessibleName('Mark up and comment on the image (2 comments)');
   expect(pens[0]).toHaveTextContent('2');
   expect(pens[1]).toHaveTextContent('1');
-});
-
-it('no mark button on an older server', () => {
-  setup({ protocol: 16 });
-  expect(screen.queryByRole('button', { name: /Mark up/ })).toBeNull();
-  expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(2);
 });
 
 it('the mark button opens the overlay for its image', async () => {

@@ -1,4 +1,4 @@
-import { has, type SubagentView } from '@nota-bene/shared';
+import type { SubagentView } from '@nota-bene/shared';
 import { routes, subagentRequested as requested, subagentLoaded as loaded, subagentFailed as failed, type FeedItem, type AppThunk, type RootState } from '@/sdk';
 
 function isView(v: unknown): v is SubagentView {
@@ -19,19 +19,13 @@ export const fetchSubagent = (tool: string, signal?: AbortSignal): AppThunk<Prom
   if (!session) return 'stale';
   dispatch(requested({ tool, session }));
   const stale = () => getState().feed.session?.id !== session || signal?.aborted === true;
-  // an older server has no /subagent (its page fallback answers HTML): say what helps, not a JSON parse error
-  const old = () => (dispatch(failed({ tool, session, status: 'error', error: OLD_SERVER })), 'error' as const);
-  const { protocol } = getState().controls;
-  if (knownOld(protocol)) return old(); // known old: not even asked
   try {
     const r = await connection.fetch(routes.subagent(session, tool), { signal });
     if (stale()) return 'stale';
     if (r.status === 404 || r.status === 409) return (dispatch(failed({ tool, session, status: 'gone' })), 'gone');
     if (!r.ok) return (dispatch(failed({ tool, session, status: 'error', error: `HTTP ${r.status}` })), 'error');
-    const body = await r.text();
+    const v: unknown = await r.json();
     if (stale()) return 'stale';
-    if (body.trimStart().startsWith('<')) return old();
-    const v: unknown = JSON.parse(body);
     if (!isView(v)) return (dispatch(failed({ tool, session, status: 'error', error: 'bad answer' })), 'error');
     dispatch(loaded({ tool, session, view: v }));
     return v.running ? 'running' : 'done';
@@ -41,12 +35,6 @@ export const fetchSubagent = (tool: string, signal?: AbortSignal): AppThunk<Prom
     return 'error';
   }
 };
-
-/** The error of a read from a server without /subagent: the tab asks for a server restart. */
-export const OLD_SERVER = 'old-server';
-
-/** A server that said hello and drops `source.agent` from a comment's anchor (before `subagentAnchors`): no comments in a subagent's tab. */
-export const knownOld = (protocol: number): boolean => protocol !== 0 && !has(protocol, 'subagentAnchors');
 
 /** Whether the Agent call has its tool_result, looked up in the chat and in every loaded subagent's feed (a nested call is in its parent's). */
 export const selectToolResulted = (s: RootState, tool: string): boolean => {

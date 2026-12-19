@@ -346,9 +346,8 @@ class Feed {
             cut: cut == true,
           ),
         );
-      // not feed items (controls, comments, stats, the draft, the one-tab rule, errors), or newer than the app
+      // not feed items (controls, comments, stats, the draft, errors), or newer than the app
       case ServerEventHello() ||
-          ServerEventOccupied() ||
           ServerEventComments() ||
           ServerEventCommentAck() ||
           ServerEventCommentRefused() ||

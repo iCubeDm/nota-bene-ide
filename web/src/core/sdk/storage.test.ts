@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { PROTOCOL, CLAUDE_CAPABILITIES } from '@nota-bene/shared';
 import { act, renderHook } from '@testing-library/react';
 import { stubRoutes, testStore } from '@/core/testing';
 import { readSavedTabs, tabsKey } from '@/core/tabs/slice.ts';
@@ -160,7 +161,7 @@ it('a hello adopts its prefs in one place; a pending local choice is not undone 
   const { conn } = testStore({ hello: { theme: 'github-light', uiScale: 1.1, lang: 'de' } });
   expect([theme.get(), uiScale.get(), getLang()]).toEqual(['github-light', 1.1, 'de']);
   theme.choose('darcula');
-  conn.emit({ kind: 'hello', protocol: 1, theme: 'github-light', lang: 'de' } as never);
+  conn.emit({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES, theme: 'github-light', lang: 'de' } as never);
   expect(theme.get()).toBe('darcula');
 });
 

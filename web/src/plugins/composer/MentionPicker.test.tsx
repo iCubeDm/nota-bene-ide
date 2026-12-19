@@ -1,12 +1,11 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { PROTOCOL, type ClientMessage } from '@nota-bene/shared';
+import type { ClientMessage } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { CommentPopup } from '@/plugins/comments/CommentPopup.tsx';
 import type { PendingSelection } from '@/plugins/comments/SelectionButton.tsx';
 import { setLang } from '@/core/i18n/index.ts';
-import { serverEvent } from '@/core/store/store.ts';
 import { makeStore, setValue, valueOf } from '@/core/testing';
 import { Composer } from './Composer.tsx';
 
@@ -173,8 +172,7 @@ it('Shift+Tab closes the picker without picking, so the composer can cycle the m
 });
 
 it('in a ! command the pick is the plain path, quoted only when the shell needs it', async () => {
-  const { type, store, box } = setup();
-  act(() => void store.dispatch(serverEvent({ kind: 'hello', protocol: PROTOCOL })));
+  const { type, box } = setup();
   type('! cat @al');
   await flush();
   await answer(0, ['docs/alpha.md', 'my notes/it\'s.md']);
@@ -187,18 +185,8 @@ it('in a ! command the pick is the plain path, quoted only when the shell needs 
   expect(valueOf(box)).toBe("! cat 'my notes/it'\\''s.md' ");
 });
 
-it('against a server without shell mode ! is plain text and the pick stays an @ mention', async () => {
-  const { type, box } = setup();
-  type('! cat @al');
-  await flush();
-  await answer(0, ['docs/alpha.md']);
-  fireEvent.keyDown(box, { key: 'Enter' });
-  expect(valueOf(box)).toBe('! cat @docs/alpha.md ');
-});
-
 it('in a ! command a folder is a finished word: the picker does not keep going for its files', async () => {
-  const { type, store, box } = setup();
-  act(() => void store.dispatch(serverEvent({ kind: 'hello', protocol: PROTOCOL })));
+  const { type, box } = setup();
   type('! ls @do');
   await flush();
   await answer(0, ['docs/']);
