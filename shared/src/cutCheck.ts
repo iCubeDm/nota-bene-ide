@@ -20,7 +20,7 @@ export const isPhotoSrc = (src: string): boolean => IMAGE.test(src);
 export const clipLength = (c: CutClip): number => (isPhotoSrc(c.src) ? c.dur ?? 0 : (c.out ?? 0) - (c.in ?? 0));
 
 /**
- * The moment of a clip's source at timeline time `t`: `in + (t - at)`, a reversed clip's `out - (t - at)` (issue 492); a
+ * The moment of a clip's source at timeline time `t`: `in + (t - at)`, a reversed clip's `out - (t - at)`; a
  * photo's own time starts at its showing. Not clamped to the clip.
  */
 export const srcMoment = (c: CutClip, t: number): number =>

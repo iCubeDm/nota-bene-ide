@@ -33,13 +33,13 @@ export const WEB_KEYS: readonly string[] = [
   // the git views' words
   'vcsChanges', 'vcsNoChanges', 'vcsNoCommits', 'vcsEmptyFile', 'vcsOnlyMeta', 'vcsTooBig', 'vcsShowAnyway', 'vcsNoRepo',
   'vcsFailed', 'binary',
-  // a compaction ordered while the agent works (issue 499): the chip and the held messages
+  // a compaction ordered while the agent works: the chip and the held messages
   'compactPending', 'compactPendingBody', 'compactCancel', 'youHeldRestart', 'youHeldCompact',
-  // the background tasks and their views (issue 573)
+  // the background tasks and their views
   'tasksLabel', 'tasksNone', 'taskRunning', 'taskDone', 'taskFailed', 'taskStopped', 'taskOpen', 'taskStop',
   'taskStopConfirm', 'taskStopping', 'taskStopAll', 'taskStopAllConfirm', 'taskBackground', 'shellLoading', 'shellEmpty',
   'shellGone', 'shellGoneShort', 'agentLoading', 'agentGone', 'agentRunning',
-  // signing Claude in again (issue 771)
+  // signing Claude in again
   'agentSignInClaude', 'agentSignInTip', 'agentSignInCode', 'agentSignInSend',
   // a turn the server's stop cut off: the line under the resumed notice, its Continue and what Continue sends
   'turnCut', 'turnCutContinue', 'turnCutMessage',
@@ -72,17 +72,17 @@ const counted = (d: Record<string, unknown>, key: string): Record<string, string
 const TEMPLATE_KEYS: Record<string, ('n' | 'list')[]> = {
   imgLabel: ['n'], imgLabelC: ['n', 'n'], imgRef: ['list'], imgRefMedia: ['list'], filesLine: ['list'], scaledSfx: ['n'],
   srcTool: ['n', 'n'], srcAgentReply: ['n'], srcAgentTool: ['n', 'n'],
-  // a page comment (protocol 13) and a picture marked on a page (issue 754): their quote lines
+  // a page comment and a picture marked on a page: their quote lines
   pageArea: ['n', 'n', 'n', 'n'], pageNear: ['list'], pageElement: ['n'], onPage: ['n', 'n'],
-  // a mark on an attached image (protocol 17): the card names its image
+  // a mark on an attached image: the card names its image
   srcAttachment: ['n', 'n', 'n'],
-  // a comment on an edit's timeline (issue 430): the card shows it as text
+  // a comment on an edit's timeline: the card shows it as text
   srcCut: ['n', 'n'], cutClipQ: ['n', 'n', 'n', 'n'], cutClipPhotoQ: ['n', 'n', 'n'],
   // the mic's Whisper sheet (Settings → Dictation's question): sizes and the folder
   dictInstallQ: ['n', 'n', 'n'],
   // the git views: a large diff, the base line of the changes
   vcsBigDiff: ['n'], vcsAgainst: ['n'], vcsOnlyUncommitted: ['n'], vcsLogCut: ['n'],
-  // the background tasks (issue 573): a swarm's count, tokens, a workflow's name, a shell's and a subagent's reads
+  // the background tasks: a swarm's count, tokens, a workflow's name, a shell's and a subagent's reads
   taskGroupDone: ['n', 'n'], taskTokens: ['n'], taskWorkflow: ['n'], shellEarlier: ['n'], shellFailed: ['n'], shellStale: ['n'], agentFailed: ['n'],
   // the /nb question about a conversation of another profile (MoveSessionAsk.ts)
   profAskFrom: ['n'], profMoveTo: ['n'], profAskCopy: ['n'],

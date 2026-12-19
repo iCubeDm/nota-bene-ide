@@ -21,7 +21,7 @@ it('every fixture is valid', () => {
   expect([...failures(fx.client, 'ClientMessage'), ...failures(fx.server, 'ServerEvent'), ...failures(fx.usage, 'UsageReport'), ...failures(fx.host, 'HostStreamMessage')]).toEqual([]);
 });
 
-// the HTTP answers the phone reads (issue 511): each one has a fixture, and every fixture is valid
+// the HTTP answers the phone reads: each one has a fixture, and every fixture is valid
 it('every answer has a valid fixture', () => {
   expect(Object.keys(fx.answers).sort()).toEqual([...ANSWERS].sort());
   expect(Object.entries(fx.answers).flatMap(([root, items]) => (items.length ? failures(items, root) : [`${root}: no fixture`]))).toEqual([]);

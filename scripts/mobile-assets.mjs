@@ -1,5 +1,5 @@
 // npm run mobile:assets: what the phone app bundles from the web's own code into mobile/app/assets/: the same mermaid as
-// the desktop, and the desktop's page code for HTML pages (scripts/mobile-page.ts, issue 754). The outputs are
+// the desktop, and the desktop's page code for HTML pages (scripts/mobile-page.ts). The outputs are
 // git-ignored; CI runs this before building the APK.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';

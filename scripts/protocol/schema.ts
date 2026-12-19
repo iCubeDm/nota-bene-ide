@@ -1,11 +1,11 @@
 // The JSON Schema of the browser/server protocol, generated from shared/src/protocol.ts. The schema is the contract
-// other-language clients (the Dart types, a later task) are generated from; `npm run gen:protocol -- --check` fails on drift.
+// other-language clients (the Dart types) are generated from; `npm run gen:protocol -- --check` fails on drift.
 import { fileURLToPath } from 'node:url';
 import * as shared from '@nota-bene/shared';
 import type { JSONSchema7Definition } from 'json-schema';
 import { createGenerator } from 'ts-json-schema-generator';
 
-/** the HTTP answers the phone reads, and the `open` stream's (issue 750), so it parses them with generated classes (issue 511) */
+/** the HTTP answers the phone reads, and the `open` stream's, so it parses them with generated classes */
 export const ANSWERS = ['VcsDiff', 'VcsPatch', 'VcsLog', 'VcsCommitDetail', 'GitSwitchAnswer', 'TreeEntry', 'CompleteAnswer', 'ProjectIconAnswer', 'HostOpenAnswer'] as const;
 export const ROOTS = ['ClientMessage', 'ServerEvent', 'UsageReport', 'HostStreamMessage', ...ANSWERS] as const;
 export const SCHEMA_PATH = 'shared/schema/protocol.schema.json';

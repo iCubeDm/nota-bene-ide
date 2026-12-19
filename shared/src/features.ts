@@ -13,10 +13,10 @@ export const supportedServer = (protocol: number): boolean => protocol >= MIN_SE
  * `MIN_SERVER_PROTOCOL`, the phone's `looking`: an entry goes once both floors have reached it.
  */
 export const FEATURES = {
-  /** the shared read state (issue 174): the phone's floor, it opens no window of an older host */
+  /** the shared read state: the phone's floor, it opens no window of an older host */
   looking: 41,
   /**
-   * a media anchor may name the page its picture stands on (`MediaAnchor.page`, issue 754); the phone comments on a
+   * a media anchor may name the page its picture stands on (`MediaAnchor.page`); the phone comments on a
    * page and marks up its pictures only on a host that has it
    */
   pageMedia: 43,
