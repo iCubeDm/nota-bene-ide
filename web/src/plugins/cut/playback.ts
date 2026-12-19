@@ -1,12 +1,10 @@
 // The preview's timing and mixing as pure sums (issue 408): which clip each track shows or sounds at a timeline time,
 // where in its source that is, what to preload, the gain of a clip's sound at a time, and the playhead's steps. The
 // engine (engine.ts) only applies them to media elements and Web Audio nodes.
-import { clipLength, isPhotoSrc, type Cut, type CutClip, type CutTrack } from '@nota-bene/shared/cut';
+import { audible, clipEnd, clipLength, isPhotoSrc, type Cut, type CutClip, type CutTrack } from '@nota-bene/shared/cut';
 
 // a clip that ends where the next one starts gives way to it, whatever the float sums say (cutCheck.ts's EPS)
 const EPS = 1e-6;
-
-export const clipEnd = (c: CutClip): number => c.at + clipLength(c);
 
 // each track's clips by start, once per edit object (an edited file is a new object)
 const index = new WeakMap<Cut, Map<string, CutClip[]>>();
@@ -65,9 +63,6 @@ export function fadeAt(c: CutClip, t: number): number {
  * under it. The export renders the same (server/src/cut/args.ts).
  */
 export const layerOpacity = (c: CutClip, t: number): number => (c.place?.opacity ?? 1) * fadeAt(c, t);
-
-/** Whether a track's sound is heard: not muted, and soloed if any track is. */
-export const audible = (cut: Cut, track: CutTrack): boolean => !track.mute && (track.solo === true || !cut.tracks.some((x) => x.solo));
 
 /** A track's gain node: its dB, or 0 when mute or solo silences it. */
 export const trackLevel = (cut: Cut, track: CutTrack): number => (audible(cut, track) ? dbGain(track.gain ?? 0) : 0);
