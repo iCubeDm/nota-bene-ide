@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type Anchor, type AnchorSource } from '@nota-bene/shared';
-import { makeAnchor, offsetsOf, textOf, selectionAnchorOffsets, textModelOf, withKeys, isMac, useT, useAppDispatch, useAppSelector, editable, clearPageSelections, pageRoot, pageSelection, rangeRect, itemRootOf, selectSwitching, labelsFor, labelText, useFeature } from '@/sdk';
+import { makeAnchor, offsetsOf, textOf, selectionAnchorOffsets, textModelOf, withKeys, isMac, useT, useAppDispatch, useAppSelector, editable, clearPageSelections, pageRoot, pageSelection, rangeRect, itemRootOf, selectSwitching, QUICK_LABELS, labelText } from '@/sdk';
 import { Button, Tooltip, TooltipTrigger } from '@/sdk/ui';
 import type { QuickLabelId } from '@nota-bene/shared';
 import { LabelTip } from './LabelTip.tsx';
@@ -9,6 +9,7 @@ import { addComment, setPanelOpen } from './slice.ts';
 /** What the popup (M1-10) needs: where the text is anchored and where to put the popup; `text` is what was typed to open it. */
 export type PendingSelection = { anchor: Anchor; rect: DOMRect; text?: string };
 
+const BAR_LABELS = QUICK_LABELS.filter((l) => l.bar);
 
 const elementOf = (n: Node): Element | null => (n.nodeType === Node.ELEMENT_NODE ? (n as Element) : n.parentElement);
 
@@ -21,14 +22,12 @@ const activePane = (): HTMLElement | null =>
  * chat item (a user message, a FINAL assistant reply, a plan or an action's panel); in a file tab its text root, the OUTERMOST `data-file-path`
  * in the pane (FileView sets it on the pane while it shows text; one inside rendered markdown is file content).
  */
-function rootOf(start: Element, agentsOk: boolean): { root: HTMLElement; source: AnchorSource } | null {
+function rootOf(start: Element): { root: HTMLElement; source: AnchorSource } | null {
   const pane = activePane();
   if (!pane?.contains(start)) return null;
   if (pane.matches('[data-chat-pane]')) {
-    // a subagent's tab (`data-agent`, M2): its items are the chat's kinds, named by the Agent call. A server older than
-    // protocol 7 would drop the name and file the comment under the main chat: no comments there
+    // a subagent's tab (`data-agent`, M2): its items are the chat's kinds, named by the Agent call
     const agent = pane.dataset.agent;
-    if (agent && !agentsOk) return null;
     const root = itemRootOf(start);
     const id = root?.dataset.itemId;
     if (!root || !id || !pane.contains(root)) return null;
@@ -57,14 +56,14 @@ function pageRootOf(pane: HTMLElement, start: Element): { root: HTMLElement; sou
 }
 
 /** The selection inside one commentable root, clipped to that root. A rendered page has a selection of its own. */
-function readSelection(agentsOk: boolean): PendingSelection | null {
+function readSelection(): PendingSelection | null {
   const pane = activePane();
   const inPage = pane && pageSelection(pane);
   const sel = inPage || window.getSelection();
   if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null;
   const range = sel.getRangeAt(0);
   const start = elementOf(range.startContainer);
-  const hit = start && (inPage && pane ? pageRootOf(pane, start) : rootOf(start, agentsOk));
+  const hit = start && (inPage && pane ? pageRootOf(pane, start) : rootOf(start));
   if (!hit) return null;
   const { root, source } = hit;
 
@@ -100,10 +99,6 @@ function attachedInside(rect: DOMRect, view: View): boolean {
 export function SelectionButton({ onComment }: { onComment: (s: PendingSelection) => void }) {
   const t = useT();
   const dispatch = useAppDispatch();
-  const protocol = useAppSelector((s) => s.controls.protocol);
-  const agentsOkNow = useRef(false);
-  agentsOkNow.current = useFeature('subagentAnchors');
-  const barLabels = labelsFor(protocol).filter((l) => l.bar);
   const [sel, setSel] = useState<PendingSelection | null>(null);
   const selNow = useRef<PendingSelection | null>(null);
   selNow.current = sel;
@@ -128,14 +123,14 @@ export function SelectionButton({ onComment }: { onComment: (s: PendingSelection
       if ((e.target as Element | null)?.closest?.('[role="dialog"]')) return;
       dismissed.current = false;
       // the browser updates the selection after mouseup, so read it one tick later
-      setTimeout(() => setSel(switchingNow.current ? null : readSelection(agentsOkNow.current)));
+      setTimeout(() => setSel(switchingNow.current ? null : readSelection()));
     };
     const hide = () => setSel(null);
     // capture phase + preventDefault: Esc that dismisses the button must not also reach the document hotkeys (they skip defaultPrevented)
     const onKey = (e: KeyboardEvent) => {
       // Alt+M: a comment on the selection, also one made with the keyboard or in an editor, where typing edits
       if (e.altKey && e.code === 'KeyM' && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
-        const now = switchingNow.current ? null : readSelection(agentsOkNow.current);
+        const now = switchingNow.current ? null : readSelection();
         if (!now) return;
         e.preventDefault();
         dismissed.current = true;
@@ -167,7 +162,7 @@ export function SelectionButton({ onComment }: { onComment: (s: PendingSelection
       if (dismissed.current) return;
       const pane = activePane();
       if (!pane || !(e.target instanceof Node) || !pane.contains(e.target)) return;
-      const next = readSelection(agentsOkNow.current);
+      const next = readSelection();
       const view = viewOf();
       setSel(next && attachedInside(next.rect, view) ? next : null);
     };
@@ -222,7 +217,7 @@ export function SelectionButton({ onComment }: { onComment: (s: PendingSelection
       >
         {t('commentBtn')}
       </Button>
-      {barLabels.map((l) => (
+      {BAR_LABELS.map((l) => (
         <Tooltip key={l.id}>
           <TooltipTrigger asChild>
             <button

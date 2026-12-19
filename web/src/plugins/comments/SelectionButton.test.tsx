@@ -1,7 +1,7 @@
 import { switchSession } from '@/sdk';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { anchorSource, type ClientMessage, type TextAnchor } from '@nota-bene/shared';
+import { PROTOCOL, CLAUDE_CAPABILITIES, anchorSource, type ClientMessage, type TextAnchor } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { Composer } from '@/plugins/composer/Composer.tsx';
 import { setLang } from '@/core/i18n/index.ts';
@@ -368,10 +368,10 @@ describe('one step to a comment', () => {
     expect(window.getSelection()!.isCollapsed).toBe(true);
   });
 
-  it('an older server (no hello) is not offered 🔥, which it would refuse', async () => {
+  it('the bar offers its five labels after Comment', async () => {
     await shown();
     const names = screen.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent);
-    expect(names).toEqual(['💬 Comment', 'Looks good', 'Clarify this', 'Verify this', 'Out of scope']);
+    expect(names).toEqual(['💬 Comment', 'Looks good', 'Love it!', 'Clarify this', 'Verify this', 'Out of scope']);
   });
 
   it('typing a letter opens the popup with that letter', async () => {
@@ -407,7 +407,7 @@ describe('one step to a comment', () => {
 
 it('with a server that knows it, 🔥 sits right after 👍 in the selection bar', async () => {
   const { store, q } = setup(A);
-  act(() => void store.dispatch({ type: 'server/event', payload: { kind: 'hello', protocol: 3 } }));
+  act(() => void store.dispatch({ type: 'server/event', payload: { kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES } }));
   const t = q('a1').querySelector('p')!.firstChild!;
   select(t, 6, t, 11);
   await up(q('a1'));

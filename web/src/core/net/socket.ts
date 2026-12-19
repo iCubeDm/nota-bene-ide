@@ -40,8 +40,8 @@ export function connect(
     const sock = new WS(typeof url === 'function' ? url() : url, protocols?.() ?? []);
     ws = sock;
     let gotFrame = false;
-    // not `open` on the WebSocket's open: a socket is attached only when the server's replay arrives (a server before 39
-    // sends none to an occupied socket), and before it must neither resync nor send (M7-15 fix round 1)
+    // not `open` on the WebSocket's open: a socket is attached only when the server's replay arrives, and before it must
+    // neither resync nor send (M7-15 fix round 1)
     sock.onopen = () => {};
     sock.onmessage = (e) => {
       gotFrame = true;

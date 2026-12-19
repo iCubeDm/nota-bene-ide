@@ -1,7 +1,7 @@
 import type { FC } from 'react';
 import type { PayloadAction, WithSlice } from '@reduxjs/toolkit';
 import type { Comment, CutAnchor } from '@nota-bene/shared';
-import { connState, definePlugin, serverEvent, t, toast, type AppThunk, type MediaComment, type PendingComment, type RootState } from '@/sdk';
+import { definePlugin, serverEvent, t, toast, type AppThunk, type MediaComment, type PendingComment, type RootState } from '@/sdk';
 import { commentsSlice, savedPanelOpen, flushComments, moveCutComment, openCommentCard, removeComment, selectComments, selectMediaComments, selectPendingCountByPath, setPanelOpen } from './slice.ts';
 import { CommentsToggle } from './CommentsToggle.tsx';
 import { Comments, SelectionComment } from './FrameParts.tsx';
@@ -72,12 +72,11 @@ export const commentsPlugin = definePlugin({
     start({
       actionCreator: serverEvent,
       effect: ({ payload: ev }, api) => {
-        // protocol 19: another window changed or deleted the comment first, so this change was not made
+        // another window changed or deleted the comment first, so this change was not made
         if (ev.kind === 'comment-refused' && ev.reason !== 'failed') toast(t('commentChangedElsewhere'), '');
-        // the next queued comment change goes once the server is known (hello) and the previous one is answered
+        // the queued comment changes go once the server is known (hello, after the replay), the next once the previous one is answered
         if (ev.kind === 'hello' || ev.kind === 'comments' || ev.kind === 'comment-ack' || ev.kind === 'comment-refused') api.dispatch(flushComments());
       },
     });
-    start({ actionCreator: connState, effect: ({ payload }, api) => void (payload === 'open' && api.dispatch(flushComments())) });
   },
 });

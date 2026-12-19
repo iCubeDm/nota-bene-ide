@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { setLang } from '@/core/i18n/index.ts';
 import { serverEvent } from '@/core/store/store.ts';
 import { makeStore } from '@/core/testing';
-import { CLAUDE_CAPABILITIES } from '@nota-bene/shared';
+import { PROTOCOL, CLAUDE_CAPABILITIES } from '@nota-bene/shared';
 import { App } from '@/App.tsx';
 import { selectTabs } from '@/core/tabs/slice.ts';
 import { theme } from '@/core/shell/theme.ts';
@@ -190,7 +190,7 @@ it('Defaults: the mode is saved on the server; About shows the version', async (
 it('About names the agent of the window where a log would be', async () => {
   const store = setup();
   expect(await screen.findByText(/in the Claude Code task/)).toBeInTheDocument();
-  act(() => void store.dispatch(serverEvent({ kind: 'hello', protocol: 12, capabilities: { ...CLAUDE_CAPABILITIES, provider: 'codex' } })));
+  act(() => void store.dispatch(serverEvent({ kind: 'hello', protocol: PROTOCOL, capabilities: { ...CLAUDE_CAPABILITIES, provider: 'codex' } })));
   expect(await screen.findByText(/in the Codex task/)).toBeInTheDocument();
 });
 
@@ -289,7 +289,7 @@ it('Dictation ready: the checkbox posts on; Remove asks first, then posts remove
 it('Dictation: switching Whisper on or off, or removing it, tells the capabilities the mic reads', async () => {
   dict = { ...dict, phase: 'ready' };
   const store = setup();
-  store.dispatch(serverEvent({ kind: 'hello', protocol: 14, capabilities: CLAUDE_CAPABILITIES }));
+  store.dispatch(serverEvent({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }));
   fireEvent.click(await screen.findByRole('checkbox', { name: "Use Whisper for voice messages and the phone's microphone" }));
   await waitFor(() => expect(store.getState().controls.capabilities?.dictation).toBe('whisper'));
   fireEvent.click(screen.getByRole('checkbox', { name: "Use Whisper for voice messages and the phone's microphone" }));
@@ -304,7 +304,7 @@ it('Dictation: switching Whisper on or off, or removing it, tells the capabiliti
 it('Dictation: the Spoken language select shows the host choice (Auto by default) and posts a change', async () => {
   dict = { ...dict, phase: 'ready' };
   const store = setup();
-  store.dispatch(serverEvent({ kind: 'hello', protocol: 18, capabilities: CLAUDE_CAPABILITIES }));
+  store.dispatch(serverEvent({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }));
   const sel = await screen.findByRole('combobox', { name: 'Spoken language' });
   expect(sel).toHaveValue('auto');
   expect(within(sel).getByRole('option', { name: 'Detect automatically' })).toBeInTheDocument();
@@ -316,18 +316,10 @@ it('Dictation: the Spoken language select shows the host choice (Auto by default
   expect(screen.queryByText('Falls back to the interface language when unsure')).toBeNull();
 });
 
-it('Dictation: a server older than protocol 18 has no Spoken language select', async () => {
-  dict = { ...dict, phase: 'ready' };
-  const store = setup();
-  store.dispatch(serverEvent({ kind: 'hello', protocol: 17, capabilities: CLAUDE_CAPABILITIES }));
-  await screen.findByRole('checkbox', { name: "Use Whisper for voice messages and the phone's microphone" });
-  expect(screen.queryByRole('combobox', { name: 'Spoken language' })).toBeNull();
-});
-
 it('Dictation: a language another window chose is picked up by the sends, and one outside the six still has an option', async () => {
   dict = { ...dict, phase: 'ready', dictationLang: 'uk' };
   const store = setup();
-  store.dispatch(serverEvent({ kind: 'hello', protocol: 18, capabilities: CLAUDE_CAPABILITIES }));
+  store.dispatch(serverEvent({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }));
   const sel = await screen.findByRole('combobox', { name: 'Spoken language' });
   await waitFor(() => expect(store.getState().controls.dictationLang).toBe('uk'));
   expect(sel).toHaveValue('uk');
