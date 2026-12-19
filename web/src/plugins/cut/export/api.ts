@@ -1,18 +1,6 @@
+// The video editor's export (server/src/cut/routes.ts): an edit rendered by ffmpeg into the project's `exports/`.
+import type { ExportJob, ExportMode } from '@nota-bene/shared/cut';
 import { defineResource, routes, send } from '@/sdk';
-
-/** The video editor's export (server/src/cut/routes.ts): an edit rendered by ffmpeg into the project's `exports/`. */
-export type ExportMode = 'mp4' | 'wav' | 'm4a';
-export const EXPORT_MODES: readonly ExportMode[] = ['mp4', 'wav', 'm4a'];
-
-/** An edit's last export. `edit` and `output` are project-relative; `progress` is 0..1; `error`: ffmpeg's last lines. */
-export type ExportJob = {
-  edit: string;
-  mode: ExportMode;
-  phase: 'running' | 'done' | 'failed' | 'cancelled';
-  progress: number;
-  output: string;
-  error?: string;
-};
 
 /** `GET /cut/export`: ffmpeg is found (asked anew each time) and new enough, else why not (`old`: older than 4.4), and the edit's last export. */
 type ExportState = { ffmpeg: boolean; ffmpegProblem?: 'old'; ffmpegVersion?: string; job: ExportJob | null };

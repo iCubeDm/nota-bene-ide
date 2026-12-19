@@ -1,6 +1,6 @@
 // The edit's checks and the small sums the editor and the export share. Pure: a missing source file is the editor's
 // check (against the project), not this one's.
-import { CUT_EXT, type Cut, type CutClip } from './cut.ts';
+import { CUT_EXT, type Cut, type CutClip, type CutTrack } from './cut.ts';
 import { isAbsPath } from './paths.ts';
 
 /** Image files; a clip whose source is one is a photo. web/src/plugins/files/kinds.ts reuses it for the file view. */
@@ -30,8 +30,14 @@ export const srcMoment = (c: CutClip, t: number): number =>
 export const clipTime = (c: CutClip, s: number): number =>
   isPhotoSrc(c.src) ? c.at + s : c.reverse ? c.at + (c.out ?? 0) - s : c.at + s - (c.in ?? 0);
 
+/** Where a clip ends on the timeline. */
+export const clipEnd = (c: CutClip): number => c.at + clipLength(c);
+
 /** Where the last clip ends; 0 for an edit without clips. */
-export const cutDuration = (cut: Cut): number => cut.clips.reduce((m, c) => Math.max(m, c.at + clipLength(c)), 0);
+export const cutDuration = (cut: Cut): number => cut.clips.reduce((m, c) => Math.max(m, clipEnd(c)), 0);
+
+/** Whether a track's sound is heard: not muted, and soloed if any track is. */
+export const audible = (cut: Cut, track: CutTrack): boolean => !track.mute && (track.solo === true || !cut.tracks.some((x) => x.solo));
 
 /**
  * What is wrong in an edit: `path` names the field (`clips[2].out`), `clip`/`track` the id it belongs to. Codes:

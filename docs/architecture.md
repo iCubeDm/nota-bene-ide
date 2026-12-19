@@ -94,9 +94,9 @@ sequenceDiagram
 
 - **Supervision runs both ways.** The launcher restarts the server. The server exits by itself if the launcher is gone (`watchLauncher`): it is spawned with an IPC channel and stops when the channel closes, which also carries the launcher's stop message (Windows has no SIGTERM). A foreground launcher in turn stops when the shell that started it is gone (`watchParent`), unless it is a `--detach` child. Launcher environment variables that were not inherited from the direct parent are dropped (`dropInheritedLauncherEnv`), so a test server started from inside a window does not think it is supervised.
 - **The launcher's secrets.** A per-launch nonce, kept by exit 75 and replaced after a crash ([Access token](agent-reference.md#access-token)).
-- **The window registry** `~/.nota-bene/windows/<port>.json` lists the running servers, whichever agent each was started as. A launch takes a per-folder lock (`locks/<hash>`), then gives way to a window already serving the folder, waiting up to 10 s for one that is in its restart gap.
+- **The window registry** `~/.nota-bene/windows/<port>.json` lists the running servers, whichever agent each was started as. A launch takes the server-wide lock (`locks/server`), then opens the folder in a running server, waiting up to 10 s for one that is in its restart gap, and only then starts one.
 - **The Whisper host.** Dictation and voice messages share one detached `host.js` process per state folder (`server/src/dictation/hostMain.ts`), which holds the one Whisper model, takes every window's jobs over a private unix socket (Windows: a named pipe) in one round-robin queue, and exits after 10 minutes idle. A window that cannot use it runs the model itself. Details: [Whisper host](agent-reference.md#whisper-host).
-- **Control between servers.** A server (the project switcher's stop, the launcher) sends `POST 127.0.0.1:<port B>/control/<action>` with the token from `<stateDir>/control-token` (mode 600). `/control/*` rejects any request that has an `Origin` header, so only a server can reach it, never a page.
+- **Control between servers.** A server (the project switcher's stop, the launcher) sends `POST 127.0.0.1:<port B>/control/<action>` (`open`, `stop`, or an agent's `/a/<id>/control/close`) with the token from `<stateDir>/control-token` (mode 600). `/control/*` rejects any request that has an `Origin` header, so only a server can reach it, never a page.
 
 **Invoking-host lifetime.** Claude's `/nb` owns a background launcher tied to its
 calling session. The Codex skill uses an owned background process in CLI, or
@@ -572,7 +572,7 @@ sequenceDiagram
 
 **Several clients of one window (issue 174):** every socket is attached as it connects and gets the `replay` and the
 state; there is no owner. A reload is a new socket like any other. Each socket is pinged every 30 s, and one whose last
-ping got no pong is ended, so a sleeping laptop holds no update, fold or pending restart. A second answer to an ask
+ping got no pong is ended, so a sleeping laptop holds no update or pending restart. A second answer to an ask
 gets `server-error {where:'permission'}` "already answered" on its socket only. A page that meets an older server's
 `occupied` shows a toast to restart the server and never sends `takeover`.
 

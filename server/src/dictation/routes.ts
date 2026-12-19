@@ -1,7 +1,7 @@
 // `GET /dictation`, `POST /dictation/{install,on,lang,remove,transcribe}`: Settings → Dictation's server side for the optional Whisper install.
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import type { EventHub } from '../hub.ts';
-import { isDictationLang, readPrefs, setDictationLangPref, setWhisperPref } from '../prefs.ts';
+import { isDictationLang, readPrefs, setPref } from '../prefs.ts';
 import { installWhisper, removeWhisper, whisperDir, whisperPhase, withdrawWhisper } from './install.ts';
 import { hostClient, WhisperBusy, WhisperOff, type HostClient } from './hostClient.ts';
 import { queued, resetTranscriber, spokenOf, transcribeWith as defaultTranscribe, type SpokenOrText } from './transcribe.ts';
@@ -64,14 +64,14 @@ export function dictationRoutes(o: { hub: EventHub; install?: Parameters<typeof 
       if (!b) return refuseTooLarge(req, res, { error: 'body too large' });
       if (typeof b.on !== 'boolean') return json(res, 400, { error: 'on must be a boolean' });
       if (b.on && whisperPhase() !== 'ready') return json(res, 409, { error: 'not installed' });
-      setWhisperPref(b.on);
+      setPref('whisper', b.on);
       json(res, 200, { ok: true });
     }),
     '/dictation/lang': post(async (req, res) => {
       const b = await readSmallJson(req);
       if (!b) return refuseTooLarge(req, res, { error: 'body too large' });
       if (!isDictationLang(b.lang)) return json(res, 400, { error: 'lang must be auto or a language code' });
-      setDictationLangPref(b.lang);
+      setPref('dictationLang', b.lang);
       json(res, 200, { ok: true });
     }),
     '/dictation/remove': post(async (_req, res) => {
@@ -79,7 +79,7 @@ export function dictationRoutes(o: { hub: EventHub; install?: Parameters<typeof 
       // dictation that passed its gate before, or a job that retries after the host is stopped, then finds Whisper off instead of
       // starting a host (or a load) from files that are about to go
       if (!withdrawWhisper()) return json(res, 409, { error: 'installing' });
-      setWhisperPref(false);
+      setPref('whisper', false);
       // the Whisper host serves from this install: it stops next (jobs waiting for it fail as `off`), so that no process goes on
       // holding a model that cannot be asked for. A host that cannot be stopped is told, and the removal goes on.
       try { await host.stopHost('removed'); } catch (e) { reportError(o.hub, 'whisper-host', e); }

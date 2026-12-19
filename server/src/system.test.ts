@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { fakeBackend } from './agent/fake.ts';
-import { readPrefs } from './prefs.ts';
+import { readPrefs, setPref, type GlobalPref, type Prefs } from './prefs.ts';
 import { agentServer } from './testing.ts';
 import { accessToken } from './auth.ts';
 import { EventHub } from './hub.ts';
@@ -353,6 +353,37 @@ describe('defaults and about', () => {
     expect((await hello(other.url)).lang).toBe('ru');
   });
 
+  it('every server-wide pref round-trips alone; an unknown key or a bad value is refused by its name, and nothing is stored', async () => {
+    const s = await boot();
+    // a new pref does not compile here until it has a value
+    const sample: { [K in GlobalPref]-?: NonNullable<Prefs[K]> } = {
+      defaultMode: 'plan', lang: 'ru', uiScale: 1.25, theme: 'plannotator', updateCheck: false, audit: false,
+      sounds: { ask: false, done: true }, whisper: true, dictationLang: 'fr', shell: 'pwsh', projectRail: false,
+    };
+    const send = async (body: unknown) => {
+      const r = await post(`${s.url}/system/prefs`, body, { origin: s.origin });
+      return { status: r.status, body: await r.text() };
+    };
+    const file = () => JSON.parse(fs.readFileSync(path.join(home, 'prefs.json'), 'utf8')) as Record<string, unknown>;
+    for (const [k, v] of Object.entries(sample) as [GlobalPref, never][]) {
+      if (k === 'whisper' || k === 'dictationLang') {
+        expect(await send({ [k]: v }), k).toEqual({ status: 400, body: `unknown ${k}` }); // their own routes gate them
+        setPref(k, v);
+      } else {
+        expect(await send({ [k]: 'nope' }), k).toEqual({ status: 400, body: `bad ${k}` });
+        const r = await send({ [k]: v });
+        expect(r.status, k).toBe(200);
+        expect(JSON.parse(r.body), k).toEqual({ [k]: v });
+      }
+      expect(readPrefs()[k], k).toEqual(v);
+      expect(file()[k], k).toEqual(v);
+    }
+    const before = file();
+    expect(await send({ audit: true, bogus: 1 })).toEqual({ status: 400, body: 'unknown bogus' });
+    expect(await send({ audit: true, shell: 'fish' })).toEqual({ status: 400, body: 'bad shell' });
+    expect(file()).toEqual(before);
+  });
+
   it('an installed package (no .git next to it) reports its package.json version, never git describe', async () => {
     const pkg = fs.mkdtempSync(path.join(os.tmpdir(), 'nb-pkgver-'));
     try {
@@ -382,20 +413,16 @@ describe('control', () => {
   it('a page never reaches /control; the control token stops the server', async () => {
     const b = await boot(proj, true);
     // a page (with an Origin, even its own) is refused, with or without the token
-    expect((await post(`${b.url}/control/stop`, {}, { origin: b.origin })).status).toBe(403);
-    expect((await post(`${b.url}/control/stop`, {}, { origin: b.origin, [CONTROL_HEADER]: controlToken() })).status).toBe(403);
+    expect((await post(`${b.origin}/control/stop`, {}, { origin: b.origin })).status).toBe(403);
+    expect((await post(`${b.origin}/control/stop`, {}, { origin: b.origin, [CONTROL_HEADER]: controlToken() })).status).toBe(403);
     // no token, or a wrong one: refused
-    expect((await post(`${b.url}/control/stop`, {})).status).toBe(403);
-    expect((await post(`${b.url}/control/stop`, {}, { [CONTROL_HEADER]: 'f'.repeat(64) })).status).toBe(403);
+    expect((await post(`${b.origin}/control/stop`, {})).status).toBe(403);
+    expect((await post(`${b.origin}/control/stop`, {}, { [CONTROL_HEADER]: 'f'.repeat(64) })).status).toBe(403);
     // a header with a non-ASCII byte is a 403, not a 500
-    expect((await post(`${b.url}/control/stop`, {}, { [CONTROL_HEADER]: 'é'.repeat(32) + 'a'.repeat(31) })).status).toBe(403);
-    // without a launcher a restart is refused; a cancel of nothing pending is fine
-    expect((await post(`${b.url}/control/restart-server`, {}, { [CONTROL_HEADER]: controlToken() })).status).toBe(409);
-    expect((await post(`${b.url}/control/restart-server-now`, {}, { [CONTROL_HEADER]: controlToken() })).status).toBe(409);
-    expect((await post(`${b.url}/control/restart-server-cancel`, {}, { [CONTROL_HEADER]: controlToken() })).status).toBe(200);
+    expect((await post(`${b.origin}/control/stop`, {}, { [CONTROL_HEADER]: 'é'.repeat(32) + 'a'.repeat(31) })).status).toBe(403);
     expect(b.exits).toEqual([]);
     // the real thing: it exits with 0 (the launcher's "stop"), once
-    expect((await post(`${b.url}/control/stop`, {}, { [CONTROL_HEADER]: controlToken() })).status).toBe(200);
+    expect((await post(`${b.origin}/control/stop`, {}, { [CONTROL_HEADER]: controlToken() })).status).toBe(200);
     await until(() => b.exits.length > 0);
     await new Promise((r) => setTimeout(r, 300));
     expect(b.exits).toEqual([0]);
@@ -414,7 +441,7 @@ describe('update routes', () => {
       setAuto: (on) => void calls.push(`auto ${on}`),
       stop: () => undefined,
     };
-    const routes = systemRoutes({ hub: new EventHub(), root: () => proj, stateDir: serverStateDir(), port: () => 0, repoDir: proj, updater, newer: async () => null, ...(changes ? { changes } : {}), control: { supervised: () => false, exiting: () => false, restartAgent() {}, restartServer() {}, stop() {} } });
+    const routes = systemRoutes({ hub: new EventHub(), root: () => proj, stateDir: serverStateDir(), port: () => 0, repoDir: proj, updater, newer: async () => null, ...(changes ? { changes } : {}), control: { exiting: () => false } });
     const srv = http.createServer((req, res) => routes[new URL(req.url!, 'http://x').pathname]!(req, res));
     await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
     closers.push(() => new Promise<void>((r) => srv.close(() => r())));
@@ -473,7 +500,7 @@ describe('update routes', () => {
 describe('app icon routes', () => {
   async function serve(shortcut: { path: () => string | null; installed: () => boolean; install: () => string } | undefined) {
     const routes = systemRoutes({ hub: new EventHub(), root: () => proj, stateDir: serverStateDir(), port: () => 0, repoDir: proj, ...(shortcut ? { shortcut } : {}),
-      updater: {} as Updater, control: { supervised: () => false, exiting: () => false, restartAgent() {}, restartServer() {}, stop() {} } });
+      updater: {} as Updater, control: { exiting: () => false } });
     const srv = http.createServer((req, res) => routes[new URL(req.url!, 'http://x').pathname]!(req, res));
     await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
     closers.push(() => new Promise<void>((r) => srv.close(() => r())));

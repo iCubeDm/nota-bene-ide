@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { setUpdateCheckPref } from './prefs.ts';
+import { setPref } from './prefs.ts';
 import { CHECK_EVERY_MS, changelog, changesSince, isNewer, latestKnown, updateCheck } from './update.ts';
 
 const npm = (version: unknown) => vi.fn(async () => new Response(JSON.stringify({ version }))) as unknown as typeof fetch;
@@ -49,10 +49,10 @@ describe('updateCheck', () => {
     vi.stubEnv('NOTA_BENE_NO_UPDATE_CHECK', '');
     const f = npm('1.3.0');
     const check = updateCheck({ fetch: f, file: on.file });
-    setUpdateCheckPref(false);
+    setPref('updateCheck', false);
     expect(await check('1.2.0')).toBeNull();
     expect(f).not.toHaveBeenCalled();
-    setUpdateCheckPref(true);
+    setPref('updateCheck', true);
     expect(await check('1.2.0')).toBe('1.3.0');
     vi.unstubAllEnvs();
     fs.rmSync(home, { recursive: true });
