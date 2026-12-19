@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { CLAUDE_CAPABILITIES, MIN_SERVER_PROTOCOL, PROTOCOL, type ClientMessage, type ServerEvent } from '@nota-bene/shared';
 import { makeStore } from '@/core/testing';
 import { cancelRestart } from '../store/controls.ts';
+import { answerPermission, interrupt } from '../store/store.ts';
 import { getToasts, resetToasts } from '../shell/toast.ts';
 import { t } from '../i18n/index.ts';
 import type { SocketState } from '../net/socket.ts';
@@ -104,6 +105,19 @@ it('a server below the minimum protocol gets nothing from the page, which shows 
   f.state('open');
   f.ev({ ...old, protocol: MIN_SERVER_PROTOCOL });
   expect(conn.send({ type: 'interrupt' })).toBe(true);
+});
+
+it('below the minimum protocol an interrupt or an answer says the server is old, not nothing', () => {
+  resetToasts();
+  const f = fake();
+  const store = makeStore({ url: 'u', connect: f.connect });
+  f.state('open');
+  f.ev({ kind: 'hello', protocol: MIN_SERVER_PROTOCOL - 1, capabilities: CLAUDE_CAPABILITIES });
+  f.ev({ kind: 'user', id: 'u1', text: 'go', ts: 1 }); // the agent works: an interrupt would go
+  store.dispatch(interrupt());
+  store.dispatch(answerPermission('p1', true));
+  expect(f.sent).toEqual([]);
+  expect(getToasts().map((x) => [x.title, x.count])).toEqual([[t('oldServer'), 3]]);
 });
 
 it('onEvent sees each event after the store applied it', () => {

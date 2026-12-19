@@ -2,7 +2,7 @@
 // restart and the sends it holds. Core, not the controls plugin's: the composer, the feed, comments, voice, stats and
 // projects read it too, and plugins never import each other. The controls plugin draws it and registers its listener.
 import { createAction, type PayloadAction, createSlice } from '@reduxjs/toolkit';
-import { CLAUDE_CAPABILITIES, MODES, type AgentCapabilities, type AgentEffort as EffortLevel, type HeldSend, type IdleCompact, type AgentMode as Mode, type ModelOption, type SlashCommand } from '@nota-bene/shared';
+import { CLAUDE_CAPABILITIES, MODES, supportedServer, type AgentCapabilities, type AgentEffort as EffortLevel, type HeldSend, type IdleCompact, type AgentMode as Mode, type ModelOption, type SlashCommand } from '@nota-bene/shared';
 import { getLang, t } from '../i18n/index.ts';
 import { toast } from '../shell/toast.ts';
 import { routes } from '../sdk/routes.ts';
@@ -43,6 +43,8 @@ export type ControlsState = { mode: Mode | null; modeBeforePlan: Mode | null; re
   dictationLang?: string;
   /** a server restart waits for the agent's pause (`restart-pending`; false on a dropped socket until the next one says) */
   restartPending: boolean;
+  /** the connected server's hello names a protocol below the page's floor: it is sent nothing (false on a dropped socket until the next hello) */
+  oldServer: boolean;
   /** the agent's login is gone and a sign-in from here brings it back (`sign-in`; false on a dropped socket until the next one says) */
   signIn: boolean;
   /**
@@ -58,7 +60,7 @@ export type ControlsState = { mode: Mode | null; modeBeforePlan: Mode | null; re
 };
 
 /** The mode as the UI shows it: null until the server has told us (or the user picked one). */
-const initial: ControlsState = { mode: null, modeBeforePlan: null, restoreAfterPlan: null, switching: null, modeInFlight: [], restarting: false, suggestion: '', seen: null, seenAt: 0, model: null, models: [], commands: [], idleCompact: null, capabilities: null, restartPending: false, signIn: false, restartAsked: false, compactPending: false, held: [], tmpDirs: [] };
+const initial: ControlsState = { mode: null, modeBeforePlan: null, restoreAfterPlan: null, switching: null, modeInFlight: [], restarting: false, suggestion: '', seen: null, seenAt: 0, model: null, models: [], commands: [], idleCompact: null, capabilities: null, restartPending: false, oldServer: false, signIn: false, restartAsked: false, compactPending: false, held: [], tmpDirs: [] };
 
 /** Entering `plan` from X remembers X (prototype setModeUI). */
 function setMode(s: ControlsState, m: Mode): void {
@@ -98,13 +100,14 @@ export const controlsSlice = createSlice({
     });
     b.addCase(dictationLangSet, (s, a) => void (s.dictationLang = a.payload));
     b.addCase(idleCompactSet, (s, a) => void (s.idleCompact && (s.idleCompact.on = a.payload)));
-    b.addCase(connState, (s, a) => void (a.payload === 'closed' && ((s.restartPending = false), (s.signIn = false), (s.restartAsked = false), (s.compactPending = false), (s.held = []))));
+    b.addCase(connState, (s, a) => void (a.payload === 'closed' && ((s.restartPending = false), (s.oldServer = false), (s.signIn = false), (s.restartAsked = false), (s.compactPending = false), (s.held = []))));
     b.addCase(serverEvent, (s, a) => {
       const ev = a.payload;
       if (ev.kind === 'hello') {
         // a phone's `Capabilities` may lack these; every agent a page meets names them
         s.capabilities = { provider: 'claude', taskBackground: true, taskOutput: true, ...ev.capabilities };
         s.dictationLang = ev.dictationLang;
+        s.oldServer = !supportedServer(ev.protocol);
         const dirs = tmpDirsOf(ev.tmpDirs);
         if (dirs.join('\n') !== s.tmpDirs.join('\n')) s.tmpDirs = dirs;
       }
@@ -171,6 +174,8 @@ export const selectCapabilities = (s: RootState): AgentCapabilities => s.control
 export const selectSwitching = (s: RootState): boolean => s.controls.switching !== null;
 export const selectRestarting = (s: RootState): boolean => s.controls.restarting;
 export const selectRestartPending = (s: RootState): boolean => s.controls.restartPending;
+/** what a send that did not go says: the server is older than the page, not "offline" */
+export const selectOldServer = (s: RootState): boolean => s.controls.oldServer;
 export const selectCompactPending = (s: RootState): boolean => s.controls.compactPending;
 export const selectHeld = (s: RootState): HeldSend[] => s.controls.held;
 /** a compaction is pending or sends are held (issue 499): a /clear would run ahead of them */

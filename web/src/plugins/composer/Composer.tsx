@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useT, selectBusy, selectConn, useAppDispatch, useAppSelector, useRegistry, keysLabel, modKey, withKey, chat, sendCount, sendWaiting, nextMode, pickMode, selectCapabilities, selectMode, selectSuggestion, selectSwitching, draggedPaths, useSeekStep, insertPaths, hasFiles, ComposerFieldContext, addImage, selectBuilding, selectImages, selectUploading, uploadFinished, uploadStarted, PLAYER_HELP, useService, pageVisible, type Field } from '@/sdk';
+import { useT, selectBusy, selectConn, useAppDispatch, useAppSelector, useRegistry, keysLabel, modKey, withKey, chat, sendCount, sendWaiting, nextMode, pickMode, selectCapabilities, selectMode, selectSuggestion, selectSwitching, selectOldServer, draggedPaths, useSeekStep, insertPaths, hasFiles, ComposerFieldContext, addImage, selectBuilding, selectImages, selectUploading, uploadFinished, uploadStarted, PLAYER_HELP, useService, pageVisible, type Field } from '@/sdk';
 import { Button, MessageInput, MicButton, SendIcon, Slots, Tooltip, TooltipContent, TooltipTrigger } from '@/sdk/ui';
 import { SlashPicker } from './SlashPicker.tsx';
 import { selectShellMode } from './shellMode.ts';
@@ -76,12 +76,15 @@ export function Composer() {
     // false keeps the uploaded recording in the preview: Send hands it over again
     onDone: (v, force) => {
       const ok = dispatch(sendVoice(v, { force, rides: true }));
-      if (!ok) flash(t('voiceRefused', t(switchingRef.current ? 'switching' : 'offline')));
+      if (!ok) flash(oldServerRef.current ? t('oldServer') : t('voiceRefused', t(switchingRef.current ? 'switching' : 'offline')));
       return ok;
     },
   });
   const switchingRef = useRef(switching);
   switchingRef.current = switching;
+  const oldServer = useAppSelector(selectOldServer);
+  const oldServerRef = useRef(oldServer);
+  oldServerRef.current = oldServer;
   const recPhase = rec.st.phase;
   const recording = recPhase !== 'idle';
   const recRef = useRef(rec);
@@ -259,7 +262,7 @@ export function Composer() {
             {t('working')}
           </>
         )}
-        {failed && conn !== 'open' && <span className="text-warn">{t('offline')}</span>}
+        {failed && (oldServer || conn !== 'open') && <span className="text-warn">{t(oldServer ? 'oldServer' : 'offline')}</span>}
         {note && <span className="text-warn">{note}</span>}
         <Slots at="composer.status" />
       </div>
