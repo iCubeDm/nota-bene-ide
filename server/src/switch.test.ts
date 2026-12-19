@@ -8,6 +8,7 @@ import type { Comment, ServerEvent } from '@nota-bene/shared';
 import { fakeBackend } from './agent/fake.ts';
 import type { FakeTurn } from './agent/fake.ts';
 import { CommentStore } from './comments.ts';
+import { markSeen, readSeen } from './seen.ts';
 import { agentServer } from './testing.ts';
 import { lastSession, saveSession, serverStateDir } from './state.ts';
 import { CONTROL_HEADER, controlToken } from './system.ts';
@@ -155,13 +156,17 @@ describe('GET /sessions', () => {
       sessions: [{ id: SA, cwd: A, lastModified: 1 }, { id: SB, cwd: B, lastModified: 2 }],
     });
     const s = await boot({ backend, resume: SA });
-    const own = [['history', `${SB}.jsonl`], ['prompts', `${SB}.jsonl`], ['comments', `${SB}.json`]].map(([d, f]) => path.join(home, d!, f!));
+    const own = [['history', `${SB}.jsonl`], ['prompts', `${SB}.jsonl`], ['comments', `${SB}.json`], ['comments', `${SB}.v2.json`], ['drafts', `${SB}.json`], ['compact-pending', `${SB}.json`], ['turns-open', SB]]
+      .map(([d, f]) => path.join(home, d!, f!));
     for (const f of own) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, '{}\n'); }
     const keep = path.join(home, 'prompts', `${SA}.jsonl`);
     fs.writeFileSync(keep, '{}\n');
     saveSession(serverStateDir(), B, SB);
     saveSession(serverStateDir(), A, SA);
+    markSeen(SB, 5, home);
+    markSeen(SX, 6, home);
     expect((await postJson(s.url, '/sessions/delete', { id: SB })).status).toBe(200);
+    expect(readSeen(home)).toEqual({ [SX]: 6 });
     expect(own.filter((f) => fs.existsSync(f))).toEqual([]);
     expect(fs.existsSync(keep)).toBe(true);
     expect(lastSession(serverStateDir(), B)).toBeUndefined();

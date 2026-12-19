@@ -26,5 +26,6 @@ export { FileIcon } from '../components/FileIcon.tsx';
 export { colourOf, ProfileMark } from '../components/ProfileMark.tsx';
 export { PlayIcon, PauseIcon, ReplayIcon, VolumeOffIcon, VolumeLowIcon, VolumeHighIcon, PencilIcon, PipIcon, EnterFullscreenIcon, ExitFullscreenIcon, EdgeBackIcon, EdgeForwardIcon, FrameBackIcon, FrameForwardIcon } from '../components/playerIcons.tsx';
 export { MessageInput, MicButton, SendIcon, PlaneIcon } from '../components/MessageInput.tsx';
+export { PickerList } from '../components/field/PickerList.tsx';
 export { Slots } from '../shell/Slots.tsx';
 export { Markdown } from '../components/markdown/Markdown.tsx';

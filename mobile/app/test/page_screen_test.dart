@@ -202,6 +202,7 @@ void main() {
 
   testWidgets('a page over 2 MB says it is too large', (t) async {
     final (:r, :e) = await openPage(t, files: {'docs/map.html': 'x' * 2000001});
+    expect(r.ch.calls.single.headers['range'], 'bytes=0-2000000');
     expect(find.textContaining('too large'), findsOneWidget);
     expect(e.shown, isEmpty);
     r.dispose();

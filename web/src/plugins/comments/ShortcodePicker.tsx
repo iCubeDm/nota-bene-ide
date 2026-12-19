@@ -1,5 +1,6 @@
-import { placeListFor, revealSelected, AT_RE, useComposerField, type Field } from '@/sdk';
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { AT_RE, useComposerField, type Field } from '@/sdk';
+import { PickerList } from '@/sdk/ui';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { loadEmoji, searchShortcodes } from './emoji.ts';
 
 // `:` at a word start + >=2 chars, up to the caret; optionally already closed by a second colon
@@ -8,16 +9,10 @@ const TOKEN = /(^|\s):([a-z0-9_+-]{2,})(:?)$/i;
 interface Item { code: string; emoji: string }
 interface Open { items: Item[]; sel: number; start: number }
 
-/**
- * GitHub-style `:code` autocomplete for any message field. Keys are intercepted at WINDOW capture so that,
- * while the list is open, Esc/Enter/Tab never reach the host's own document-level handlers (popup Esc,
- * composer send). Insertion goes through the field, which tells the host of the change.
- */
+/** GitHub-style `:code` autocomplete for any message field. Insertion goes through the field, which tells the host of the change. */
 export function ShortcodePicker({ target }: { target: RefObject<Field | null> }) {
   const [state, setState] = useState<Open | null>(null);
   const live = useRef<Open | null>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const set = (s: Open | null) => { live.current = s; setState(s); };
 
   const insert = (f: Field, start: number, emoji: string) => {
@@ -62,74 +57,34 @@ export function ShortcodePicker({ target }: { target: RefObject<Field | null> })
       if (/:[a-z0-9_+-]*$/i.test(f.text().slice(0, caret))) void loadEmoji().then(() => update(f.selection().from === caret), (err) => console.warn('emoji data failed to load', err));
       update(true);
     };
-    const close = () => set(null);
-    const onKey = (e: KeyboardEvent) => {
-      const s = live.current;
-      if (!s || e.target !== f.element || e.isComposing) return;
-      if (e.key === 'Tab' && e.shiftKey) return set(null); // Shift+Tab is the composer's mode cycle: close, let it through
-      let handled = true;
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        const d = e.key === 'ArrowDown' ? 1 : -1;
-        set({ ...s, sel: (s.sel + d + s.items.length) % s.items.length });
-      } else if ((e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) || e.key === 'Tab') {
-        set(null);
-        insert(f, s.start, s.items[s.sel].emoji);
-      } else if (e.key === 'Escape') set(null);
-      else handled = false;
-      if (handled) { e.preventDefault(); e.stopPropagation(); }
-    };
     // typing; a click; a caret moved by keys while the list is open (closes it once the caret leaves the token)
     const off = f.onUpdate((u) => { if (u.doc) onInput(); else if (u.pointer || live.current) update(); });
-    f.element.addEventListener('blur', close);
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      dead = true;
-      off();
-      f.element.removeEventListener('blur', close);
-      window.removeEventListener('keydown', onKey, true);
-    };
+    return () => { dead = true; off(); };
   }, [target]);
 
-  // above the field when it fits, else the roomier side, height capped to that side (placeList)
-  useLayoutEffect(() => {
-    const f = target.current;
-    if (!state || !f || !menu.current) return;
-    setPos(placeListFor(menu.current, f.element));
-  }, [state?.items, target]);
-  // the selected option scrolls into view inside the list only: scrollIntoView would scroll the document too
-  useLayoutEffect(() => {
-    if (menu.current) revealSelected(menu.current);
-  }, [state?.sel, state?.items, pos]);
-
-  if (!state) return null;
-  const pick = (k: number) => {
-    const f = target.current;
-    if (!f) return;
-    set(null);
-    f.focus();
-    insert(f, state.start, state.items[k].emoji);
-  };
   return (
-    <div
-      ref={menu}
-      role="listbox"
-      className="fixed z-20 max-h-[min(20rem,40vh)] overflow-y-auto w-60 rounded-[10px] border border-border bg-popover p-1 shadow-[0_10px_32px_color-mix(in_oklch,var(--shade)_50%,transparent)]"
-      style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden' }}
-    >
-      {state.items.map((it, k) => (
-        <div
-          key={it.code}
-          role="option"
-          aria-selected={k === state.sel}
-          onMouseDown={(e) => e.preventDefault() /* keep focus in the field */}
-          onClick={() => pick(k)}
-          className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 font-mono text-[0.78125rem] text-foreground ${k === state.sel ? 'bg-primary/15' : 'hover:bg-accent'}`}
-        >
+    <PickerList
+      field={target}
+      items={state && state.items}
+      sel={state?.sel ?? 0}
+      onSel={(sel) => state && set({ ...state, sel })}
+      onPick={(it) => {
+        const f = target.current;
+        if (!f || !state) return;
+        set(null);
+        insert(f, state.start, it.emoji);
+      }}
+      onClose={() => set(null)}
+      keyOf={(it) => it.code}
+      className="w-60"
+      rowClass="flex items-center gap-2 font-mono"
+      row={(it) => (
+        <>
           <span className="w-5 text-center text-[0.9375rem] leading-none">{it.emoji}</span>
           <span className="truncate">:{it.code}:</span>
-        </div>
-      ))}
-    </div>
+        </>
+      )}
+    />
   );
 }
 

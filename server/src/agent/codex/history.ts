@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import type { HistoryArchive } from '../../archive.ts';
 import path from 'node:path';
-import type { AgentEvent, ImageRef, ServerEvent } from '@nota-bene/shared';
+import type { ImageRef, ServerEvent } from '@nota-bene/shared';
 import { isImageType, MAX_ATTACHMENT_BYTES, type AttachmentStore } from '../../attachments.ts';
+import { isWire } from '../events.ts';
 import { array, CodexMapper, itemId, record, string } from './map.ts';
 
 type HistoryRpc = { request(method: string, params: unknown): Promise<unknown> };
@@ -71,10 +72,7 @@ export async function loadCodexHistory(rpc: HistoryRpc, threadId: string, attach
           out.push({ kind: 'user', id: string(item.clientId) || itemId(string(item.id)), text: texts.join('\n'), ts: timeOf(item, turn), historic: true, ...(images.length ? { images } : {}) });
         } else {
           const ts = timeOf(item, turn);
-          for (const event of mapper.item(item, true)) {
-            // This mapper produces wire events only; keep the check explicit as the shared union evolves.
-            if (!['init', 'rate-limit', 'commands', 'signed-out'].includes(event.t)) out.push({ kind: 'agent', e: event as Exclude<AgentEvent, { t: 'init' | 'rate-limit' | 'commands' | 'signed-out' }>, ts });
-          }
+          for (const e of mapper.item(item, true).filter(isWire)) out.push({ kind: 'agent', e, ts });
         }
       }
     }

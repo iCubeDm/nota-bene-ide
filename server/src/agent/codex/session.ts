@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { type AgentEvent, type AgentEffort as EffortLevel, type AgentMode as Mode, type ModelOption, type SlashCommand, type Stats } from '@nota-bene/shared';
 import type { ProviderSession as AgentSession, ProviderStartOptions as StartOptions } from '../types.ts';
+import { EventQueue, sendChain, within } from '../events.ts';
 import { answerNative, CODEX_MIN_VERSION, codexTooOld, limits, models, policy, type CodexConnection } from './controls.ts';
 import { array, codexInput, CodexMapper, itemId, record, string } from './map.ts';
 
@@ -10,13 +11,9 @@ function turn(): Turn { let resolve!: () => void; const done = new Promise<void>
 /** One owned native process per active conversation. Acceptance is serial; generation work is not. */
 export class CodexSession implements AgentSession {
   readonly ready: Promise<void>;
-  readonly messages: AsyncIterable<AgentEvent>;
-  private readonly events: AgentEvent[] = [];
-  private wake: (() => void) | undefined;
-  private ended = false;
-  private failure: Error | undefined;
-  private chain = Promise.resolve();
-  private stopGeneration = 0;
+  private readonly out = new EventQueue();
+  readonly messages: AsyncIterable<AgentEvent> = this.out;
+  private readonly sends = sendChain(this.out, () => this.ready, (m) => this.dispatch(m));
   private configuredModel: string | null = null;
   private configuredEffort: EffortLevel | null = null;
   private mapper = new CodexMapper();
@@ -43,31 +40,24 @@ export class CodexSession implements AgentSession {
   constructor(o: StartOptions, rpc: CodexConnection) {
     this.o = o; this.rpc = rpc;
     this.mode = o.permissionMode; this.model = o.model ?? null; this.effort = o.effort ?? null;
-    this.messages = { [Symbol.asyncIterator]: () => this.read() };
     rpc.onNotification((m, p) => this.notification(m, p));
     rpc.onRequest((r, s) => {
       if (r.params.threadId && r.params.threadId !== this.tid) throw new Error('Request from another Codex thread');
       return answerNative(r, AbortSignal.any([s, this.askCtl.signal]), o);
     });
     this.ready = this.open(o.resume, o.fork).then(() => {
-      if (this.ended) return;
+      if (this.out.ended) return;
+      this.out.push({ t: 'init', sessionId: this.tid, ...(this.model ? { model: this.model } : {}), mode: this.mode });
       // issue 471: a terminal starts only in a turn and outlives it, so the list is asked once now (a resumed thread may
       // have some), then only during a turn or while one is known; a turn's end asks once more (settle)
       void this.pollTerminals();
       this.timer = setInterval(() => { if (this.active || this.terminals.size) void this.pollTerminals(); }, 3000); this.timer.unref();
     });
     void this.ready.catch((e) => this.fail(e));
-    void rpc.closed.then(() => { if (!this.ended) this.fail(new Error('Codex disconnected. Restart the session to retry.')); });
+    void rpc.closed.then(() => { if (!this.out.ended) this.fail(new Error('Codex disconnected. Restart the session to retry.')); });
   }
-  private push(e: AgentEvent) { if (!this.ended) { this.events.push(e); this.wake?.(); } }
-  private async *read(): AsyncGenerator<AgentEvent> {
-    for (;;) {
-      if (this.events.length) { yield this.events.shift()!; continue; }
-      if (this.ended) { if (this.failure) throw this.failure; return; }
-      await new Promise<void>((r) => { this.wake = r; }); this.wake = undefined;
-    }
-  }
-  private fail(e: unknown) { this.failure = e instanceof Error ? e : new Error(String(e)); this.close(); }
+  private fail(e: unknown) { this.close(); this.out.fail(e); }
+  /** a thread to talk in; the caller announces it (`init`), a /clear after its `reset` */
   private async open(resume?: string, fork?: boolean): Promise<void> {
     const old = codexTooOld(record(await this.rpc.ready).userAgent);
     if (old) throw new Error(`Codex CLI ${old} is too old: Nota Bene needs ${CODEX_MIN_VERSION} or newer. Update Codex, then restart this session.`);
@@ -79,40 +69,30 @@ export class CodexSession implements AgentSession {
       developerInstructions: 'You are in Nota Bene, a browser chat rendering GitHub-flavored markdown. Use fenced mermaid or SVG diagrams. Show project images/video/audio with Markdown image syntax and project-relative paths. Reference project files with relative paths in inline code so the viewer can open them. The user may send batched inline comments quoting conversation or file fragments: address every item; uncommented material has no objections.',
       cwd: this.o.cwd, ...(resume ? { threadId: resume } : {}),
     }));
-    if (this.ended) return;
+    if (this.out.ended) return;
     this.configuredPolicy = { ...(response.approvalPolicy ? { approvalPolicy: response.approvalPolicy } : {}), ...(response.sandbox ? { sandboxPolicy: response.sandbox } : {}) };
     const thread = record(response.thread); this.tid = string(thread.id);
     if (!this.tid) throw new Error('Codex did not return a thread id');
     this.configuredModel = string(response.model) || null;
     this.configuredEffort = typeof response.reasoningEffort === 'string' ? response.reasoningEffort as EffortLevel : null;
     this.model = requestedModel ?? this.configuredModel;
-    this.push({ t: 'init', sessionId: this.tid, ...(this.model ? { model: this.model } : {}), mode: this.mode });
   }
-  send(m: Parameters<AgentSession['send']>[0]): void {
-    if (this.ended) return;
-    const generation = this.stopGeneration;
-    const run = this.chain.then(async () => {
-      await this.ready; if (this.ended) return;
-      if (generation !== this.stopGeneration) { this.push({ t: 'cancelled', sendId: m.uuid }); return; }
-      await this.dispatch(m);
-    });
-    this.chain = run.catch((e) => { this.push({ t: 'turn-end', stop: 'failed', secs: 0, answers: [m.uuid], queued: 0, error: e instanceof Error ? e.message : String(e) }); });
-  }
+  send(m: Parameters<AgentSession['send']>[0]): void { this.sends.send(m); }
   private async dispatch(m: Parameters<AgentSession['send']>[0]): Promise<void> {
     if (m.priority === 'now' && this.active) {
       const active = this.active; await this.interruptActive();
       // An interrupt acknowledgement is not completion. Never steer the force-send into that old turn.
-      await Promise.race([active.done, new Promise<never>((_, reject) => { const t = setTimeout(() => reject(new Error('Codex has not finished interrupting; retry after it stops.')), 30_000); t.unref(); void active.done.then(() => clearTimeout(t)); })]);
-      if (this.ended) return;
+      await within(active.done, 30_000, 'Codex has not finished interrupting; retry after it stops.');
+      if (this.out.ended) return;
     }
     if (/^\/clear\s*$/.test(m.text)) {
       if (this.active) throw new Error('Wait for Codex to finish before clearing');
       await this.rpc.request('thread/backgroundTerminals/clean', { threadId: this.tid });
       await this.rpc.request('thread/unsubscribe', { threadId: this.tid });
       this.mapper = new CodexMapper(); this.turns.clear(); this.children.clear(); this.terminals.clear(); this.context = null;
-      this.cancelAsks(); await this.open(); this.push({ t: 'reset', newId: this.tid });
-      this.push({ t: 'init', sessionId: this.tid, ...(this.model ? { model: this.model } : {}), mode: this.mode });
-      this.push({ t: 'turn-end', stop: 'done', secs: 0, answers: [m.uuid], queued: 0 }); return;
+      this.cancelAsks(); await this.open(); this.out.push({ t: 'reset', newId: this.tid });
+      this.out.push({ t: 'init', sessionId: this.tid, ...(this.model ? { model: this.model } : {}), mode: this.mode });
+      this.out.push({ t: 'turn-end', stop: 'done', secs: 0, answers: [m.uuid], queued: 0 }); return;
     }
     const input = codexInput(m.text, m.images);
     const match = /^\/([^\s]+)(?:\s|$)/.exec(m.text);
@@ -149,11 +129,11 @@ export class CodexSession implements AgentSession {
     if (!t.end || t.pending || t.finished) return;
     t.finished = true; if (this.active === t) this.active = undefined;
     const status = string(t.end.status), error = string(record(t.end.error).message);
-    this.push({ t: 'turn-end', stop: status === 'interrupted' ? 'interrupted' : status === 'failed' ? 'failed' : 'done', secs: (Date.now() - t.at) / 1000, answers: [...t.ids], queued: 0, ...(error ? { error } : {}) });
+    this.out.push({ t: 'turn-end', stop: status === 'interrupted' ? 'interrupted' : status === 'failed' ? 'failed' : 'done', secs: (Date.now() - t.at) / 1000, answers: [...t.ids], queued: 0, ...(error ? { error } : {}) });
     t.resolve(); void this.pollTerminals();
   }
   private notification(method: string, p: Record<string, unknown>): void {
-    if (this.ended || (p.threadId && p.threadId !== this.tid)) return;
+    if (this.out.ended || (p.threadId && p.threadId !== this.tid)) return;
     if (method === 'turn/started') {
       const id = string(record(p.turn).id);
       let t = this.turns.get(id);
@@ -176,10 +156,10 @@ export class CodexSession implements AgentSession {
       const child = string(item.agentThreadId) || string(array(item.receiverThreadIds)[0]);
       if (child) this.children.set(itemId(string(item.id)), child);
     }
-    for (const e of this.mapper.notification(method, p)) this.push(e);
+    for (const e of this.mapper.notification(method, p)) this.out.push(e);
   }
   private cancelAsks() { this.askCtl.abort(); this.askCtl = new AbortController(); }
-  async interrupt(): Promise<void> { this.stopGeneration++; await this.interruptActive(); }
+  async interrupt(): Promise<void> { this.sends.stop(); await this.interruptActive(); }
   private async interruptActive(): Promise<void> {
     this.cancelAsks();
     const t = this.active;
@@ -221,7 +201,7 @@ export class CodexSession implements AgentSession {
     return { cost: null, limits: null, windows: this.windows };
   }
   private async pollTerminals() {
-    if (!this.tid || this.ended) return;
+    if (!this.tid || this.out.ended) return;
     if (this.polling) { this.repoll = true; return; }
     this.polling = true;
     try {
@@ -230,12 +210,12 @@ export class CodexSession implements AgentSession {
         const r = record(await this.rpc.request('thread/backgroundTerminals/list', { threadId: this.tid, ...(cursor ? { cursor } : {}) }));
         for (const p of array(r.data).map(record)) {
           const id = itemId('terminal-' + string(p.processId)); current.set(id, { processId: string(p.processId), itemId: string(p.itemId) });
-          if (!this.terminals.has(id)) this.push({ t: 'task', phase: 'started', id, type: 'shell', call: itemId(string(p.itemId)), desc: string(p.command), bg: true });
+          if (!this.terminals.has(id)) this.out.push({ t: 'task', phase: 'started', id, type: 'shell', call: itemId(string(p.itemId)), desc: string(p.command), bg: true });
         }
         cursor = string(r.nextCursor); if (cursor && seen.has(cursor)) throw new Error('Invalid terminal cursor'); seen.add(cursor);
       } while (cursor);
-      if (this.ended) return;
-      for (const id of this.terminals.keys()) if (!current.has(id)) this.push({ t: 'task', phase: 'done', id });
+      if (this.out.ended) return;
+      for (const id of this.terminals.keys()) if (!current.has(id)) this.out.push({ t: 'task', phase: 'done', id });
       this.terminals.clear(); for (const [id, p] of current) this.terminals.set(id, p);
     } catch { /* Native terminal discovery is experimental. Never fabricate tasks when unavailable. */ }
     finally {
@@ -245,7 +225,7 @@ export class CodexSession implements AgentSession {
   }
   async stopTask(id: string): Promise<void> {
     const terminal = this.terminals.get(id);
-    if (terminal) { await this.rpc.request('thread/backgroundTerminals/terminate', { threadId: this.tid, processId: terminal.processId }); this.push({ t: 'task', phase: 'done', id, status: 'stopped' }); this.terminals.delete(id); return; }
+    if (terminal) { await this.rpc.request('thread/backgroundTerminals/terminate', { threadId: this.tid, processId: terminal.processId }); this.out.push({ t: 'task', phase: 'done', id, status: 'stopped' }); this.terminals.delete(id); return; }
     const child = [...this.children.values()].find((v) => itemId(v) === id);
     if (!child) throw new Error('Unknown Codex task');
     const r = record(await this.rpc.request('thread/read', { threadId: child, includeTurns: true }));
@@ -257,8 +237,8 @@ export class CodexSession implements AgentSession {
   async taskOutput(): Promise<never> { throw new Error('Codex app-server does not expose a background terminal output tail'); }
   childFor(call: string): string | undefined { return this.children.get(call); }
   close(): void {
-    if (this.ended) return; this.ended = true; clearInterval(this.timer); this.askCtl.abort();
+    if (this.out.ended) return; this.out.end(); clearInterval(this.timer); this.askCtl.abort();
     for (const t of this.turns.values()) t.resolve(); this.active?.resolve();
-    this.wake?.(); void this.rpc.close();
+    void this.rpc.close();
   }
 }
