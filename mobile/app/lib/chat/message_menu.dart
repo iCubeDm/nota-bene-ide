@@ -11,7 +11,7 @@ import 'package:nb_protocol/nb_protocol.dart';
 
 import '../comments/anchor.dart';
 import '../comments/chat_anchor.dart';
-import '../comments/comment_sheet.dart';
+import '../comments/comment_strip.dart';
 import '../comments/strings.g.dart';
 import '../l10n/app_localizations.dart';
 import '../theme.dart';
@@ -100,20 +100,12 @@ Future<void> showMessageMenu(
         close();
         if (!context.mounted) return;
         final text = chatText(item).text;
-        final res = await showCommentSheet(
+        await commentOn(
           context,
-          quote: cutQuote(text),
-          tab: tab,
+          tab,
+          makeAnchor(source, text, 0, text.length),
+          cutQuote(text),
         );
-        if (res is SheetSave) {
-          tab.comments.add(
-            makeAnchor(source, text, 0, text.length),
-            res.text,
-            res.label,
-            voice: res.voice,
-            images: res.imageIds,
-          );
-        }
       },
       onSelectText: () {
         close();
