@@ -14,8 +14,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../chat/files.dart' show openFile;
 import '../chat/window_tab.dart';
-import '../comments/comment_sheet.dart';
-import '../comments/comments.dart' show pageQuote, quoteOf;
+import '../comments/comment_strip.dart';
+import '../comments/comments.dart' show pageQuote;
 import '../comments/strings.g.dart';
 import '../comments/target_menu.dart';
 import '../l10n/app_localizations.dart';
@@ -23,7 +23,7 @@ import '../media/fetch.dart' show imageMaxBytes;
 import '../usage/format.dart' show byteSize;
 import 'image_screen.dart';
 import 'page_engine.dart';
-import 'repository.dart' show fileMaxBytes;
+import 'repository.dart';
 import 'text_file_screen.dart';
 
 enum _Fail { notFound, outside, tooLarge, unreadable }
@@ -96,19 +96,20 @@ class _PageScreenState extends State<PageScreen> {
     String? html;
     _Fail? fail;
     try {
-      final r = await repo.get(
-        '/file?path=${Uri.encodeQueryComponent(widget.path)}',
-      );
-      fail = switch (r.status) {
-        200 when r.body.length > fileMaxBytes => _Fail.tooLarge,
-        200 => null,
-        404 => _Fail.notFound,
-        403 => _Fail.outside,
+      switch (await repo.readText(widget.path)) {
+        case FileText(:final text):
+          html = text;
+        case FileTooLarge():
+          fail = _Fail.tooLarge;
+        case FileBinary():
+          fail = _Fail.unreadable;
+      }
+    } on Object catch (e) {
+      fail = switch (e) {
+        FilesError(missing: true) => _Fail.notFound,
+        FilesError(outside: true) => _Fail.outside,
         _ => _Fail.unreadable,
       };
-      if (fail == null) html = utf8.decode(r.body, allowMalformed: true);
-    } on Object {
-      fail = _Fail.unreadable;
     }
     if (!mounted) return;
     if (html == null) return setState(() => _fail = fail);
@@ -187,14 +188,6 @@ class _PageScreenState extends State<PageScreen> {
     _engine.clearTarget();
   }
 
-  void _add(Anchor a, SheetSave res) => widget.tab.comments.add(
-    a,
-    res.text,
-    res.label,
-    voice: res.voice,
-    images: res.imageIds,
-  );
-
   /// A label on the tapped block; the same label again on it takes it back, as on a paragraph of a reply.
   void _label(QuickLabel l) {
     final t = _target;
@@ -222,12 +215,7 @@ class _PageScreenState extends State<PageScreen> {
 
   Future<void> _comment(PageAnchor a) async {
     _clear();
-    final res = await showCommentSheet(
-      context,
-      quote: pageQuote(a, _lang),
-      tab: widget.tab,
-    );
-    if (res is SheetSave) _add(a, res);
+    await commentOn(context, widget.tab, a, pageQuote(a, _lang));
   }
 
   void _copy() {
@@ -241,21 +229,10 @@ class _PageScreenState extends State<PageScreen> {
   }
 
   /// A tap on a comment's outline: its sheet, to edit or delete it (a sent one stays as it went).
-  Future<void> _edit(String id) async {
+  void _edit(String id) {
     final c = widget.tab.comments.all.where((c) => c.id == id).firstOrNull;
-    if (c == null || c.status == CommentStatus.sent) return;
-    final res = await showCommentSheet(
-      context,
-      quote: quoteOf(c, _lang),
-      editing: c,
-      tab: widget.tab,
-    );
-    switch (res) {
-      case SheetSave(:final text, :final label, :final voice, :final images):
-        widget.tab.comments.edit(id, text, label, voice: voice, images: images);
-      case SheetDelete():
-        widget.tab.comments.remove(id);
-      case null:
+    if (c != null && c.status != CommentStatus.sent) {
+      editComment(context, widget.tab, c);
     }
   }
 

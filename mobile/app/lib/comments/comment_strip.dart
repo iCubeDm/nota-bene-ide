@@ -9,6 +9,25 @@ import '../theme.dart';
 import 'comment_sheet.dart';
 import 'comments.dart';
 
+/// The comment sheet over [quote]: saving adds a comment on [anchor]. True when it did.
+Future<bool> commentOn(
+  BuildContext context,
+  WindowTab tab,
+  Anchor anchor,
+  String quote,
+) async {
+  final res = await showCommentSheet(context, quote: quote, tab: tab);
+  if (res is! SheetSave) return false;
+  tab.comments.add(
+    anchor,
+    res.text,
+    res.label,
+    voice: res.voice,
+    images: res.imageIds,
+  );
+  return true;
+}
+
 /// The comment sheet over [x]: saving edits it, Delete removes it.
 Future<void> editComment(BuildContext context, WindowTab tab, Comment x) async {
   final res = await showCommentSheet(

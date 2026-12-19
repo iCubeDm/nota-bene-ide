@@ -123,15 +123,6 @@ export function takePluginVersion(env: NodeJS.ProcessEnv): string | undefined {
   return v || undefined;
 }
 
-/** Epic 383: the launcher picked this window's port, so it may fold into a server below (fold.ts); taken out of `env`. */
-export function takeFold(env: NodeJS.ProcessEnv): boolean {
-  const v = env.NOTA_BENE_FOLD === '1';
-  delete env.NOTA_BENE_FOLD;
-  return v;
-}
-
-const FOLD_LOOK_MS = 30_000; // two quiet looks in a row: a window with no tab for about a minute folds in
-
 /**
  * A backend per agent, as a window had its own (the ACP one keeps a session slot per instance), running in the folders of
  * the profile `cwd` belongs to (issue 776). A folder whose profile cannot be resolved gets none: ProfileMissingError,
@@ -192,7 +183,6 @@ async function main(): Promise<void> {
   const nonce = isNonce(process.env.NOTA_BENE_NONCE) ? process.env.NOTA_BENE_NONCE : undefined;
   delete process.env.NOTA_BENE_NONCE;
   const pluginVersion = takePluginVersion(process.env);
-  const fold = takeFold(process.env);
   const webDist = fileURLToPath(new URL('../../web/dist', import.meta.url));
   const usageOf = claudeUsage(profiles);
   let started: Awaited<ReturnType<typeof startServer>>;
@@ -215,7 +205,7 @@ async function main(): Promise<void> {
       audit: {},
       // only a launcher's window is in the registry the connector serves: one outside it (npm run dev, a test server) would
       // start a connector that finds no window and exits within a minute, again and again
-      ...(process.env.NOTA_BENE_SUPERVISED === '1' ? { remote: remoteKeeper(), keep: { launcherPid: Number(process.env.NOTA_BENE_LAUNCHER_PID) }, ...(fold ? { fold: { everyMs: FOLD_LOOK_MS } } : {}) } : {}),
+      ...(process.env.NOTA_BENE_SUPERVISED === '1' ? { remote: remoteKeeper(), keep: { launcherPid: Number(process.env.NOTA_BENE_LAUNCHER_PID) } } : {}),
     });
   } catch (e) {
     if ((e as NodeJS.ErrnoException).syscall !== 'listen') throw e;
