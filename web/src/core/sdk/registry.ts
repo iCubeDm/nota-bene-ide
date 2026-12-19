@@ -5,15 +5,17 @@ import type { ru } from '../i18n/ru.ts';
 import type { AppDispatch, AppStore, AppThunk, RootState } from '../store/store.ts';
 import type { FeedItem } from '../store/feed.ts';
 import type { FileKind } from '../refs/kinds.ts';
-import type { Tab, TabKinds } from '../tabs/slice.ts';
+import type { DataKind, Tab, TabKinds } from '../tabs/slice.ts';
 import type { Plugin } from './plugin.ts';
 import type { Resource } from './repository.ts';
 
 /**
  * How a tab of one kind looks and what it shows (issue 511): the tab host (`tabs/`) renders every tab through these.
- * Its data, id and saved form are the kind's entry in `TabKinds`, made by the tabs' own actions.
+ * Its data and id are the kind's entry in `TabKinds`. The core makes and saves the tabs of its own kinds and of the
+ * views; a plugin's kind with data makes its own tabs and has to say what a reload keeps of them (`TabData`).
  */
-export interface TabView<K extends keyof TabKinds = keyof TabKinds> {
+export type TabView<K extends keyof TabKinds = keyof TabKinds> = TabLook<K> & (K extends DataKind ? TabData<K> : { save?: undefined; load?: undefined });
+interface TabLook<K extends keyof TabKinds> {
   kind: K;
   /** its name, in the strip and in the tabs menu alike */
   label(tab: TabKinds[K], tr: typeof t, s: RootState): string;
@@ -27,6 +29,12 @@ export interface TabView<K extends keyof TabKinds = keyof TabKinds> {
   edit?: { when(s: RootState): boolean; label: I18nKey; Input: FC<{ ref: Ref<HTMLInputElement>; tab: TabKinds[K]; done(back: boolean): void }> };
   /** its pane, mounted while the tab is open (hidden when it is not `active`); none for the chat, which the frame renders */
   render?: FC<{ tab: TabKinds[K]; active: boolean; rootGen: number }>;
+}
+interface TabData<K extends keyof TabKinds> {
+  /** the JSON stored for the tab, under the kind's name */
+  save(tab: TabKinds[K]): unknown;
+  /** the tab made again of what `save` gave (it comes from storage: check it); null when it is not such a tab's data */
+  load(saved: unknown): TabKinds[K] | null;
 }
 
 /** A view of some kind, as a plugin lists it. */

@@ -4,8 +4,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { setLang } from '@/core/i18n/index.ts';
 import { KEY_STORAGE } from '@/core/net/auth.ts';
+import { serverEvent } from '@/core/store/store.ts';
 import { makeStore } from '@/core/testing';
-import { closeTab, openFile, restoreTabs, selectTabs, serializeTabs } from '@/core/tabs/slice.ts';
+import { closeTab, openFile, selectTabs, tabsKey } from '@/core/tabs/slice.ts';
 import { Panes } from '@/core/tabs/Panes.tsx';
 import { FileView } from './FileView.tsx';
 import { jumpToFileComment } from './slice.ts';
@@ -103,9 +104,9 @@ it('comments stay: a comment on a temp image is keyed by its absolute path, so "
 
 it('session restore: a saved tab of a temp image that has vanished reopens into the same short state', async () => {
   status = 404;
+  localStorage.setItem(tabsKey('/r'), JSON.stringify({ tabs: [{ file: { path: '/tmp/gone.png' } }], active: 'file:/tmp/gone.png' }));
   const store = makeStore({ url: 'ws://x', connect: () => ({ send: () => true, close() {} }) });
-  const saved = serializeTabs({ ...selectTabs(store.getState()), open: [{ id: 'chat', kind: 'chat' }, { id: 'file:/tmp/gone.png', kind: 'file', path: '/tmp/gone.png', src: 'here' }], active: 'file:/tmp/gone.png' });
-  store.dispatch(restoreTabs(saved));
+  store.dispatch(serverEvent({ kind: 'session', id: null, root: '/r', title: null, model: null }));
   render(<Provider store={store}><TooltipProvider><Panes chat={null} /></TooltipProvider></Provider>);
   await screen.findByText('This file no longer exists');
   expect(selectTabs(store.getState()).active).toBe('file:/tmp/gone.png');

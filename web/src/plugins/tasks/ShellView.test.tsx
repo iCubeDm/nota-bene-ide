@@ -5,8 +5,8 @@ import type { ClientMessage, ServerEvent, TaskOutputView, WireAgentEvent } from 
 import { setLang } from '@/core/i18n/index.ts';
 import { serverEvent } from '@/core/store/store.ts';
 import { makeStore } from '@/core/testing';
-import { restoreTabs, serializeTabs, type ShellTab } from '@/core/tabs/slice.ts';
-import { SHELL_POLL_MS, ShellView } from './ShellView.tsx';
+import { tabsKey } from '@/core/tabs/slice.ts';
+import { SHELL_POLL_MS, ShellView, type ShellTab } from './ShellView.tsx';
 
 const tab: ShellTab = { id: 'shell:sh1', kind: 'shell', task: 'sh1', title: 'tail -f build.log' };
 type Task = Extract<WireAgentEvent, { t: 'task' }>;
@@ -163,8 +163,9 @@ it('sticks to the bottom only when it was at the bottom', async () => {
 });
 
 it('a shell tab is saved with the root\'s tabs and comes back; a bad saved task id is dropped', () => {
+  localStorage.setItem(tabsKey('/p'), JSON.stringify({ tabs: [{ shell: { task: '../x', title: 'bad' } }, { shell: { task: 'sh1', title: 'tail' } }], active: 'shell:sh1' }));
   const store = makeStore({ url: 'ws://x', connect: () => ({ send: () => true, close() {} }) });
-  store.dispatch(restoreTabs({ tabs: [{ shell: { task: 'sh1', title: 'tail' } }], active: 'shell:sh1' }));
-  expect(serializeTabs(store.getState().tabs)).toEqual({ tabs: [{ shell: { task: 'sh1', title: 'tail' } }], active: 'shell:sh1' });
-  expect(store.getState().tabs.open[1]).toMatchObject({ id: 'shell:sh1', kind: 'shell', task: 'sh1', title: 'tail' });
+  store.dispatch(serverEvent({ kind: 'session', id: 'S-1', root: '/p', title: null, model: null }));
+  expect(store.getState().tabs.open.slice(1)).toEqual([{ id: 'shell:sh1', kind: 'shell', task: 'sh1', title: 'tail' }]);
+  expect(JSON.parse(localStorage.getItem(tabsKey('/p'))!)).toEqual({ tabs: [{ shell: { task: 'sh1', title: 'tail' } }], active: 'shell:sh1' });
 });

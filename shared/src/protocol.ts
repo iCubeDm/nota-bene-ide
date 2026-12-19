@@ -105,6 +105,11 @@ export const isCutAnchor = (a: Anchor): a is CutAnchor => (a as CutAnchor).kind 
 /** Where an anchor points in a file or message; none for an attachment anchor, which belongs to the unsent message. */
 export const anchorSource = (a: Anchor): AnchorSource | undefined => (isAttachmentAnchor(a) ? undefined : a.source);
 export const isTextAnchor = (a: Anchor): a is TextAnchor => !('kind' in a);
+/** An answer for every kind of anchor (`text`: the one without a `kind`); a kind left out does not compile. */
+export type ByAnchorKind<R> = { [K in Exclude<Anchor, TextAnchor>['kind']]: (a: Extract<Anchor, { kind: K }>) => R } & { text: (a: TextAnchor) => R };
+/** What `by` answers for `a`'s kind; undefined at run time for a kind this build does not know (a newer one's). */
+export const byKind = <R>(a: Anchor, by: ByAnchorKind<R>): R | undefined =>
+  (by['kind' in a ? a.kind : 'text'] as ((a: Anchor) => R) | undefined)?.(a);
 export const QUICK_LABEL_IDS = ['looks-good', 'fire', 'clarify', 'verify', 'example', 'overview', 'patterns',
   'alternatives', 'no-regression', 'out-of-scope', 'needs-tests'] as const;
 export type QuickLabelId = (typeof QUICK_LABEL_IDS)[number];
@@ -154,7 +159,8 @@ export type Comment = {
 };
 
 /** The number of leading generated images of a comment (0 for a non-media one); the pasted ones follow. */
-export const generatedImages = (c: Comment): number => (isMediaAnchor(c.anchor) ? c.genImages ?? 2 : isAttachmentAnchor(c.anchor) ? c.genImages ?? 1 : 0);
+export const generatedImages = (c: Comment): number =>
+  byKind(c.anchor, { media: () => c.genImages ?? 2, attachment: () => c.genImages ?? 1, page: () => 0, cut: () => 0, text: () => 0 }) ?? 0;
 
 export { FEATURES, has, type Feature } from './features.ts';
 /**
@@ -273,7 +279,7 @@ export type Capabilities = {
 };
 /** Claude Code's set; the web assumes it when `hello` carries none (a server older than protocol 5). */
 export const CLAUDE_CAPABILITIES: Capabilities = {
-  compact: true, clear: true, modes: [...MODES], usage: true, fileSuggestions: true, fork: true, idleCompact: true, models: true,
+  provider: 'claude', compact: true, clear: true, modes: [...MODES], usage: true, fileSuggestions: true, fork: true, idleCompact: true, models: true,
 };
 /** percent 0..100 */
 export type Limit = { utilization: number; resets_at: string | null };

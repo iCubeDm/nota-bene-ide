@@ -9,7 +9,7 @@ import { Feed } from '@/plugins/feed/Feed.tsx';
 import { setLang } from '@/core/i18n/index.ts';
 import { serverEvent } from '@/core/store/store.ts';
 import { makeStore } from '@/core/testing';
-import { activate, openAgent, restoreTabs, serializeTabs } from '@/core/tabs/slice.ts';
+import { activate, openAgent, tabsKey } from '@/core/tabs/slice.ts';
 import { AgentView, POLL_MS } from './AgentView.tsx';
 
 const SESSION = 'S-1';
@@ -295,16 +295,14 @@ describe('the subagent tab', () => {
   });
 
   it('tabs persist: serialize, restore, and the restored tab refetches', async () => {
-    const { store } = setup();
+    setup();
     await screen.findByText('hello brave world');
-    const saved = serializeTabs(store.getState().tabs);
-    expect(saved.tabs).toEqual([{ agent: { tool: TOOL, title: 'Re-review batch send' } }]);
+    expect(JSON.parse(localStorage.getItem(tabsKey('/r'))!).tabs).toEqual([{ agent: { tool: TOOL, title: 'Re-review batch send' } }]);
     cleanup();
     calls.length = 0;
     const again = makeStore({ url: 'ws://x', connect: ((_u: unknown, _e: unknown, onState: (s: 'open') => void) => (onState('open'), { send: () => true, close() {} })) as never });
     act(() => {
       again.dispatch(serverEvent({ kind: 'session', id: SESSION, root: '/r', title: null, model: null }));
-      again.dispatch(restoreTabs(saved));
     });
     expect(again.getState().tabs.open[1]).toMatchObject({ id: `agent:${TOOL}`, kind: 'agent', title: 'Re-review batch send' });
     render(

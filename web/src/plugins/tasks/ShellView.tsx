@@ -1,9 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { type TaskOutputView } from '@nota-bene/shared';
-import { useT, useAppSelector, connection, byteSize, routes, type TabKinds, type TabView, useFeature } from '@/sdk';
+import { TASK_ID, type TaskOutputView } from '@nota-bene/shared';
+import { useT, useAppSelector, connection, byteSize, routes, type TabView, useFeature } from '@/sdk';
 import { plainOutput } from './ansi.ts';
 import { selectTaskControls } from './slice.ts';
 import { StopButton } from './TaskButtons.tsx';
+
+/**
+ * A background shell / Monitor task's output (M2 step 2), read-only: `task` is the CLI's task id. The title is the task's
+ * description at the time it was opened (a task the server no longer knows still has a name).
+ */
+export type ShellTab = { id: `shell:${string}`; kind: 'shell'; task: string; title: string };
+/** What opens a shell tab and what is saved of it: the task id and the title it had. */
+type Saved = { task: string; title: string };
+export const shellTabOf = ({ task, title }: Saved): ShellTab => ({ id: `shell:${task}`, kind: 'shell', task, title });
 
 /** How often a running task's output is read again while its tab is the visible one. */
 export const SHELL_POLL_MS = 1000;
@@ -26,7 +35,7 @@ const byteLength = (s: string) => new TextEncoder().encode(s).length;
  * `running: false` (and one more when the task's end reaches the store first) is the last. A task the server does not know
  * (another session, a restarted server) is said in a line. The view sticks to the bottom only while it is at the bottom.
  */
-export function ShellView({ tab, active }: { tab: TabKinds['shell']; active: boolean }) {
+export function ShellView({ tab, active }: { tab: ShellTab; active: boolean }) {
   const t = useT();
   const { task } = tab;
   const session = useAppSelector((s) => s.feed.session?.id ?? null);
@@ -125,10 +134,15 @@ export function ShellView({ tab, active }: { tab: TabKinds['shell']; active: boo
   );
 }
 
-/** A shell task's tab: named by the task's description. */
+/** A shell task's tab: named by the task's description, saved with it. */
 export const shellTab: TabView<'shell'> = {
   kind: 'shell',
   label: (tab, t) => tab.title || t('shellTab'),
   detail: (_tab, t) => t('shellTab'),
   render: ({ tab, active, rootGen }) => <ShellView key={rootGen} tab={tab} active={active} />,
+  save: ({ task, title }) => ({ task, title }),
+  load: (saved) => {
+    const o = saved as Saved;
+    return !!o && typeof o.task === 'string' && TASK_ID.test(o.task) && typeof o.title === 'string' ? shellTabOf(o) : null;
+  },
 };

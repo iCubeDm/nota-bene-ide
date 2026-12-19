@@ -2,8 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import mermaid from 'mermaid';
 import { setLang } from '@/core/i18n/index.ts';
-import type { DiagramTab } from '@/core/tabs/slice.ts';
 import { DiagramView } from './DiagramView.tsx';
+import type { DiagramTab } from './tab.ts';
 
 vi.mock('mermaid', () => ({
   default: {

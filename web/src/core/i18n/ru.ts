@@ -353,6 +353,7 @@ export const ru = {
   usageExtraMark: 'оранжевым: extra usage',
   usageBarTotal: 'всего',
   usageBarLimit: 'в лимите',
+  usageBarExtra: 'extra usage',
   usageByWindow: 'Окна по 5 часов',
   usageByWeek: 'Недели',
   usageWhen: 'Когда',

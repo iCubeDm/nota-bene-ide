@@ -106,6 +106,56 @@ void main() {
     }
   });
 
+  testWidgets(
+    'a mark on an attached image is named by its image in the draft, as on the desktop',
+    (t) async {
+      final a = 'a' * 64, b = 'b' * 64;
+      void draft(List<String> ids) => r.event({
+        'kind': 'draft',
+        'sessionId': null,
+        'text': '',
+        'images': [
+          for (final id in ids) {'id': id, 'mediaType': 'image/png'},
+        ],
+      });
+      await open(t, [
+        Comment.fromJson({
+          'id': 'm',
+          'anchor': {
+            'kind': 'attachment',
+            'image': b,
+            'width': 1200,
+            'height': 800,
+            'shapes': [
+              {
+                'kind': 'rect',
+                'color': '#ff3b30',
+                'x': 0.1,
+                'y': 0.2,
+                'w': 0.3,
+                'h': 0.25,
+              },
+            ],
+          },
+          'text': 'this button',
+          'status': 'pending',
+          'createdAt': 1,
+          'images': ['c' * 64],
+          'genImages': 1,
+        }),
+      ]);
+      draft([a, b]);
+      await t.pumpAndSettle();
+      expect(find.text('image 2 · 1200×800'), findsOneWidget);
+      expect(find.text('1 shape'), findsOneWidget);
+      draft([a]);
+      await t.pumpAndSettle();
+      expect(find.textContaining('1200×800'), findsNothing);
+      expect(find.text('chat'), findsNothing);
+      expect(row('this button'), findsOneWidget);
+    },
+  );
+
   testWidgets('a tap on a swipeable row still goes to its place', (t) async {
     await open(t, [
       c('a', 'qa', 'first', source: const AnchorSourceMessage(id: 'u0')),

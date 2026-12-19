@@ -38,6 +38,7 @@ export default defineConfig({
           name: 'web',
           env,
           environment: 'jsdom',
+          pool: 'vmThreads',
           include: ['web/src/**/*.test.{ts,tsx}'],
           setupFiles: ['./web/src/test-setup.ts'],
         },

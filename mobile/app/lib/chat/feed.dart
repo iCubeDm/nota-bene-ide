@@ -101,11 +101,12 @@ class ShellItem extends FeedItem {
   num? code;
 }
 
-/// `text`: the resumed session id's first characters.
+/// `text`: the resumed session id's first characters; [cut]: the server stopped during a turn of the session.
 class NoticeItem extends FeedItem {
-  NoticeItem(this.key, this.text);
+  NoticeItem(this.key, this.text, {this.cut = false});
   String key;
   final String text;
+  final bool cut;
 }
 
 /// A stable identity for a feed row (its widget key): the event id, or the line key of a done / marker / notice line.
@@ -337,10 +338,40 @@ class Feed {
         this.root = root;
         this.title = title;
         this.model = model;
-      case ServerEventResumed(:final id):
-        items.add(NoticeItem(_key(), id.length > 8 ? id.substring(0, 8) : id));
-      default:
-        break; // not feed items (controls, comments, stats, the one-tab rule, errors)
+      case ServerEventResumed(:final id, :final cut):
+        items.add(
+          NoticeItem(
+            _key(),
+            id.length > 8 ? id.substring(0, 8) : id,
+            cut: cut == true,
+          ),
+        );
+      // not feed items (controls, comments, stats, the draft, the one-tab rule, errors), or newer than the app
+      case ServerEventHello() ||
+          ServerEventOccupied() ||
+          ServerEventComments() ||
+          ServerEventCommentAck() ||
+          ServerEventCommentRefused() ||
+          ServerEventStats() ||
+          ServerEventMode() ||
+          ServerEventModel() ||
+          ServerEventModels() ||
+          ServerEventCommands() ||
+          ServerEventIdleCompact() ||
+          ServerEventSendRefused() ||
+          ServerEventShellRefused() ||
+          ServerEventServerError() ||
+          ServerEventRemote() ||
+          ServerEventRemotePair() ||
+          ServerEventRestartPending() ||
+          ServerEventSignIn() ||
+          ServerEventCompactPending() ||
+          ServerEventSendHeld() ||
+          ServerEventDraft() ||
+          ServerEventSeen() ||
+          ServerEventOpenAgent() ||
+          ServerEventUnknown():
+        break;
     }
   }
 
@@ -554,8 +585,12 @@ class Feed {
         if (!waiting.contains(sendId)) return;
         waiting = waiting.where((id) => id != sendId).toList();
         busy = forcePending || waiting.isNotEmpty || agentTurn;
-      default:
-        break; // mode, task, suggestion: not the feed's
+      // not the feed's, or newer than the app
+      case WireAgentEventMode() ||
+          WireAgentEventTask() ||
+          WireAgentEventSuggestion() ||
+          WireAgentEventUnknown():
+        break;
     }
   }
 }

@@ -61,7 +61,9 @@ class _CommentsPaneState extends State<CommentsPane>
       // an edit opens as its file: the phone has no timeline (issue 430)
       case CutAnchor(:final source):
         openFile(context, tab, source.path);
-      default:
+      case TextAnchor(source: AnchorSourceUnknown()) ||
+          AttachmentAnchor() ||
+          AnchorUnknown():
     }
   }
 
@@ -72,6 +74,15 @@ class _CommentsPaneState extends State<CommentsPane>
       x.text,
       for (final v in x.voice ?? const <VoiceClip>[]) v.text,
     ].where((s) => s.isNotEmpty).join(' ');
+    final where = whereOf(
+      x,
+      tab.windowState.feed,
+      lang,
+      own: [
+        for (final p in tab.draft.pictures)
+          if (p.ref case final r?) r.id,
+      ],
+    );
     // each comment on its own paper card; the swipe carries the card, so the room around it lies outside
     final row = PaperCard(
       margin: EdgeInsets.zero,
@@ -83,12 +94,13 @@ class _CommentsPaneState extends State<CommentsPane>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                whereOf(x, tab.windowState.feed, lang),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: c.mutedFg, fontSize: 11),
-              ),
+              if (where.isNotEmpty)
+                Text(
+                  where,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: c.mutedFg, fontSize: 11),
+                ),
               if (quoteOf(x, lang).isNotEmpty)
                 Container(
                   margin: const EdgeInsets.only(top: 2),
@@ -199,7 +211,7 @@ class _CommentsPaneState extends State<CommentsPane>
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Paper(
         child: ListenableBuilder(
-          listenable: Listenable.merge([tab, tab.comments]),
+          listenable: Listenable.merge([tab, tab.comments, tab.draft]),
           builder: (context, _) {
             final all = tab.comments.all;
             final pending = tab.comments.pending;

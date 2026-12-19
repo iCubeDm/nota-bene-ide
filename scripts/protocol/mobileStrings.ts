@@ -39,6 +39,8 @@ export const WEB_KEYS: readonly string[] = [
   'shellGone', 'shellGoneShort', 'agentLoading', 'agentGone', 'agentRunning',
   // signing Claude in again (issue 771)
   'agentSignInClaude', 'agentSignInTip', 'agentSignInCode', 'agentSignInSend',
+  // a turn the server's stop cut off: the line under the resumed notice, its Continue and what Continue sends
+  'turnCut', 'turnCutContinue', 'turnCutMessage',
 ];
 /**
  * Web strings that count (`nComments(n)`): kept as the forms of 1, 2 and 5 with the number as `{0}`, which
@@ -65,6 +67,8 @@ const TEMPLATE_KEYS: Record<string, ('n' | 'list')[]> = {
   srcTool: ['n', 'n'], srcAgentReply: ['n'], srcAgentTool: ['n', 'n'],
   // a page comment (protocol 13) and a picture marked on a page (issue 754): their quote lines
   pageArea: ['n', 'n', 'n', 'n'], pageNear: ['list'], pageElement: ['n'], onPage: ['n', 'n'],
+  // a mark on an attached image (protocol 17): the card names its image
+  srcAttachment: ['n', 'n', 'n'],
   // a comment on an edit's timeline (issue 430): the card shows it as text
   srcCut: ['n', 'n'], cutClipQ: ['n', 'n', 'n', 'n'], cutClipPhotoQ: ['n', 'n', 'n'],
   // the mic's Whisper sheet (Settings → Dictation's question): sizes and the folder
