@@ -1,12 +1,8 @@
-import type { RequestListener, ServerResponse } from 'node:http';
+import type { RequestListener } from 'node:http';
 import { TASK_ID, type TaskOutputView } from '@nota-bene/shared';
 import { SAFE_SESSION_ID } from './comments.ts';
 import type { EventHub } from './hub.ts';
-
-function text(res: ServerResponse, status: number, body: string, headers: Record<string, string> = {}): void {
-  res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', ...headers });
-  res.end(body);
-}
+import { only, text } from './http.ts';
 
 /**
  * `GET /task-output?session=<id>&task=<taskId>` (protocol 8): the end of a background shell / Monitor task's output
@@ -21,7 +17,7 @@ export function taskOutputRoutes(o: {
 }): Record<string, RequestListener> {
   return {
     '/task-output': (req, res) => {
-      if (req.method !== 'GET' && req.method !== 'HEAD') return text(res, 405, 'method not allowed', { allow: 'GET, HEAD' });
+      if (!only('GET', req, res)) return;
       const q = new URL(req.url ?? '/', 'http://x').searchParams;
       const session = q.get('session') ?? '';
       const task = q.get('task') ?? '';

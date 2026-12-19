@@ -7,17 +7,13 @@ import { LANG, whisperOn } from '../dictation/routes.ts';
 import { samplesOf, WavError } from '../dictation/wav.ts';
 import { reportError } from '../errors.ts';
 import type { EventHub } from '../hub.ts';
+import { json } from '../http.ts';
 import { parseRange } from '../range.ts';
 import { transcribeVoice, VoiceBusy, VoiceFailure, type Transcribe } from './transcribe.ts';
 import { msOf, waveOf } from './wave.ts';
 
 /** Ten minutes of 16 kHz 16-bit mono is 19.2 MB. */
 export const MAX_VOICE_BYTES = 20 * 1024 * 1024;
-
-function json(res: ServerResponse, status: number, body: unknown): void {
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-  res.end(JSON.stringify(body));
-}
 
 export function voiceRoutes(o: { hub: EventHub; store: AttachmentStore; on?: () => boolean; transcribe?: Transcribe }): Record<string, RequestListener> {
   const on = o.on ?? whisperOn;

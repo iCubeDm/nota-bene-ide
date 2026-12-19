@@ -27,7 +27,7 @@ import { complete, fileRoutes } from './fileRoutes.ts';
 import { osFileRoutes } from './osFiles.ts';
 import { tmpDirNames } from './tmpImage.ts';
 import { readPrefs } from './prefs.ts';
-import { httpHandler, isAllowedHost } from './http.ts';
+import { httpHandler, isAllowedHost, only, text } from './http.ts';
 import { SwitchError, createSessionManager, trackedCommand } from './session.ts';
 import { archiveRoute, deleteRoute, listSessionsView, renameRoute, seenRoute } from './sessions.ts';
 import { readArchived, setArchived } from './archivedSessions.ts';
@@ -418,11 +418,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
     };
     const sessions = () => listSessionsView({ backend: a.backend, current: manager.info().id, root: root(), archived: readArchived(agent.stateDir) });
     const sessionsRoute: http.RequestListener = (req, res) => {
-      if (req.method !== 'GET' && req.method !== 'HEAD') {
-        res.writeHead(405, { allow: 'GET, HEAD', 'content-type': 'text/plain; charset=utf-8' });
-        res.end('method not allowed');
-        return;
-      }
+      if (!only('GET', req, res)) return;
       sessions().then(
         (view) => {
           res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
@@ -430,8 +426,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
         },
         (e) => {
           reportError(hub, 'sessions', e);
-          res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' });
-          res.end(e instanceof Error ? e.message : String(e));
+          text(res, 500, e instanceof Error ? e.message : String(e));
         },
       );
     };
@@ -502,16 +497,8 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
           void run().catch((e) => { res.writeHead(503, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: e instanceof Error ? e.message : 'Codex unavailable' })); });
         },
         '/restart-server': (req, res) => {
-          if (req.method !== 'POST') {
-            res.writeHead(405, { allow: 'POST', 'content-type': 'text/plain; charset=utf-8' });
-            res.end('method not allowed');
-            return;
-          }
-          if (!supervised() || s.exiting()) {
-            res.writeHead(409, { 'content-type': 'text/plain; charset=utf-8' });
-            res.end(s.exiting() ? 'exiting' : 'not supervised');
-            return;
-          }
+          if (!only('POST', req, res)) return;
+          if (!supervised() || s.exiting()) return text(res, 409, s.exiting() ? 'exiting' : 'not supervised');
           // `{now: true}`: Restart now, the running turn is cut. Otherwise at once in a pause, else pending
           void readJson(req).then((b) => {
             const now = (b as { now?: unknown }).now === true || requestRestart();
@@ -519,62 +506,39 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
             // answer first: the exit must not cut the reply; 75 tells the launcher to relaunch with --continue
             if (now) res.end('{"ok":true}', () => exitWith(RESTART));
             else res.end('{"ok":true,"pending":true}');
-          }, () => {
-            res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' });
-            res.end('bad request');
-          });
+          }, () => text(res, 400, 'bad request'));
         },
         // the page's ask once it is in a pause too (as for the update); the exit checks the pause again after the reply
         '/restart-server/pause': (req, res) => {
-          if (req.method !== 'POST') {
-            res.writeHead(405, { allow: 'POST', 'content-type': 'text/plain; charset=utf-8' });
-            res.end('method not allowed');
-            return;
-          }
+          if (!only('POST', req, res)) return;
           const r = restart.pause();
-          if (r !== 'ok') {
-            res.writeHead(409, { 'content-type': 'text/plain; charset=utf-8' });
-            res.end(r);
-            return;
-          }
+          if (r !== 'ok') return text(res, 409, r);
           res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
           res.end('{"ok":true}', () => restart.replied());
         },
         '/restart-server/cancel': (req, res) => {
-          if (req.method !== 'POST') {
-            res.writeHead(405, { allow: 'POST', 'content-type': 'text/plain; charset=utf-8' });
-            res.end('method not allowed');
-            return;
-          }
+          if (!only('POST', req, res)) return;
           restart.cancel();
           res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
           res.end('{"ok":true,"pending":false}');
         },
         // the header's Stop window (⏻): 0 tells a launcher to unregister and exit
         '/stop': (req, res) => {
-          if (req.method !== 'POST') {
-            res.writeHead(405, { allow: 'POST', 'content-type': 'text/plain; charset=utf-8' });
-            res.end('method not allowed');
-            return;
-          }
-          if (s.exiting()) {
-            res.writeHead(409, { 'content-type': 'text/plain; charset=utf-8' });
-            res.end('exiting');
-            return;
-          }
+          if (!only('POST', req, res)) return;
+          if (s.exiting()) return text(res, 409, 'exiting');
           res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
           res.end('{"ok":true}', () => exitWith(0));
         },
         // issue 651: the home page's inbox answers an open ask, as the socket's `permission` message does
         '/permission': (req, res) => {
-          if (req.method !== 'POST') return void res.writeHead(405, { allow: 'POST', 'content-type': 'text/plain; charset=utf-8' }).end('method not allowed');
+          if (!only('POST', req, res)) return;
           void readJson(req).then((b) => {
             const msg = parseClientMessage(JSON.stringify({ ...(b as object), type: 'permission' }));
-            if ('error' in msg || msg.type !== 'permission') return void res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' }).end('bad request');
+            if ('error' in msg || msg.type !== 'permission') return void text(res, 400, 'bad request');
             audit?.client(msg, 0);
-            if (!manager.answer(msg.id, msg.allow, msg.response)) return void res.writeHead(409, { 'content-type': 'text/plain; charset=utf-8' }).end('already answered');
+            if (!manager.answer(msg.id, msg.allow, msg.response)) return void text(res, 409, 'already answered');
             res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' }).end('{"ok":true}');
-          }, () => void res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' }).end('bad request'));
+          }, () => void text(res, 400, 'bad request'));
         },
         ...usageRoutes({ hub, profiles, root }),
         ...dictationRoutes({ hub }),

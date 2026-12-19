@@ -7,17 +7,13 @@ import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http
 import { EXPORT_MODES, type ExportMode } from '@nota-bene/shared/cut';
 import { readCapped } from '../attachments.ts';
 import type { EventHub } from '../hub.ts';
+import { json } from '../http.ts';
 import { reportError } from '../errors.ts';
 import type { CutExporter } from './exporter.ts';
 import { CutError } from './ffmpeg.ts';
 import { createEdit } from './newEdit.ts';
 import type { CutPeaks } from './peaks.ts';
 import type { CutReverse } from './reverse.ts';
-
-function json(res: ServerResponse, status: number, body: unknown): void {
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-  res.end(JSON.stringify(body));
-}
 
 /** a start or cancel body is a path and a mode: far below this */
 const MAX_BODY = 64 * 1024;

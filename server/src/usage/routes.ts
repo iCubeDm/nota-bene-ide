@@ -4,6 +4,7 @@ import { USAGE_PERIODS, type Stats, type UsagePeriod, type UsageProvider, type U
 import { readSmallJson, refuseTooLarge } from '../attachments.ts';
 import { reportError } from '../errors.ts';
 import type { EventHub } from '../hub.ts';
+import { json } from '../http.ts';
 import type { RateLimitInfo } from '../stats.ts';
 import { ProfileMissingError, type ProfileId, type ProfileStore } from '../profiles.ts';
 import { defaultSource, importUsage, type UsageSource } from './importer.ts';
@@ -15,11 +16,6 @@ const IMPORT_EVERY_MS = 15_000;
 const WINDOW_MINUTES = { five_hour: 300, seven_day: 10080 } as const;
 
 const isProvider = (v: unknown): v is UsageProvider => v === 'claude' || v === 'codex';
-
-function json(res: ServerResponse, status: number, body: unknown): void {
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-  res.end(JSON.stringify(body));
-}
 
 /** One provider's store of one profile (its account) and its import: never two at once, and not on every request. */
 export class UsageService {
