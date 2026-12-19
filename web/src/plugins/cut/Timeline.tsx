@@ -1,6 +1,6 @@
 import { EdgeBackIcon, EdgeForwardIcon, FrameBackIcon, FrameForwardIcon, PauseIcon, PlayIcon } from '@/sdk/ui';
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
-import { clipLength, type Cut } from '@nota-bene/shared/cut';
+import { clipEnd, clipLength, type Cut } from '@nota-bene/shared/cut';
 import { basename } from '@nota-bene/shared/paths';
 import { useT, isMac, withKeys, projectFileUrl, useStored } from '@/sdk';
 import { PATH_MIME } from './drag.ts';
@@ -630,7 +630,7 @@ function useClipDrag(
         const h = (e.currentTarget.closest('[data-clip]') ?? e.currentTarget).getBoundingClientRect().height;
         const fade0 = grip === 'fadeIn' ? c.fadeIn ?? 0 : c.fadeOut ?? 0;
         const at0 = c.at;
-        const end0 = c.at + clipLength(c);
+        const end0 = clipEnd(c);
         let out: Cut | null = null;
         // the group's move was refused at the last place (issue 442): the edit bar says why
         let refused = false;

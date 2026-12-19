@@ -122,7 +122,7 @@ class Comments extends ChangeNotifier {
               TextAnchor() => true,
               MediaAnchor() => true,
               PageAnchor() => true,
-              _ => false,
+              CutAnchor() || AttachmentAnchor() || AnchorUnknown() => false,
             })
           c,
     ];
@@ -168,7 +168,11 @@ class Comments extends ChangeNotifier {
         TextAnchor(source: AnchorSourceFile(path: final p, ref: null)) =>
           p == path,
         MediaAnchor(page: MediaPage(:final source)) => source.path == path,
-        _ => false,
+        TextAnchor() ||
+        MediaAnchor() ||
+        CutAnchor() ||
+        AttachmentAnchor() ||
+        AnchorUnknown() => false,
       })
         c,
   ];
@@ -365,7 +369,14 @@ String _file(String path, String? ref) => ref == null ? path : '$path @ $ref';
 
 /// Where a comment's fragment lives, as the desktop's `whereOf` names it: a file as its path (`path @ ref` from another
 /// branch), a media mark with its time and size; a chat fragment as the desktop's plain name for it (my message, reply, or chat for one the feed no longer holds).
-String whereOf(Comment c, Feed feed, String lang) => switch (c.anchor) {
+/// A mark on an attached image is named by its image's place among [own], the composer's images, as on the desktop's
+/// card: nowhere once the image has left them.
+String whereOf(
+  Comment c,
+  Feed feed,
+  String lang, {
+  List<String> own = const [],
+}) => switch (c.anchor) {
   MediaAnchor(:final source, :final time, :final width, :final height) =>
     '${_file(source.path, source.ref)}${time != null ? ' @ ${mediaTime(time.toDouble())}' : ''} · ${jsNum(width)}×${jsNum(height)}',
   TextAnchor(source: AnchorSourceFile(:final path, :final ref)) => _file(
@@ -380,7 +391,16 @@ String whereOf(Comment c, Feed feed, String lang) => switch (c.anchor) {
     lang,
     [_file(source.path, source.ref), mediaTime(time.toDouble())],
   ),
-  _ => batchString(BatchKey.srcChat, lang),
+  AttachmentAnchor(:final image, :final width, :final height) =>
+    own.contains(image)
+        ? batchTemplate(BatchKey.srcAttachment, lang, [
+            own.indexOf(image) + 1,
+            jsNum(width),
+            jsNum(height),
+          ])
+        : '',
+  TextAnchor(source: AnchorSourceUnknown()) ||
+  AnchorUnknown() => batchString(BatchKey.srcChat, lang),
 };
 
 /// A photo by its extension, as the edit's format reads it (shared/src/cutCheck.ts, IMAGE).
@@ -389,8 +409,9 @@ final _photo = RegExp(
   caseSensitive: false,
 );
 
-/// What a comment is on, for the strip and the sheet: the quoted text, a media file's name with the paused time, or the
-/// clip of an edit with its track and the moment in its source (as the desktop's cutQuote, in [lang]).
+/// What a comment is on, for the strip and the sheet: the quoted text, a media file's name with the paused time, the
+/// clip of an edit with its track and the moment in its source (as the desktop's cutQuote, in [lang]), or the number
+/// of shapes on an attached image (as the desktop's anchorLine).
 String quoteOf(Comment c, [String lang = 'en']) => switch (c.anchor) {
   TextAnchor(:final quote) => quote,
   MediaAnchor(:final source, :final time) =>
@@ -408,7 +429,12 @@ String quoteOf(Comment c, [String lang = 'en']) => switch (c.anchor) {
             mediaTime(k.srcTime.toDouble()),
           ]);
   }(),
-  _ => '',
+  AttachmentAnchor(:final shapes) => webCount(
+    CountKey.markShapes,
+    lang,
+    shapes.length,
+  ),
+  AnchorUnknown() => '',
 };
 
 /// The page and the picture's place on it, as the desktop's batchQuote writes it for a marked page picture (issue 754).
@@ -445,9 +471,12 @@ String labelLine(QuickLabelId? id, String lang) {
 }
 
 /// How many leading images of a comment the app generated (`generatedImages`): a media one's frame (2 in old comments,
-/// the frame and its layer); the rest were pasted.
-int generatedImages(Comment c) =>
-    c.anchor is MediaAnchor ? (c.genImages ?? 2).toInt() : 0;
+/// the frame and its layer), an attached image with its marks; the rest were pasted.
+int generatedImages(Comment c) => switch (c.anchor) {
+  MediaAnchor() => (c.genImages ?? 2).toInt(),
+  AttachmentAnchor() => (c.genImages ?? 1).toInt(),
+  TextAnchor() || PageAnchor() || CutAnchor() || AnchorUnknown() => 0,
+};
 
 /// The text sent to the agent and the images that go with it (compose.ts and send.ts's `sendNow`): [general], then the
 /// numbered comments. The images are numbered across the message, each comment's own in turn (a media comment's frame,
@@ -508,7 +537,8 @@ int generatedImages(Comment c) =>
           PageAnchor() => pageLines(a, lang).map((l) => '> $l').join('\n'),
           TextAnchor(:final quote) =>
             quote.split('\n').map((l) => '> $l').join('\n'),
-          _ => '',
+          // never in a send from the phone ([Comments.pendingOf])
+          CutAnchor() || AttachmentAnchor() || AnchorUnknown() => '',
         };
         var tail = '';
         if (a is MediaAnchor) {

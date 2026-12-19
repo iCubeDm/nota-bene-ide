@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { EXPORT_MODES, type ExportJob, type ExportMode } from '@nota-bene/shared/cut';
 import { useT, useAppDispatch, useAppSelector, openFile, useResource, selectCapabilitiesKnown } from '@/sdk';
 import { Button } from '@/sdk/ui';
-import { cancelExport, EXPORT_MODES, ExportRefused, exportResource, startExport, type ExportJob, type ExportMode } from './api.ts';
+import { cancelExport, ExportRefused, exportResource, startExport } from './api.ts';
 
 /** how often a running export is looked at */
 const POLL_MS = 1000;

@@ -1,8 +1,5 @@
 // The ffmpeg command of an export (epic 406): a pure function of the edit, its resolved sources and the output.
-import { clipLength, isPhotoSrc, type Cut, type CutTrack } from '@nota-bene/shared/cut';
-
-export type ExportMode = 'mp4' | 'wav' | 'm4a';
-export const EXPORT_MODES: readonly ExportMode[] = ['mp4', 'wav', 'm4a'];
+import { audible, clipLength, cutDuration, isPhotoSrc, type Cut, type ExportMode } from '@nota-bene/shared/cut';
 
 /** A clip's `src` resolved: the absolute file, and whether it has a picture and a sound stream (asked of ffmpeg before the export; a photo is a picture). */
 export type Sources = ReadonlyMap<string, { file: string; video: boolean; audio: boolean; width?: number; height?: number; fps?: number }>;
@@ -14,7 +11,7 @@ const isAvif = (src: string): boolean => /\.avif$/i.test(src);
 const even = (n: number): number => Math.max(2, Math.round(n / 2) * 2);
 
 /** Where the edit ends: the end of its last clip (0 without clips). The export is this long. */
-export const cutEnd = (cut: Cut): number => num(Math.max(0, ...cut.clips.map((c) => c.at + clipLength(c))));
+export const cutEnd = (cut: Cut): number => num(cutDuration(cut));
 
 /** A number as ffmpeg reads it, without float noise (0.1 + 0.2 is 0.3). */
 const num = (n: number): number => Math.round(n * 1e6) / 1e6;
@@ -50,14 +47,13 @@ const boxOf = (c: Cut['clips'][number], W: number, H: number) => {
  */
 export function tooLongToReverse(cut: Cut, sources: Sources, mode: ExportMode): string | null {
   const W = even(cut.width), H = even(cut.height);
-  const solo = cut.tracks.some((t) => t.solo);
   let total = 0;
   for (const c of cut.clips) {
     const src = sources.get(c.src);
     const track = cut.tracks.find((t) => t.id === c.track);
     if (!c.reverse || !src || !track) continue;
-    const seen = mode === 'mp4' && track.kind === 'video' && !track.hidden && src.video;
-    const heard = src.audio && !c.mute && !track.mute && (!solo || track.solo === true);
+    const seen = FORMATS[mode].video && track.kind === 'video' && !track.hidden && src.video;
+    const heard = src.audio && !c.mute && audible(cut, track);
     const box = boxOf(c, W, H);
     const pic = seen ? fitIn(src.width, src.height, box.w, box.h) : { w: 0, h: 0 };
     total += reverseBytes(clipLength(c), pic.w, pic.h, src.fps ?? cut.fps, heard);
@@ -68,6 +64,13 @@ export function tooLongToReverse(cut: Cut, sources: Sources, mode: ExportMode): 
 
 const RATE = 48000;
 const AUDIO_FMT = `aresample=${RATE},aformat=sample_fmts=fltp:channel_layouts=stereo`;
+
+/** Each format: whether it has a picture, its encoders (at the edit's rate) and its container. */
+const FORMATS: Record<ExportMode, { video: boolean; codec: (fps: string) => string[]; container: string }> = {
+  mp4: { video: true, codec: (fps) => ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', fps, '-c:a', 'aac', '-b:a', '192k', '-ar', String(RATE), '-movflags', '+faststart'], container: 'mp4' },
+  wav: { video: false, codec: () => ['-c:a', 'pcm_s16le', '-ar', String(RATE)], container: 'wav' },
+  m4a: { video: false, codec: () => ['-c:a', 'aac', '-b:a', '192k', '-ar', String(RATE)], container: 'mp4' },
+};
 
 /**
  * The ffmpeg arguments that render `cut` into `output` (no shell ever sees them: paths are arguments, the filter graph
@@ -83,16 +86,15 @@ const AUDIO_FMT = `aresample=${RATE},aformat=sample_fmts=fltp:channel_layouts=st
  * part backwards: `reverse` right after the scale to its box (it holds every frame: the fewer bytes the better) and
  * `areverse` first in the sound's chain, so its fades stay at its ends on the timeline. Gaps are
  * black and silent.
- * mp4: H.264 (yuv420p) and AAC; wav: 16-bit PCM; m4a: AAC. `-progress pipe:1` reports on stdout; errors go to stderr.
+ * `-progress pipe:1` reports on stdout; errors go to stderr.
  */
 export function exportArgs(cut: Cut, sources: Sources, output: string, mode: ExportMode): string[] {
   const W = even(cut.width);
   const H = even(cut.height);
   const fps = s(cut.fps);
   const end = s(cutEnd(cut));
+  const format = FORMATS[mode];
   const tracks = new Map(cut.tracks.map((t) => [t.id, t]));
-  const solo = cut.tracks.some((t) => t.solo);
-  const audible = (t: CutTrack) => !t.mute && (!solo || t.solo === true);
   const order = new Map(cut.tracks.map((t, i) => [t.id, i]));
   // the lowest video track's fades go to black; an upper one's fade its alpha over the tracks under it (issue 431)
   const lowest = cut.tracks.find((t) => t.kind === 'video')?.id;
@@ -112,8 +114,8 @@ export function exportArgs(cut: Cut, sources: Sources, output: string, mode: Exp
     if (!src) continue;
     const len = clipLength(c);
     // a source without a picture (a video file with no picture stream) contributes only its sound
-    const seen = mode === 'mp4' && track.kind === 'video' && !track.hidden && src.video;
-    const heard = !isPhotoSrc(c.src) && src.audio && !c.mute && audible(track);
+    const seen = format.video && track.kind === 'video' && !track.hidden && src.video;
+    const heard = !isPhotoSrc(c.src) && src.audio && !c.mute && audible(cut, track);
     if (!seen && !heard) continue;
     const k = input++;
     // a photo is one image: image2 without patterns, so a `%d` in its name is no numbered sequence
@@ -149,7 +151,7 @@ export function exportArgs(cut: Cut, sources: Sources, output: string, mode: Exp
   }
 
   const graph: string[] = [];
-  if (mode === 'mp4') graph.push(`color=c=black:s=${W}x${H}:r=${fps}:d=${end}[v0]`, ...pictures, `[${last}]format=yuv420p[vout]`);
+  if (format.video) graph.push(`color=c=black:s=${W}x${H}:r=${fps}:d=${end}[v0]`, ...pictures, `[${last}]format=yuv420p[vout]`);
   const silence = `anullsrc=r=${RATE}:cl=stereo:d=${end}`;
   if (sounds.length === 0) graph.push(`${silence}[aout]`);
   else {
@@ -158,13 +160,6 @@ export function exportArgs(cut: Cut, sources: Sources, output: string, mode: Exp
   }
   args.push('-filter_complex', graph.join(';'));
 
-  if (mode === 'mp4') {
-    args.push('-map', '[vout]', '-map', '[aout]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', fps,
-      '-c:a', 'aac', '-b:a', '192k', '-ar', String(RATE), '-movflags', '+faststart', '-t', end, '-f', 'mp4', output);
-  } else if (mode === 'wav') {
-    args.push('-map', '[aout]', '-c:a', 'pcm_s16le', '-ar', String(RATE), '-t', end, '-f', 'wav', output);
-  } else {
-    args.push('-map', '[aout]', '-c:a', 'aac', '-b:a', '192k', '-ar', String(RATE), '-t', end, '-f', 'mp4', output);
-  }
+  args.push(...(format.video ? ['-map', '[vout]'] : []), '-map', '[aout]', ...format.codec(fps), '-t', end, '-f', format.container, output);
   return args;
 }

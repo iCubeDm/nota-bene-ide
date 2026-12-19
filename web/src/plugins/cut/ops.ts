@@ -2,13 +2,12 @@
 // is never changed), valid by validateCut when the given one was. One rule keeps a track free of overlaps: a clip that
 // is moved, added or duplicated lands in the free place on its track nearest the time asked for (a gap that holds it, or
 // after the last clip); a trim stops at the neighbour's edge, the source's ends and one frame of length.
-import { AUDIO, clipLength, isPhotoSrc, PHOTO, validateCut, VIDEO, type Cut, type CutClip, type CutPlace, type CutTrack } from '@nota-bene/shared/cut';
+import { AUDIO, clipEnd, clipLength, isPhotoSrc, PHOTO, validateCut, VIDEO, type Cut, type CutClip, type CutPlace, type CutTrack } from '@nota-bene/shared/cut';
 
 // clips that touch do not overlap, whatever the float sums say (cutCheck.ts)
 const EPS = 1e-6;
 /** Times in the file are kept to the millisecond. */
 export const ms = (x: number): number => Math.round(x * 1000) / 1000;
-const end = (c: CutClip) => c.at + clipLength(c);
 /** `x` to the millisecond when that stays within `lo..hi`; else `x` as it is (a neighbour's edge off the millisecond). */
 const msWithin = (x: number, lo: number, hi: number): number => {
   const r = ms(x);
@@ -61,7 +60,7 @@ export function freeAt(cut: Cut, track: string, at: number, len: number, except:
   const gaps: [number, number][] = [];
   for (const c of others(cut, track, except)) {
     gaps.push([from, c.at]);
-    from = Math.max(from, end(c));
+    from = Math.max(from, clipEnd(c));
   }
   gaps.push([from, Infinity]);
   for (const [a, b] of gaps) {
@@ -94,9 +93,9 @@ export function nudgeClip(cut: Cut, id: string, frames: number): Cut {
 export function trimStart(cut: Cut, id: string, at: number, srcLen?: number): Cut {
   const c = cut.clips.find((x) => x.id === id);
   if (!c) return cut;
-  const e = end(c);
+  const e = clipEnd(c);
   const photo = isPhotoSrc(c.src);
-  const prev = others(cut, c.track, [id]).filter((x) => x.at < c.at + EPS).reduce((m, x) => Math.max(m, end(x)), 0);
+  const prev = others(cut, c.track, [id]).filter((x) => x.at < c.at + EPS).reduce((m, x) => Math.max(m, clipEnd(x)), 0);
   // how far back the start may go in the source: to its start, a reversed clip's to its end (`srcLen`, when known)
   const room = photo ? Infinity : c.reverse ? (srcLen === undefined ? Infinity : srcLen - (c.out ?? 0)) : c.in ?? 0;
   const low = Math.min(c.at, Math.max(prev, c.at - room));
@@ -122,7 +121,7 @@ export function trimEnd(cut: Cut, id: string, to: number, srcLen?: number): Cut 
   // a reversed clip ends at its `in` (issue 492): down to the source's start
   const high = Math.min(next, c.reverse ? c.at + (c.out ?? 0) : photo || srcLen === undefined ? Infinity : c.at + srcLen - (c.in ?? 0));
   // a frame at least, never into the next clip (a clip shorter than a frame before it may only shrink to what is there)
-  const e = Math.min(next, Math.max(Math.min(c.at + frame(cut), end(c)), Math.min(high, to)));
+  const e = Math.min(next, Math.max(Math.min(c.at + frame(cut), clipEnd(c)), Math.min(high, to)));
   if (photo) return withClip(cut, id, (x) => fitFades({ ...x, dur: msWithin(e - x.at, 0, next - x.at) }));
   if (c.reverse) return withClip(cut, id, (x) => fitFades({ ...x, in: msWithin((x.out ?? 0) - (e - x.at), 0, x.out ?? 0) }));
   return withClip(cut, id, (x) => fitFades({ ...x, out: msWithin((x.in ?? 0) + e - x.at, 0, (x.in ?? 0) + next - x.at) }));
@@ -136,7 +135,7 @@ export function trimEnd(cut: Cut, id: string, to: number, srcLen?: number): Cut 
 export function splitAt(cut: Cut, t: number, ids: readonly string[]): { cut: Cut; ids: string[] } {
   const at = ms(t);
   const f = frame(cut);
-  const pick = cut.clips.filter((c) => (ids.length === 0 || ids.includes(c.id)) && at >= c.at + f - EPS && at <= end(c) - f + EPS);
+  const pick = cut.clips.filter((c) => (ids.length === 0 || ids.includes(c.id)) && at >= c.at + f - EPS && at <= clipEnd(c) - f + EPS);
   if (!pick.length) return { cut, ids: [] };
   const used = cut.clips.map((c) => c.id);
   const out: string[] = [];
@@ -170,8 +169,8 @@ export function duplicateClip(cut: Cut, id: string): { cut: Cut; id?: string } {
   const nid = freshId('c', cut.clips.map((x) => x.id));
   const len = clipLength(c);
   // the first gap after the clip that holds it: freeAt from its end, never earlier
-  let at = end(c);
-  for (const o of others(cut, c.track, [])) if (o.at < at + len - EPS && end(o) > at + EPS) at = end(o);
+  let at = clipEnd(c);
+  for (const o of others(cut, c.track, [])) if (o.at < at + len - EPS && clipEnd(o) > at + EPS) at = clipEnd(o);
   const i = cut.clips.indexOf(c);
   const clips = [...cut.clips];
   clips.splice(i + 1, 0, { ...c, id: nid, at: ms(at) });
@@ -197,7 +196,7 @@ const drawnOf = (cut: Cut, kind: CutTrack['kind']): CutTrack[] => {
   const same = cut.tracks.filter((x) => x.kind === kind);
   return kind === 'video' ? same.reverse() : same;
 };
-const overlaps = (a: CutClip, b: CutClip) => a.at < end(b) - EPS && end(a) > b.at + EPS;
+const overlaps = (a: CutClip, b: CutClip) => a.at < clipEnd(b) - EPS && clipEnd(a) > b.at + EPS;
 /** `d` to the millisecond unless that takes it below `lo`: clips moved together all move by the one amount. */
 const stepFrom = (d: number, lo: number) => (ms(d) >= lo - EPS ? ms(d) : d);
 /**
@@ -252,7 +251,7 @@ export function moveForward(cut: Cut, id: string, dt: number): Cut {
   const c = cut.clips.find((x) => x.id === id);
   if (!c) return cut;
   const ids = trackForward(cut, id);
-  const prev = others(cut, c.track, ids).reduce((m, x) => Math.max(m, end(x)), 0);
+  const prev = others(cut, c.track, ids).reduce((m, x) => Math.max(m, clipEnd(x)), 0);
   const d = stepFrom(Math.max(dt, prev - c.at), prev - c.at);
   return { ...cut, clips: cut.clips.map((x) => (ids.includes(x.id) ? { ...x, at: Math.max(0, shiftAt(x.at, d)) } : x)) };
 }
@@ -266,7 +265,7 @@ export function rippleTrimEnd(cut: Cut, id: string, to: number, srcLen?: number)
   if (!c) return cut;
   const later = trackForward(cut, id).slice(1);
   const trimmed = trimEnd({ ...cut, clips: cut.clips.filter((x) => !later.includes(x.id)) }, id, to, srcLen);
-  const d = end(trimmed.clips.find((x) => x.id === id)!) - end(c);
+  const d = clipEnd(trimmed.clips.find((x) => x.id === id)!) - clipEnd(c);
   const moved = new Map(trimmed.clips.map((x) => [x.id, x]));
   return { ...cut, clips: cut.clips.map((x) => moved.get(x.id) ?? { ...x, at: shiftAt(x.at, d) }) };
 }
@@ -287,13 +286,13 @@ export function duplicateClips(cut: Cut, ids: readonly string[]): { cut: Cut; id
   const group = cut.clips.filter((c) => ids.includes(c.id));
   if (!group.length) return { cut, ids: [] };
   const from = Math.min(...group.map((c) => c.at));
-  let off = Math.max(...group.map(end)) - from;
+  let off = Math.max(...group.map(clipEnd)) - from;
   for (let busy = true; busy;) {
     busy = false;
     for (const c of group) {
       const copy = { ...c, at: c.at + off };
       for (const o of cut.clips) {
-        if (o.track === c.track && overlaps(copy, o)) { off = end(o) - c.at; busy = true; }
+        if (o.track === c.track && overlaps(copy, o)) { off = clipEnd(o) - c.at; busy = true; }
       }
     }
   }
@@ -441,7 +440,7 @@ export function setFade(cut: Cut, id: string, edge: 'in' | 'out', sec: number): 
 /** Where a moved or trimmed edge may snap: 0, the playhead and the edges of every clip but `except`, sorted. */
 export function snapPoints(cut: Cut, playhead: number, except: readonly string[]): number[] {
   const pts = new Set<number>([0, ms(playhead)]);
-  for (const c of cut.clips) if (!except.includes(c.id)) { pts.add(ms(c.at)); pts.add(ms(end(c))); }
+  for (const c of cut.clips) if (!except.includes(c.id)) { pts.add(ms(c.at)); pts.add(ms(clipEnd(c))); }
   return [...pts].sort((a, b) => a - b);
 }
 

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { prefsKey, readPrefs, setIdleCompactPref, setModePref, setDictationLangPref, setModelPref, setShellPref, setThemePref } from './prefs.ts';
+import { prefsKey, readPrefs, setIdleCompactPref, setModePref, setModelPref, setPref } from './prefs.ts';
 
 let home: string;
 const prevHome = process.env.NOTA_BENE_HOME;
@@ -28,18 +28,18 @@ describe('prefs', () => {
   });
   it('dictationLang round-trips, and an invalid stored value reads as absent', () => {
     expect(readPrefs().dictationLang).toBeUndefined();
-    setDictationLangPref('fr');
+    setPref('dictationLang', 'fr');
     expect(readPrefs().dictationLang).toBe('fr');
-    setDictationLangPref('auto');
+    setPref('dictationLang', 'auto');
     expect(readPrefs().dictationLang).toBe('auto');
     fs.writeFileSync(path.join(home, 'prefs.json'), JSON.stringify({ dictationLang: 'Russian' }));
     expect(readPrefs().dictationLang).toBeUndefined();
   });
   it('the shell of ! commands round-trips, and a value that is no choice reads as absent (auto)', () => {
     expect(readPrefs().shell).toBeUndefined();
-    setShellPref('pwsh');
+    setPref('shell', 'pwsh');
     expect(readPrefs().shell).toBe('pwsh');
-    setShellPref('auto');
+    setPref('shell', 'auto');
     expect(readPrefs().shell).toBe('auto');
     fs.writeFileSync(path.join(home, 'prefs.json'), JSON.stringify({ shell: 'fish' }));
     expect(readPrefs().shell).toBeUndefined();
@@ -74,7 +74,7 @@ describe('prefs', () => {
     expect('theme' in readPrefs()).toBe(false);
   });
   it('theme: a light theme round-trips through prefs.json', () => {
-    setThemePref('intellij-light');
+    setPref('theme', 'intellij-light');
     expect(JSON.parse(fs.readFileSync(path.join(home, 'prefs.json'), 'utf8')).theme).toBe('intellij-light');
     expect(readPrefs().theme).toBe('intellij-light');
   });
