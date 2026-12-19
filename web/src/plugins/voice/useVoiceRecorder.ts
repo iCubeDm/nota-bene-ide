@@ -54,9 +54,13 @@ export function useVoiceRecorder({ onDone, notify, preview }: { onDone: (v: Voic
   const cbs = useRef({ onDone, notify, preview, t });
   cbs.current = { onDone, notify, preview, t };
 
+  const refused = useRef<Voice[]>([]); // refused recordings not yet back: the next one takes the preview once it is free
+
   const put = (s: RecState) => {
-    stRef.current = s;
-    setSt(s);
+    const v = s.phase === 'idle' ? refused.current.shift() : undefined;
+    const now: RecState = v ? { phase: 'preview', recording: { wav: new Blob([], { type: 'audio/wav' }), ms: v.ms, wave: v.wave }, url: '', voice: v } : s;
+    stRef.current = now;
+    setSt(now);
   };
   const dropUrl = (s: RecState) => { if ((s.phase === 'preview' || s.phase === 'sending') && s.url) URL.revokeObjectURL?.(s.url); };
 
@@ -83,10 +87,10 @@ export function useVoiceRecorder({ onDone, notify, preview }: { onDone: (v: Voic
     put({ phase: 'idle' });
   }, []);
 
-  /** a recording whose send the server refused, back in the preview (nothing to play but the host's copy) */
+  /** a recording whose send the server refused, back in the preview (nothing to play but the host's copy), now or once it is free */
   const restore = useCallback((v: Voice) => {
-    if (stRef.current.phase !== 'idle') return;
-    put({ phase: 'preview', recording: { wav: new Blob([], { type: 'audio/wav' }), ms: v.ms, wave: v.wave }, url: '', voice: v });
+    refused.current.push(v);
+    if (stRef.current.phase === 'idle') put({ phase: 'idle' });
   }, []);
 
   /** ends the capture: `send` uploads it, otherwise it goes to the preview */

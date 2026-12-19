@@ -15,7 +15,8 @@ import type { EventHub } from './hub.ts';
 import { DEFAULT_SOUNDS, GLOBAL_PREFS, readPrefs, updateRawPrefs, type GlobalPref } from './prefs.ts';
 import { winShells } from './session/shell.ts';
 import { auditDir } from './audit.ts';
-import { defaultProjectsDir } from './sessions.ts';
+import { defaultProjectsDir } from './agent/claude/times.ts';
+import type { SessionFolder } from './sessionData.ts';
 import { profileDirs, profilesOnDisk } from './profiles.ts';
 import { HIDDEN, renameRetry } from './platform.ts';
 import { installShortcut, shortcutInstalled, shortcutPath } from './shortcut.ts';
@@ -168,7 +169,7 @@ export function cleanStaleArchives(stateDir: string, projectsDir: string | null 
 }
 
 /** Moves `files` (names under `<stateDir>/<kind>/`) to `<stateDir>/trash/<kind>/<stamp>/`: Nota Bene never erases. */
-export function moveToTrash(stateDir: string, kind: 'attachments' | 'history' | 'comments' | 'profiles' | 'profile-icons', files: string[], now: number): { moved: number; bytes: number; trash: string; errors: string[] } {
+export function moveToTrash(stateDir: string, kind: 'attachments' | 'profiles' | 'profile-icons' | SessionFolder, files: string[], now: number): { moved: number; bytes: number; trash: string; errors: string[] } {
   const src = path.join(stateDir, kind);
   const trash = path.join(stateDir, 'trash', kind, new Date(now).toISOString().replace(/[:.]/g, '-'));
   let moved = 0;

@@ -32,7 +32,8 @@ import { SwitchError, createSessionManager, trackedCommand } from './session.ts'
 import { archiveRoute, deleteRoute, listSessionsView, renameRoute, seenRoute } from './sessions.ts';
 import { readArchived, setArchived } from './archivedSessions.ts';
 import { markSeen, readSeen } from './seen.ts';
-import { forgetSession, type AgentContext } from './state.ts';
+import { forgetSessions } from './sessionData.ts';
+import type { AgentContext } from './state.ts';
 import { AuditLog } from './audit.ts';
 import { clipAsk } from './session/permissions.ts';
 import { ProfileStore } from './profiles.ts';
@@ -153,6 +154,25 @@ export type Agent = {
   close(): Promise<void>;
 };
 
+/**
+ * A part of an agent and what it does at each moment of the agent's life; a part names only the hooks it needs. The list
+ * is in the order a new socket gets the frames, which the clients rely on; the hooks run in that order too, `dispose` in
+ * reverse.
+ */
+type Part = {
+  /** where its failures are reported (`server-error`) */
+  name: string;
+  /** its state for a new socket, after the replay and before `hello` */
+  frames?: () => ServerEvent[];
+  /** the conversation got an id (`prev` null: its first), or another one (a /clear, a fork) */
+  onId?: (id: string, prev: string | null) => void;
+  /** another session is current; `restart`: the same one, started again */
+  onSwitch?: (restart: boolean) => void;
+  /** a deleted session: what the part still holds of it in memory. Its files and list entries are sessionData.ts's */
+  forget?: (id: string) => void;
+  /** the agent closes, or its start failed part-way */
+  dispose?: () => unknown;
+};
 
 /** An agent of the server `s`: its session, stores, routes, socket and one-tab rule. */
 export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
@@ -162,8 +182,16 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
   const hub = new EventHub();
   hubs.add(hub);
   audit && hub.tap((ev) => audit.server(ev));
-  // what a start that fails part-way has already made, undone in reverse (a second agent's failure leaves the server up)
-  const undo: (() => void)[] = [];
+  const parts: Part[] = [];
+  /** a hook of every part, each on its own: one that fails is reported, the rest still run */
+  const each = (run: (p: Part) => void) => {
+    for (const p of parts) {
+      try { run(p); } catch (e) { reportError(hub, p.name, e); }
+    }
+  };
+  /** the parts end, the newest first; answers once the last has */
+  const dispose = (failed: (where: string, e: unknown) => void) =>
+    Promise.all([...parts].reverse().map(async (p) => { try { await p.dispose?.(); } catch (e) { failed(p.name, e); } }));
   try {
     const attachments = new AttachmentStore({ dir: path.join(agent.stateDir, 'attachments') });
     const archive = new HistoryArchive({ dir: path.join(agent.stateDir, 'history'), report: (e) => reportError(hub, 'archive', e) });
@@ -201,7 +229,10 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       // a voice message whose transcript failed never reaches the agent: the comments it carried are pending again
       onDropped: (id) => { store.markPending(manager.info().id, id); broadcastComments(); },
     });
-    undo.push(() => { void manager.close(); void a.backend.close?.().catch(() => {}); });
+    parts.push({ name: 'backend-close', dispose: () => a.backend.close?.() }, { name: 'session', dispose: () => manager.close() });
+    manager.onSessionId((id, prev) => each((p) => p.onId?.(id, prev)));
+    manager.onSwitch((_id, { restart: same }) => each((p) => p.onSwitch?.(same)));
+    parts.push({ name: 'turn-marks', onId: () => turnMarks.schedule() }, { name: 'archive', forget: (id) => archive.forget(id) });
     const store = new CommentStore({ dir: path.join(agent.stateDir, 'comments') });
     // comments are live state, not history: never stored in the replay, a new socket gets the set directly
     const currentComments = () => store.get(manager.info().id);
@@ -211,6 +242,20 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       return { kind: 'comments', items, rev, ...(ack ? { ack: [ack] } : {}) };
     };
     const broadcastComments = (ack?: string) => hub.emit(commentsEvent(ack), { store: false });
+    parts.push({
+      name: 'comments',
+      frames: () => [commentsEvent()],
+      onId: (id, prev) => {
+        if (prev === null) store.adopt(id);
+        broadcastComments();
+      },
+      // the unsent set of a new session (in memory, no id yet) stays behind: it must not be adopted by another
+      // session. A restart keeps the same session (and root), so it keeps the set too
+      onSwitch: (restart) => {
+        if (!restart) store.dropPending();
+        broadcastComments();
+      },
+    });
     // the composer's draft of each session (issue 174): live state as the comments, the last write wins; never cleared by a send
     const drafts = new DraftStore({ dir: path.join(agent.stateDir, 'drafts'), report: (e) => reportError(hub, 'draft', e) });
     const draftEvent = (ack?: string): Extract<ServerEvent, { kind: 'draft' }> => {
@@ -228,9 +273,33 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
         reportError(hub, 'draft', e);
       }
     };
+    parts.push({
+      name: 'draft',
+      frames: () => [draftEvent()],
+      onId: (id, prev) => {
+        if (prev === null) { drafts.adopt(id); adopted = true; } // a /clear or a fork carries no draft: the old session keeps its own
+        broadcastDraft();
+      },
+      onSwitch: (restart) => {
+        if (!restart) { drafts.dropPending(); adopted = false; }
+        try { drafts.flush(); } catch (e) { reportError(hub, 'draft', e); }
+        broadcastDraft();
+      },
+      forget: (id) => drafts.forget(id),
+      dispose: () => drafts.flush(),
+    });
     // the web's prompt history: a new session's first prompts wait in memory for its id (as comments do); a /clear or a fork
     // keeps the history, so the new id gets a copy of the previous one's
     const prompts = new PromptStore({ dir: path.join(agent.stateDir, 'prompts'), report: (e) => reportError(hub, 'prompts', e) });
+    parts.push({
+      name: 'prompts',
+      onId: (id, prev) => {
+        if (prev !== null) prompts.carry(prev, id);
+        prompts.adopt(id); // a fork or an id-less /clear too: its first prompts waited in memory
+      },
+      onSwitch: (restart) => { if (!restart) prompts.dropPending(); },
+      forget: (id) => prompts.forget(id),
+    });
     hub.tap((ev) => { if (changesWork(ev)) turnMarks.schedule(); });
     // issue 174: the read state is the server's. While a client looks at the window (`looking`), its session is seen:
     // when one turns on, on a switch or a new id, and at each final reply and turn end, marked at the event's own time
@@ -247,31 +316,12 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       }
     };
     hub.tap((ev) => { if (ev.kind === 'agent' && (ev.e.t === 'message' || ev.e.t === 'turn-end')) markLooked(ev.ts); });
-    manager.onSessionId(() => markLooked());
-    manager.onSwitch(() => markLooked());
-    manager.onSessionId((id, prev) => {
-      turnMarks.schedule();
-      if (prev === null) store.adopt(id);
-      broadcastComments();
-      if (prev === null) { drafts.adopt(id); adopted = true; } // a /clear or a fork carries no draft: the old session keeps its own
-      broadcastDraft();
-      try {
-        if (prev !== null) prompts.carry(prev, id);
-        prompts.adopt(id); // a fork or an id-less /clear too: its first prompts waited in memory
-      } catch (e) {
-        reportError(hub, 'prompts', e);
-      }
-    });
-    manager.onSwitch((_, { restart }) => {
-      if (!restart) prompts.dropPending();
-      // the unsent set of a new session (in memory, no id yet) stays behind: it must not be adopted by another
-      // session. A restart keeps the same session (and root), so it keeps the set too
-      if (!restart) store.dropPending();
-      broadcastComments();
-      if (!restart) { drafts.dropPending(); adopted = false; }
-      try { drafts.flush(); } catch (e) { reportError(hub, 'draft', e); }
-      broadcastDraft();
-    });
+    parts.push(
+      { name: 'seen', frames: () => [{ kind: 'seen', at: seenAt() }], onId: () => markLooked(), onSwitch: () => markLooked() },
+      { name: 'remote', frames: () => (o.remote ? [{ kind: 'remote', state: o.remote.state() }] : []) },
+      { name: 'restart', frames: () => [{ kind: 'restart-pending', pending: restart.pending() }] },
+      { name: 'sign-in', frames: () => (signIn ? [{ kind: 'sign-in', needed: true }] : []) },
+    );
     // the one source of the project root: a switch changes it, so every route reads it per request
     const root = () => manager.info().root;
     // the two answers to "is this agent busy" (issue 689). At work: a turn, a waiting question or approval, a switch or a
@@ -302,10 +352,37 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       report: (e) => reportError(hub, 'compact', e),
       everyMs: o.restartEveryMs,
     });
-    undo.push(() => order.stop());
     order.enter(manager.archiveId()); // the start: what this session's last run left pending goes on
-    manager.onSessionId(() => order.moved());
-    manager.onSwitch((_id, { restart: same }) => { if (!same) order.enter(manager.archiveId()); });
+    parts.push(
+      {
+        name: 'compact',
+        frames: () => [{ kind: 'compact-pending', ...order.view() }],
+        onId: () => order.moved(),
+        onSwitch: (restart) => { if (!restart) order.enter(manager.archiveId()); },
+        forget: (id) => order.forget(id),
+        dispose: () => order.stop(),
+      },
+      { name: 'mode', frames: () => [{ kind: 'mode', mode: manager.mode() }] },
+      // a reload shows the model pill at once: the list and the current choice go with the other state
+      {
+        name: 'model',
+        frames: () => {
+          const { model, effort } = manager.model();
+          return [{ kind: 'models', models: manager.models() }, { kind: 'model', model, ...(effort && { effort }) }];
+        },
+      },
+      { name: 'commands', frames: () => [{ kind: 'commands', commands: manager.commands() }] },
+      { name: 'idle-compact', frames: () => [{ kind: 'idle-compact', state: manager.idleCompact() }] },
+      { name: 'stats', frames: () => [{ kind: 'stats', stats: manager.stats() }] },
+      // a `! cmd` run in progress: the replay holds its start, this brings the output printed so far (live chunks follow)
+      {
+        name: 'shell',
+        frames: () => {
+          const snap = manager.shellSnapshot();
+          return snap ? [{ kind: 'shell-out', id: snap.id, text: snap.text, truncated: snap.truncated }] : [];
+        },
+      },
+    );
     const marks = new MarkFiles({ root, stateDir: () => agent.stateDir });
     // notes from a running game (issue 758): its stops in the project's inbox become the current session's comments
     const takeInbox = () => {
@@ -326,23 +403,18 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
     takeInbox();
     const inboxTimer = setInterval(takeInbox, INBOX_EVERY_MS);
     inboxTimer.unref();
-    undo.push(() => clearInterval(inboxTimer));
+    parts.push({ name: 'inbox', dispose: () => clearInterval(inboxTimer) });
     // the video editor's export (epic 406): ffmpeg is looked up again at each connect and start, so one installed later is found
     const cutExporter = new CutExporter({ root, ...(o.ffmpeg ? { ffmpeg: o.ffmpeg } : {}) });
     cutExporter.ffmpegState(); // warm: ffmpeg's version is asked now, in the background, so the first hello already knows it
     // the waveforms need any ffmpeg that decodes, not one new enough for the export
     const cutPeaks = new CutPeaks({ root, ffmpeg: o.ffmpeg ?? (() => findFfmpeg()) });
     const cutReverse = new CutReverse({ root, ffmpeg: o.ffmpeg ?? (() => findFfmpeg()), stateDir: () => agent.stateDir });
-    undo.push(() => { cutExporter.dispose(); cutPeaks.dispose(); cutReverse.dispose(); });
-    // a deleted session: Nota Bene's own data of it goes too, each part on its own (a failure is reported, the rest still goes)
+    parts.push({ name: 'cut', dispose: () => { cutExporter.dispose(); cutPeaks.dispose(); cutReverse.dispose(); } });
+    // a deleted session: Nota Bene's own data of it goes too (a failure is reported, the rest still goes)
     const forgetDeleted = (id: string) => {
-      const parts: [string, () => void][] = [
-        ['history', () => archive.forget(id)], ['prompts', () => prompts.forget(id)], ['comments', () => store.forget(id)], ['draft', () => drafts.forget(id)],
-        ['archived', () => setArchived(id, false, agent.stateDir)], ['last session', () => void forgetSession(agent.stateDir, id)], ['compact-pending', () => order.forget(id)],
-      ];
-      for (const [what, drop] of parts) {
-        try { drop(); } catch (e) { reportError(hub, `sessions/delete ${what}`, e); }
-      }
+      each((p) => p.forget?.(id));
+      for (const e of forgetSessions(agent.stateDir, [id])) reportError(hub, 'sessions/delete', new Error(e));
     };
     const sessions = () => listSessionsView({ backend: a.backend, current: manager.info().id, root: root(), archived: readArchived(agent.stateDir) });
     const sessionsRoute: http.RequestListener = (req, res) => {
@@ -554,7 +626,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       }
     }, o.heartbeatMs ?? HEARTBEAT_MS);
     heartbeat.unref();
-    undo.push(() => clearInterval(heartbeat));
+    parts.push({ name: 'heartbeat', dispose: () => clearInterval(heartbeat) });
     // the pages that follow the launcher (`go=1`, protocol 30), by when they attached: `open-agent` goes to the newest
     const shown = new Map<WebSocket, number>();
     const newestShown = (): WebSocket | null => {
@@ -580,70 +652,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       ws.on('pong', () => alive.set(ws, true));
       if (follows.has(ws)) shown.set(ws, ++attaches);
       manager.clientAttached();
-      try {
-        ws.send(JSON.stringify(commentsEvent()));
-      } catch (e) {
-        reportError(hub, 'comments', e);
-      }
-      try {
-        ws.send(JSON.stringify(draftEvent()));
-      } catch (e) {
-        reportError(hub, 'draft', e);
-      }
-      try {
-        ws.send(JSON.stringify({ kind: 'seen', at: seenAt() }));
-      } catch (e) {
-        reportError(hub, 'seen', e);
-      }
-      if (o.remote) {
-        try {
-          ws.send(JSON.stringify({ kind: 'remote', state: o.remote.state() }));
-        } catch (e) {
-          reportError(hub, 'remote', e);
-        }
-      }
-      try {
-        ws.send(JSON.stringify({ kind: 'restart-pending', pending: restart.pending() }));
-        if (signIn) ws.send(JSON.stringify({ kind: 'sign-in', needed: true }));
-        ws.send(JSON.stringify({ kind: 'compact-pending', ...order.view() }));
-      } catch (e) {
-        reportError(hub, 'restart', e);
-      }
-      try {
-        ws.send(JSON.stringify({ kind: 'mode', mode: manager.mode() }));
-      } catch (e) {
-        reportError(hub, 'mode', e);
-      }
-      // a reload shows the model pill at once: the list and the current choice go with the other state
-      try {
-        const { model, effort } = manager.model();
-        ws.send(JSON.stringify({ kind: 'models', models: manager.models() }));
-        ws.send(JSON.stringify({ kind: 'model', model, ...(effort && { effort }) }));
-      } catch (e) {
-        reportError(hub, 'model', e);
-      }
-      try {
-        ws.send(JSON.stringify({ kind: 'commands', commands: manager.commands() }));
-      } catch (e) {
-        reportError(hub, 'commands', e);
-      }
-      try {
-        ws.send(JSON.stringify({ kind: 'idle-compact', state: manager.idleCompact() }));
-      } catch (e) {
-        reportError(hub, 'idle-compact', e);
-      }
-      try {
-        ws.send(JSON.stringify({ kind: 'stats', stats: manager.stats() }));
-      } catch (e) {
-        reportError(hub, 'stats', e);
-      }
-      // a `! cmd` run in progress: the replay holds its start, this brings the output printed so far (live chunks follow)
-      try {
-        const snap = manager.shellSnapshot();
-        if (snap) ws.send(JSON.stringify({ kind: 'shell-out', id: snap.id, text: snap.text, truncated: snap.truncated }));
-      } catch (e) {
-        reportError(hub, 'shell', e);
-      }
+      each((p) => { for (const ev of p.frames?.() ?? []) ws.send(JSON.stringify(ev)); });
       // what this server understands (see PROTOCOL); last, so the state above keeps its order
       sendHello(ws);
       ws.on('close', () => {
@@ -891,18 +900,11 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
     let closing: Promise<void> | null = null;
     const close = () => (closing ??= new Promise<void>((resolve) => {
       hubs.delete(hub);
-      clearInterval(heartbeat);
-      clearInterval(inboxTimer);
-      order.stop();
       turnMarks.freeze(); // a stop (SIGTERM, ⏻) during a turn keeps its mark: the close ends the turn
-      try { drafts.flush(); } catch (e) { reportError(hub, 'draft', e); }
-      const managerClose = manager.close(); // the agent's process gone: nothing of it writes after (a profile's move, issue 776)
-      const backendClose = a.backend.close?.().catch((e) => reportError(hub, 'backend-close', e));
-      cutExporter.dispose();
-      cutPeaks.dispose();
-      cutReverse.dispose();
+      // answers with the agent's process gone: nothing of it writes after (a profile's move, issue 776)
+      const ended = dispose((where, e) => reportError(hub, where, e));
       for (const c of wss.clients) c.terminate();
-      wss.close(() => { void Promise.all([managerClose, backendClose]).then(() => resolve()); });
+      wss.close(() => { void ended.then(() => resolve()); });
     }));
     return {
       id: a.id,
@@ -937,7 +939,8 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       close,
     };
   } catch (e) {
-    for (const f of undo.reverse()) { try { f(); } catch { /* the start's own error is the one to report */ } }
+    // what the start has already made ends (a second agent's failure leaves the server up); its own error is the one to report
+    void dispose(() => {});
     hubs.delete(hub);
     throw e;
   }

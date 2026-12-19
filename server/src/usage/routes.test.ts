@@ -3,11 +3,11 @@ import http, { type RequestListener } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { EventHub } from '../hub.ts';
-import { ProfileStore } from '../profiles.ts';
+import { ProfileStore, profileDirs } from '../profiles.ts';
 import type { UsageRecord } from './parse.ts';
-import { hitRecorder, limitRecorder, usageRoutes, type UsageService } from './routes.ts';
+import { forgetUsage, hitRecorder, limitRecorder, usageRoutes, type UsageService } from './routes.ts';
 import type { UsageStore } from './store.ts';
 
 let server: http.Server | undefined;
@@ -15,16 +15,19 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nb-usage-routes-'));
 afterEach(() => new Promise<void>((done) => { if (server) server.close(() => done()); else done(); }));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-let asked: string[] = [];
-async function serve(service: Partial<UsageService>, o: { profiles?: ProfileStore; root?: string } = {}): Promise<string> {
-  asked = [];
-  const routes = usageRoutes({
-    hub: new EventHub(), profiles: o.profiles ?? new ProfileStore(tmp), root: () => o.root ?? '/tmp/app',
-    service: (p, profile) => { asked.push(`${p}:${profile}`); return service as UsageService; },
-  });
+async function listen(routes: Record<string, RequestListener>): Promise<string> {
   server = http.createServer(((req, res) => routes[req.url!.split('?')[0]!]!(req, res)) as RequestListener);
   await new Promise<void>((done) => server!.listen(0, '127.0.0.1', done));
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+let asked: string[] = [];
+function serve(service: Partial<UsageService>, o: { profiles?: ProfileStore; root?: string } = {}): Promise<string> {
+  asked = [];
+  return listen(usageRoutes({
+    hub: new EventHub(), profiles: o.profiles ?? new ProfileStore(tmp), root: () => o.root ?? '/tmp/app',
+    service: (p, profile) => { asked.push(`${p}:${profile}`); return service as UsageService; },
+  }));
 }
 
 describe('hitRecorder', () => {
@@ -109,6 +112,47 @@ describe('/usage', () => {
   it('a failing report is a 500, not a hang', async () => {
     const base = await serve({ report: () => Promise.reject(new Error('disk')) });
     expect((await fetch(`${base}/usage?provider=claude`)).status).toBe(500);
+  });
+});
+
+describe('/usage of several agents', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("every agent's routes read one service of a store: the second agent's page starts no import of its own", async () => {
+    const home = fs.mkdtempSync(path.join(tmp, 'home-'));
+    vi.stubEnv('NOTA_BENE_HOME', home);
+    vi.stubEnv('CLAUDE_CONFIG_DIR', path.join(home, 'claude'));
+    const transcript = (id: string) => {
+      const f = path.join(home, 'claude', 'projects', 'p', `${id}.jsonl`);
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, `${JSON.stringify({ type: 'assistant', timestamp: '2026-10-01T10:00:00.000Z', cwd: '/work/app', message: { id, model: 'opus', usage: { input_tokens: 1, output_tokens: 5 } } })}\n`);
+    };
+    const routes = () => usageRoutes({ hub: new EventHub(), profiles: new ProfileStore(home), root: () => '/work/app' })['/usage']!;
+    const base = await listen({ '/a': routes(), '/b': routes() });
+    const report = async (agent: string) => (await (await fetch(`${base}/${agent}?provider=claude&period=all`)).json()) as { importing: boolean; total: { calls: number } };
+    transcript('one');
+    await vi.waitFor(async () => expect(await report('a')).toMatchObject({ importing: false, total: { calls: 1 } }), { timeout: 5000 });
+    transcript('two'); // counted by the next import, which is not due yet
+    expect(await report('b')).toMatchObject({ importing: false, total: { calls: 1 } });
+  });
+
+  it("a deleted profile's service goes with what it holds: one asked for after starts afresh", async () => {
+    const home = fs.mkdtempSync(path.join(tmp, 'home-'));
+    vi.stubEnv('NOTA_BENE_HOME', home);
+    const profiles = new ProfileStore(home);
+    const w = profiles.create({ name: 'Work', colour: '#336699' });
+    const transcript = (id: string) => {
+      const f = path.join(profileDirs(w.id, home)!.claude, 'projects', 'p', `${id}.jsonl`);
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, `${JSON.stringify({ type: 'assistant', timestamp: '2026-10-01T10:00:00.000Z', cwd: '/work/app', message: { id, model: 'opus', usage: { input_tokens: 1, output_tokens: 5 } } })}\n`);
+    };
+    const base = await listen({ '/usage': usageRoutes({ hub: new EventHub(), profiles, root: () => '/work/app' })['/usage']! });
+    const report = async () => (await (await fetch(`${base}/usage?provider=claude&period=all&profile=${w.id}`)).json()) as { importing: boolean; total: { calls: number } };
+    transcript('one');
+    await vi.waitFor(async () => expect(await report()).toMatchObject({ importing: false, total: { calls: 1 } }), { timeout: 5000 });
+    transcript('two');
+    forgetUsage(w.id);
+    await vi.waitFor(async () => expect(await report()).toMatchObject({ importing: false, total: { calls: 2 } }), { timeout: 5000 });
   });
 });
 

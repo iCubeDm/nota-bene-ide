@@ -23,7 +23,7 @@ import '../media/fetch.dart' show imageMaxBytes;
 import '../usage/format.dart' show byteSize;
 import 'image_screen.dart';
 import 'page_engine.dart';
-import 'repository.dart' show fileMaxBytes;
+import 'repository.dart';
 import 'text_file_screen.dart';
 
 enum _Fail { notFound, outside, tooLarge, unreadable }
@@ -96,19 +96,20 @@ class _PageScreenState extends State<PageScreen> {
     String? html;
     _Fail? fail;
     try {
-      final r = await repo.get(
-        '/file?path=${Uri.encodeQueryComponent(widget.path)}',
-      );
-      fail = switch (r.status) {
-        200 when r.body.length > fileMaxBytes => _Fail.tooLarge,
-        200 => null,
-        404 => _Fail.notFound,
-        403 => _Fail.outside,
+      switch (await repo.readText(widget.path)) {
+        case FileText(:final text):
+          html = text;
+        case FileTooLarge():
+          fail = _Fail.tooLarge;
+        case FileBinary():
+          fail = _Fail.unreadable;
+      }
+    } on Object catch (e) {
+      fail = switch (e) {
+        FilesError(missing: true) => _Fail.notFound,
+        FilesError(outside: true) => _Fail.outside,
         _ => _Fail.unreadable,
       };
-      if (fail == null) html = utf8.decode(r.body, allowMalformed: true);
-    } on Object {
-      fail = _Fail.unreadable;
     }
     if (!mounted) return;
     if (html == null) return setState(() => _fail = fail);
@@ -288,7 +289,7 @@ class _PageScreenState extends State<PageScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.code),
-            tooltip: t.pageSource,
+            tooltip: webString(WebKey.sourceView, t.localeName),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) =>

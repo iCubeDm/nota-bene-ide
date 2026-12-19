@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { projectFolder } from './agent/claude/times.ts';
+import { readArchived, setArchived } from './archivedSessions.ts';
 import { EventHub } from './hub.ts';
 import { behind, copySession, moveBlockers, moveSessions } from './profileMove.ts';
 import { profileRoutes } from './profileRoutes.ts';
@@ -11,12 +12,15 @@ import { MAIN, PALETTE, ProfileStore, profileDirs } from './profiles.ts';
 import { ProjectIconStore } from './projectIcon.ts';
 import { readRecent, recordRecent } from './recent.ts';
 import { markSeen, readSeen } from './seen.ts';
+import { lastSession, saveSession } from './state.ts';
 import { claudeSource, importUsage } from './usage/importer.ts';
 import { UsageStore } from './usage/store.ts';
 
 // the SDK's own `claude`, as sign-in finds it (a script here)
 const bundled = vi.hoisted(() => ({ path: '' }));
 vi.mock('./agent/claude/login.ts', async (orig) => ({ ...await orig<typeof import('./agent/claude/login.ts')>(), claudeBinary: () => bundled.path || null }));
+const usageForgotten = vi.hoisted(() => [] as string[]);
+vi.mock('./usage/routes.ts', async (orig) => ({ ...await orig<typeof import('./usage/routes.ts')>(), forgetUsage: (id: string) => void usageForgotten.push(id) }));
 
 const S1 = '11111111-1111-4111-8111-111111111111';
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('body-a')]);
@@ -224,6 +228,7 @@ it('delete with remove trashes the profile folder (under the trash of the test\'
   const r = await s.post('/system/profiles/delete', { id: work.id, projects: 'remove' });
   expect(r.status).toBe(200); // the failed sign-out is reported, the delete goes on
   expect(s.profiles.get(work.id)).toBeNull();
+  expect(usageForgotten).toContain(work.id);
   expect(fs.existsSync(path.join(base, 'profiles', work.id))).toBe(false);
   expect(trashed('profiles', path.join(work.id, 'claude', '.credentials.json'))).toBe(true);
   expect(trashed('history', `${S1}.jsonl`)).toBe(true);
@@ -237,6 +242,57 @@ it('delete with remove trashes the profile folder (under the trash of the test\'
   expect(s.profiles.profileOf(root)).toBe(MAIN);
   expect(s.profiles.foldersOf(work.id)).toEqual([]);
   expect(s.calls).toEqual([`stop ${root}`]); // nothing to reopen: its sessions are in the trash
+});
+
+it("delete with remove takes every record of the projects' sessions, and none of another session's", async () => {
+  const s = await serve();
+  const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+  s.profiles.assign(root, work.id);
+  const dirs = profileDirs(work.id, base)!;
+  const S2 = '22222222-2222-4222-8222-222222222222', C1 = '33333333-3333-4333-8333-333333333333';
+  put(path.join(dirs.claude, 'projects', projectFolder(root), `${S1}.jsonl`), 'transcript');
+  put(path.join(dirs.codex, 'sessions', 'rollout.jsonl'), rollout(root, C1));
+  const codex = path.join(base, 'providers', 'codex');
+  const files = [['history', '.jsonl'], ['comments', '.json'], ['comments', '.v2.json'], ['prompts', '.jsonl'], ['drafts', '.json'], ['compact-pending', '.json'], ['turns-open', '']] as const;
+  const records = (dir: string, id: string) => files.map(([kind, ext]) => path.join(dir, kind, `${id}${ext}`));
+  // S2 is a session of another project; under Codex's folder S1 is no session of this one
+  for (const f of [...records(base, S1), ...records(base, S2), ...records(codex, C1), ...records(codex, S1)]) put(f, '{}');
+  for (const [dir, id, folder] of [[base, S1, root], [base, S2, tmp], [codex, C1, root], [codex, S1, tmp]] as const) {
+    markSeen(id, 1, dir);
+    setArchived(id, true, dir);
+    saveSession(dir, folder, id);
+  }
+  expect((await s.post('/system/profiles/delete', { id: work.id, projects: 'remove' })).status).toBe(200);
+  const left = (dir: string, id: string, folder: string) => ({
+    files: records(dir, id).filter((f) => fs.existsSync(f)).length,
+    seen: readSeen(dir)[id],
+    archived: readArchived(dir).has(id),
+    last: lastSession(dir, folder) === id,
+  });
+  const gone = { files: 0, seen: undefined, archived: false, last: false }, whole = { files: files.length, seen: 1, archived: true, last: true };
+  expect(left(base, S1, root)).toEqual(gone);
+  expect(left(codex, C1, root)).toEqual(gone);
+  expect(left(base, S2, tmp)).toEqual(whole);
+  expect(left(codex, S1, tmp)).toEqual(whole);
+  // moved, not erased
+  for (const [kind, ext] of files) expect(trashed(kind, `${S1}${ext}`)).toBe(true);
+  expect(fs.readdirSync(path.join(codex, 'trash')).sort()).toEqual([...new Set(files.map(([kind]) => kind))].sort());
+});
+
+it('delete with remove spares the records of a session whose copy (a /nb fork) lives on in another profile', async () => {
+  const s = await serve();
+  const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+  s.profiles.assign(root, work.id);
+  const S2 = '22222222-2222-4222-8222-222222222222';
+  for (const id of [S1, S2]) put(path.join(profileDirs(work.id, base)!.claude, 'projects', projectFolder(root), `${id}.jsonl`), 'transcript');
+  put(path.join(main.claude, 'projects', projectFolder(root), `${S1}.jsonl`), 'transcript');
+  for (const id of [S1, S2]) {
+    put(path.join(base, 'drafts', `${id}.json`), '{}');
+    setArchived(id, true, base);
+  }
+  expect((await s.post('/system/profiles/delete', { id: work.id, projects: 'remove' })).status).toBe(200);
+  expect([S1, S2].map((id) => fs.existsSync(path.join(base, 'drafts', `${id}.json`)))).toEqual([true, false]);
+  expect([S1, S2].map((id) => readArchived(base).has(id))).toEqual([true, false]);
 });
 
 it('delete with remove that fails part-way leaves the folders in the profile: their agents never come back under main', async () => {

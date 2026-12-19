@@ -30,7 +30,7 @@ afterEach(() => {
   delete (Range.prototype as Partial<Range>).getClientRects;
 });
 
-type Tool = { id: string; command: string; output: string };
+type Tool = { id: string; command: string; output: string; toolKind?: 'agent' };
 const agent = (ts: number, e: Extract<ServerEvent, { kind: 'agent' }>['e']): ServerEvent => ({ kind: 'agent', ts, e });
 
 /** A feed with the given actions (consecutive ones fold into a group), then a settled turn, plus the comments. */
@@ -39,7 +39,7 @@ function setup(tools: Tool[], comments: Comment[] = [], card?: string) {
   act(() => {
     store.dispatch(serverEvent({ kind: 'user', id: 'u1', text: 'go', ts: 0, historic: true }));
     tools.forEach((t, i) => {
-      store.dispatch(serverEvent(agent(i, { t: 'tool-call', id: t.id, name: 'Bash', input: { command: t.command }, sub: false })));
+      store.dispatch(serverEvent(agent(i, { t: 'tool-call', id: t.id, name: 'Bash', input: { command: t.command }, ...(t.toolKind && { toolKind: t.toolKind }), sub: false })));
       store.dispatch(serverEvent(agent(i, { t: 'tool-update', id: t.id, text: t.output, isError: false })));
     });
     store.dispatch(serverEvent({ kind: 'comments', items: comments }));
@@ -118,6 +118,22 @@ it('a jump from the card opens the group, the panel and its full output, and the
   expect(panel()).toHaveTextContent('TAIL-MARK'); // past the 20000-character cut: a commented panel renders everything
   await waitFor(() => expect(view.container.querySelectorAll('[data-hl="pending"]')).toHaveLength(1));
   expect(screen.queryByText(/fragment changed/)).toBeNull();
+});
+
+it('a jump to an action after a Codex subagent card opens the group the feed draws there', () => {
+  const { store } = setup(
+    [
+      { id: 't1', command: 'a', output: 'one' }, { id: 't2', command: 'b', output: 'two' },
+      { id: 'spawn', command: 'look', output: 'done', toolKind: 'agent' },
+      { id: 't3', command: 'c', output: 'three' }, { id: 't4', command: 'd', output: 'TAIL-MARK' },
+    ],
+    [comment('t4', 'TAIL-MARK', 'd ', 'pending')],
+    'c1',
+  );
+  expect(screen.getAllByRole('button', { name: /2 actions/ })).toHaveLength(2);
+  fireEvent.click(screen.getByText('TAIL-MARK'));
+  expect(store.getState().feedUi).toEqual({ openTools: ['t4'], openGroups: ['t3'] });
+  expect(panel()).toHaveTextContent('TAIL-MARK');
 });
 
 it('a tool comment whose action is not in the feed is an orphan', () => {

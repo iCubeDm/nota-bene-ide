@@ -52,6 +52,9 @@ describe('HistoryArchive', () => {
     expect(a.before('s1', 3)).toEqual({ events: [user('u1')], segment: 1, more: false }); // the hole is skipped
     expect(reports).toHaveLength(1); // reported once per session, however often it is read
     expect(String(reports[0])).toContain('s1');
+    a.forget('s1'); // a deleted session's mark goes with it
+    a.count('s1');
+    expect(reports).toHaveLength(2);
   });
 
   it('a torn last line does not stop the next append from starting on a line of its own', () => {

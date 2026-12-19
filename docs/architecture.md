@@ -151,7 +151,7 @@ The menu is a list of chats: the web folds the agents of one folder into one row
 |---|---|
 | `main.ts` | Argument parsing, choice of what to resume, exit code 98 when the port is taken, the launcher watchdog. |
 | `server.ts` | The server: one listener, its login and home page, the process's exit, update and restart; it opens, keeps and closes its agents. |
-| `agent.ts` | One agent, under `/a/<id>/`. Composition: the stores, `SessionManager`, the HTTP router and the WSS; the dispatcher of WebSocket messages and the link between comments and the session. Every socket is attached (issue 174): each is pinged every 30 s and one with no pong is ended; `open-agent` goes to the newest page that follows the launcher (`go=1`). Messages the agent's `capabilities` forbid are rejected as `server-error`. |
+| `agent.ts` | One agent, under `/a/<id>/`. Composition: the stores, `SessionManager`, the HTTP router and the WSS; the dispatcher of WebSocket messages and the link between comments and the session. Its parts are one list (`Part`): each names what it sends a new socket and what it does when the session gets its id, on a switch, when a session is deleted and at the close; the list's order is the order of a new socket's frames. Every socket is attached (issue 174): each is pinged every 30 s and one with no pong is ended; `open-agent` goes to the newest page that follows the launcher (`go=1`). Messages the agent's `capabilities` forbid are rejected as `server-error`. |
 | `auth.ts` | The access token and every value derived from it ([Access token](agent-reference.md#access-token)). |
 | `stateGuard.ts` | Knows the folders that hold secrets (the current state folder and the two default ones) and refuses to serve, list or search anything inside them. |
 | `http.ts` | No framework. Order: Host allowlist, then `/control/` (token, no Origin) or Origin for non-GET, then the open routes (`/auth`, `/hello`), then auth for everything else, then the routes, `/info`, and last the static files of `web/dist` with an SPA fallback. |
@@ -168,17 +168,19 @@ The menu is a list of chats: the web folds the agents of one folder into one row
 | `agent/provider.ts`, `agent/bin.ts` | Validates `claude` / `codex` / `omp` and derives provider state folders (Claude is the default); the one way to spawn an agent CLI. |
 | `agent/codex/` | The Codex adapter over its owned `codex app-server` ([3.5](#35-codex-adapter-and-native-ownership)). A CLI older than `CODEX_MIN_VERSION` is refused before any native call. |
 | `agent/acp/` | The generic ACP adapter (`rpc.ts`, `map.ts`, `session.ts`, `backend.ts`); `omp.ts` is the omp profile. |
+| `agent/stdioRpc.ts`, `agent/events.ts` | What the Codex and ACP adapters share: the stdio JSON-RPC transport and the session's event queue. |
 | `agent/fake.ts` | A scriptable backend for e2e. |
 | `tmpImage.ts` | `GET /tmpimage?path=`: an image the agent left in a system temp folder, key tier only ([Access token](agent-reference.md#access-token)). |
 | `prompts.ts` | `PromptStore`: `prompts/<sessionId>.jsonl`, the prompts sent (`typed`, `shell`, `voice`). They cannot be rebuilt from the transcript (batches and `! cmd` are rewritten there), so the page POSTs each one the server has taken. |
 | `comments.ts` | `CommentStore`: `comments/<sessionId>.v2.json` `{v: 2, rev, items, removed}`. `rev` grows with every change; `removed` keeps the last 500 deleted ids, so no add brings one back. `apply()` takes a client's ops all or none, `merge()` an older client's whole set. A session without an id lives in memory until `adopt()`. |
 | `drafts.ts` | `DraftStore` (issue 174): the composer's draft of each session, `drafts/<sessionId>.json` `{v: 1, text, images}` (mode 0600; an empty draft has no file), written 1 s after the last change and at once on a switch and the close. A session without an id lives in memory until `adopt()`; a switch drops it, a delete forgets the file. The server never clears a draft on `send`. |
+| `sessionData.ts` | What an agent's state folder keeps per session: its files (`history/`, `comments/`, `prompts/`, `drafts/`, `compact-pending/`, `turns-open/`) and the lists that name sessions (seen, archived, each folder's last). `forgetSessions` removes them with a deleted session and moves the files to the trash with a removed project; a store with a file per session names it there. |
 | `attachments.ts` | Content-addressed images (`sha256.ext`) up to 3.75 MiB, and voice recordings (`sha256.wav`, protocol 14). `POST /attach`, `GET /attach/<id>`, restoring from the trash. |
 | `voice/`, `dictation/` | Voice messages: `POST /voice` stores a 16 kHz mono WAV, `GET /voice/<id>` serves it, `POST /voice/<id>/text` transcribes it through the Whisper host. A `send` with `voice` is transcribed in the send queue before the agent gets the text. `dictation/` holds the install, the host and its client. |
 | `marks.ts` | The marks in the project folder: `<root>/.nota-bene/marks/<commentId>/{frame.jpg,layer.png,mask.png}` (`mask.png`: a drawing with polygons), with a self-ignoring `.nota-bene/.gitignore` (`projectDir`, which the video editor's reversed copies in `.nota-bene/reverse/` share). Magic-byte check, symlinks refused. |
 | `inbox.ts` | Notes from a running game (issue 758): each window looks into `<root>/.nota-bene/inbox/` every 2 s; a complete stop (`note.json` written last) becomes pending media comments of the current session, its pictures their marks and attached images, the shot kept in `.nota-bene/notes/`; a bad stop is set aside as `<stop>.rejected/` with `reason.txt` and reported once. Nothing is drawn; no symlinks followed; the stop's folder name is the only name from outside. |
-| `fileRoutes.ts`, `files.ts`, `git.ts` | `/tree`, `/file` (Range, sandbox headers), `/complete`, `/sources`, `/git-status`. Sources: the current checkout, other worktrees (from disk) and branches (through git blobs). |
-| `vcs.ts` | The read-only git views: `/vcs-diff`, `/vcs-file`, `/vcs-branches`, `/vcs-log`, `/vcs-commit`, `/vcs-commit-file`. Every call runs with `--no-optional-locks`, so polling never takes `index.lock` from an agent. A failed git is a 503, never an empty answer. |
+| `fileRoutes.ts`, `files.ts`, `git.ts`, `gitRun.ts` | `/tree`, `/file` (Range, sandbox headers), `/complete`, `/sources`, `/git-status`. Sources: the current checkout, other worktrees (from disk) and branches (through git blobs). Every git call on a project goes through `gitRun.ts`, without optional locks, so polling never takes `index.lock` from an agent. |
+| `vcs.ts` | The read-only git views: `/vcs-diff`, `/vcs-file`, `/vcs-branches`, `/vcs-log`, `/vcs-commit`, `/vcs-commit-file`. A failed git is a 503, never an empty answer. |
 | `system.ts` | Settings: about, prefs, storage and cleaning into the trash, windows, the control token. |
 | `projects.ts`, `projectRoutes.ts`, `recent.ts`, `seen.ts` | The project switcher ([2.4](#24-projects-across-servers)). |
 | `update.ts`, `runtime.ts`, `updater.ts` | The in-app update ([agent reference](agent-reference.md#in-app-update)). |
@@ -192,7 +194,7 @@ The menu is a list of chats: the web folds the agents of one folder into one row
 | `prefs.ts`, `state.ts`, `windows.ts` | JSON state files (written through tmp + rename). `state.ts` also owns the state folder (created 700) and refuses one owned by another user. |
 | `stats.ts`, `idle.ts` | Context, limits and cost through `AgentSession` (Codex cost is unknown). Idle compaction. |
 
-`usage/` is independent of the session (one store per profile: main's `<NOTA_BENE_HOME>/usage/`, the others' under their profile folder, each fed only from its own folders): `parse.ts` turns transcript lines of Claude and Codex into normalized records, `importer.ts` reads new bytes incrementally under a lock, `store.ts` keeps a profile's store (main's `<NOTA_BENE_HOME>/usage/`), with how much of each session moved in from another profile that one counted already, `report.ts` builds the `UsageReport`, `routes.ts` serves it. The only link to a live session is `onStats`, through which main.ts records Claude's limit readings, which no transcript keeps.
+`usage/` is independent of the session (one store per profile: main's `<NOTA_BENE_HOME>/usage/`, the others' under their profile folder, each fed only from its own folders): `parse.ts` turns transcript lines of Claude and Codex into normalized records, `importer.ts` reads new bytes incrementally under a lock, `store.ts` keeps a profile's store (main's `<NOTA_BENE_HOME>/usage/`), with how much of each session moved in from another profile that one counted already, `report.ts` builds the `UsageReport`, `routes.ts` serves it from one `UsageService` per store for the whole server, whichever agent's page asks. The only link to a live session is `onStats`, through which main.ts records Claude's limit readings, which no transcript keeps.
 
 ### 3.2 How SessionManager works
 
@@ -322,7 +324,7 @@ import anything. The table names each folder under its part.
 | `i18n/` | core | Six languages (`LANGS` in `index.ts`), no library. The choice is saved on the server (`prefs.json`) so all windows share it. |
 | `components/`, `lib/`, `theme/` | core | UI primitives (Radix wrappers in `components/ui/`, icons, `ConfirmDialog`, `SettingsRow`, `Markdown` in `components/markdown/`, whose fenced blocks and media players come from the `codeBlocks` registry and the `media` service); small pure helpers (paths, formatting); theme tests. |
 | `feed/` | plugin | Rendering of the feed: `Feed` over the `feed`, `tools` and `userParts` registries, its own kinds (`items.tsx`), ToolLine, PermissionCard, PlanCard, DoneLine; `EarlierButton` "Show before compaction" and `history.ts` (`GET /history`). |
-| `composer/` | plugin | The input field, `@` mentions (`/complete`), the `/` menu (`SlashPicker`, `slashRank.ts`), the `!` shell mode (`shellMode.ts`, its feed block `ShellBlock`), the draft's send part (`send.ts`), rollback of a refused send (`refused.ts`), the prompt history (`history.ts`: the `promptHistory` slice and its middleware, `PromptHistory.tsx`: the Alt+H list), keys and recall (`useComposerKeys.ts`, `usePromptRecall.ts`). |
+| `composer/` | plugin | The input field, `@` mentions (`/complete`), the `/` menu (`SlashPicker`, `slashRank.ts`), the `!` shell mode (`shellMode.ts`, its feed block `ShellBlock`), the draft's send part (`send.ts`, which gives a refused draft back), rollback of a refused `! cmd` (`refused.ts`), the prompt history (`history.ts`: the `promptHistory` slice and its middleware, `PromptHistory.tsx`: the Alt+H list), keys and recall (`useComposerKeys.ts`, `usePromptRecall.ts`). |
 | `comments/` | plugin | Selection to popup to card, the panel, `HighlightLayer`, the comments' send part and batch assembly (`send.ts`, `compose.ts`), emoji. |
 | `attachments/`, `voice/` | plugin | Composer images and their card; recording and playing voice, the voice part of a user message, the dictation settings. |
 | `controls/` | plugin | Mode, session switcher, compact/clear, restart and stop, idle compaction, model and effort, the chat tab, the connection note. |
@@ -385,7 +387,7 @@ Principles:
   took, given back on a refusal). `MediaController` (which holds DOM elements) lives in a `WeakMap` and is fetched by
   the hook `useMedia`.
 - **Side effects live in middleware and listeners, not in reducers**: toasts, tracking of PiP and pauses (`media`, last,
-  so it sees every tab change once), rollback of the draft on `send-refused` (composer's `refused`).
+  so it sees every tab change once), rollback of a `! cmd` draft on `shell-refused` (composer's `refused`).
 - **Listener order is registration order.** One listener middleware; the core's listeners first: the root-change
   listener (`store/persist.ts`) sees a new `feed.session.root` and dispatches `enterRoot({ root, first, tabs })` with
   the core tabs' saved state in the action (one tab change for the media middleware), then the tabs' save, then the
@@ -448,7 +450,7 @@ App
 
 A plugin sees the core through `@/sdk` (the runtime API, re-exported by name so the surface is one file; export order is
 evaluation order, leaf modules first) and `@/sdk/ui` (buttons, menus, dialogs, `ConfirmDialog`, `PanelResizer`,
-`SettingsRow`, icons). A plugin is `definePlugin({ id, slices?, middleware?, listeners?, pause?, ...registries })`
+`SettingsRow`, icons, `PickerList`: the option list and key contract of a message field's autocomplete). A plugin is `definePlugin({ id, slices?, middleware?, listeners?, pause?, ...registries })`
 (`sdk/plugin.ts`). `buildRegistry` (`sdk/registry.ts`) builds the registries once per store from its plugins and the
 core's commands, frozen; a kind, id or order claimed twice throws there. Components read them with `useRegistry()`,
 thunks through their `extra`, other code with `registry(store)`.
@@ -484,8 +486,8 @@ return a result that ends the send (a `! cmd` runs, a held /clear, nothing to se
 combined frame image): the send waits up to `COMPOSITE_MS` with Send off. Then, if the session and every part are
 `unchanged`, the parts `compose` in order, each seeing the images before its own, and the message goes; each part's
 `sent(id)` follows. Any other end, and a later `send-refused`, calls `released` (the core keeps send id → taken parts),
-so a refusal gives back the draft and the comments without either plugin knowing the other. A recording is
-`chat.send` with its `voice`.
+so a refusal gives back the draft, its images, the comments and a recording (the voice plugin's part, taken only for
+`chat.send` with a `voice`) without any plugin knowing another.
 
 **Connection** (`sdk/connections.ts`). `AgentConnection { base; state(); subscribe; hello(); send(m);
 fetch(route, init?); url(route); stop(); onEvent(fn) }` over `net/socket.ts`, whose semantics are

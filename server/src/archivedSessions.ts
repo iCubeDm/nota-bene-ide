@@ -29,3 +29,13 @@ export function setArchived(id: string, on: boolean, dir: string): void {
     return [...ids].slice(-MAX);
   });
 }
+
+/** Sessions that are gone (deleted, or a removed project's): their ids go, in one atomic write. */
+export function forgetArchived(ids: string[], dir: string): void {
+  const gone = new Set(ids.map((id) => id.toLowerCase()));
+  updateJson(fileIn(dir), (d) => {
+    const all = [...parse(d)];
+    const keep = all.filter((id) => !gone.has(id.toLowerCase()));
+    return keep.length === all.length ? undefined : keep;
+  });
+}

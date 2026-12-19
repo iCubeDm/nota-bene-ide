@@ -1,5 +1,5 @@
-import { CODEX_MODES, EFFORT_LEVELS, type Capabilities, type AgentEffort as EffortLevel, type Interaction, type InteractionAnswer, type AgentMode as Mode, type ModelOption, type Stats } from '@nota-bene/shared';
-import type { RpcRequest } from './rpc.ts';
+import { CODEX_MODES, EFFORT_LEVELS, type AgentCapabilities, type AgentEffort as EffortLevel, type Interaction, type InteractionAnswer, type AgentMode as Mode, type ModelOption, type Stats } from '@nota-bene/shared';
+import type { RpcRequest } from '../stdioRpc.ts';
 import type { ProviderStartOptions as StartOptions } from '../types.ts';
 import { array, record, string } from './map.ts';
 import { validateForm } from '../form.ts';
@@ -26,7 +26,7 @@ export function codexTooOld(userAgent: unknown): string | null {
   const i = at.findIndex((n, k) => n !== min[k]);
   return i >= 0 && at[i]! < min[i]! ? at.join('.') : null;
 }
-export const CODEX_CAPABILITIES: Capabilities = {
+export const CODEX_CAPABILITIES: AgentCapabilities = {
   provider: 'codex', compact: true, clear: true, fork: true, usage: true, fileSuggestions: true, idleCompact: true, models: true,
   modes: [...CODEX_MODES], taskBackground: false, taskOutput: false, deleteSession: true,
 };

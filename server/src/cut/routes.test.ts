@@ -6,9 +6,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ExportJob } from '@nota-bene/shared/cut';
 import { EventHub } from '../hub.ts';
-import { CutExportError, type CutExporter } from './exporter.ts';
-import { PeaksError } from './peaks.ts';
-import { ReverseError } from './reverse.ts';
+import type { CutExporter } from './exporter.ts';
+import { CutError } from './ffmpeg.ts';
 import { cutRoutes } from './routes.ts';
 
 let root: string;
@@ -31,9 +30,9 @@ const fake = (o: Partial<Fake> = {}): Fake => ({
   ...o,
 });
 type Peaks = { get: (rel: string) => Promise<Buffer> };
-const noPeaks: Peaks = { get: async () => { throw new PeaksError(501, 'no-ffmpeg'); } };
+const noPeaks: Peaks = { get: async () => { throw new CutError(501, 'no-ffmpeg'); } };
 type Reverse = { get: (rel: string, from: number, to: number, soundOnly?: boolean) => Promise<string | null> };
-const noReverse: Reverse = { get: async () => { throw new ReverseError(501, 'no-ffmpeg'); } };
+const noReverse: Reverse = { get: async () => { throw new CutError(501, 'no-ffmpeg'); } };
 async function serve(exporter: Fake, peaks: Peaks = noPeaks, reverse: Reverse = noReverse): Promise<string> {
   const routes = cutRoutes({ hub: new EventHub(), exporter, peaks, reverse, root: () => root });
   server = http.createServer(((req, res) => routes[req.url!.split('?')[0]!]!(req, res)) as RequestListener);
@@ -64,12 +63,12 @@ describe('cut export routes', () => {
     expect((await post(base, '/cut/export', { path: 'a.nbcut.json', mode: 'avi' })).status).toBe(400);
     expect((await post(base, '/cut/export', { mode: 'mp4' })).status).toBe(400);
     expect((await fetch(`${base}/cut/export`, { method: 'POST', body: '{' })).status).toBe(400);
-    const refusing = await serve(fake({ start: async () => { throw new CutExportError(403, 'outside-project', '../x.mp4'); } }));
+    const refusing = await serve(fake({ start: async () => { throw new CutError(403, 'outside-project', '../x.mp4'); } }));
     const no = await post(refusing, '/cut/export', { path: 'a.nbcut.json', mode: 'mp4' });
     expect(no.status).toBe(403);
     expect(await no.json()).toEqual({ error: 'outside-project', detail: '../x.mp4' });
     const issues = [{ path: 'clips[0].out', code: 'out-before-in', clip: 'c' }];
-    const invalid = await serve(fake({ start: async () => { throw new CutExportError(422, 'invalid-edit', 'clips[0].out: out-before-in', issues); } }));
+    const invalid = await serve(fake({ start: async () => { throw new CutError(422, 'invalid-edit', 'clips[0].out: out-before-in', issues); } }));
     const bad = await post(invalid, '/cut/export', { path: 'a.nbcut.json', mode: 'mp4' });
     expect(bad.status).toBe(422);
     expect(await bad.json()).toEqual({ error: 'invalid-edit', detail: 'clips[0].out: out-before-in', issues });
@@ -116,7 +115,7 @@ describe('GET /cut/peaks (issue 431)', () => {
       get: async (rel) => {
         asked.push(rel);
         if (rel === 'media/a.wav') return Buffer.from([0, 128, 255]);
-        throw new PeaksError(422, 'no-audio');
+        throw new CutError(422, 'no-audio');
       },
     });
     const r = await fetch(`${base}/cut/peaks?path=media%2Fa.wav`);
@@ -142,7 +141,7 @@ describe('GET /cut/reverse (issue 492)', () => {
         asked.push([rel, from, to, soundOnly]);
         if (rel === 'media/ready.mp4') return '.nota-bene/reverse/x.mp4';
         if (rel === 'media/new.mp4') return null;
-        throw new ReverseError(422, 'failed');
+        throw new CutError(422, 'failed');
       },
     });
     const ok = await fetch(`${base}/cut/reverse?path=media%2Fready.mp4&in=1.5&out=3`);

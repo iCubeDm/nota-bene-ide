@@ -31,6 +31,11 @@ export class HistoryArchive {
     this.report = o.report ?? ((e) => console.error('[archive]', e));
   }
 
+  /** A deleted session: its report-once mark goes (its file is sessionData.ts's). */
+  forget(sessionId: string): void {
+    this.reported.delete(sessionId);
+  }
+
   /** Appends one segment; returns its number, or 0 when nothing was left to store (no line is written). */
   append(sessionId: string, events: ServerEvent[]): number {
     return this.appendPages(sessionId, [events]);
@@ -111,12 +116,6 @@ export class HistoryArchive {
     } catch (e) {
       this.report(e instanceof Error ? e : new Error(String(e)));
     }
-  }
-
-  /** A deleted session: its archive goes (none is fine). */
-  forget(sessionId: string): void {
-    fs.rmSync(this.file(sessionId), { force: true });
-    this.reported.delete(sessionId);
   }
 
   private file(sessionId: string): string {

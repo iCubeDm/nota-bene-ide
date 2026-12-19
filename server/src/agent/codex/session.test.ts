@@ -132,6 +132,13 @@ describe('Codex session ownership', () => {
     expect(s.events).toContainEqual({ t: 'reset', newId: 'new-thread' });
     await s.close();
   });
+  it('/clear says reset before the new conversation\'s init: the server reads the cleared id in between', async () => {
+    const s = setup(); await s.session.ready; await flush();
+    const before = s.events.length;
+    s.session.send({ uuid: 'clear', text: '/clear', priority: 'next' }); await flush();
+    expect(s.events.slice(before).map((e) => e.t)).toEqual(['reset', 'init', 'turn-end']);
+    await s.close();
+  });
   it('interrupt aborts a native approval and close ends the iterator', async () => {
     const ask = vi.fn(async (_n, _i, signal: AbortSignal) => new Promise<boolean>((r) => signal.addEventListener('abort', () => r(false), { once: true })));
     const s = setup(new Script(), { ask }); await s.session.ready;
@@ -168,6 +175,8 @@ it('backend uses native metadata, isolates history and closes its metadata conne
   expect(await backend.listSessions()).toMatchObject([{ sessionId: 'one', customTitle: 'title', cwd: '/tmp', lastModified: 12000 }]);
   expect(await backend.sessionInfo('one', '/elsewhere')).toBeNull();
   expect(await backend.sessionInfo('one', '/tmp')).toMatchObject({ cwd: '/tmp', firstPrompt: 'hello' });
+  // Codex keeps its conversations itself: a launch resumes the folder's last one with nothing to check here
+  expect(await backend.resumable('any-id')).toBe(true);
   await backend.close?.(); await rpc.closed;
 });
 
