@@ -78,7 +78,6 @@ describe('every client', () => {
     await until(() => kinds(a).includes('hello') && kinds(b).includes('hello'));
     expect(kinds(a)).toContain('replay');
     expect(kinds(b)).toContain('replay');
-    expect(kinds(b)).not.toContain('occupied');
     a.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'from a' }));
     await until(() => b.events.some((e) => e.kind === 'user'));
     await until(() => ends(a) === 1 && ends(b) === 1);

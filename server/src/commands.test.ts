@@ -96,7 +96,7 @@ describe('compact and clear', () => {
   it('/clear: a reconnecting socket has no old turns, the session id is new, saved, and comments start empty', async () => {
     const s = await boot();
     const a = await connect(s.url);
-    a.send({ type: 'comments', sessionId: null, items: [c('old')] });
+    a.send({ type: 'comment-op', opId: 'o1', sessionId: null, ops: [{ op: 'add', comment: c('old') }] });
     await until(() => lastComments(a)?.length === 1);
     a.send({ type: 'send', id: 'u1', text: 'hi' });
     await until(() => results(a).length === 1);

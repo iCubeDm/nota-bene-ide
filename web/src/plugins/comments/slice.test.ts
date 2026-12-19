@@ -131,7 +131,6 @@ describe('comment ops', () => {
     expect(selectComments(store.getState()).map((c) => c.id)).toEqual(['a']);
     store.dispatch(addComment({ ...draft, id: 'b' }));
     expect(selectComments(store.getState()).map((c) => c.id)).toEqual(['a', 'b']);
-    expect(f.sent.some((m) => m.type === 'comments')).toBe(false);
     expect(ops(f)).toHaveLength(1);
     expect(ops(f)[0]).toMatchObject({ sessionId: null, ops: [{ op: 'add', comment: { id: 'b', text: 'note', status: 'pending' } }] });
   });

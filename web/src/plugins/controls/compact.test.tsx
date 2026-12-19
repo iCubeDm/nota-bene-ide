@@ -100,7 +100,7 @@ it('clearing with a pending chat comment ends with an empty panel, no re-push an
   // what the server does on /clear: a replay [], the live frame, the new session, then that session's (empty) set
   emit({ kind: 'replay', events: [] }, agent({ t: 'reset' }), sess('new'), { kind: 'comments', items: [] });
   expect(store.getState().comments.items).toEqual([]);
-  expect(sent.filter((m) => m.type === 'comments')).toEqual([]);
+  expect(sent.filter((m) => m.type === 'comment-op')).toEqual([]);
   expect(store.getState().feed.items.some((i) => i.kind === 'notice')).toBe(false);
   expect(screen.queryByRole('alert')).toBeNull();
 });

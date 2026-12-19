@@ -9,14 +9,15 @@ test('permission needs boolean allow', () => expect(parseClientMessage('{"type":
 
 const anchor = { source: { kind: 'message', id: 'm1' }, start: 2, end: 5, quote: 'abc', prefix: 'x', suffix: 'y' };
 const comment = (over: Record<string, unknown> = {}) => ({ id: 'c1', anchor, text: 'note', status: 'pending', createdAt: 1, ...over });
-const comments = (c: unknown, sessionId: unknown = null) => JSON.stringify({ type: 'comments', sessionId, items: [c] });
+/** a comment as an add op, and what the parser makes of it */
+const comments = (c: unknown) => JSON.stringify({ type: 'comment-op', opId: 'o1', sessionId: null, ops: [{ op: 'add', comment: c }] });
+const added = (c: unknown) => ({ type: 'comment-op', opId: 'o1', sessionId: null, ops: [{ op: 'add', comment: c }] });
 
-test('accepts a comments message with a valid comment', () => {
+test('accepts a valid comment', () => {
   const c = comment({ label: 'clarify', text: '' });
-  expect(parseClientMessage(comments(c))).toEqual({ type: 'comments', sessionId: null, items: [c] });
+  expect(parseClientMessage(comments(c))).toEqual(added(c));
   const f = comment({ anchor: { ...anchor, source: { kind: 'file', path: 'a/b.ts' } }, status: 'sent', sentIn: 'u1' });
-  expect(parseClientMessage(comments(f))).toEqual({ type: 'comments', sessionId: null, items: [f] });
-  expect(parseClientMessage('{"type":"comments","sessionId":null,"items":[]}')).toEqual({ type: 'comments', sessionId: null, items: [] });
+  expect(parseClientMessage(comments(f))).toEqual(added(f));
 });
 test('rejects a comment with end < start', () => {
   expect(parseClientMessage(comments(comment({ anchor: { ...anchor, start: 5, end: 2 } })))).toHaveProperty('error');
@@ -30,12 +31,10 @@ test('rejects a comment with empty text and no label, or other bad shapes', () =
   expect(parseClientMessage(comments(comment({ text: '' })))).toHaveProperty('error');
   expect(parseClientMessage(comments(comment({ status: 'done' })))).toHaveProperty('error');
   expect(parseClientMessage(comments(comment({ anchor: { ...anchor, source: { kind: 'x' } } })))).toHaveProperty('error');
-  expect(parseClientMessage('{"type":"comments","sessionId":null,"items":"no"}')).toHaveProperty('error');
 });
 test('with images a comment\'s text may be empty (issue 497); with none it may not', () => {
   const c = comment({ text: '', images: ['e'.repeat(64)] });
-  expect(parseClientMessage(comments(c))).toStrictEqual({ type: 'comments', sessionId: null, items: [c] });
-  expect(parseClientMessage(JSON.stringify({ type: 'comment-op', opId: 'o1', sessionId: null, ops: [{ op: 'add', comment: c }] }))).not.toHaveProperty('error');
+  expect(parseClientMessage(comments(c))).toStrictEqual(added(c));
   expect(parseClientMessage(comments(comment({ text: '', images: [] })))).toHaveProperty('error');
 });
 test('send accepts commentIds as string[] and rejects other shapes', () => {
@@ -46,13 +45,13 @@ test('send accepts commentIds as string[] and rejects other shapes', () => {
   expect(parseClientMessage('{"type":"send","id":"u1","text":"hi","commentIds":"c1"}')).toHaveProperty('error');
   expect(parseClientMessage('{"type":"send","id":"u1","text":"hi","commentIds":[1]}')).toHaveProperty('error');
 });
-test('comments drop unknown keys on comment, anchor and source', () => {
+test('a comment drops unknown keys on comment, anchor and source', () => {
   const dirty = comment({
     evil: 1, label: 'verify',
     anchor: { ...anchor, extra: 2, source: { kind: 'message', id: 'm1', x: 3 } },
   });
   const clean = { id: 'c1', anchor, text: 'note', label: 'verify', status: 'pending', createdAt: 1 };
-  expect(parseClientMessage(comments(dirty))).toStrictEqual({ type: 'comments', sessionId: null, items: [clean] });
+  expect(parseClientMessage(comments(dirty))).toStrictEqual(added(clean));
 });
 const H = 'a'.repeat(64);
 test('send with images keeps only valid refs', () => {
@@ -66,7 +65,7 @@ test('send with images keeps only valid refs', () => {
   expect(parseClientMessage(send('x'))).toHaveProperty('error');
 });
 test('genImages is a count; generatedImages: 2 for an old media comment, genImages for a new one, 0 for text', () => {
-  expect(parseClientMessage(comments(comment({ genImages: 1 })))).toMatchObject({ items: [{ genImages: 1 }] });
+  expect(parseClientMessage(comments(comment({ genImages: 1 })))).toMatchObject({ ops: [{ comment: { genImages: 1 } }] });
   expect(parseClientMessage(comments(comment({ genImages: -1 })))).toHaveProperty('error');
   const media = { kind: 'media', source: { kind: 'file', path: 'a.png' }, width: 1, height: 1, shapes: [] } as never;
   expect(generatedImages({ ...(comment() as object), anchor: media } as never)).toBe(2);
@@ -76,7 +75,7 @@ test('genImages is a count; generatedImages: 2 for an old media comment, genImag
 
 test('comment images are ids', () => {
   const c = comment({ images: [H] });
-  expect(parseClientMessage(comments(c))).toStrictEqual({ type: 'comments', sessionId: null, items: [c] });
+  expect(parseClientMessage(comments(c))).toStrictEqual(added(c));
   expect(parseClientMessage(comments(comment({ images: ['../x'] })))).toHaveProperty('error');
   expect(parseClientMessage(comments(comment({ images: [H.toUpperCase()] })))).toHaveProperty('error');
 });
@@ -84,20 +83,15 @@ test('comment images are ids', () => {
 test('a file anchor keeps its ref (branch), a string of at most 200 chars', () => {
   const src = { kind: 'file', path: 'a.md', ref: 'feature/x' };
   const c = comment({ anchor: { ...anchor, source: { ...src, junk: 1 } } });
-  expect(parseClientMessage(comments(c))).toEqual({ type: 'comments', sessionId: null, items: [comment({ anchor: { ...anchor, source: src } })] });
+  expect(parseClientMessage(comments(c))).toEqual(added(comment({ anchor: { ...anchor, source: src } })));
   expect(parseClientMessage(comments(comment({ anchor: { ...anchor, source: { kind: 'file', path: 'a.md', ref: 3 } } })))).toHaveProperty('error');
   expect(parseClientMessage(comments(comment({ anchor: { ...anchor, source: { kind: 'file', path: 'a.md', ref: 'x'.repeat(201) } } })))).toHaveProperty('error');
   const plain = comment({ anchor: { ...anchor, source: { kind: 'file', path: 'a.md' } } });
-  expect(parseClientMessage(comments(plain))).toEqual({ type: 'comments', sessionId: null, items: [plain] });
+  expect(parseClientMessage(comments(plain))).toEqual(added(plain));
 });
 
 const SID = '5f0c2a9e-7d41-4c4b-9e1a-0123456789ab';
 const P = (o: unknown) => parseClientMessage(JSON.stringify(o));
-test('comments carry a sessionId: string id or null, required', () => {
-  expect(P({ type: 'comments', items: [] })).toHaveProperty('error');
-  expect(P({ type: 'comments', sessionId: 5, items: [] })).toHaveProperty('error');
-  expect(P({ type: 'comments', sessionId: SID, items: [] })).toEqual({ type: 'comments', sessionId: SID, items: [] });
-});
 test('model needs a model id; effort is one of the five levels; id is a short string', () => {
   expect(P({ type: 'model', model: 'sonnet' })).toEqual({ type: 'model', model: 'sonnet' });
   expect(P({ type: 'model', model: 'opus', effort: 'xhigh', id: 'a1', extra: 1 })).toEqual({ type: 'model', model: 'opus', effort: 'xhigh', id: 'a1' });
@@ -161,7 +155,7 @@ test('parses a comment with a media anchor (rect, ellipse, arrow, pen; time; ver
       { kind: 'polygon', color: '#34c759', points: [0.1, 0.1, 0.9, 0.1, 0.5, 0.9] },
     ],
   });
-  expect(parseMedia(a)).toEqual({ type: 'comments', sessionId: null, items: [comment({ anchor: a })] });
+  expect(parseMedia(a)).toEqual(added(comment({ anchor: a })));
 });
 
 const rect = { kind: 'rect', color: '#ff3b30', x: 0.1, y: 0.2, w: 0.3, h: 0.4 };
@@ -199,7 +193,7 @@ const rejectCases: [string, unknown][] = [
 ];
 test('issue 494: a media comment without marks (the phone\'s, on the whole picture) is taken', () => {
   const c = comment({ anchor: mediaAnchor({ shapes: [] }) });
-  expect(parseMedia(mediaAnchor({ shapes: [] }))).toEqual({ type: 'comments', sessionId: null, items: [c] });
+  expect(parseMedia(mediaAnchor({ shapes: [] }))).toEqual(added(c));
 });
 
 test('issue 494: a refused comment-op keeps its opId and names the op and the field that failed', () => {
@@ -216,14 +210,14 @@ test('issue 494: a refused comment-op keeps its opId and names the op and the fi
 const onPage = { source: { kind: 'file', path: 'docs/map.html' }, selector: 'body>:nth-child(3)', trail: ['h2 «Map»', 'img «Town»'] };
 test('issue 754: a media anchor may say which page its picture stands on', () => {
   const a = mediaAnchor({ page: onPage });
-  expect(parseMedia(a)).toEqual({ type: 'comments', sessionId: null, items: [comment({ anchor: a })] });
+  expect(parseMedia(a)).toEqual(added(comment({ anchor: a })));
   expect(toAnchor({ ...a, page: { ...onPage, junk: 1 } } as never)).toEqual(a);
 });
 
 test('issue 764: a snapshot of a page names what its marks cover (near); toAnchor copies it', () => {
   const shot = { source: { kind: 'file', path: 'docs/map.html' }, selector: 'body', trail: ['body'], near: ['h2 «Map»', 'p «Town hall»'] };
   const a = mediaAnchor({ page: shot });
-  expect(parseMedia(a)).toEqual({ type: 'comments', sessionId: null, items: [comment({ anchor: a })] });
+  expect(parseMedia(a)).toEqual(added(comment({ anchor: a })));
   const out = toAnchor(a as never) as MediaAnchor;
   expect(out.page?.near).toEqual(shot.near);
   expect(out.page?.near).not.toBe(shot.near);
@@ -253,7 +247,7 @@ const pageAnchor = (over: Record<string, unknown> = {}) => ({
 test('parses a comment with a page anchor (an element, or an area of an SVG)', () => {
   for (const a of [pageAnchor(), pageAnchor({ box: undefined, near: undefined })]) {
     const clean = JSON.parse(JSON.stringify(a));
-    expect(parseMedia(a)).toEqual({ type: 'comments', sessionId: null, items: [comment({ anchor: clean })] });
+    expect(parseMedia(a)).toEqual(added(comment({ anchor: clean })));
   }
   expect(toAnchor({ ...pageAnchor(), junk: 1 } as never)).toEqual(pageAnchor());
 });
@@ -281,7 +275,7 @@ const attachmentAnchor = (over: Record<string, unknown> = {}) => ({
 test('parses a comment with an attachment anchor, round trip, unknown keys dropped', () => {
   for (const a of [attachmentAnchor(), attachmentAnchor({ scale: undefined })]) {
     const clean = JSON.parse(JSON.stringify(a));
-    expect(parseMedia(a)).toEqual({ type: 'comments', sessionId: null, items: [comment({ anchor: clean })] });
+    expect(parseMedia(a)).toEqual(added(comment({ anchor: clean })));
   }
   const out = toAnchor({ ...attachmentAnchor(), junk: 1, shapes: [{ kind: 'rect', color: '#ff3b30', x: 0, y: 0, w: 1, h: 1, junk: 2 }] } as never);
   expect(JSON.stringify(out)).not.toMatch(/junk/);
@@ -314,7 +308,7 @@ const cutAnchor = (over: Record<string, unknown> = {}) => ({
 test('parses a comment with a cut anchor (a clip, or a moment of the timeline), unknown keys dropped', () => {
   for (const a of [cutAnchor(), cutAnchor({ clip: undefined }), cutAnchor({ clip: { id: 'c1', track: 'v1', src: 'a.png', srcTime: 0 } })]) {
     const clean = JSON.parse(JSON.stringify(a));
-    expect(parseMedia(a)).toEqual({ type: 'comments', sessionId: null, items: [comment({ anchor: clean })] });
+    expect(parseMedia(a)).toEqual(added(comment({ anchor: clean })));
   }
   const out = toAnchor({ ...cutAnchor(), junk: 1, clip: { ...cutAnchor().clip, junk: 2 } } as never);
   expect(out).toEqual(cutAnchor());
@@ -391,17 +385,17 @@ test('toAnchor copies a media anchor deeply and drops unknown keys', () => {
 
 test('a media anchor with a scale below 1 parses, and toAnchor keeps it', () => {
   const a = mediaAnchor({ scale: 0.75 });
-  expect(parseMedia(a)).toEqual({ type: 'comments', sessionId: null, items: [comment({ anchor: a })] });
+  expect(parseMedia(a)).toEqual(added(comment({ anchor: a })));
   expect(toAnchor(a as unknown as MediaAnchor)).toMatchObject({ scale: 0.75 });
   expect(toAnchor(mediaAnchor() as unknown as MediaAnchor)).not.toHaveProperty('scale');
 });
 
 test('a message anchor may name a subagent; the field survives, unknown keys do not, a bad id is refused', () => {
   const c = comment({ anchor: { ...anchor, source: { kind: 'message', id: 'm1', agent: 'toolu_01AbC' } } });
-  expect(parseClientMessage(comments(c))).toEqual({ type: 'comments', sessionId: null, items: [c] });
+  expect(parseClientMessage(comments(c))).toEqual(added(c));
   const extra = comment({ anchor: { ...anchor, source: { kind: 'message', id: 'm1', agent: 'toolu_01', x: 1 } } });
-  const out = parseClientMessage(comments(extra)) as { items: { anchor: { source: unknown } }[] };
-  expect(out.items[0]!.anchor.source).toEqual({ kind: 'message', id: 'm1', agent: 'toolu_01' });
+  const out = parseClientMessage(comments(extra)) as { ops: { comment: { anchor: { source: unknown } } }[] };
+  expect(out.ops[0]!.comment.anchor.source).toEqual({ kind: 'message', id: 'm1', agent: 'toolu_01' });
   for (const agent of ['../x', 'a/b', '', 7, 'x'.repeat(200)]) {
     expect(parseClientMessage(comments(comment({ anchor: { ...anchor, source: { kind: 'message', id: 'm1', agent } } })))).toHaveProperty('error');
   }
@@ -514,8 +508,8 @@ test('bg: the CLI\'s is_backgrounded is kept from the start and moved by an upda
 });
 
 test('a stored model comment\'s camera (the 3D viewer removed in issue 470) is dropped; the comment stays', () => {
-  const parsed = parseMedia(mediaAnchor({ camera: { position: [1, 2, 3], target: [0, 0, 0], fov: 45 } })) as { items: { anchor: MediaAnchor }[] };
-  expect('camera' in parsed.items[0]!.anchor).toBe(false);
+  const parsed = parseMedia(mediaAnchor({ camera: { position: [1, 2, 3], target: [0, 0, 0], fov: 45 } })) as { ops: { comment: { anchor: MediaAnchor } }[] };
+  expect('camera' in parsed.ops[0]!.comment.anchor).toBe(false);
 });
 
 test('accepts shell-run and shell-stop', () => {
@@ -577,7 +571,7 @@ test('a voice has a 64-hex id, a length up to 602 s and 48 bars of 0..31', () =>
 test('a comment carries up to 10 clips with their texts; with clips its own text may be empty', () => {
   const clip = { ...voice, text: 'said' };
   const c = comment({ text: '', voice: [clip] });
-  expect(parseClientMessage(comments({ ...c, voice: [{ ...clip, junk: 1 }] }))).toStrictEqual({ type: 'comments', sessionId: null, items: [c] });
+  expect(parseClientMessage(comments({ ...c, voice: [{ ...clip, junk: 1 }] }))).toStrictEqual(added(c));
   expect(parseClientMessage(comments(comment({ voice: Array(10).fill(clip) })))).not.toHaveProperty('error');
   expect(parseClientMessage(comments(comment({ voice: Array(11).fill(clip) })))).toHaveProperty('error');
   expect(parseClientMessage(comments(comment({ voice: [{ ...voice }] })))).toHaveProperty('error');

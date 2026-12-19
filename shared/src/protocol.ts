@@ -327,8 +327,6 @@ export const COMMENT_OPS_MAX = 50;
 export type ClientMessage =
   /** protocol 14 (comments riding along: 16): with `voice`, `text` is '' and there are no `images` or `commentIds`, unless pending comments ride along (protocol 16): then `commentIds` is not empty, `text` is their batch (what a typed send carries after the typed words) and `images` theirs; the agent gets the transcript, then the batch. `force` works as for text (the turn is interrupted once the transcript is in); the server transcribes it in `lang` (ISO 639) and the agent gets the text */
   | { type: 'send'; id: string; text: string; force?: boolean; commentIds?: string[]; images?: ImageRef[]; voice?: Voice; lang?: string; /** protocol 18, voice only: detect the spoken language (`lang` is the fallback when unsure); absent = transcribe in `lang` */ detect?: true }
-  /** full replacement of this session's comment set */
-  | { type: 'comments'; sessionId: string | null; items: Comment[] }
   /** protocol 19: applied to `sessionId`'s set (null: the window's current one), all or none */
   | { type: 'comment-op'; opId: string; sessionId: string | null; ops: CommentOp[] }
   /** protocol 40: the composer's draft of `sessionId` (null: the window's current one); the last write wins. `id`: echoed as the `draft` event's `ack` */
@@ -736,10 +734,6 @@ export function parseClientMessage(raw: string): ClientMessage | { error: string
         ...(m.images === undefined ? {} : { images: (m.images as ImageRef[]).map(toImageRef) }),
         ...(m.voice === undefined ? {} : { voice: toVoice(m.voice as Voice), lang: m.lang as string, ...(m.detect === true ? { detect: true as const } : {}) }),
       };
-    case 'comments':
-      if (m.sessionId !== null && typeof m.sessionId !== 'string') return { error: 'comments needs sessionId: string | null' };
-      if (!Array.isArray(m.items) || !m.items.every(isComment)) return { error: 'comments needs items: valid Comment[]' };
-      return { type: 'comments', sessionId: m.sessionId, items: (m.items as Comment[]).map(toComment) };
     case 'comment-op':
       if (typeof m.opId !== 'string' || m.opId === '' || m.opId.length > 100) return { error: 'comment-op needs opId: a short string' };
       // past here the opId is usable: the server answers it `invalid`, so the client does not keep the op forever (issue 494)
