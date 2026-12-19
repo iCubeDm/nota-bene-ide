@@ -685,7 +685,7 @@ void main() {
     final a = added['anchor'] as Map;
     expect(a['source'], {'kind': 'file', 'path': 'img/shot.png'});
     expect(a['shapes'], isEmpty);
-    // the phone's own JSON, which the shared validator takes (shared/src/protocol.test.ts, issue 494)
+    // the phone's own JSON, which the shared validator takes (shared/src/protocol.test.ts)
     expect(
       {...added, 'id': 'c-whole', 'createdAt': 1},
       jsonDecode(

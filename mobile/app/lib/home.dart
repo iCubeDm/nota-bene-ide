@@ -103,7 +103,7 @@ class _HomeState extends State<Home> {
     if (link.state == LinkState.connecting) return; // wait for the first answer
     _lastTried = true;
     if (link.state != LinkState.online) return;
-    // `hostId key`; before issue 511 `hostId port root`, found once by port and folder and saved anew on open
+    // `hostId key`; an older install stored `hostId port root`, found once by port and folder and saved anew on open
     final port = last.length > 2 ? int.tryParse(last[1]) : null;
     final root = last.sublist(2).join(' ');
     final w = link.windows
@@ -127,7 +127,7 @@ class _HomeState extends State<Home> {
       );
   }
 
-  /// A recent folder (issue 750): the computer opens it, then its chat opens as a tapped window's does, unless another
+  /// A recent folder: the computer opens it, then its chat opens as a tapped window's does, unless another
   /// screen came up meanwhile.
   void _openRecent(HostLink link, HostRecent r) {
     final t = AppLocalizations.of(context);
@@ -148,7 +148,7 @@ class _HomeState extends State<Home> {
         );
   }
 
-  /// Mark read: the window marks its session read for every client (issue 174); the row shows none at once, held until
+  /// Mark read: the window marks its session read for every client; the row shows none at once, held until
   /// a list after it says so (an older computer has no such route: the phone alone holds it).
   void _markRead(HostLink link, HostWindow w) {
     widget.unread.read(link.host.id, w);

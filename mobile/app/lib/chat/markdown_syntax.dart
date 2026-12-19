@@ -1,4 +1,4 @@
-// The chat's Markdown as nodes (issue 511): the syntaxes the chat, the file view and the anchors parse with, apart
+// The chat's Markdown as nodes: the syntaxes the chat, the file view and the anchors parse with, apart
 // from the widgets that show them (markdown.dart), so the model files that read a reply's text need no screen.
 import 'dart:convert';
 
@@ -50,8 +50,8 @@ class _BlockMath extends md.BlockSyntax {
 }
 
 /// `![](clips/take.mp3)`, `![](design/shot.png)`, `![](media/clip.mp4)`: a project's sound, image or video embedded
-/// as an image is an `nbaudio`, `nbimage` or `nbvideo` element (a player, a preview, a tile, as on the desktop; issues
-/// 452, 459); any other image, and anything on the web, stays an image.
+/// as an image is an `nbaudio`, `nbimage` or `nbvideo` element (a player, a preview, a tile, as on the desktop);
+/// any other image, and anything on the web, stays an image.
 class _EmbedSyntax extends md.ImageSyntax {
   @override
   md.Element createNode(
@@ -64,7 +64,7 @@ class _EmbedSyntax extends md.ImageSyntax {
     if (RegExp(r'^[a-z][a-z0-9+.-]*:', caseSensitive: false).hasMatch(src)) {
       return img;
     }
-    // classified by the path alone: `shot.png?v=2` is an image (issue 459)
+    // classified by the path alone: `shot.png?v=2` is an image
     final path = embedPath(src);
     final tag = soundPath.hasMatch(path)
         ? 'nbaudio'

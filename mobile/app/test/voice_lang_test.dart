@@ -25,7 +25,7 @@ void main() {
 
   test('the stored null (the old app-language default) migrates to auto; a pin '
       'stays pinned', () async {
-    // nothing stored was "app language"; it is Automatic now
+    // nothing stored reads as Automatic
     expect((await VoiceLang.load(MemoryVault())).isAuto, isTrue);
     final v = MemoryVault()..values['voiceLang'] = 'de';
     expect((await VoiceLang.load(v)).code, 'de');

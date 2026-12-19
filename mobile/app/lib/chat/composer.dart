@@ -1,6 +1,6 @@
 // The message field: the text, with the paperclip and the mic (Send once there is something to send) inside it, and a
 // floating Stop while the agent works. Sending while the agent works asks first and then interrupts (force), as the
-// desktop does; a send the window refuses gives its text back. The draft is the window's ([DraftSync], issue 174),
+// desktop does; a send the window refuses gives its text back. The draft is the window's ([DraftSync]),
 // written whenever; the send waits for an open window.
 import 'dart:async';
 
@@ -251,7 +251,7 @@ class _ComposerState extends State<Composer> {
       final open = widget.tab.connection.state == TabState.open;
       final uploading = _uploading;
       final hasContent = _text.text.trim().isNotEmpty || _drafts.isNotEmpty;
-      // issue 655: pending comments are sent by Send alone too, or ride along with a recording
+      // pending comments are sent by Send alone too, or ride along with a recording
       final pending = widget.tab.comments.sendable.isNotEmpty;
       final canSend = open && !uploading && !_failed && (hasContent || pending);
       final recording = _session.active;

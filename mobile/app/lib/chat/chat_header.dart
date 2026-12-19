@@ -61,7 +61,7 @@ class ChatHeader extends StatelessWidget {
     builder: (context, _) => _pill(context),
   );
 
-  /// The window's profile (issue 776): its mark and name, only where the phone sees two or more profiles.
+  /// The window's profile: its mark and name, only where the phone sees two or more profiles.
   Widget _chip(NbColors c) => ListenableBuilder(
     listenable: tab.links ?? tab.connection.link,
     builder: (_, _) {

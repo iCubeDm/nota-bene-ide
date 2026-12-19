@@ -50,7 +50,7 @@ String promptTitle(AppLocalizations t, PermissionItem p) =>
       null => t.allowTool(p.toolName),
     };
 
-/// The `/nb` question's words (issue 776; the web's MoveSessionAsk): the server asks (toolName `nb_move_session`) when `/nb`
+/// The `/nb` question's words (the web's MoveSessionAsk): the server asks (toolName `nb_move_session`) when `/nb`
 /// opens a conversation of another profile. Allow moves or copies it over, Deny starts a new one. Null for any other
 /// ask, which keeps the generic card.
 ({String title, String allow, String deny})? moveAsk(

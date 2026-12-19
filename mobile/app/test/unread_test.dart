@@ -1,4 +1,4 @@
-// The unread count of a row is the window's (`unseen`, issue 174), held at 0 for a chat read here until its next reply.
+// The unread count of a row is the window's (`unseen`), held at 0 for a chat read here until its next reply.
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nb_app/notify/visible.dart';

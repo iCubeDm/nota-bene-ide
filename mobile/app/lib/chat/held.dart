@@ -1,4 +1,4 @@
-// Issue 499: a compaction ordered while the agent works waits for its next pause, and the messages sent meanwhile wait
+// A compaction ordered while the agent works waits for its next pause, and the messages sent meanwhile wait
 // in the window behind it (and behind a pending restart). The chip under the feed says so and offers Cancel; the held
 // messages show above it, dimmed, with what they wait for, as the desktop's feed shows them.
 import 'package:flutter/material.dart';

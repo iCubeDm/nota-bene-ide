@@ -1,4 +1,4 @@
-// The unread count of a row (issue 174): the window's own (`unseen`, the replies after its read mark, which any client
+// The unread count of a row: the window's own (`unseen`, the replies after its read mark, which any client
 // that looks moves). In memory, a chat read here (left, or marked read) shows none while the host lists the replies it
 // had then: the list is polled, and the next one may still carry the count from before.
 import 'package:flutter/foundation.dart';

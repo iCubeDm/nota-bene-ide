@@ -129,7 +129,7 @@ class ImageScreen extends StatefulWidget {
 
   final WindowTab tab;
 
-  /// The page the picture was opened from (issue 754): its comments name it.
+  /// The page the picture was opened from: its comments name it.
   final MediaPage? page;
 
   /// what the viewer swipes through
@@ -218,7 +218,7 @@ class _ImageScreenState extends State<ImageScreen>
         ? await cachedMedia(widget.tab, item.url)
         : item.path!.startsWith('/')
         ? await fetchMedia(widget.tab, item.url)
-        // a preview's bytes when the file is unchanged (issue 459)
+        // a preview's bytes when the file is unchanged
         : await viewedFile(widget.tab, item.url);
     ui.Image? image;
     _Fail? fail = switch (got.fail) {
