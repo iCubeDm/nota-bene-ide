@@ -1,12 +1,9 @@
-import type { Interaction, InteractionAnswer } from '@nota-bene/shared';
+import type { InteractionAnswer, OpenAsk } from '@nota-bene/shared';
 import { randomUUID } from 'node:crypto';
 import type { InteractAsk, PermissionAsk } from '../agent/types.ts';
 import type { EmitInput } from '../hub.ts';
 
 type AskState = 'open' | 'answered' | 'aborted';
-
-/** An open ask as its `permission` event shows it (issue 651: the home page's inbox reads them from /info). */
-export type OpenAsk = { id: string; toolName: string; input: Record<string, unknown>; prompt?: Interaction };
 
 /** At most this many characters of each string in an ask's input go to /info, which is polled; the answer needs only the id. */
 const CLIP = 2000;
