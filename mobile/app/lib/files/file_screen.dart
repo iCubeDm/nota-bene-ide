@@ -9,7 +9,7 @@ import 'package:nb_protocol/nb_protocol.dart';
 import '../chat/embed.dart' show EmbedScope;
 import '../chat/window_tab.dart';
 import '../comments/anchor.dart';
-import '../comments/comment_sheet.dart';
+import '../comments/comment_strip.dart';
 import '../l10n/app_localizations.dart';
 import '../ui/insets.dart';
 import '../usage/format.dart' show byteSize;
@@ -134,37 +134,20 @@ class _FileScreenState extends State<FileScreen> {
       );
       return;
     }
-    final res = await showCommentSheet(
-      context,
-      quote: r.text.substring(at.start, at.end),
-      tab: widget.tab,
+    final a = makeAnchor(
+      AnchorSourceFile(path: widget.path),
+      r.text,
+      at.start,
+      at.end,
     );
-    if (res is! SheetSave) return;
-    widget.tab.comments.add(
-      makeAnchor(AnchorSourceFile(path: widget.path), r.text, at.start, at.end),
-      res.text,
-      res.label,
-      voice: res.voice,
-      images: res.imageIds,
-    );
+    await commentOn(context, widget.tab, a, a.quote);
   }
 
-  Future<void> _edit(String id) async {
+  void _edit(String id) {
     final c = widget.tab.comments.all.where((c) => c.id == id).firstOrNull;
     // a sent comment stays as it went
-    if (c == null || c.status == CommentStatus.sent) return;
-    final res = await showCommentSheet(
-      context,
-      quote: (c.anchor as TextAnchor).quote,
-      editing: c,
-      tab: widget.tab,
-    );
-    switch (res) {
-      case SheetSave(:final text, :final label, :final voice, :final images):
-        widget.tab.comments.edit(id, text, label, voice: voice, images: images);
-      case SheetDelete():
-        widget.tab.comments.remove(id);
-      case null:
+    if (c != null && c.status != CommentStatus.sent) {
+      editComment(context, widget.tab, c);
     }
   }
 
