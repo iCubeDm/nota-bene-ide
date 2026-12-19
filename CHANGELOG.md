@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A forked session outlives the profile it was forked from.** Deleting a profile with **Remove from the list** also took the prompts, draft, archived mark and history of a session `/nb fork` had copied to another profile; the copy keeps them now.
 - **A deleted session and a removed project leave nothing behind.** A deleted session kept its read mark. A profile deleted with **Remove from the list** kept its sessions' prompts, drafts and pending compactions, and its folders still remembered their last session. All of it goes with the session now; a removed project's files go to `trash/`.
 - **Phone: a large Markdown file or page is refused at once.** A file over 2 MB was downloaded whole over the relay before the phone said it was too large; it now reads at most the first 2 MB, as the code view does.
 - **Phone: attaching images in the chat behaves as in a comment.** An image removed while it was still uploading was then reported as failed (or as an unsupported type), and the remove cross on a thumbnail was cut off at its corner.
