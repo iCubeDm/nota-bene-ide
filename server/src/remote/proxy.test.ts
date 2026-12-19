@@ -1,10 +1,11 @@
 // Issue 297, phase 2: another computer's window on a loopback listener of this one, end to end. B is crossHost.ts in its
-// own process and home (a real relay, a window, its connector); A is this process with another home: its connector (a pure
-// client), one window of its own, paired with B. A's switcher lists B's window and opens it; the proxy serves B's page
-// with its own auth, its socket reaches B's window, and a page there never gets a credential for A's windows.
+// own process and home (a real relay, a window, its connector); A is this process with another home: one window of its
+// own, whose server runs the connector (a pure client), paired with B. A's switcher lists B's window and opens it; the proxy
+// serves B's page with its own auth, its socket reaches B's window, and a page there never gets a credential for A's windows.
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
@@ -14,17 +15,16 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fakeBackend } from '../agent/fake.ts';
 import { accessToken, loginCredential, newNonce } from '../auth.ts';
 import { registerWindow } from '../windows.ts';
-import { Connector } from './connector.ts';
-import { type Msg } from './control.ts';
 import { pairHost } from './hostLink.ts';
 import { RemoteKeeper } from './keeper.ts';
 import { BAD_FRAME, Mux } from './mux.ts';
 import { WindowProxy } from './proxy.ts';
 import { launchServer } from '../testing.ts';
 
+type Msg = Record<string, unknown>;
 const script = fileURLToPath(new URL('./crossHost.ts', import.meta.url));
 const prevHome = process.env.NOTA_BENE_HOME;
-const LINGER = 1500;
+const LINGER = 300;
 let tmp: string;
 let b: ChildProcess;
 let next: () => Promise<Msg>;
@@ -74,12 +74,12 @@ function req(port: number, p: string, o: { method?: string; host?: string; heade
 }
 
 describe('another computer\'s window through this one', () => {
-  it('lists, opens, serves with its own auth, carries the socket, refuses the rest, switches back unseen, and goes', async () => {
-    // A: one window of its own, with the keeper its routes ask the connector through
+  it('lists, opens, serves with its own auth, carries the socket, refuses the rest, switches back unseen', async () => {
+    // A: one window of its own, whose server runs the connector its routes ask
     for (const d of ['dist', 'proj']) fs.mkdirSync(path.join(tmp, 'a-' + d));
     fs.writeFileSync(path.join(tmp, 'a-dist', 'index.html'), '<h1>a</h1>');
     const aRoot = path.join(tmp, 'a-proj');
-    const keeper = new RemoteKeeper({ spawn: () => {} });
+    const keeper = new RemoteKeeper();
     const aNonce = newNonce();
     const aw = await launchServer({ cwd: aRoot, port: 0, backend: fakeBackend([{ text: 'a' }]), webDist: path.join(tmp, 'a-dist'), exit: () => {}, remote: keeper, nonce: aNonce, id: 'claude-aaaaaa' });
     closers.push(() => aw.close());
@@ -91,10 +91,8 @@ describe('another computer\'s window through this one', () => {
     const { uri } = await next() as { uri: string };
     const host = await pairHost(uri);
     expect(await next()).toMatchObject({ t: 'paired' });
-    const c = new Connector({ backoff: { minMs: 50, maxMs: 200 }, lingerMs: LINGER });
-    await c.start();
-    closers.push(() => c.stop());
-    await until(() => c.hostWindows(host.id).some((w) => w.port === ready.port));
+    await keeper.refresh(); // a computer paired: the server runs the connector for its link
+    await until(async () => (await keeper.computers()).some((c) => c.windows.some((w) => w.port === ready.port)));
 
     // A's window, logged in as its page is
     const aLogin = loginCredential(accessToken(), aPort, aNonce);
@@ -216,14 +214,7 @@ describe('another computer\'s window through this one', () => {
     const otherUrl = new URL(other.headers.location!);
     expect(otherUrl.hostname).toBe('localhost');
     expect(Number(otherUrl.port)).not.toBe(port);
-
-    // a listener stays while a socket is open, and goes a while after the last one closed
-    await new Promise((r) => setTimeout(r, LINGER * 1.5));
-    expect((await req(port, '/')).status).toBe(200);
     ws.close();
-    // (not polled: every request is a connection, and keeps it)
-    await new Promise((r) => setTimeout(r, LINGER * 2));
-    await expect(req(port, '/')).rejects.toThrow();
   }, 90_000);
 });
 
@@ -269,6 +260,20 @@ describe('the proxy without a window behind it', () => {
     const bad = await req(p.port, '/system/remote/enter?host=h&port=4777&agent=..%2Fx', { headers: nav });
     expect([bad.status, bad.headers.location]).toEqual([303, '/?enter=failed']);
     expect(asked).toEqual([{ host: 'h', port: 4777, agent: 'claude-a2b3c4' }, { provider: 'omp', port: 4790, root: '/p', agent: 'omp-x2y3z4' }]);
+  });
+
+  it('a listener stays while a connection is open, and goes a while after the last one closed', async () => {
+    const p = new WindowProxy({ open: () => null, port: 4777, computer: { host: 'h', name: 'Studio' }, projects: async () => ({}), enter: async () => ({ error: 'x' }), onClose: () => {}, lingerMs: LINGER });
+    await p.start();
+    closers.push(() => p.close());
+    const sock = net.connect(p.port, '127.0.0.1');
+    await new Promise((r) => sock.once('connect', r));
+    await new Promise((r) => setTimeout(r, LINGER * 1.5));
+    expect((await req(p.port, '/')).status).toBe(502);
+    sock.destroy();
+    // (not polled: every request is a connection, and keeps it)
+    await new Promise((r) => setTimeout(r, LINGER * 2));
+    await expect(req(p.port, '/')).rejects.toThrow();
   });
 
   it('a computer that is not connected: the same page, in English without a saved language', async () => {

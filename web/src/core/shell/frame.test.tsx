@@ -13,7 +13,7 @@ import { Slots } from './Slots.tsx';
 
 const REMOTE: RemoteState = {
   configured: true, enabled: true, running: true, online: true, relay: 'wss://relay.example.com', hostFingerprint: 'abcd', devices: [],
-  pairing: null, legacy: false, lastError: null, startFailed: false, accessKey: false, hosts: [],
+  pairing: null, lastError: null, startError: null, accessKey: false, hosts: [], elsewhere: null,
 };
 
 let restore = () => {};
