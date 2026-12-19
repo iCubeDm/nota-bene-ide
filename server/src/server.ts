@@ -483,14 +483,15 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       win.stop();
       restart.stop();
       hostClient.close(); // the Whisper host drops this server's jobs
+      // before the port closes: another server takes remote access over (a connector still starting is waited for below)
+      const remoteStopped = keeper?.stop();
       if (keeper) {
-        keeper.stop(); // before the port closes: another server takes remote access over
         keeper.off('state', remoteState);
         keeper.off('pair', remotePair);
         keeper.off('warn', remoteWarn);
       }
       // the port closes at once, as the agents stop: a backend that is slow to close must not leave it answering
-      await Promise.all([...[...agents.values()].map((a) => a.close()), new Promise<void>((resolve) => {
+      await Promise.all([remoteStopped, ...[...agents.values()].map((a) => a.close()), new Promise<void>((resolve) => {
         server.close(() => resolve());
         server.closeAllConnections();
       })]);
