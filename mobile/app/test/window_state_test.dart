@@ -9,6 +9,7 @@ import 'package:nb_protocol/nb_protocol.dart';
 
 import 'feed_test.dart' show project, run;
 import 'support/fakes.dart' show answer;
+import 'support/rig.dart' show Rig;
 
 ServerEvent ev(Map<String, Object?> j) => ServerEvent.fromJson(j);
 
@@ -76,6 +77,7 @@ void main() {
       {
         'kind': 'hello',
         'protocol': 41,
+        'capabilities': Rig.caps(),
         'tmpDirs': ['/tmp/x/', 'rel', '/'],
       },
       {

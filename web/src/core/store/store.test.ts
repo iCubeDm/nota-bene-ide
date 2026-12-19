@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { configureStore, type Middleware } from '@reduxjs/toolkit';
-import { CLAUDE_CAPABILITIES, type ClientMessage, type ServerEvent } from '@nota-bene/shared';
+import { PROTOCOL, CLAUDE_CAPABILITIES, type ClientMessage, type ServerEvent } from '@nota-bene/shared';
 import { makeStore } from '@/core/testing';
 import { PLUGINS } from '../../plugins.ts';
 import { commentsSlice } from '../../plugins/comments/slice.ts';
@@ -133,9 +133,9 @@ it('hello.lang sets the UI language; a hello without it leaves the local choice'
   const f = fake();
   makeStore({ url: 'u', connect: f.connect });
   setLang('en');
-  f.ev({ kind: 'hello', protocol: 9, lang: 'ru' });
+  f.ev({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES, lang: 'ru' });
   expect(getLang()).toBe('ru');
-  f.ev({ kind: 'hello', protocol: 9 });
+  f.ev({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES });
   expect(getLang()).toBe('ru');
   setLang('en');
 });
@@ -144,9 +144,9 @@ it("an older server's hello names none of the agent's own fields: its Claude, wh
   const f = fake();
   const store = makeStore({ url: 'u', connect: f.connect });
   const { provider: _p, taskBackground: _b, taskOutput: _o, ...older } = CLAUDE_CAPABILITIES;
-  f.ev({ kind: 'hello', protocol: 9, capabilities: older });
+  f.ev({ kind: 'hello', protocol: PROTOCOL, capabilities: older });
   expect(store.getState().controls.capabilities).toMatchObject({ provider: 'claude', taskBackground: true, taskOutput: true });
-  f.ev({ kind: 'hello', protocol: 9, capabilities: { ...older, provider: 'codex', taskBackground: false, taskOutput: false } });
+  f.ev({ kind: 'hello', protocol: PROTOCOL, capabilities: { ...older, provider: 'codex', taskBackground: false, taskOutput: false } });
   expect(store.getState().controls.capabilities).toMatchObject({ provider: 'codex', taskBackground: false, taskOutput: false });
 });
 

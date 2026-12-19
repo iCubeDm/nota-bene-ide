@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ClientMessage, Comment, ServerEvent } from '@nota-bene/shared';
+import { CLAUDE_CAPABILITIES, PROTOCOL, type ClientMessage, type Comment, type ServerEvent } from '@nota-bene/shared';
 import { sendMessage } from '../../core/store/store.ts';
 import { makeStore } from '@/core/testing';
 import {
@@ -26,52 +26,29 @@ const mk = (id: string, over: Partial<Comment> = {}): Comment => ({ id, anchor, 
 
 beforeEach(() => localStorage.clear());
 
-it('add sends the full set', () => {
-  const f = fake();
+it('a set from the server replaces its part, under the queued changes; replay clears nothing', () => {
+  const f = fake(false);
   const store = makeStore({ url: 'u', connect: f.connect });
-  f.state('open');
-  store.dispatch(addComment(draft));
-  store.dispatch(addComment({ ...draft, text: 'two' }));
+  store.dispatch(addComment({ ...draft, id: 'd' }));
   const [c] = selectComments(store.getState());
   expect(c).toMatchObject({ text: 'note', status: 'pending' });
   expect(Number.isInteger(c!.createdAt)).toBe(true);
-  expect(c!.id).toBeTruthy();
-  const last = f.sent[f.sent.length - 1] as { type: 'comments'; items: Comment[] };
-  expect(last.type).toBe('comments');
-  expect(last.items).toHaveLength(2);
-});
-
-it('server echo replaces local items, replay does not clear them', () => {
-  const f = fake();
-  const store = makeStore({ url: 'u', connect: f.connect });
-  store.dispatch(addComment(draft));
   f.ev({ kind: 'replay', events: [] });
   expect(selectComments(store.getState())).toHaveLength(1);
   f.ev({ kind: 'comments', items: [mk('s1', { status: 'sent', sentIn: 'u1' })] });
-  expect(selectComments(store.getState()).map((c) => c.id)).toEqual(['s1']);
-});
-
-it('local change survives a closed socket and rides the next sync', () => {
-  const f = fake(false);
-  const store = makeStore({ url: 'u', connect: f.connect });
-  store.dispatch(addComment(draft));
-  expect(selectComments(store.getState())).toHaveLength(1);
-  expect(f.sent).toEqual([]);
-  f.setOpen(true);
-  store.dispatch(addComment({ ...draft, text: 'two' }));
-  expect((f.sent[0] as { items: Comment[] }).items).toHaveLength(2);
+  expect(selectComments(store.getState()).map((c) => c.id)).toEqual(['s1', 'd']);
 });
 
 it('edit and remove', () => {
   const f = fake();
   const store = makeStore({ url: 'u', connect: f.connect });
+  f.state('open');
   f.ev({ kind: 'comments', items: [mk('a'), mk('b')] });
   store.dispatch(editComment('a', 'new'));
   expect(selectComments(store.getState())[0]!.text).toBe('new');
-  expect((f.sent.at(-1) as { items: Comment[] }).items[0]!.text).toBe('new');
   store.dispatch(removeComment('a'));
   expect(selectComments(store.getState()).map((c) => c.id)).toEqual(['b']);
-  expect((f.sent.at(-1) as { items: Comment[] }).items.map((c) => c.id)).toEqual(['b']);
+  expect(f.sent.map((m) => (m.type === 'comment-op' ? m.ops[0]!.op : m.type))).toEqual(['edit', 'remove']);
 });
 
 it('selectSentFor groups by sentIn', () => {
@@ -127,60 +104,6 @@ it('selectors are referentially stable', () => {
   expect(selectSentFor(s, 'none')).toBe(selectSentFor(s, 'other'));
 });
 
-it('offline edit survives a server push and is re-sent on open', () => {
-  const f = fake(false);
-  const store = makeStore({ url: 'u', connect: f.connect });
-  f.ev({ kind: 'comments', items: [mk('a')] });
-  store.dispatch(editComment('a', 'offline'));
-  f.ev({ kind: 'comments', items: [mk('a')] });
-  expect(selectComments(store.getState())[0]!.text).toBe('offline');
-  f.setOpen(true);
-  f.state('open');
-  expect(f.sent).toHaveLength(1);
-  expect((f.sent[0] as { items: Comment[] }).items[0]!.text).toBe('offline');
-  f.state('open');
-  expect(f.sent).toHaveLength(1);
-  f.ev({ kind: 'comments', items: [mk('a')] }); // stale initial push, skipped
-  expect(selectComments(store.getState())[0]!.text).toBe('offline');
-  f.ev({ kind: 'comments', items: [mk('a', { text: 'srv' })] });
-  expect(selectComments(store.getState())[0]!.text).toBe('srv');
-});
-
-it('stale server push after the re-send is skipped once; a following edit keeps the offline change', () => {
-  const f = fake(false);
-  const store = makeStore({ url: 'u', connect: f.connect });
-  f.ev({ kind: 'comments', items: [mk('a'), mk('b')] });
-  store.dispatch(editComment('a', 'offline'));
-  f.setOpen(true);
-  f.state('open');
-  f.ev({ kind: 'comments', items: [mk('a'), mk('b')] }); // stale initial push
-  expect(selectComments(store.getState())[0]!.text).toBe('offline');
-  store.dispatch(editComment('b', 'later'));
-  const last = f.sent.at(-1) as { items: Comment[] };
-  expect(last.items.map((c) => c.text)).toEqual(['offline', 'later']);
-  f.ev({ kind: 'comments', items: [mk('z')] });
-  expect(selectComments(store.getState()).map((c) => c.id)).toEqual(['z']);
-});
-
-it('a socket that closes before the stale push arrives keeps the change unsynced and re-sends it on the next open', () => {
-  const f = fake(false);
-  const store = makeStore({ url: 'u', connect: f.connect });
-  f.ev({ kind: 'comments', items: [mk('a')] });
-  store.dispatch(editComment('a', 'offline'));
-  f.setOpen(true);
-  f.state('open');
-  expect(f.sent).toHaveLength(1);
-  f.setOpen(false);
-  f.state('closed'); // the re-send may never have arrived
-  expect(store.getState().comments).toMatchObject({ resent: false, unsynced: true });
-  f.ev({ kind: 'comments', items: [mk('a')] }); // a push while unsynced does not win
-  expect(selectComments(store.getState())[0]!.text).toBe('offline');
-  f.setOpen(true);
-  f.state('open');
-  expect(f.sent).toHaveLength(2);
-  expect((f.sent[1] as { items: Comment[] }).items[0]!.text).toBe('offline');
-});
-
 it('add keeps a caller-given id (a media comment: its mark folder is named by it)', () => {
   const f = fake();
   const store = makeStore({ url: 'u', connect: f.connect });
@@ -190,8 +113,8 @@ it('add keeps a caller-given id (a media comment: its mark folder is named by it
   expect(selectComments(store.getState())[0]).toMatchObject({ id, status: 'pending', text: 'note' });
 });
 
-describe('comment ops (protocol 19)', () => {
-  const hello = (protocol = 19) => ({ kind: 'hello', protocol } as ServerEvent);
+describe('comment ops', () => {
+  const hello = (): ServerEvent => ({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES });
   const set = (items: Comment[], ack?: string[]): ServerEvent => ({ kind: 'comments', items, rev: 1, ...(ack ? { ack } : {}) });
   const ops = (f: ReturnType<typeof fake>) => f.sent.filter((m): m is Extract<ClientMessage, { type: 'comment-op' }> => m.type === 'comment-op');
   function boot(initial: Comment[] = []) {
@@ -208,7 +131,6 @@ describe('comment ops (protocol 19)', () => {
     expect(selectComments(store.getState()).map((c) => c.id)).toEqual(['a']);
     store.dispatch(addComment({ ...draft, id: 'b' }));
     expect(selectComments(store.getState()).map((c) => c.id)).toEqual(['a', 'b']);
-    expect(f.sent.some((m) => m.type === 'comments')).toBe(false);
     expect(ops(f)).toHaveLength(1);
     expect(ops(f)[0]).toMatchObject({ sessionId: null, ops: [{ op: 'add', comment: { id: 'b', text: 'note', status: 'pending' } }] });
   });
@@ -256,12 +178,13 @@ describe('comment ops (protocol 19)', () => {
     expect(ops(f)).toHaveLength(2);
   });
 
-  it('an op on the wire when the socket drops is sent again on the next open', () => {
+  it('an op on the wire when the socket drops is sent again at the next hello', () => {
     const { f, store } = boot();
     store.dispatch(addComment({ ...draft, id: 'a' }));
     const first = ops(f)[0]!.opId;
     f.state('closed');
     f.state('open');
+    f.ev(hello());
     expect(ops(f).map((o) => o.opId)).toEqual([first, first]);
   });
 
@@ -277,7 +200,7 @@ describe('comment ops (protocol 19)', () => {
     spy.mockRestore();
   });
 
-  it('a failed store keeps the change queued and sends it again on the next open, not at once', () => {
+  it('a failed store keeps the change queued and sends it again at the next hello, not at once', () => {
     const { f, store } = boot();
     store.dispatch(addComment({ ...draft, id: 'a' }));
     const id = ops(f)[0]!.opId;
@@ -288,6 +211,7 @@ describe('comment ops (protocol 19)', () => {
     f.state('closed');
     f.setOpen(true);
     f.state('open');
+    f.ev(hello());
     expect(ops(f).map((o) => o.opId)).toEqual([id, id]);
   });
 
@@ -307,19 +231,5 @@ describe('comment ops (protocol 19)', () => {
     f.ev({ kind: 'comment-ack', opId: ops(f)[0]!.opId });
     store.dispatch(removeComment('zzz'));
     expect(ops(f)).toHaveLength(2);
-  });
-
-  it('a server older than 19 after all: what is queued goes as the whole set', () => {
-    const { f, store } = boot([mk('a')]);
-    f.setOpen(false);
-    f.state('closed');
-    store.dispatch(addComment({ ...draft, id: 'b' }));
-    f.setOpen(true);
-    f.state('open');
-    f.ev(set([mk('a')]));
-    f.ev(hello(18));
-    const whole = f.sent.filter((m): m is Extract<ClientMessage, { type: 'comments' }> => m.type === 'comments');
-    expect(whole.at(-1)!.items.map((c) => c.id)).toEqual(['a', 'b']);
-    expect(selectComments(store.getState()).map((c) => c.id)).toEqual(['a', 'b']);
   });
 });

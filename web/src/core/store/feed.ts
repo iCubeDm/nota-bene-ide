@@ -4,8 +4,8 @@ import { SHELL_OUTPUT_CAP, cutTail, type Interaction, type ImageRef, type Server
 export type FeedItem =
   /** idle: the server's own /compact after a quiet stretch, shown as a line, not as the user's message */
   | { kind: 'user'; id: string; text: string; ts: number; force?: boolean; duringWork?: boolean; images?: ImageRef[]; idle?: boolean;
-      /** a voice message (protocol 14): `text` is '' until the `voice-text` event puts the transcript in `voiceText`, or says why there is none in `voiceError` */
-      voice?: Voice; voiceText?: string; voiceError?: VoiceError; /** the language the transcript was made in (protocol 18) */ voiceLang?: string }
+      /** a voice message: `text` is '' until the `voice-text` event puts the transcript in `voiceText`, or says why there is none in `voiceError` */
+      voice?: Voice; voiceText?: string; voiceError?: VoiceError; /** the language the transcript was made in */ voiceLang?: string }
   // `${uuid}:${blockIndex}`; while streaming `stream:${n}`. `ts`: when it began (its stream's start); 0 = not known
   | { kind: 'assistant'; id: string; text: string; final: boolean; ts: number }
   | {
@@ -23,13 +23,13 @@ export type FeedItem =
   | { kind: 'done'; key: string; secs: number; ts: number; status: 'done' | 'interrupted' | 'failed'; error?: string }
   | { kind: 'permission'; id: string; toolName: string; input: Record<string, unknown>; answer?: boolean; prompt?: Interaction; archived?: true }
   /**
-   * a `! cmd` run (protocol 11): the command, its merged output (the last SHELL_OUTPUT_CAP characters, `truncated` when more
+   * a `! cmd` run: the command, its merged output (the last SHELL_OUTPUT_CAP characters, `truncated` when more
    * came before) and how it ended. `code` null with no `stop`/`error` is a block restored from the transcript (no exit code kept).
    */
   | { kind: 'shell'; id: string; cmd: string; output: string; truncated: boolean; running: boolean; code: number | null; stop?: ShellStop; error?: string; ts: number }
   /**
-   * `text`: the resumed session id; translated at render. (Server errors are toasts, not feed items: R-M4-5.) `cut`
-   * (protocol 22): the server stopped during a turn of this session, the line offers Continue
+   * `text`: the resumed session id; translated at render. (Server errors are toasts, not feed items: R-M4-5.) `cut`:
+   * the server stopped during a turn of this session, the line offers Continue
    */
   | { kind: 'notice'; key: string; text: string; cut?: true };
 
@@ -251,7 +251,7 @@ function reduceAgent(s: FeedState, e: WireAgentEvent, ts: number): FeedState {
     case 'suggestion': // the controls slice
       return s;
     default: {
-      // compile-time exhaustive; at run time a page newer than its server may get a kind it has not heard of (I3): keep the state
+      // compile-time exhaustive; at run time a page older than its server may get a kind it has not heard of (I3): keep the state
       const _never: never = e;
       void _never;
       return s;
@@ -326,7 +326,7 @@ export function reduce(s: FeedState, ev: ServerEvent): FeedState {
       return { ...s, lineN, items: [...s.items, { kind: 'notice', key, text: ev.id.slice(0, 8), ...(ev.cut ? { cut: true as const } : {}) }] };
     }
     case 'comments': // handled by the comments store, not the feed
-    case 'comment-ack': // protocol 19: answers to the comments store's ops
+    case 'comment-ack': // answers to the comments store's ops
     case 'comment-refused':
     case 'stats': // handled by the stats store (M4)
     case 'mode':
@@ -335,22 +335,21 @@ export function reduce(s: FeedState, ev: ServerEvent): FeedState {
     case 'commands': // the controls slice
     case 'idle-compact': // the controls slice
     case 'hello':
-    case 'occupied': // a server before 39 (issue 174): a toast (store.ts)
     case 'send-refused': // plugins/composer/refused.ts: restores the draft, never the feed
     case 'shell-refused': // the same, for a `! cmd`
     case 'server-error': // a toast (store.ts), live only, never swallowed (M0 error policy)
-    case 'remote': // protocol 20: the remote slice
+    case 'remote': // the remote slice
     case 'remote-pair':
-    case 'restart-pending': // protocol 22: the controls slice
-    case 'sign-in': // protocol 45: the controls slice
-    case 'compact-pending': // protocol 27: the controls slice
+    case 'restart-pending': // the controls slice
+    case 'sign-in': // the controls slice
+    case 'compact-pending': // the controls slice
     case 'send-held': // the composer: the draft went (held, not lost)
-    case 'draft': // protocol 40: the composer's draft sync (plugins/composer/draftSync.ts)
-    case 'seen': // protocol 41: the controls slice (the favicon reads it)
-    case 'open-agent': // protocol 30: the projects plugin moves the tab
+    case 'draft': // the composer's draft sync (plugins/composer/draftSync.ts)
+    case 'seen': // the controls slice (the favicon reads it)
+    case 'open-agent': // the projects plugin moves the tab
       return s;
     default: {
-      // as above: a protocol-4 server still sends `{kind:'sdk'}`
+      // as above
       const _never: never = ev;
       void _never;
       return s;

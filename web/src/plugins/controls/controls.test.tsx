@@ -3,11 +3,10 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { ClientMessage, AgentMode as Mode, ServerEvent } from '@nota-bene/shared';
+import { PROTOCOL, CLAUDE_CAPABILITIES, type ClientMessage, type AgentMode as Mode, type ServerEvent } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { Composer } from '@/plugins/composer/Composer.tsx';
 import { setLang } from '@/core/i18n/index.ts';
-import { connState } from '@/core/store/store.ts';
 import { makeStore } from '@/core/testing';
 
 // Radix popper measures with ResizeObserver, which jsdom lacks
@@ -16,7 +15,7 @@ globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {
 beforeEach(() => setLang('en'));
 afterEach(cleanup);
 
-function setup(hello = true) {
+function setup() {
   const sent: ClientMessage[] = [];
   let ev!: (e: ServerEvent) => void;
   const connect = vi.fn((_u: unknown, onEvent: (e: ServerEvent) => void, onState: (s: 'open' | 'closed') => void) => {
@@ -33,7 +32,7 @@ function setup(hello = true) {
     </Provider>,
   );
   const echo = (mode: Mode) => act(() => ev({ kind: 'mode', mode }));
-  if (hello) act(() => ev({ kind: 'hello', protocol: 2 }));
+  act(() => ev({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }));
   return { sent, store, echo, ev: () => ev, box: screen.getByRole('textbox') as HTMLTextAreaElement };
 }
 const raw = (sent: ClientMessage[]) => sent.filter((m) => m.type === 'mode');
@@ -224,20 +223,3 @@ it('a replay drops the changes in flight, so the next echo applies', async () =>
   expect(store.getState().controls.mode).toBe('plan');
 });
 
-it('an older server (no hello) gets no ids, and its echoes apply as they come', async () => {
-  const { sent, echo, box, store } = setup(false);
-  echo('default');
-  box.focus();
-  await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
-  expect(raw(sent)).toEqual([{ type: 'mode', mode: 'acceptEdits' }]);
-  expect(store.getState().controls.modeInFlight).toEqual([]);
-  echo('plan');
-  expect(store.getState().controls.mode).toBe('plan');
-});
-
-it('a dropped socket forgets the protocol until the next hello', () => {
-  const { store } = setup();
-  expect(store.getState().controls.protocol).toBe(2);
-  act(() => void store.dispatch(connState('closed')));
-  expect(store.getState().controls.protocol).toBe(0);
-});

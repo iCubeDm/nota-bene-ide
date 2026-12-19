@@ -160,8 +160,7 @@ class WindowState extends ChangeNotifier {
           ServerEventResumed():
         feed.apply(e);
       // not the feed's: the socket's, the comments', the draft's, ones the phone has no use for, or newer than the app
-      case ServerEventOccupied() ||
-          ServerEventComments() ||
+      case ServerEventComments() ||
           ServerEventCommentAck() ||
           ServerEventCommentRefused() ||
           ServerEventSendHeld() ||

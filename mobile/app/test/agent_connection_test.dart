@@ -11,6 +11,7 @@ import 'package:nb_channel/nb_channel.dart';
 import 'package:nb_protocol/nb_protocol.dart';
 
 import 'support/fakes.dart';
+import 'support/rig.dart' show Rig;
 
 Future<void> settle() async {
   for (var i = 0; i < 8; i++) {
@@ -125,7 +126,11 @@ void main() {
       () async {
         expect(ch.wsOpens.single['path'], '/ws?held=1');
         ch.event(ch.lastWsId, {'kind': 'replay', 'events': <Object?>[]});
-        ch.event(ch.lastWsId, {'kind': 'hello', 'protocol': floor.protocol});
+        ch.event(ch.lastWsId, {
+          'kind': 'hello',
+          'protocol': floor.protocol,
+          'capabilities': Rig.caps(),
+        });
         await settle();
         expect(calls, [
           'ServerEventReplay:connecting',
@@ -141,7 +146,11 @@ void main() {
       () async {
         expect(floor, Feature.looking);
         final id = ch.lastWsId;
-        ch.event(id, {'kind': 'hello', 'protocol': floor.protocol - 1});
+        ch.event(id, {
+          'kind': 'hello',
+          'protocol': floor.protocol - 1,
+          'capabilities': Rig.caps(),
+        });
         ch.event(id, {'kind': 'replay', 'events': <Object?>[]});
         await settle();
         expect(c.state, TabState.old);

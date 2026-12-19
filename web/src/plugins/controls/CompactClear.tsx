@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { useT, selectBusy, useAppDispatch, useAppSelector, runCommand, selectCanOrderCompact, selectCapabilities, selectCompactPending, selectOrderWaits, selectCapabilitiesKnown, selectIdleCompact, selectSwitching, toggleIdleCompact, REFUSED, useNote } from '@/sdk';
+import { useT, selectBusy, useAppDispatch, useAppSelector, runCommand, selectCapabilities, selectCompactPending, selectOrderWaits, selectCapabilitiesKnown, selectIdleCompact, selectSwitching, toggleIdleCompact, REFUSED, useNote } from '@/sdk';
 import { Button, Tooltip, TooltipContent, TooltipTrigger, ConfirmDialog } from '@/sdk/ui';
 
 const ICON = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const;
 
 /**
- * /compact (at once, or while the agent works ordered for its next pause: protocol 27) and /clear (after a confirmation,
- * off while the agent works: R-M4-4); both off while a switch runs.
+ * /compact (at once, or while the agent works ordered for its next pause) and /clear (after a confirmation, off while
+ * the agent works: R-M4-4); both off while a switch runs.
  */
 export function CompactClear() {
   const t = useT();
@@ -14,8 +14,8 @@ export function CompactClear() {
   // off mid-switch too: the server would refuse them as `busy`, and they belong to the session being left; Clear also
   // behind a pending compaction or held sends (issue 499), which it would run ahead of
   const busy = useAppSelector((s) => selectBusy(s) || selectSwitching(s) || selectOrderWaits(s));
-  // protocol 27 (issue 499): Compact while the agent works is ordered for the next pause; once ordered, again is nothing
-  const compactOff = useAppSelector((s) => selectSwitching(s) || selectCompactPending(s) || (selectBusy(s) && !selectCanOrderCompact(s)));
+  // Compact while the agent works is ordered for the next pause; once ordered, again is nothing
+  const compactOff = useAppSelector((s) => selectSwitching(s) || selectCompactPending(s));
   const [asking, setAsking] = useState(false);
   const [note, showNote] = useNote();
   const caps = useAppSelector(selectCapabilities); // Compact and Clear show from the start (Claude's set until hello)

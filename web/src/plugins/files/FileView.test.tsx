@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Comment, ServerEvent } from '@nota-bene/shared';
+import { PROTOCOL, CLAUDE_CAPABILITIES, type Comment, type ServerEvent } from '@nota-bene/shared';
 import { TooltipProvider } from '@/core/components/ui/tooltip.tsx';
 import { setLang } from '@/core/i18n/index.ts';
 import { serverEvent } from '@/core/store/store.ts';
@@ -262,7 +262,7 @@ it('after a turn an image always reloads; a video only while paused, and it keep
   expect(v().currentTime).toBe(12);
 });
 
-const hello = (): ServerEvent => ({ kind: 'hello', protocol: 26 }); // takes a drawing alone (issue 497)
+const hello = (): ServerEvent => ({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }); // takes a drawing alone (issue 497)
 
 it('an image click does not toggle the zoom while marking', () => {
   const { r, store } = setup('p.png');

@@ -1,6 +1,6 @@
 import { ACTIVITY_THROTTLE_MS, reportActivity, resetActivityThrottle } from '@/core/store/controls.ts';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { ClientMessage } from '@nota-bene/shared';
+import { PROTOCOL, CLAUDE_CAPABILITIES, type ClientMessage } from '@nota-bene/shared';
 import { serverEvent } from '@/core/store/store.ts';
 import { makeStore } from '@/core/testing';
 
@@ -10,7 +10,7 @@ function setup(open = true) {
   const sent: ClientMessage[] = [];
   const connect = vi.fn(() => ({ send: (m: ClientMessage) => (open ? (sent.push(m), true) : false), close() {} }));
   const store = makeStore({ url: 'ws://x', connect: connect as never });
-  store.dispatch(serverEvent({ kind: 'hello', protocol: 2 }));
+  store.dispatch(serverEvent({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }));
   return { sent, store };
 }
 
@@ -32,9 +32,3 @@ it('a send that did not go out (offline) is tried again at the next activity', (
   expect(on.sent).toEqual([{ type: 'activity' }]);
 });
 
-it('an older server (no hello) never gets activity: it would answer with an error toast', () => {
-  const sent: ClientMessage[] = [];
-  const store = makeStore({ url: 'ws://x', connect: (() => ({ send: (m: ClientMessage) => (sent.push(m), true), close() {} })) as never });
-  store.dispatch(reportActivity(1000));
-  expect(sent).toEqual([]);
-});

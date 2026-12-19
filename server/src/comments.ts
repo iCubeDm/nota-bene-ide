@@ -11,7 +11,7 @@ function fileFor(dir: string, sessionId: string): string {
   if (!SAFE_SESSION_ID.test(sessionId)) throw new Error(`invalid session id: ${JSON.stringify(sessionId)}`);
   return path.join(dir, `${sessionId}.json`);
 }
-/** the v2 file (protocol 19) beside the legacy one, which stays as it was so a downgraded server still reads its set */
+/** the set's file; a set stored before it is read from the plain `.json` beside it until its next change */
 const v2For = (dir: string, sessionId: string) => fileFor(dir, sessionId).replace(/\.json$/, '.v2.json');
 
 /** at most this many deleted ids are kept per session: removal is rare and ids are UUIDs */
@@ -85,27 +85,7 @@ export class CommentStore {
   }
 
   /**
-   * Stores a full set sent by a client (before protocol 19). Sent comments are server-owned: a stale or racing client cannot
-   * turn one back to pending (its copy is replaced by the stored one) or drop it (the UI has no delete for
-   * sent comments, so a missing one is re-appended). A deleted id in the set stays deleted; a pending comment the set
-   * leaves out counts as deleted. Returns the set as stored.
-   */
-  merge(sessionId: string | null, incoming: Comment[]): Comment[] {
-    return this.locked(sessionId, () => {
-      const st = this.state(sessionId);
-      const gone = new Set(st.removed);
-      const sent = new Map(st.items.filter((c) => c.status === 'sent').map((c) => [c.id, c]));
-      const next = incoming.filter((c) => !gone.has(c.id)).map((c) => sent.get(c.id) ?? c);
-      const seen = new Set(incoming.map((c) => c.id));
-      for (const [id, c] of sent) if (!seen.has(id)) next.push(c);
-      const dropped = st.items.filter((c) => c.status === 'pending' && !seen.has(c.id)).map((c) => c.id);
-      this.write(sessionId, next, [...st.removed, ...dropped]);
-      return [...next];
-    });
-  }
-
-  /**
-   * Applies a client's ops (protocol 19), all or none. An add of a stored id changes nothing (a resent op), of a deleted
+   * Applies a client's ops, all or none. An add of a stored id changes nothing (a resent op), of a deleted
    * one is refused `gone` unless it is a `restore`; it goes before `before` when that is stored; an edit replaces the comment's text, label, images, recordings and generated-image count
    * (and the anchor of a cut comment, when it is a cut anchor on the same file), and is
    * refused `gone` for a missing comment and `sent` for a sent one; a remove leaves the id deleted, is a no-op for a
@@ -134,7 +114,7 @@ export class CommentStore {
           if (cur.status === 'sent') return { reason: 'sent', id };
           const { text, label, images, voice, genImages } = o.comment;
           const { label: _l, images: _i, voice: _v, genImages: _g, ...base } = cur;
-          // a cut comment follows its clip (protocol 23): its anchor moves, on the same file only
+          // a cut comment follows its clip: its anchor moves, on the same file only
           const a = o.comment.anchor, was = cur.anchor;
           if (isCutAnchor(a) && isCutAnchor(was) && a.source.path === was.source.path && a.source.ref === was.source.ref) base.anchor = a;
           items[at] = { ...base, text, ...(label === undefined ? {} : { label }), ...(images === undefined ? {} : { images }),

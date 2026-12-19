@@ -2,7 +2,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { PROTOCOL, type ClientMessage, type ServerEvent } from '@nota-bene/shared';
+import { CLAUDE_CAPABILITIES, PROTOCOL, type ClientMessage, type ServerEvent } from '@nota-bene/shared';
 import { setLang } from '@/core/i18n/index.ts';
 import { serverEvent } from '@/core/store/store.ts';
 import { makeStore } from '@/core/testing';
@@ -15,7 +15,7 @@ function setup() {
   const sent: ClientMessage[] = [];
   const store = makeStore({ url: 'ws://x', connect: ((_u: unknown, _e: unknown, onState: (s: 'open') => void) => (onState('open'), { send: (m: ClientMessage) => (sent.push(m), true), close() {} })) as never });
   const feed = (ev: ServerEvent) => act(() => void store.dispatch(serverEvent(ev)));
-  feed({ kind: 'hello', protocol: PROTOCOL });
+  feed({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES });
   render(<Provider store={store}><Feed /></Provider>);
   return { sent, feed };
 }
