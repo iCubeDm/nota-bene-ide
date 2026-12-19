@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
 import { fakeBackend } from '../agent/fake.ts';
 import { verifiedBearer } from '../auth.ts';
 import { CONTROL_HEADER, controlToken } from '../system.ts';
@@ -52,8 +53,8 @@ const until = async (cond: () => boolean, ms = 5000) => {
   }
 };
 
-async function window(port = 0) {
-  const s = await launchServer({ cwd: path.join(tmp, 'proj'), port, backend: fakeBackend([{ text: 'hello' }]), backends: () => fakeBackend([]), webDist: path.join(tmp, 'dist'), exit: () => {} });
+async function window(port = 0, o: { turns?: Parameters<typeof fakeBackend>[0]; heartbeatMs?: number } = {}) {
+  const s = await launchServer({ cwd: path.join(tmp, 'proj'), port, backend: fakeBackend(o.turns ?? [{ text: 'hello' }]), backends: () => fakeBackend([]), webDist: path.join(tmp, 'dist'), exit: () => {}, ...(o.heartbeatMs ? { heartbeatMs: o.heartbeatMs } : {}) });
   const p = Number(new URL(s.url).port);
   registerWindow(p, path.join(tmp, 'proj'), process.pid);
   let open = true;
@@ -63,8 +64,26 @@ async function window(port = 0) {
   };
   closers.push(close);
   // its launch agent (issue 639: the top is the server's home; the phone opens an agent under its prefix)
-  const agent = ((await (await fetch(`${s.url}/info`, { headers: { authorization: (await verifiedBearer(p, 2000))! } })).json()) as { agents: { id: string }[] }).agents[0]!.id;
-  return { port: p, close, agent, at: `/a/${agent}` };
+  const bearer = (await verifiedBearer(p, 2000))!;
+  const agent = ((await (await fetch(`${s.url}/info`, { headers: { authorization: bearer } })).json()) as { agents: { id: string }[] }).agents[0]!.id;
+  return { port: p, close, agent, at: `/a/${agent}`, bearer };
+}
+
+/** A window whose history is longer than the connection window: one turn with a tool's output of `BIG` bytes. */
+async function longWindow(heartbeatMs?: number) {
+  const a = await window(0, { turns: [{ text: 'done', tools: [{ name: 'Bash', input: {}, output: 'x'.repeat(BIG) }] }], ...(heartbeatMs ? { heartbeatMs } : {}) });
+  const page = new WebSocket(`ws://127.0.0.1:${a.port}${a.at}/ws`, { headers: { authorization: a.bearer } });
+  await new Promise<void>((resolve, reject) => {
+    page.on('error', reject);
+    page.on('message', (d) => {
+      const m = JSON.parse(String(d)) as { kind: string; e?: { t: string } };
+      if (m.kind === 'hello') page.send(JSON.stringify({ type: 'send', id: 'u1', text: 'go' }));
+      if (m.kind === 'agent' && m.e?.t === 'turn-end') resolve();
+    });
+  });
+  page.terminate();
+  const clients = async () => ((await (await fetch(`http://127.0.0.1:${a.port}${a.at}/info`, { headers: { authorization: a.bearer } })).json()) as { clients: number }).clients;
+  return { ...a, clients };
 }
 
 async function windows() {
@@ -75,7 +94,7 @@ async function windows() {
 }
 
 type Link = { phone: Phone; channel: DeviceChannel; dropped: () => boolean };
-function link(o: { windows: Windows; host: KeyPair; listed?: Set<string>; secret?: Buffer; onPaired?: (pub: Buffer, name?: string) => boolean; key?: KeyPair; expectHash?: string; hostName?: string; attach?: DeviceOptions['attach'] }): Link {
+function link(o: { windows: Windows; host: KeyPair; listed?: Set<string>; secret?: Buffer; onPaired?: (pub: Buffer, name?: string) => boolean; key?: KeyPair; expectHash?: string; hostName?: string; attach?: DeviceOptions['attach']; beatMs?: number }): Link {
   let dropped = false;
   let phone!: Phone;
   const channel = new DeviceChannel({
@@ -89,6 +108,7 @@ function link(o: { windows: Windows; host: KeyPair; listed?: Set<string>; secret
     ...(o.expectHash ? { deviceHash: o.expectHash } : {}),
     ...(o.hostName ? { hostName: o.hostName } : {}),
     ...(o.attach ? { attach: o.attach } : {}),
+    ...(o.beatMs ? { beatMs: o.beatMs } : {}),
   });
   phone = new Phone({ hostPub: o.host.pub, ...(o.key ? { key: o.key } : {}), send: (b) => queueMicrotask(() => channel.receive(b)) });
   closers.push(() => channel.close());
@@ -96,9 +116,9 @@ function link(o: { windows: Windows; host: KeyPair; listed?: Set<string>; secret
 }
 
 /** A listed phone with a finished handshake. */
-async function paired(w: Windows, attach?: DeviceOptions['attach']) {
+async function paired(w: Windows, attach?: DeviceOptions['attach'], beatMs?: number) {
   const key = generateKeyPair();
-  const l = link({ windows: w, host: hostKey(), listed: new Set([b64u(key.pub)]), key, ...(attach ? { attach } : {}) });
+  const l = link({ windows: w, host: hostKey(), listed: new Set([b64u(key.pub)]), key, ...(attach ? { attach } : {}), ...(beatMs ? { beatMs } : {}) });
   l.phone.hello();
   await l.phone.ready;
   return l;
@@ -441,6 +461,29 @@ describe('device channel', () => {
     expect(slow.phone.dataIn).toBeLessThanOrEqual(CONN_WINDOW);
     // and the host stopped reading from the window instead of queueing the rest of the file
     expect(slow.channel.queuedBytes).toBeLessThan(256 * 1024);
+  });
+
+  it('a phone still reading a long history keeps its socket through the window\'s heartbeat', async () => {
+    const a = await longWindow(40);
+    const l = await paired(await windows(), undefined, 10);
+    const s = l.phone.open({ kind: 'ws', port: a.port, path: `${a.at}/ws` });
+    s.ondata = () => new Promise(() => {}); // a slow link: the rest of the history waits for its credit
+    await until(() => l.channel.queuedBytes > 0);
+    await new Promise((r) => setTimeout(r, 200)); // five heartbeats
+    expect(s.closed).toBe(false);
+    expect(await a.clients()).toBe(1);
+  });
+
+  it('a phone that leaves a history it was still reading is gone from the window at once', async () => {
+    const a = await longWindow();
+    const l = await paired(await windows());
+    const s = l.phone.open({ kind: 'ws', port: a.port, path: `${a.at}/ws` });
+    s.ondata = () => new Promise(() => {});
+    await until(() => l.channel.queuedBytes > 0);
+    expect(await a.clients()).toBe(1);
+    s.close(1000);
+    let left = 1;
+    await until(() => (void a.clients().then((n) => (left = n)), left === 0), 2000);
   });
 });
 
