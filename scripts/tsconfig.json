@@ -1,0 +1,16 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "outDir": "../dist-types/scripts",
+    "rootDir": "..",
+    "allowJs": true,
+    "checkJs": true,
+    "lib": ["esnext", "dom", "dom.iterable"],
+    "types": ["node"]
+  },
+  "include": ["**/*.ts", "*.mjs", "../plugin/skills/nb/open.mjs", "../codex/skills/nb/open.mjs", "../omp/skills/nb/open.mjs"],
+  "references": [{ "path": "../shared" }, { "path": "../server" }, { "path": "../web" }, { "path": "../e2e" }]
+}

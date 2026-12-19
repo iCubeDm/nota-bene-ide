@@ -5,13 +5,18 @@ import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 
 const SELF = fileURLToPath(import.meta.url);
+/**
+ * @param {string[]} argv
+ * @param {NodeJS.ProcessEnv} [env]
+ */
 export function parseInvocation(argv, env = process.env) {
+  /** @type {{ mode: string, host: string, dir?: string, source?: string }} */
   const o = { mode: 'last', host: 'desktop', dir: undefined, source: env.CODEX_THREAD_ID };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (['--host', '--dir', '--source'].includes(a)) {
       const v = argv[++i]; if (!v || v.startsWith('--')) throw new Error(`Missing value for ${a}`);
-      o[a.slice(2)] = v;
+      o[/** @type {'host' | 'dir' | 'source'} */ (a.slice(2))] = v;
     } else if (['last', 'new', 'fork'].includes(a) && i === 0) o.mode = a;
     else throw new Error('Usage: open.mjs [new|fork] [--host desktop|cli] [--dir PATH] [--source THREAD_ID]');
   }
@@ -19,8 +24,9 @@ export function parseInvocation(argv, env = process.env) {
   if (o.mode === 'fork' && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(o.source ?? '')) throw new Error('No valid source thread id for fork. Pass --source or use CODEX_THREAD_ID from the invoking host.');
   return o;
 }
+/** @param {ReturnType<typeof parseInvocation>} o */
 export function launchArgs(o) {
-  return [...(o.dir ? [o.dir] : []), '--agent', 'codex', ...(o.host === 'desktop' ? ['--detach'] : []), ...(o.mode === 'new' ? ['--new'] : o.mode === 'fork' ? ['--resume', o.source, '--fork'] : [])];
+  return [...(o.dir ? [o.dir] : []), '--agent', 'codex', ...(o.host === 'desktop' ? ['--detach'] : []), ...(o.mode === 'new' ? ['--new'] : o.mode === 'fork' ? ['--resume', /** @type {string} */ (o.source), '--fork'] : [])];
 }
 const WIN = process.platform === 'win32';
 /**
@@ -34,7 +40,10 @@ export function launcherCommand(env = process.env, platform = process.platform) 
   if (executable === 'nota-bene' && platform === 'win32') executable = shimTarget(env) ?? executable;
   return /\.m?js$/i.test(executable) ? [process.execPath, executable] : [executable];
 }
-/** Windows: the JS entry of the first nota-bene.cmd on PATH (npm's shim names it as "%dp0%\...\nota-bene.mjs"), or null. */
+/**
+ * Windows: the JS entry of the first nota-bene.cmd on PATH (npm's shim names it as "%dp0%\...\nota-bene.mjs"), or null.
+ * @param {NodeJS.ProcessEnv} env
+ */
 function shimTarget(env) {
   const pathVar = Object.entries(env).find(([k]) => k.toUpperCase() === 'PATH')?.[1] ?? '';
   for (const dir of pathVar.split(';').map((d) => d.trim().replace(/^"(.*)"$/, '$1')).filter(Boolean)) {
@@ -49,11 +58,11 @@ function shimTarget(env) {
   return null;
 }
 /** Stops the launcher child: SIGTERM, or on Windows (no signals) taskkill of its tree. */
-const stopChild = (child) => {
+const stopChild = (/** @type {import('node:child_process').ChildProcess} */ child) => {
   if (!WIN) { child.kill('SIGTERM'); return; }
   if (child.pid) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
 };
-export const publicOutput = (text) => text.replace(/#t=[^\s"'<>]*/g, '');
+export const publicOutput = (/** @type {string} */ text) => text.replace(/#t=[^\s"'<>]*/g, '');
 
 async function main() {
   const o = parseInvocation(process.argv.slice(2));
@@ -64,6 +73,7 @@ async function main() {
   const child = spawn(command, [...pre, ...args], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   // Keep partial lines until complete so a token split between chunks cannot escape redaction.
   let reused = false;
+  /** @type {(stream: import('node:stream').Readable, output: NodeJS.WriteStream) => void} */
   const relay = (stream, output) => {
     let pending = '';
     stream.setEncoding('utf8');
