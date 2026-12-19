@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ClientMessage, ServerEvent } from '@nota-bene/shared';
@@ -59,7 +60,7 @@ it('an agent already in the background (the CLI says so, or its call has a resul
   expect(items()!.querySelector('[data-task-background]')).toBeNull();
 });
 
-it('no menu for a finished subagent, a call with no task, or a server older than protocol 8; Esc and an outside click close it', () => {
+it('no menu for a finished subagent, a call with no task, or a server older than protocol 8; Esc and an outside click close it', async () => {
   setup({ task: false });
   expect(menuBtn()).toBeNull();
   cleanup();
@@ -71,7 +72,7 @@ it('no menu for a finished subagent, a call with no task, or a server older than
   fireEvent.keyDown(document.body, { key: 'Escape' });
   expect(items()).toBeNull();
   fireEvent.click(menuBtn()!);
-  fireEvent.mouseDown(document.body);
+  await userEvent.click(document.body);
   expect(items()).toBeNull();
   fireEvent.click(menuBtn()!);
   dispatch(ev({ t: 'task', id: 'ag1', phase: 'done' }));
