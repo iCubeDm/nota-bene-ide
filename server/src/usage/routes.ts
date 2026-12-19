@@ -25,29 +25,27 @@ function json(res: ServerResponse, status: number, body: unknown): void {
 export class UsageService {
   private readonly store: UsageStore;
   private readonly source: UsageSource;
-  private readonly onError: (e: unknown) => void;
   private readonly now: () => number;
   private running: Promise<void> | null = null;
   private lastImport = -Infinity;
 
-  constructor(provider: UsageProvider, o: { profile?: ProfileId; store?: UsageStore; source?: UsageSource; onError?: (e: unknown) => void; now?: () => number } = {}) {
+  constructor(provider: UsageProvider, o: { profile?: ProfileId; store?: UsageStore; source?: UsageSource; now?: () => number } = {}) {
     this.store = o.store ?? new UsageStore(provider, usageDir(o.profile));
     this.source = o.source ?? defaultSource(provider, o.profile);
-    this.onError = o.onError ?? (() => {});
     this.now = o.now ?? Date.now;
   }
 
-  /** Starts an import unless one runs or one just ended; the returned promise is for tests. */
-  refresh(): Promise<void> {
+  /** Starts an import unless one runs or one just ended, and tells `failed` if the one it started fails; the returned promise is for tests. */
+  refresh(failed: (e: unknown) => void = () => {}): Promise<void> {
     if (this.running) return this.running;
     if (this.now() - this.lastImport < IMPORT_EVERY_MS) return Promise.resolve();
     this.lastImport = this.now();
-    this.running = importUsage(this.store, this.source).then(() => {}, this.onError).finally(() => { this.running = null; });
+    this.running = importUsage(this.store, this.source).then(() => {}, failed).finally(() => { this.running = null; });
     return this.running;
   }
 
-  async report(period: UsagePeriod): Promise<Omit<UsageReport, 'profile' | 'profiles'>> {
-    void this.refresh();
+  async report(period: UsagePeriod, failed?: (e: unknown) => void): Promise<Omit<UsageReport, 'profile' | 'profiles'>> {
+    void this.refresh(failed);
     return buildReport(await this.store.load(), {
       provider: this.store.provider, period, trip: this.store.trip(), importing: this.running !== null, now: this.now(),
     });
@@ -94,18 +92,21 @@ export function hitRecorder(store: UsageStore, now: () => number = Date.now): (i
   };
 }
 
+// one service per store for the whole process: every agent's page reads the same records, fed by one import
+const services = new Map<string, UsageService>();
+function shared(provider: UsageProvider, profile: ProfileId): UsageService {
+  const key = `${provider}\0${usageDir(profile)}`;
+  let s = services.get(key);
+  if (!s) services.set(key, s = new UsageService(provider, { profile }));
+  return s;
+}
+
 /**
  * `root`: the window's folder (it changes on a switch), whose profile a request without `profile` means. A folder whose profile cannot be resolved
  * has no default (never main's, issue 776) but may still ask for a profile by name.
  */
 export function usageRoutes(o: { hub: EventHub; profiles: ProfileStore; root: () => string; service?: (p: UsageProvider, profile: ProfileId) => UsageService }): Record<string, RequestListener> {
-  const services = new Map<string, UsageService>();
-  const service = o.service ?? ((p: UsageProvider, profile: ProfileId) => {
-    const key = `${p}\0${profile}`;
-    let s = services.get(key);
-    if (!s) services.set(key, s = new UsageService(p, { profile, onError: (e) => reportError(o.hub, '/usage', e) }));
-    return s;
-  });
+  const service = o.service ?? shared;
   /** The profile asked for, else the window's; a status and message when there is none. */
   const profileOf = (asked: unknown): { id: ProfileId } | { status: number; error: string } => {
     if (asked === undefined || asked === null || asked === '') {
@@ -130,7 +131,7 @@ export function usageRoutes(o: { hub: EventHub; profiles: ProfileStore; root: ()
         const p = profileOf(q.get('profile'));
         if ('error' in p) return json(res, p.status, { error: p.error });
         const profiles = o.profiles.list().map((x) => o.profiles.tag(x.id)!);
-        service(provider, p.id).report(period as UsagePeriod).then((r) => json(res, 200, { ...r, profile: p.id, profiles }), failed(req, res));
+        service(provider, p.id).report(period as UsagePeriod, (e) => reportError(o.hub, '/usage', e)).then((r) => json(res, 200, { ...r, profile: p.id, profiles }), failed(req, res));
       } catch (e) {
         failed(req, res)(e);
       }

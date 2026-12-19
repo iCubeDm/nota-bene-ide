@@ -62,6 +62,15 @@ const info = async (url: string) => (await fetch(`${url}/info`)).json() as Promi
 
 // issue 174: every socket of a window is attached and live (browser tabs, the phone, another computer's tab)
 describe('every client', () => {
+  it('a new socket gets the replay, the state frames in their order, and hello last', async () => {
+    const s = await boot();
+    const c = await connect(s.url);
+    await until(() => kinds(c).includes('hello'));
+    expect(kinds(c).slice(0, kinds(c).indexOf('hello') + 1)).toEqual([
+      'replay', 'comments', 'draft', 'seen', 'restart-pending', 'compact-pending', 'mode', 'models', 'model', 'commands', 'idle-compact', 'stats', 'hello',
+    ]);
+  });
+
   it('two sockets both get the replay and every live event; either may send', async () => {
     const s = await boot({ turns: [{ text: 'one' }, { text: 'two' }] });
     const a = await connect(s.url);
