@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import { beforeAll, expect, test } from 'vitest';
 import type { ServerEvent } from '@nota-bene/shared';
-import { isWire, mapSdk, type SDKMessage } from './map.ts';
+import { isWire } from '../events.ts';
+import { mapSdk, type SDKMessage } from './map.ts';
 
 // Golden test over frames shaped like the real CLI (see the fixture's _comment), not like the fake: each frame goes
 // through the Claude mapper as the server sends it, then through the web reducer that decides what the user sees.

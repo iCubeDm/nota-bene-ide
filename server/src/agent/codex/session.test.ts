@@ -132,6 +132,13 @@ describe('Codex session ownership', () => {
     expect(s.events).toContainEqual({ t: 'reset', newId: 'new-thread' });
     await s.close();
   });
+  it('/clear says reset before the new conversation\'s init: the server reads the cleared id in between', async () => {
+    const s = setup(); await s.session.ready; await flush();
+    const before = s.events.length;
+    s.session.send({ uuid: 'clear', text: '/clear', priority: 'next' }); await flush();
+    expect(s.events.slice(before).map((e) => e.t)).toEqual(['reset', 'init', 'turn-end']);
+    await s.close();
+  });
   it('interrupt aborts a native approval and close ends the iterator', async () => {
     const ask = vi.fn(async (_n, _i, signal: AbortSignal) => new Promise<boolean>((r) => signal.addEventListener('abort', () => r(false), { once: true })));
     const s = setup(new Script(), { ask }); await s.session.ready;

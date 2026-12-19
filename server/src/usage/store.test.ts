@@ -192,11 +192,11 @@ describe('UsageService', () => {
     expect(lists).toBe(2);
   });
 
-  it('answers at once while importing and says so; a failed import reaches onError', async () => {
+  it('answers at once while importing and says so; a failed import reaches the one who asked', async () => {
     const errors: unknown[] = [];
     const source = { files: () => { throw new Error('boom'); }, reader: () => ({ line: () => [] }) };
-    const s = new UsageService('claude', { store, source, onError: (e) => errors.push(e) });
-    const r = await s.report('all');
+    const s = new UsageService('claude', { store, source });
+    const r = await s.report('all', (e) => errors.push(e));
     expect(r.total.calls).toBe(0);
     await s.refresh();
     expect(errors).toHaveLength(1);
