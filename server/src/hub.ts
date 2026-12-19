@@ -157,15 +157,15 @@ export class EventHub {
    * with everything after it) goes to `archive`, each page a segment of its own (so the numbers a paged socket holds
    * stay true), which returns the last one's number (the new `earlier`); when it throws, nothing changes. Segments
    * never overlap: an event already written by an earlier cut is not written again. What a reloaded page still needs
-   * (`stays`) is archived AND kept in the hub: the archived copy is the same event, same id, so a page that loads the
+   * (`stillOpen`) is archived AND kept in the hub: the archived copy is the same event, same id, so a page that loads the
    * segment can dedupe it. Returns what was written. No live socket hears of a cut: their feeds already hold all of it.
    */
   cut(o: { archive?: (pages: ServerEvent[][]) => number } = {}): ServerEvent[] {
     const at = this.history.findLastIndex((ev) => ev.kind === 'agent' && ev.e.t === 'compacted');
     if (at <= 0) return [];
-    const kept = this.stays(this.history.slice(0, at));
+    const kept = stillOpen(this.history.slice(0, at), this.keep);
     const bounds = [0, ...this.pages.filter((i) => i < at), at];
-    const pages = bounds.slice(1).map((end, i) => this.unwritten(bounds[i]!, end)).filter((p) => p.length);
+    const pages = bounds.slice(1).map((end, i) => this.history.slice(bounds[i]!, end).filter((ev) => !this.archived.has(ev))).filter((p) => p.length);
     if (pages.length) {
       const n = o.archive?.(pages) ?? 0;
       if (n > 0) this.earlier = n;
@@ -177,42 +177,17 @@ export class EventHub {
 
   /**
    * The newest page of the history numbered below `n` (the pages are numbered after the archived segments, as a
-   * paged socket's `earlier` counts them) and whether anything older exists; null when the archive has it. `all`:
-   * with every page before it; `segment` is then the oldest of them.
+   * paged socket's `earlier` counts them) and whether anything older exists; null when the archive has it. A page is
+   * read on its own, so it begins with what is still open before it (`stillOpen`; in the first page, what the last
+   * cut kept). `all`: with every page before it; `segment` is then the oldest of them.
    */
   page(n: number, all = false): { events: ServerEvent[]; segment: number; more: boolean } | null {
     const i = Math.min(n - 1 - this.earlier, this.pages.length);
     if (i < 1) return null;
     const first = all ? 1 : i;
-    return { events: this.unwritten(this.pages[first - 2] ?? 0, this.pages[i - 1]!), segment: this.earlier + first, more: first > 1 || this.earlier > 0 };
-  }
-
-  /** The events of the history from `from` to `to` that no cut has written yet. */
-  private unwritten(from: number, to: number): ServerEvent[] {
-    return this.history.slice(from, to).filter((ev) => !this.archived.has(ev));
-  }
-
-  /**
-   * What a replay that leaves `before` out still needs of it, in its order: the last `session` event (the header) and
-   * whatever is still open at its end: an ask with no answer, a `! cmd` run not ended (its block and its Stop), a tool
-   * call with no result in a turn not ended, the agent's own turn, the events of the tasks the state holds, a send
-   * still waiting (`keep`).
-   */
-  private stays(before: ServerEvent[]): ServerEvent[] {
-    const lastSession = before.findLastIndex((ev) => ev.kind === 'session');
-    const turnEnd = before.findLastIndex((ev) => ev.kind === 'agent' && ev.e.t === 'turn-end');
-    const turnStart = before.findLastIndex((ev) => ev.kind === 'agent' && ev.e.t === 'turn-start');
-    const answered = new Set(before.flatMap((ev) => (ev.kind === 'permission-done' ? [ev.id] : [])));
-    const shellEnded = new Set(before.flatMap((ev) => (ev.kind === 'shell-end' ? [ev.id] : [])));
-    const results = new Set(before.flatMap((ev) => (ev.kind === 'agent' && ev.e.t === 'tool-update' ? [ev.e.id] : [])));
-    const tasks = runningTasks(before);
-    return before.filter((ev, i) => i === lastSession
-      || (ev.kind === 'shell-start' && !shellEnded.has(ev.id))
-      || (ev.kind === 'permission' && !answered.has(ev.id))
-      || (ev.kind === 'agent' && ev.e.t === 'tool-call' && i > turnEnd && !results.has(ev.e.id))
-      || (i === turnStart && i > turnEnd)
-      || tasks.has(i)
-      || this.keep(ev));
+    const from = this.pages[first - 2] ?? 0;
+    const events = [...stillOpen(this.history.slice(0, from), this.keep), ...this.history.slice(from, this.pages[i - 1]!)];
+    return { events, segment: this.earlier + first, more: first > 1 || this.earlier > 0 };
   }
 
   /**
@@ -252,7 +227,7 @@ export class EventHub {
       this.tail = 0;
     }
     this.history.push(ev);
-    this.tail += size;
+    if (!this.archived.has(ev)) this.tail += size; // what a cut kept is in no page: it fills none
     const was = this.tasks;
     this.tasks = reduceTasks(this.tasks, ev);
     if (ev.kind !== 'agent') return;
@@ -286,7 +261,7 @@ export class EventHub {
 
   private replayFrame(paged = false): string {
     const from = (paged && this.pages.at(-2)) || 0; // the last full page begins there
-    const events = from > 0 ? [...this.stays(this.history.slice(0, from)), ...this.history.slice(from)] : this.history;
+    const events = from > 0 ? [...stillOpen(this.history.slice(0, from), this.keep), ...this.history.slice(from)] : this.history;
     const earlier = this.earlier + (from > 0 ? this.pages.length - 1 : 0);
     return JSON.stringify({ kind: 'replay', events, ...(earlier > 0 ? { earlier } : {}) });
   }
@@ -295,6 +270,32 @@ export class EventHub {
     if (ev.kind === 'session' || ev.kind === 'resumed' || ev.kind === 'server-error' || ev.kind === 'send-refused' || ev.kind === 'shell-out' || ev.kind === 'shell-refused' || ev.kind === 'comments' || ev.kind === 'draft' || ev.kind === 'seen' || ev.kind === 'comment-ack' || ev.kind === 'comment-refused' || ev.kind === 'stats' || ev.kind === 'mode' || ev.kind === 'model' || ev.kind === 'models' || ev.kind === 'commands' || ev.kind === 'idle-compact' || ev.kind === 'hello' || ev.kind === 'occupied' || ev.kind === 'remote' || ev.kind === 'remote-pair' || ev.kind === 'restart-pending' || ev.kind === 'sign-in' || ev.kind === 'compact-pending' || ev.kind === 'send-held' || ev.kind === 'open-agent') return ev;
     return { ...ev, ts: ev.ts ?? Date.now() } as ServerEvent;
   }
+}
+
+/**
+ * What a replay or a page that begins after `before` still needs of it, in its order: the last `session` event (the
+ * header) and whatever is still open at its end: an ask with no answer, a `! cmd` run not ended (its block and its
+ * Stop), a tool call with no result in a turn not ended, a voice message with no transcript, the agent's own turn,
+ * the events of the tasks the state holds, a send still waiting (`keep`). Each is an event that makes no feed item or
+ * an item with an id, so a feed that later loads the page holding it does not show it twice.
+ */
+export function stillOpen(before: ServerEvent[], keep: (ev: ServerEvent) => boolean = () => false): ServerEvent[] {
+  const lastSession = before.findLastIndex((ev) => ev.kind === 'session');
+  const turnEnd = before.findLastIndex((ev) => ev.kind === 'agent' && ev.e.t === 'turn-end');
+  const turnStart = before.findLastIndex((ev) => ev.kind === 'agent' && ev.e.t === 'turn-start');
+  const answered = new Set(before.flatMap((ev) => (ev.kind === 'permission-done' ? [ev.id] : [])));
+  const shellEnded = new Set(before.flatMap((ev) => (ev.kind === 'shell-end' ? [ev.id] : [])));
+  const results = new Set(before.flatMap((ev) => (ev.kind === 'agent' && ev.e.t === 'tool-update' ? [ev.e.id] : [])));
+  const said = new Set(before.flatMap((ev) => (ev.kind === 'voice-text' ? [ev.id] : [])));
+  const tasks = runningTasks(before);
+  return before.filter((ev, i) => i === lastSession
+    || (ev.kind === 'shell-start' && !shellEnded.has(ev.id))
+    || (ev.kind === 'permission' && !answered.has(ev.id))
+    || (ev.kind === 'agent' && ev.e.t === 'tool-call' && i > turnEnd && !results.has(ev.e.id))
+    || (ev.kind === 'user' && !!ev.voice && !ev.historic && !said.has(ev.id)) // a replayed one has its transcript in it
+    || (i === turnStart && i > turnEnd)
+    || tasks.has(i)
+    || keep(ev));
 }
 
 /**

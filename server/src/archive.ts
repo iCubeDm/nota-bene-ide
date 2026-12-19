@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { ServerEvent } from '@nota-bene/shared';
 import { SAFE_SESSION_ID } from './comments.ts';
 import { reportError } from './errors.ts';
-import type { EventHub } from './hub.ts';
+import { stillOpen, type EventHub } from './hub.ts';
 
 /** `cont`: a page that goes on from the segment before it (one compaction archives its history page by page) */
 type Line = { segment: number; events: ServerEvent[]; cont?: true };
@@ -45,14 +45,21 @@ export class HistoryArchive {
     const kept = pages.map((events) => events.filter((ev) => !streamed(ev))).filter((events) => events.length);
     if (kept.length === 0) return 0;
     const { lines, valid, torn } = this.read(sessionId, file);
-    const first = Math.max(lines, ...valid.map((l) => l.segment)) + 1;
+    const first = Math.max(lines, ...valid.map((l) => l.segment)) + 1; // as `count` says
     fs.mkdirSync(this.dir, { recursive: true });
     const created = !fs.existsSync(file);
     // a torn last line (a crash mid-write) is closed first, so the new segments start on a line of their own
     const line = Buffer.from(`${torn ? '\n' : ''}${kept.map((events, i) => `${JSON.stringify({ segment: first + i, events, ...(i > 0 ? { cont: true as const } : {}) } satisfies Line)}\n`).join('')}`);
     const fd = fs.openSync(file, 'a');
     try {
-      for (let off = 0; off < line.length;) off += fs.writeSync(fd, line, off, line.length - off); // a short write goes on
+      const size = fs.fstatSync(fd).size;
+      try {
+        for (let off = 0; off < line.length;) off += fs.writeSync(fd, line, off, line.length - off); // a short write goes on
+      } catch (e) {
+        // the pages that did get out would be archived again by the next cut: all of them or none
+        this.sync(() => fs.ftruncateSync(fd, size));
+        throw e;
+      }
       // the lines are out: an fsync failure is reported, not thrown, or the caller would not cut and the next
       // compaction would archive the same events again
       this.sync(() => fs.fsyncSync(fd));
@@ -64,10 +71,13 @@ export class HistoryArchive {
     return first + kept.length - 1;
   }
 
-  /** The highest segment number stored (0 for none): `before(id, count + 1)` gives the newest segment. */
+  /**
+   * The number of the last segment (0 for none), a corrupt or torn line counted: the next one is numbered after it,
+   * and `before(id, count + 1)` gives the newest readable one.
+   */
   count(sessionId: string): number {
-    const { valid } = this.read(sessionId, this.file(sessionId));
-    return valid.reduce((m, l) => Math.max(m, l.segment), 0);
+    const { lines, valid } = this.read(sessionId, this.file(sessionId));
+    return Math.max(lines, ...valid.map((l) => l.segment));
   }
 
   /** All saved segments in chronological order, for native runtimes that also retain precompaction history. */
@@ -80,17 +90,19 @@ export class HistoryArchive {
   }
 
   /**
-   * The newest segment numbered below `n` (a corrupt one is skipped), and whether an older one exists. `all`: joined
-   * with the segments it goes on from (`cont`), so the whole of what one compaction archived; `segment` is then the
-   * oldest of them.
+   * The newest segment numbered below `n` (a corrupt one is skipped), and whether an older one exists. A page is read
+   * on its own, so it begins with what is still open in the pages it goes on from (`cont`). `all`: joined with those
+   * pages instead, so the whole of what one compaction archived; `segment` is then the oldest of them.
    */
   before(sessionId: string, n: number, all = false): { events: ServerEvent[]; segment: number; more: boolean } | null {
     const below = this.read(sessionId, this.file(sessionId)).valid.filter((l) => l.segment < n).sort((a, b) => b.segment - a.segment);
-    if (!below.length) return null;
+    const top = below[0];
+    if (!top) return null;
     let count = 1;
-    while (all && below[count - 1]!.cont && count < below.length) count++;
-    const taken = below.slice(0, count).reverse();
-    return { events: taken.flatMap((l) => l.events), segment: taken[0]!.segment, more: below.length > count };
+    while (below[count - 1]!.cont && count < below.length) count++;
+    const earlier = below.slice(1, count).reverse().flatMap((l) => l.events);
+    return all ? { events: [...earlier, ...top.events], segment: below[count - 1]!.segment, more: below.length > count }
+      : { events: [...stillOpen(earlier), ...top.events], segment: top.segment, more: below.length > 1 };
   }
 
   private sync(fn: () => void): void {

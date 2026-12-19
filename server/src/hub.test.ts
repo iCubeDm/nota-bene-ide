@@ -418,6 +418,36 @@ describe('EventHub: the history in pages', () => {
     expect(hub.page(2)!.events).toEqual([...head, big('1'), big('2')]); // a page is whole: what stays is in it too
   });
 
+  it('a page begins with what is still open before it, so its own events find their items: a result its call, a transcript its message', () => {
+    const hub = new EventHub();
+    const call = agent({ t: 'tool-call', id: 'x', name: 'Read', input: {}, sub: false });
+    const result = agent({ t: 'tool-update', id: 'x', text: 'out', isError: false });
+    const voice: Stored = { kind: 'user', id: 'v', text: '', ts: 1, voice: { id: 'v', ms: 1, wave: [] } };
+    const said: Stored = { kind: 'voice-text', id: 'v', text: 'hi', ts: 1 };
+    const told: Stored = { kind: 'user', id: 'old', text: '', ts: 1, voice: { id: 'old', ms: 1, wave: [] } };
+    for (const ev of [told, { kind: 'voice-text', id: 'old', text: 'x', ts: 1 } as Stored, big('1'), call, voice, big('2'), big('3'), result, said, big('4'), big('5'), big('6'), big('7')]) hub.emit(ev);
+    expect(hub.page(3)!.events).toEqual([call, voice, big('3'), result, said, big('4')]);
+    expect(ids(hub.page(4)!.events)).toEqual(['5', '6']); // nothing is open any more
+    expect(ids(hub.page(4, true)!.events)).toEqual(['old', 'old', '1', 'tool-call', 'v', '2', '3', 'tool-update', 'v', '4', '5', '6']); // all of it: nothing comes before
+  });
+
+  it('what a cut kept fills no page: a page is never empty, and the next cut archives it under the number it had', () => {
+    const hub = new EventHub();
+    const huge: Stored = { kind: 'user', id: 'huge', text: 'x'.repeat(PAGE_SIZE + 1), ts: 1 };
+    hub.keep = (ev) => ev.kind === 'user' && ev.id === 'huge';
+    const archived: ServerEvent[][] = [];
+    const archive = (pages: ServerEvent[][]) => { archived.push(...pages); return archived.length; };
+    hub.emit(huge);
+    hub.emit(boundary);
+    hub.cut({ archive });
+    for (let i = 1; i <= 5; i++) hub.emit(big(`${i}`));
+    const held = hub.page(3)!;
+    expect([ids(held.events), held.segment]).toEqual([['huge', 'compacted', '1', '2'], 2]);
+    hub.emit(agent({ t: 'compacted', preTokens: 200 }));
+    hub.cut({ archive });
+    expect(archived[held.segment - 1]).toEqual(held.events.slice(1)); // without what segment 1 already has
+  });
+
   it('a page never ends inside a streamed block, whose chunks leave the history later', () => {
     const hub = new EventHub();
     hub.emit(big('1'));
@@ -431,7 +461,7 @@ describe('EventHub: the history in pages', () => {
     expect(ids(hub.page(3)!.events)).toEqual(['4', '5']);
   });
 
-  it('a compaction archives the pages as segments of their own, so the numbers stay; what a cut already wrote is in no page', () => {
+  it('a compaction archives the pages as segments of their own, so the numbers stay; what a cut already wrote is not written again', () => {
     const hub = seven();
     hub.keep = (ev) => ev.kind === 'user' && ev.id === '1';
     const archived: ServerEvent[][] = [];
@@ -440,14 +470,14 @@ describe('EventHub: the history in pages', () => {
     hub.emit(boundary);
     hub.cut({ archive });
     expect(archived.map(ids)).toEqual([['1', '2'], ['3', '4'], ['5', '6'], ['7']]);
-    expect(archived[held.segment - 1]).toEqual(held.events);
+    expect(held.events).toEqual([big('1'), ...archived[held.segment - 1]!]); // the send still waiting, then the page as archived
     expect(replayOf(hub, true)).toEqual({ kind: 'replay', events: [big('1'), boundary], earlier: 4 });
     expect(hub.page(5)).toBeNull();
     for (let i = 8; i <= 12; i++) hub.emit(big(`${i}`));
-    expect(ids(hub.page(6)!.events)).toEqual(['compacted', '8']); // without the kept 1: segment 1 has it
+    expect(ids(hub.page(6)!.events)).toEqual(['1', 'compacted', '8', '9']); // with the send still waiting, which segment 1 has
     hub.emit(agent({ t: 'compacted', preTokens: 200 }));
     hub.cut({ archive });
-    expect(archived.slice(4).map(ids)).toEqual([['compacted', '8'], ['9', '10'], ['11', '12']]);
+    expect(archived.slice(4).map(ids)).toEqual([['compacted', '8', '9'], ['10', '11'], ['12']]);
   });
 
   it('a reset sends each socket its own replay', () => {
