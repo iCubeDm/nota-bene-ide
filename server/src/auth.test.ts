@@ -500,8 +500,8 @@ describe('the agent prefix (epic 383): /a/<id>/… is the route below it, every 
     }
     // /control/ takes only the control token and never an Origin, under the prefix as at the top
     const control = { 'x-nota-bene-control': controlToken() };
-    expect((await req(s.port, `/a/${id}/control/stop`, { method: 'POST', headers: { ...control, origin: s.origin } })).status).toBe(403);
-    expect((await req(s.port, `/a/${id}/control/stop`, { method: 'POST', headers: keyed })).status).toBe(403);
+    expect((await req(s.port, `/a/${id}/control/close`, { method: 'POST', headers: { ...control, origin: s.origin } })).status).toBe(403);
+    expect((await req(s.port, `/a/${id}/control/close`, { method: 'POST', headers: keyed })).status).toBe(403);
   });
 });
 
