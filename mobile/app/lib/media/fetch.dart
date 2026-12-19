@@ -8,7 +8,7 @@ import '../chat/window_tab.dart';
 /// The largest image the phone opens.
 const imageMaxBytes = 32000000;
 
-/// The largest image previewed in the text (issue 459); a larger one opens full screen on a tap.
+/// The largest image previewed in the text; a larger one opens full screen on a tap.
 const previewMaxBytes = 8 * 1024 * 1024;
 
 enum FetchFail { notFound, outside, tooLarge, unreadable }
@@ -25,7 +25,7 @@ FetchFail? fetchFailOf(int status) => switch (status) {
 };
 
 /// GET [url] from [tab]'s window, at most [max] bytes. Never throws: a failure is the answer. Once [abandoned]
-/// completes the read stops, its stream is cancelled, and it gives nothing (issue 459).
+/// completes the read stops, its stream is cancelled, and it gives nothing.
 Future<Fetched> fetchMedia(
   WindowTab tab,
   String url, {
@@ -119,7 +119,7 @@ class MediaCache {
   }
 
   /// [key]'s read as [get], held until [release]: when the last holder lets go before it came, [load]'s `abandoned`
-  /// completes and nothing of it is kept (issue 459: a preview scrolled away stops its read).
+  /// completes and nothing of it is kept (a preview scrolled away stops its read).
   ({Future<Fetched> got, void Function() release}) hold(
     String key,
     Future<Fetched> Function(Future<void> abandoned) load,
@@ -182,7 +182,7 @@ class MediaCache {
 }
 
 /// [url] (a project file) for the viewer: the bytes a preview kept when a HEAD finds the file unchanged (the same
-/// etag), else read again, and kept in place of the old ones (issue 459).
+/// etag), else read again, and kept in place of the old ones.
 Future<Fetched> viewedFile(WindowTab tab, String url) async {
   final kept = await tab.mediaCache.peek(url);
   if (kept != null && kept.bytes != null && kept.etag != null) {

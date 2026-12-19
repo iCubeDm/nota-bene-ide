@@ -105,7 +105,7 @@ class _One extends StatelessWidget {
   final String lang;
 
   /// What the comment is on: the quote, or a media file's name with its time and the number of shapes (none on the
-  /// whole picture, issue 494).
+  /// whole picture).
   String get _quote {
     final x = comment;
     return switch (x.anchor) {

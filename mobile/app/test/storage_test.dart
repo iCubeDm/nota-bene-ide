@@ -1,4 +1,4 @@
-// The stores over the phone's storage (issue 547): what an installed app kept before is read back as it was, from the
+// The stores over the phone's storage: what an installed app kept before is read back as it was, from the
 // same vault keys and the same files.
 import 'dart:io';
 import 'dart:typed_data';

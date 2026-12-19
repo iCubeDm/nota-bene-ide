@@ -173,7 +173,7 @@ class _FileScreenState extends State<FileScreen> {
             )
           : text == null
           ? const Center(child: CircularProgressIndicator())
-          // the sounds, images and videos of the file are read from its folder, as on the desktop (issues 452, 459)
+          // the sounds, images and videos of the file are read from its folder, as on the desktop
           : EmbedScope(
               tab: widget.tab,
               base: widget.path.contains('/')

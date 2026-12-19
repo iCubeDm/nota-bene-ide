@@ -1,6 +1,6 @@
-// The phone as one more client of a window (/ws), over a host link: every client of a window is live at once (issue
-// 174). A window that went away (4904) is reopened when the host lists it again; a link that went down keeps the feed
-// readable until the next replay replaces it. What the window says goes to [AgentConnection.onEvent] (issue 511).
+// The phone as one more client of a window (/ws), over a host link: every client of a window is live at once. A window
+// that went away (4904) is reopened when the host lists it again; a link that went down keeps the feed readable until
+// the next replay replaces it. What the window says goes to [AgentConnection.onEvent].
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -14,7 +14,7 @@ import '../hosts/host_link.dart';
 
 enum TabState { connecting, open, gone, offline, old }
 
-/// The app's floor, protocol 41 (the shared read state, issue 174): everything up to it is used without asking, and a
+/// The app's floor (the shared read state): everything up to it is used without asking, and a
 /// window that lacks it is not opened ([TabState.old]).
 const floor = Feature.looking;
 
@@ -57,14 +57,14 @@ class AgentConnection extends ChangeNotifier {
   String _key;
   final String root;
 
-  /// The agent the window runs: a server may hold the folder under two (epic 383), on one port.
+  /// The agent the window runs: a server may hold the folder under two, on one port.
   final AgentProvider provider;
   AgentAddress _address;
 
   /// The window as its host lists it now; null while it is not listed. The one on the tab's port first: a second
-  /// window of the folder and agent on a lower port takes the bare id (issue 511), and the chat must not move to it.
+  /// window of the folder and agent on a lower port takes the bare id, and the chat must not move to it.
   /// By key only once that port is gone (a restart on another port). The folder and its agent too: a host before ids
-  /// keys by port, and one server may hold the folder under two agents on that port (epic 383).
+  /// keys by port, and one server may hold the folder under two agents on that port.
   HostWindow? get window {
     final same = link.windows.where(
       (w) => w.root == root && w.provider == provider,
@@ -157,7 +157,7 @@ class AgentConnection extends ChangeNotifier {
     final a = address;
     final s = _stream = ch.ws(
       a.port,
-      // held=1 (issue 499): the phone knows `send-held`, so its messages may wait behind a pending restart or compaction
+      // held=1: the phone knows `send-held`, so its messages may wait behind a pending restart or compaction
       a.at('/ws?held=1'),
     );
     _set(TabState.connecting);

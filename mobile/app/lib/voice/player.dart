@@ -19,7 +19,7 @@ export 'files.dart' show DiskVoiceFiles, VoiceFiles;
 typedef LoadVoice = Future<Uint8List?> Function();
 
 /// The file on the phone a sound plays from, had when it starts; null when it cannot be had. [abandoned] completes when
-/// the start is left for another sound or a stop (a read in progress stops then: issue 452).
+/// the start is left for another sound or a stop (a read in progress stops then).
 typedef OpenSound = Future<String?> Function(Future<void> abandoned);
 
 /// How a tap or a drag on a sound ended.

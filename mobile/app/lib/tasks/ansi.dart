@@ -1,4 +1,4 @@
-// A shell task's output as plain text, as the desktop shows it (web/src/plugins/tasks/ansi.ts, issue 573).
+// A shell task's output as plain text, as the desktop shows it (web/src/plugins/tasks/ansi.ts).
 
 // ESC then: a CSI (colours, cursor), an OSC (titles, hyperlinks; ended by BEL or ST), or any other escape: intermediates,
 // then one final byte

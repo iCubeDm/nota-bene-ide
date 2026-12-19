@@ -1,4 +1,4 @@
-// The composer's draft is the window's, per session (issue 174): the rule of web/src/plugins/composer/draftSync.ts.
+// The composer's draft is the window's, per session: the rule of web/src/plugins/composer/draftSync.ts.
 import 'dart:convert';
 import 'dart:io';
 

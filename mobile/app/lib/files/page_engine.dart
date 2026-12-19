@@ -1,4 +1,4 @@
-// An HTML page of the window in a WebView (issue 754): the desktop's own page code (assets/page/page.js, built from
+// An HTML page of the window in a WebView: the desktop's own page code (assets/page/page.js, built from
 // scripts/mobile-page.ts) cleans it, shows it at the phone's width and says what a tap means. The page's own scripts
 // never run; the WebView goes nowhere but its asset, and reads nothing: the app hands it every file.
 import 'dart:async';

@@ -1,4 +1,4 @@
-// The chat's background tasks (issue 573), as the desktop's tasks drawer (web/src/plugins/tasks/): the header's count,
+// The chat's background tasks, as the desktop's tasks drawer (web/src/plugins/tasks/): the header's count,
 // a sheet of the running tasks and the last finished, nested by parent, swarm and workflow, with Stop and To background,
 // and a tap that opens a subagent's conversation or a shell's output.
 import 'dart:async';

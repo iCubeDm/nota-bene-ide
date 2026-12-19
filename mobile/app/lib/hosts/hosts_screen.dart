@@ -30,7 +30,7 @@ String rowTime(DateTime at, DateTime now, String locale) {
   return DateFormat('d.MM', locale).format(at);
 }
 
-/// One group per paired host, its windows as rows; with two or more profiles (issue 776) one per profile instead.
+/// One group per paired host, its windows as rows; with two or more profiles one per profile instead.
 class HostsList extends StatelessWidget {
   const HostsList({
     super.key,
@@ -61,7 +61,7 @@ class HostsList extends StatelessWidget {
   /// Mark read in a row's menu.
   final void Function(HostLink link, HostWindow w) onMarkRead;
 
-  /// A tap on a recent folder with no window (issue 750).
+  /// A tap on a recent folder with no window.
   final void Function(HostLink link, HostRecent r)? onOpenRecent;
 
   /// Long-press on a host row.
@@ -134,7 +134,7 @@ class HostsList extends StatelessWidget {
     final t = AppLocalizations.of(context);
     final c = Theme.of(context).extension<NbColors>()!;
     final all = links.toList();
-    // issue 776: with two or more profiles the groups are the profiles', across computers; else one card per computer
+    // with two or more profiles the groups are the profiles', across computers; else one card per computer
     final byProfile = profileCount(all) >= 2;
     final rows = <Widget>[
       if (byProfile)
@@ -351,7 +351,7 @@ typedef _Entry = ({
   bool nested,
 });
 
-/// A host's row as the list shows it (epic 383 phase 3): `nested` for a folder's later agents, kept under its first.
+/// A host's row as the list shows it: `nested` for a folder's later agents, kept under its first.
 typedef WindowEntry = ({HostWindow window, bool nested});
 
 /// A folder's agents together, in the order the first of each came.
@@ -448,7 +448,7 @@ Widget _avatar(
   ),
 );
 
-/// A recent folder with no window (issue 750), dimmed under the host's windows: a tap asks the computer to open it.
+/// A recent folder with no window, dimmed under the host's windows: a tap asks the computer to open it.
 class _RecentRow extends StatelessWidget {
   const _RecentRow({
     required this.link,
