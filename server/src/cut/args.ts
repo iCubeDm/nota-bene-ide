@@ -1,5 +1,5 @@
 // The ffmpeg command of an export (epic 406): a pure function of the edit, its resolved sources and the output.
-import { clipLength, isPhotoSrc, type Cut, type CutTrack, type ExportMode } from '@nota-bene/shared/cut';
+import { audible, clipLength, cutDuration, isPhotoSrc, type Cut, type ExportMode } from '@nota-bene/shared/cut';
 
 /** A clip's `src` resolved: the absolute file, and whether it has a picture and a sound stream (asked of ffmpeg before the export; a photo is a picture). */
 export type Sources = ReadonlyMap<string, { file: string; video: boolean; audio: boolean; width?: number; height?: number; fps?: number }>;
@@ -11,7 +11,7 @@ const isAvif = (src: string): boolean => /\.avif$/i.test(src);
 const even = (n: number): number => Math.max(2, Math.round(n / 2) * 2);
 
 /** Where the edit ends: the end of its last clip (0 without clips). The export is this long. */
-export const cutEnd = (cut: Cut): number => num(Math.max(0, ...cut.clips.map((c) => c.at + clipLength(c))));
+export const cutEnd = (cut: Cut): number => num(cutDuration(cut));
 
 /** A number as ffmpeg reads it, without float noise (0.1 + 0.2 is 0.3). */
 const num = (n: number): number => Math.round(n * 1e6) / 1e6;
@@ -47,14 +47,13 @@ const boxOf = (c: Cut['clips'][number], W: number, H: number) => {
  */
 export function tooLongToReverse(cut: Cut, sources: Sources, mode: ExportMode): string | null {
   const W = even(cut.width), H = even(cut.height);
-  const solo = cut.tracks.some((t) => t.solo);
   let total = 0;
   for (const c of cut.clips) {
     const src = sources.get(c.src);
     const track = cut.tracks.find((t) => t.id === c.track);
     if (!c.reverse || !src || !track) continue;
     const seen = FORMATS[mode].video && track.kind === 'video' && !track.hidden && src.video;
-    const heard = src.audio && !c.mute && !track.mute && (!solo || track.solo === true);
+    const heard = src.audio && !c.mute && audible(cut, track);
     const box = boxOf(c, W, H);
     const pic = seen ? fitIn(src.width, src.height, box.w, box.h) : { w: 0, h: 0 };
     total += reverseBytes(clipLength(c), pic.w, pic.h, src.fps ?? cut.fps, heard);
@@ -96,8 +95,6 @@ export function exportArgs(cut: Cut, sources: Sources, output: string, mode: Exp
   const end = s(cutEnd(cut));
   const format = FORMATS[mode];
   const tracks = new Map(cut.tracks.map((t) => [t.id, t]));
-  const solo = cut.tracks.some((t) => t.solo);
-  const audible = (t: CutTrack) => !t.mute && (!solo || t.solo === true);
   const order = new Map(cut.tracks.map((t, i) => [t.id, i]));
   // the lowest video track's fades go to black; an upper one's fade its alpha over the tracks under it (issue 431)
   const lowest = cut.tracks.find((t) => t.kind === 'video')?.id;
@@ -118,7 +115,7 @@ export function exportArgs(cut: Cut, sources: Sources, output: string, mode: Exp
     const len = clipLength(c);
     // a source without a picture (a video file with no picture stream) contributes only its sound
     const seen = format.video && track.kind === 'video' && !track.hidden && src.video;
-    const heard = !isPhotoSrc(c.src) && src.audio && !c.mute && audible(track);
+    const heard = !isPhotoSrc(c.src) && src.audio && !c.mute && audible(cut, track);
     if (!seen && !heard) continue;
     const k = input++;
     // a photo is one image: image2 without patterns, so a `%d` in its name is no numbered sequence

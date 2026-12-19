@@ -98,7 +98,7 @@ const DETACH_WAIT_MS = Number(process.env.NOTA_BENE_DETACH_WAIT_MS) || 20_000;
 const LOCK_STALE_MS = 60_000;
 const LOCK_WAIT_MS = 30_000;
 const REBUILD_WAIT_MAX_MS = 5 * 60_000; // the most a launch or --find waits in total for a window that is rebuilding web/dist
-// how long a launch waits for a restarting window of its folder to come back; TEST-ONLY: NOTA_BENE_TEST_RESTART_WAIT_MS.
+// how long a launch waits for a restarting server to come back; TEST-ONLY: NOTA_BENE_TEST_RESTART_WAIT_MS.
 // Never set it otherwise.
 const RESTART_WAIT_MS = Number(process.env.NOTA_BENE_TEST_RESTART_WAIT_MS) || 10_000;
 
@@ -188,17 +188,14 @@ export function serverArgs(o, port, relaunch) {
  * The server child's environment. Started through npx / npm run, we inherit npm's `npm_*` variables and a PATH that npm
  * prefixed with the package's node_modules/.bin (and node-gyp-bin); the server and the agent it runs must not see either.
  */
-export function serverEnv(base, launcherPid, { handover = false, updatedFrom, fold = false } = {}) {
+export function serverEnv(base, launcherPid, { handover = false, updatedFrom } = {}) {
   const env = { ...base, NOTA_BENE_SUPERVISED: '1', NOTA_BENE_LAUNCHER_PID: String(launcherPid) };
-  // the server's permission to exit 77, the version it was updated from, and to fold into a server below (epic 383: a port
-  // we picked, not the user's --port): ours to give, never inherited
+  // the server's permission to exit 77 and the version it was updated from: ours to give, never inherited
   delete env.NOTA_BENE_HANDOVER;
   delete env.NOTA_BENE_UPDATED_FROM;
-  delete env.NOTA_BENE_FOLD;
   // issue 776: a profile's folder in the launching shell named the folder's profile (main below); the server is main's
   for (const k of envProfile(base)?.vars ?? []) delete env[k];
   if (handover) env.NOTA_BENE_HANDOVER = '1';
-  if (fold) env.NOTA_BENE_FOLD = '1';
   if (updatedFrom) env.NOTA_BENE_UPDATED_FROM = updatedFrom;
   // only when npm / npx started us: a plain shell launch keeps the user's own NPM_TOKEN, npm_config_registry, PATH
   if (!(base.npm_execpath || base.npm_lifecycle_event)) return env;
@@ -533,30 +530,36 @@ export async function acquireLaunchLock(waitMs = LOCK_WAIT_MS) {
 }
 
 /**
- * A live window serving root (registry entries verified by /info; stale ones pruned), or undefined. A window of root
- * in its restart gap is waited for (up to waitMs), so the launch finds it instead of opening a second one.
+ * What `look` finds, looked for again while a window of `gap()` is in its restart gap (up to RESTART_WAIT_MS), so a launch
+ * finds the server that is coming back instead of starting a second one. undefined: nothing found.
  */
-async function windowFor(root, waitMs = RESTART_WAIT_MS) {
-  let end = Date.now() + waitMs;
+async function acrossRestart(look, gap) {
+  let end = Date.now() + RESTART_WAIT_MS;
   const cap = Date.now() + (Number(process.env.NOTA_BENE_REBUILD_WAIT_MAX_MS) || REBUILD_WAIT_MAX_MS);
   let told = false;
   for (;;) {
-    const hit = (await liveWindows((p) => probeInfo(p))).find((w) => w.root === root);
+    const hit = await look();
     if (hit) return hit;
-    const gap = restartingWindows().filter((w) => w.root === root);
+    const down = gap();
     // a launcher rebuilding web/dist has no fixed length: the wait starts over from the end of its build
     // (but never past the cap: a hung build must not hold a launch or --find for ever)
-    if (gap.some((w) => w.building)) {
-      end = Math.min(Date.now() + waitMs, cap);
+    if (down.some((w) => w.building)) {
+      end = Math.min(Date.now() + RESTART_WAIT_MS, cap);
       if (!told) {
         told = true;
         say('waiting for a rebuild of web/dist to finish…');
       }
     }
-    if (!gap.length || Date.now() >= end) return undefined;
+    if (!down.length || Date.now() >= end) return undefined;
     await sleep(250);
   }
 }
+
+/** A live window serving root (registry entries verified by /info; stale ones pruned), or undefined; one in its restart gap is waited for. */
+const windowFor = (root) => acrossRestart(
+  async () => (await liveWindows((p) => probeInfo(p))).find((w) => w.root === root),
+  () => restartingWindows().filter((w) => w.root === root),
+);
 
 /**
  * The launch re-check: the registry, else any port of the range whose /info serves root. The scan covers a window
@@ -947,7 +950,7 @@ async function supervise(o, autoPort, release, state) {
     }
     state.nonce = nonce;
     // the version updated from: for the window's first server only, so a later restart does not say "updated" again
-    const env = serverEnv(process.env, process.pid, { handover: mayHandOver, updatedFrom: first ? state.updatedFrom : undefined, fold: o.fold === true });
+    const env = serverEnv(process.env, process.pid, { handover: mayHandOver, updatedFrom: first ? state.updatedFrom : undefined });
     env.NOTA_BENE_NONCE = nonce;
     delete env.NOTA_BENE_AUTOPORT;
     delete env.NOTA_BENE_LOCKED;
@@ -1177,17 +1180,19 @@ export async function main(argv) {
   const release = locked ? () => {} : await acquireLaunchLock();
   try {
     if (!locked && o.home) {
-      // a running server's home page; an explicit --port asks for a server of its own
-      const up = o.port === undefined ? await runningServer() : null;
+      // a running server's home page, one in its restart gap waited for; an explicit --port asks for a server of its own
+      const up = o.port === undefined ? await acrossRestart(() => runningServer(), restartingWindows) : null;
       if (up) return await attached(o, { ...up, opened: false, shown: false });
     } else if (!locked) {
       const port = await servingWindow(o.dir);
       // a running server opens the folder as one of its agents: the one it has, or a new one. The server serving the folder
       // is asked too: its agent there may have been closed (issue 642). An explicit --port asks for a server of its own.
       if (port !== undefined || o.port === undefined) {
+        const open = () => attachAgent({ root: o.dir, provider: o.agent ?? 'claude', mode: o.new ? 'new' : 'resume', ...(port === undefined ? {} : { port }), ...(o.open ? {} : { show: false }), ...(o.resume ? { session: o.resume, fork: o.fork } : {}) });
         let hit;
         try {
-          hit = await attachAgent({ root: o.dir, provider: o.agent ?? 'claude', mode: o.new ? 'new' : 'resume', ...(port === undefined ? {} : { port }), ...(o.open ? {} : { show: false }), ...(o.resume ? { session: o.resume, fork: o.fork } : {}) });
+          // no server serves the folder: one in its restart gap is waited for, and opens it as the others do
+          hit = port === undefined ? await acrossRestart(open, restartingWindows) : await open();
         } catch (e) {
           say(`the running server refused the folder: ${e.message}`);
           return 1;
@@ -1265,10 +1270,6 @@ async function launch(o, argv, buildOutput, release) {
   const picked = o.port === undefined;
   // a detached launcher gets its port from the parent's pick (NOTA_BENE_AUTOPORT), so it may still retry once on a race
   const autoPort = picked || process.env.NOTA_BENE_AUTOPORT === '1';
-  // epic 383: a window on a port we picked may fold into a server below; one on the user's --port stays its own. A detached or
-  // inner launcher learns it from its parent (NOTA_BENE_AUTOPORT, NOTA_BENE_FOLD)
-  o.fold = autoPort || process.env.NOTA_BENE_FOLD === '1';
-  delete process.env.NOTA_BENE_FOLD;
   if (picked) {
     o.port = await firstFreePort();
     if (o.port === null) {
@@ -1341,7 +1342,6 @@ async function outer(o, autoPort, release) {
         delete env.NOTA_BENE_AUTOPORT;
         delete env.NOTA_BENE_UPDATED_FROM;
         if (from) env.NOTA_BENE_UPDATED_FROM = from;
-        if (o.fold) env.NOTA_BENE_FOLD = '1';
         const started = Date.now();
         // its own process group: a version that hangs is stopped with its server, which may ignore SIGTERM and hold the port
         // the IPC channel: it watches us through it (`watchParent`), and takes STOP_MESSAGE on Windows
