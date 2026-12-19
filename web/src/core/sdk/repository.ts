@@ -6,18 +6,13 @@
 // diff does not re-render. The page's visibility is read here and nowhere else.
 import { useCallback, useContext, useEffect, useRef, useSyncExternalStore } from 'react';
 import { ReactReduxContext } from 'react-redux';
-import type { ServerEvent } from '@nota-bene/shared';
 import { connectionOf, pageConnection, type AgentConnection, type ConnState, type Route } from './connections.ts';
 
 export interface Resource<A, T> {
-  /** its name in the registry (`Plugin.resources`), where a test answers it by name */
-  id?: string;
   key(args: A): string;
   route(args: A): Route;
-  /** ms between reads while watched (a watcher may ask for another period); none: read on watch, refresh and events */
+  /** ms between reads while watched (a watcher may ask for another period); none: read on watch and refresh */
   every?: number;
-  /** server events after which it is read again */
-  events?: ServerEvent['kind'][];
   /** the answer's text into data (JSON by default); a throw is a failure */
   parse?: (text: string) => T;
   /** a request is given up after this long, or at the next tick if that comes first */
@@ -69,8 +64,6 @@ export interface Repository {
   watch<A, T>(res: Resource<A, T>, args: A, o?: WatchOptions): Stop;
   peek<A, T>(res: Resource<A, T>, args: A): Snapshot<T>;
   subscribe<A, T>(res: Resource<A, T>, args: A, fn: () => void): () => void;
-  /** forgets the answer (of one key, or every key of the resource); a watched entry reads again */
-  invalidate<A, T>(res: Resource<A, T>, args?: A): void;
 }
 
 /** ends a watch; `set` changes what this watcher asks for */
@@ -188,7 +181,7 @@ function makeRepository(conn: AgentConnection): Repository {
     e.every = next;
   };
 
-  // one visibility listener, one connection-state subscription and one event listener while anything is watched
+  // one visibility listener and one connection-state subscription while anything is watched
   let down = DOWN.has(conn.state());
   const onVisible = () => {
     for (const e of all()) if (live(e) && e.due && !paused(e)) void read(e, false);
@@ -199,9 +192,6 @@ function makeRepository(conn: AgentConnection): Repository {
     // forced: a request hung across the drop is not waited for
     if (was && !down) for (const e of all()) if (live(e)) void read(e, true);
   };
-  const onEvent = (ev: ServerEvent) => {
-    for (const e of all()) if (live(e) && e.res.events?.includes(ev.kind)) void read(e, true);
-  };
   let watched = 0;
   let off: (() => void) | null = null;
   const listen = () => {
@@ -209,8 +199,7 @@ function makeRepository(conn: AgentConnection): Repository {
       down = DOWN.has(conn.state());
       document.addEventListener('visibilitychange', onVisible);
       const unState = conn.subscribe(onState);
-      const unEvent = conn.onEvent(onEvent);
-      off = () => { document.removeEventListener('visibilitychange', onVisible); unState(); unEvent(); };
+      off = () => { document.removeEventListener('visibilitychange', onVisible); unState(); };
     } else if (watched === 0 && off) {
       off();
       off = null;
@@ -268,18 +257,6 @@ function makeRepository(conn: AgentConnection): Repository {
         if (e.subs.size === 0) sweep();
       };
     },
-    invalidate: (res, args) => {
-      const m = byRes.get(res as Resource<unknown, unknown>);
-      if (!m) return;
-      for (const e of args === undefined ? [...m.values()] : [m.get(res.key(args))].filter((x) => x !== undefined)) {
-        e.req?.ctl.abort();
-        e.req = null;
-        e.shown = e.made;
-        e.text = null;
-        set(e, INITIAL);
-        if (live(e)) void read(e, false);
-      }
-    },
   };
 }
 
@@ -289,7 +266,6 @@ export const repository: Repository = {
   watch: (res, args, o) => repositoryOf(pageConnection()).watch(res, args, o),
   peek: (res, args) => repositoryOf(pageConnection()).peek(res, args),
   subscribe: (res, args, fn) => repositoryOf(pageConnection()).subscribe(res, args, fn),
-  invalidate: (res, args) => repositoryOf(pageConnection()).invalidate(res, args),
 };
 
 /** The connection of the store in context; outside a store's Provider, the page's current one. */

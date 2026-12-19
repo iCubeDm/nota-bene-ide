@@ -75,7 +75,7 @@ flowchart TB
 sequenceDiagram
   participant CC as Invoking CLI or local Desktop
   participant L as Launcher
-  participant S as Window server
+  participant S as Server
   participant A as Provider runtime
   CC->>L: nota-bene dir --agent claude, codex or omp
   L->>L: provider state, server lock, free port, checkout build if stale
@@ -94,7 +94,7 @@ sequenceDiagram
 
 - **Supervision runs both ways.** The launcher restarts the server. The server exits by itself if the launcher is gone (`watchLauncher`): it is spawned with an IPC channel and stops when the channel closes, which also carries the launcher's stop message (Windows has no SIGTERM). A foreground launcher in turn stops when the shell that started it is gone (`watchParent`), unless it is a `--detach` child. Launcher environment variables that were not inherited from the direct parent are dropped (`dropInheritedLauncherEnv`), so a test server started from inside a window does not think it is supervised.
 - **The launcher's secrets.** A per-launch nonce, kept by exit 75 and replaced after a crash ([Access token](agent-reference.md#access-token)).
-- **The window registry** `~/.nota-bene/windows/<port>.json` lists the running servers, whichever agent each was started as. A launch takes the server-wide lock (`locks/server`), then opens the folder in a running server, waiting up to 10 s for one that is in its restart gap, and only then starts one.
+- **The server registry** `~/.nota-bene/windows/<port>.json` lists the running servers, whichever agent each was started as. A launch takes the server-wide lock (`locks/server`), then opens the folder in a running server, waiting up to 10 s for one that is in its restart gap, and only then starts one.
 - **The Whisper host.** Dictation and voice messages share one detached `host.js` process per state folder (`server/src/dictation/hostMain.ts`), which holds the one Whisper model, takes every window's jobs over a private unix socket (Windows: a named pipe) in one round-robin queue, and exits after 10 minutes idle. A window that cannot use it runs the model itself. Details: [Whisper host](agent-reference.md#whisper-host).
 - **Control between servers.** A server (the project switcher's stop, the launcher) sends `POST 127.0.0.1:<port B>/control/<action>` (`open`, `stop`, or an agent's `/a/<id>/control/close`) with the token from `<stateDir>/control-token` (mode 600). `/control/*` rejects any request that has an `Origin` header, so only a server can reach it, never a page.
 
@@ -375,7 +375,6 @@ flowchart TB
   end
   MW --> R["reducers: the core slices and the injected plugin slices"]
   R --> LS["listeners: root change (enterRoot), tabs save, send, then each plugin's in PLUGINS order"]
-  C -. "onEvent, after the store applied it" .-> REPO["repository: a resource's events read it again"]
   UI["components"] -->|"chat.send, chat.answer, pickMode..."| TH
   TH -->|"connection.send(ClientMessage)"| C
 ```
@@ -475,7 +474,6 @@ what each is for.
 | `anchorViews` | `AnchorView` | How a comment on one anchor kind shows in the UI: its card, reveal, orphan check, outline, and a frame's combined picture (media). A kind without one shows the core's `anchorLine`. What the agent reads of a comment is not here (`anchors/quote.ts` and the comments plugin's `compose.ts`): the batch is a contract the phone mirrors. Whatever answers by kind (the quote, the batch's place and tail, the generated images) goes through the shared `byKind`, one entry per kind: a kind left out does not compile. |
 | `sendParts` | `SendPart` | A part of a message: the draft (composer), the comments, a recording (voice). See below. |
 | `settings` | `SettingsSection` | A section of the Settings tab, or with `in` a row of another section; the tab is the host (`SettingsContext`: one `post()`, one status line, one confirm). |
-| `resources` | `Resource` | The server data a plugin reads, by id, so a test answers it by id (`stubResources`). |
 | `codeBlocks` | `CodeBlock` | A fenced block Markdown hands to a plugin once final (diagram: `mermaid`, `svg`); a language is drawn by one plugin. |
 | `treeActions` | `TreeAction` | Another plugin's part of a Files tree row: its menu items above the row's own, what its drag carries (cut: Add to edit, New edit, the timeline drag). |
 | services: `comments`, `voice`, `attachments`, `files`, `vcs`, `projects`, `feedUi`, `tasks`, `cut`, `media`, `composer` | `<Name>Service` | Another plugin's state and parts, with only what the others read. `voice` and `attachments` are what the composer and the comment popup, two hosts of one `MessageInput` (`@/sdk/ui`), drive with their own state. |
@@ -507,7 +505,7 @@ reads a refusal) and rejects only when none came. Per connection there is one ca
 request in flight and one timer (the shortest period asked), a timeout or failure keeps the data and marks it failed,
 and an answer with the same text keeps the same object. The poll pauses while the connection is down and while the page
 is hidden (a watcher may ask `whileHidden`: the update notice while an update installs); showing the page reads what
-the pause missed, a reconnect reads everything watched, and a resource's `events` read it again.
+the pause missed, and a reconnect reads everything watched.
 
 **Storage** (`sdk/storage.ts`). `storage.local(key, codec, fallback)` is a `Stored<T>` over this origin's
 localStorage under the keys the app always used (a refused write is held in memory for the page). `storage.pref(name)`
@@ -596,7 +594,7 @@ that prove a listener before they send, and a state folder that is never served.
 
 ## 7. Testing
 
-- **Unit (vitest).** Worker environments explicitly reset the invoking NB provider and supervision/launcher flags; provider-specific tests select their provider. The server is tested through `startServer` on port 0 with a fake backend; the auth tests run with auth on. The web is tested through `makeStore` with `connect` and `pip` replaced, by the harness in `web/src/core/testing/` (test files only): `testStore({ hello?, events?, state? })` gives `{ store, conn }` on a `FakeConnection` (`sent`, `emit`, `setState`) with every plugin; `renderWith(ui, o)` renders inside its `Provider`; `stubRoutes` answers fetch by path (an unmatched one is a recorded 404), `stubResources` by a registered resource's id; `events.*` build typed server events. `cut/testCut.tsx` is built on it.
+- **Unit (vitest).** Worker environments explicitly reset the invoking NB provider and supervision/launcher flags; provider-specific tests select their provider. The server is tested through `startServer` on port 0 with a fake backend; the auth tests run with auth on. The web is tested through `makeStore` with `connect` and `pip` replaced, by the harness in `web/src/core/testing/` (test files only): `testStore({ hello?, events?, state? })` gives `{ store, conn }` on a `FakeConnection` (`sent`, `emit`, `setState`) with every plugin; `renderWith(ui, o)` renders inside its `Provider`; `stubRoutes` answers fetch by path (an unmatched one is a recorded 404); `events.*` build typed server events. `cut/testCut.tsx` is built on it.
 - **The import rule** is a unit test, `scripts/boundaries.test.ts`: the tree breaks no rule ([4.1](#41-core-sdk-and-plugins)).
 - **Parity fixtures** pin what the phone mirrors to the web: `web/src/core/store/feedParity.test.ts` drives `reduce()` with fixed event sequences and writes each case as `mobile/app/test/fixtures/feed/<case>.json` (`{ events, items }`, a projection both models hold, with the phone's tool `phase`), which `mobile/app/test/feed_test.dart` replays through the phone's feed; the anchor and media parity fixtures work the same way. `UPDATE_FIXTURES=1` rewrites them.
 - **E2E (Playwright, ports 4791 to 4795)** on `--fake` scripts, with the media fixtures generated by ffmpeg. The e2e servers are seeded with a known token and nonce.

@@ -1,11 +1,11 @@
 import type { UnknownAction, WithSlice } from '@reduxjs/toolkit';
 import { definePlugin, type ViewTab } from '@/sdk';
 import { changesTab } from './ChangesView.tsx';
-import { commitResource, logResource, logTab } from './LogView.tsx';
+import { logTab } from './LogView.tsx';
 import { ChangesPanel } from './ChangesPanel.tsx';
-import { branchesResource, GitBranch } from './GitBranch.tsx';
+import { GitBranch } from './GitBranch.tsx';
 import { VcsToggles } from './VcsToggles.tsx';
-import { diffResource, patchResource, showCommit, vcsListeners, vcsSlice } from './store.ts';
+import { showCommit, vcsListeners, vcsSlice } from './store.ts';
 
 declare module '@/sdk' {
   interface Services { vcs: VcsService }
@@ -30,6 +30,5 @@ export const vcsPlugin = definePlugin({
     { slot: 'strip.left', order: 20, render: VcsToggles },
     { slot: 'panel.left', order: 40, render: ChangesPanel },
   ],
-  resources: [diffResource, patchResource, logResource, commitResource, branchesResource],
   vcs: { showCommit },
 });

@@ -4,7 +4,6 @@ import { definePlugin, type AppThunk } from '@/sdk';
 import { VoicePart } from './VoiceBubble.tsx';
 import { onVoiceRefused, sendVoice, voicePart } from './send.ts';
 import { voiceSettings } from './DictationSettings.tsx';
-import { dictationResource } from './dictation.ts';
 import { useVoiceRecorder, type RecState, type VoiceRecorder } from './useVoiceRecorder.ts';
 import { RecordBar } from './RecordBar.tsx';
 import { WhisperPrompt } from './WhisperPrompt.tsx';
@@ -43,6 +42,6 @@ export interface VoiceService {
 
 export const voicePlugin = definePlugin({
   id: 'voice', sendParts: [voicePart], userParts: [{ id: 'voice', order: 10, render: VoicePart }],
-  settings: voiceSettings, resources: [dictationResource],
+  settings: voiceSettings,
   voice: { useRecorder: useVoiceRecorder, RecordBar, WhisperPrompt, ClipRow, transcribe: transcribeVoice, send: sendVoice, onRefused: onVoiceRefused },
 });

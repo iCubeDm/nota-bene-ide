@@ -1,7 +1,6 @@
 import type { Middleware, Slice } from '@reduxjs/toolkit';
 import type { RootState, StartListening } from '../store/store.ts';
 import type { AnchorView, AnyFeedRenderer, AskView, AnyTabView, CodeBlock, Command, FileView, Registry, SendPart, Services, SettingsSection, Slot, ToolRenderer, TreeAction, UserPart } from './registry.ts';
-import type { Resource } from './repository.ts';
 
 /**
  * The plugins' part of the store's state. Empty here: each plugin's `plugin.ts` adds its slices by declaration merging
@@ -52,8 +51,6 @@ export interface Plugin extends Partial<Services> {
   sendParts?: SendPart[];
   /** its sections and rows of the Settings tab; an id is declared once, an order once per section (or among sections) */
   settings?: SettingsSection[];
-  /** the server data it reads, each with an id declared once */
-  resources?: Resource<never, unknown>[];
   /** the fenced code blocks it draws in Markdown; a language is drawn by one plugin only */
   codeBlocks?: CodeBlock[];
   /** its parts of a file row in the Files tree; an id and an order are declared once */
