@@ -1,7 +1,5 @@
 // A Markdown file of the window, opened over the chat: read through the window's `/file`, drawn as the chat draws
 // Markdown, commented by selecting text (the desktop's text anchors on the same rendered text).
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show SelectionStatus;
 import 'package:nb_protocol/nb_protocol.dart';
@@ -15,7 +13,7 @@ import '../ui/insets.dart';
 import '../usage/format.dart' show byteSize;
 import '../chat/paths.dart';
 import 'file_markdown.dart';
-import 'repository.dart' show fileMaxBytes;
+import 'repository.dart';
 
 export '../chat/paths.dart' show isMarkdownPath;
 
@@ -61,22 +59,20 @@ class _FileScreenState extends State<FileScreen> {
     _Fail? fail;
     String? text;
     try {
-      final r = await widget.tab.repository.get(
-        '/file?path=${Uri.encodeQueryComponent(widget.path)}',
-      );
-      if (r.status == 404) {
-        fail = _Fail.notFound;
-      } else if (r.status == 403) {
-        fail = _Fail.outside;
-      } else if (r.status != 200) {
-        fail = _Fail.unreadable;
-      } else if (r.body.length > fileMaxBytes) {
-        fail = _Fail.tooLarge;
-      } else {
-        text = utf8.decode(r.body, allowMalformed: true);
+      switch (await widget.tab.repository.readText(widget.path)) {
+        case FileText(text: final t):
+          text = t;
+        case FileTooLarge():
+          fail = _Fail.tooLarge;
+        case FileBinary():
+          fail = _Fail.unreadable;
       }
-    } on Object {
-      fail = _Fail.unreadable;
+    } on Object catch (e) {
+      fail = switch (e) {
+        FilesError(missing: true) => _Fail.notFound,
+        FilesError(outside: true) => _Fail.outside,
+        _ => _Fail.unreadable,
+      };
     }
     if (!mounted) return;
     setState(() {
