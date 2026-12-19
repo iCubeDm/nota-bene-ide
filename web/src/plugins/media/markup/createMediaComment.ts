@@ -1,6 +1,7 @@
 import type { AttachmentAnchor, Comment, MediaAnchor } from '@nota-bene/shared';
 import { prepareImage, uploadImage, t, connection, routes, type MediaAnchorPatch, send } from '@/sdk';
-import { drawShapes, renderMarks, strokeWidth } from './render.ts';
+import { strokeWidth } from './geometry.ts';
+import { drawShapes, renderMarks } from './render.ts';
 import { drawBadges } from './badges.ts';
 
 async function putMark(id: string, name: 'frame.jpg' | 'layer.png' | 'mask.png', b: Blob): Promise<void> {

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { readArchived, setArchived } from './archivedSessions.ts';
+import { forgetArchived, readArchived, setArchived } from './archivedSessions.ts';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
@@ -36,6 +36,13 @@ describe('archived sessions', () => {
     expect([...readArchived(dir)]).toEqual([A, B]);
     fs.writeFileSync(file(), JSON.stringify({ ids: [A] }));
     expect([...readArchived(dir)]).toEqual([]);
+  });
+
+  it('forgetArchived drops the gone ids in any case; the others stay', () => {
+    const C = '33333333-3333-4333-8333-33333333333c';
+    fs.writeFileSync(file(), JSON.stringify([A, B, C.toUpperCase()]));
+    forgetArchived([A, C], dir);
+    expect([...readArchived(dir)]).toEqual([B]);
   });
 
   it('refuses an id that is not a session id', () => {

@@ -241,13 +241,11 @@ type hello struct {
 }
 
 // readHello waits for the client's hello and checks its proof. On failure it
-// closes the peer and returns ok=false. deadline is the end of the hello
-// phase.
-func (s *Server) readHello(ctx context.Context, p *peer, ch Challenge, role string) (h hello, key [32]byte, ticket []byte, deadline time.Time, ok bool) {
+// closes the peer and returns ok=false.
+func (s *Server) readHello(ctx context.Context, p *peer, ch Challenge, role string) (h hello, key [32]byte, ticket []byte, ok bool) {
 	// An expiring Read context would drop the socket without a close frame, so
 	// the deadline is a timer that closes with 4400 instead.
 	defer p.release()
-	deadline = time.Now().Add(s.o.HelloTimeout)
 	timer := time.AfterFunc(s.o.HelloTimeout, func() { p.closeWith(codeMalformed) })
 	typ, data, err := p.c.Read(ctx)
 	timer.Stop()
@@ -278,7 +276,7 @@ func (s *Server) readHello(ctx context.Context, p *peer, ch Challenge, role stri
 	// Messages are read through readMessage, which enforces the bound itself
 	// (and answers 4413, not the library's 1009).
 	p.c.SetReadLimit(-1)
-	return h, key, ticket, deadline, true
+	return h, key, ticket, true
 }
 
 // validList reports whether a device list has at most maxListed entries, each
@@ -314,39 +312,19 @@ func decodeTicket(s string) ([]byte, error) {
 }
 
 func (s *Server) runHost(ctx context.Context, p *peer, _ *http.Request, ch Challenge) {
-	h, key, ticket, deadline, ok := s.readHello(ctx, p, ch, "host")
+	h, key, ticket, ok := s.readHello(ctx, p, ch, "host")
 	if !ok {
 		return
 	}
-	id := HostID(key)
-	var member *[32]byte
-	limit := 0
-	mark := s.admissionMark()
-	if s.o.Admit != nil {
-		if h.Member != "" || h.Sig != "" {
-			m, err := decodeKey(h.Member)
-			sig, serr := decodeSig(h.Sig)
-			if err != nil || serr != nil || !VerifyMember(m, ch.Nonce, ch.EphPub, key, sig) {
-				p.closeWith(codeHostRefused)
-				return
-			}
-			member = &m
+	hs := newHost(HostID(key), p, h.Devices, ticket, s.o.SlowTimeout)
+	// A malformed or unverified member key counts as none: an open hub ignores
+	// it, a hub with members refuses the host (register).
+	if m, err := decodeKey(h.Member); err == nil {
+		if sig, err := decodeSig(h.Sig); err == nil && VerifyMember(m, ch.Nonce, ch.EphPub, key, sig) {
+			hs.member = &m
 		}
-		actx, cancel := context.WithDeadline(ctx, deadline)
-		n, allowed := s.o.Admit(actx, id, member)
-		cancel()
-		if !allowed {
-			p.closeWith(codeHostRefused)
-			return
-		}
-		limit = n
 	}
-	if s.overBudget(p) {
-		return
-	}
-	hs := newHost(id, p, h.Devices, ticket, s.o.SlowTimeout)
-	hs.member = member
-	if code := s.register(hs, limit, mark); code != 0 {
+	if code := s.register(hs); code != 0 {
 		p.closeWith(code)
 		return
 	}
@@ -404,7 +382,7 @@ func (s *Server) runHost(ctx context.Context, p *peer, _ *http.Request, ch Chall
 }
 
 func (s *Server) runDevice(ctx context.Context, p *peer, r *http.Request, ch Challenge) {
-	_, key, ticket, _, ok := s.readHello(ctx, p, ch, "device")
+	_, key, ticket, ok := s.readHello(ctx, p, ch, "device")
 	if !ok || s.overBudget(p) {
 		return
 	}

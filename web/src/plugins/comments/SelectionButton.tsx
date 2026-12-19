@@ -9,9 +9,6 @@ import { addComment, setPanelOpen } from './slice.ts';
 /** What the popup (M1-10) needs: where the text is anchored and where to put the popup; `text` is what was typed to open it. */
 export type PendingSelection = { anchor: Anchor; rect: DOMRect; text?: string };
 
-/** The labels offered right next to the selection, one click each; the rest are in the popup. */
-const BAR: QuickLabelId[] = ['looks-good', 'fire', 'clarify', 'verify', 'out-of-scope'];
-
 
 const elementOf = (n: Node): Element | null => (n.nodeType === Node.ELEMENT_NODE ? (n as Element) : n.parentElement);
 
@@ -106,7 +103,7 @@ export function SelectionButton({ onComment }: { onComment: (s: PendingSelection
   const protocol = useAppSelector((s) => s.controls.protocol);
   const agentsOkNow = useRef(false);
   agentsOkNow.current = useFeature('subagentAnchors');
-  const barLabels = labelsFor(protocol).filter((l) => BAR.includes(l.id));
+  const barLabels = labelsFor(protocol).filter((l) => l.bar);
   const [sel, setSel] = useState<PendingSelection | null>(null);
   const selNow = useRef<PendingSelection | null>(null);
   selNow.current = sel;
