@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// M2 step 2: the task indicator, the drawer, a shell task's output tab, Stop. Against server/test/fixtures/controls.json
+// The task indicator, the drawer, a shell task's output tab, Stop. Against server/test/fixtures/controls.json
 // (the [tasks-drawer] turn: a running shell, a finished one, a running background agent with a shell child; the fake
 // reveals one more chunk of a shell's output per read). Tagged @controls: the fixtures are tied to the five e2e ports.
 const composer = (page: Page) => page.locator('#composer-input');
