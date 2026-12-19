@@ -1,6 +1,7 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { askUserQuestion } from './ask-question.ts';
-import { deleteSession, getSessionInfo, getSessionMessages, getSubagentMessages, listSessions, listSubagents, query, renameSession } from '@anthropic-ai/claude-agent-sdk';
+import { getSessionMessages, query } from '@anthropic-ai/claude-agent-sdk';
 import type { ModelInfo, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { CLAUDE_CAPABILITIES, type AgentEvent, type EffortLevel, type Mode, type ModelOption, type SlashCommand } from '@nota-bene/shared';
 import type { AgentBackend, AgentSession, SendImage } from '../types.ts';
@@ -8,6 +9,7 @@ import { SessionNotFoundError, TranscriptTooLargeError } from '../types.ts';
 import { CommandTap, offered, pickCommands, toSlash } from './commands.ts';
 import { gitBashWarning } from './gitBash.ts';
 import { claudeLogin } from './login.ts';
+import { claudeSessions } from './profileSdk.ts';
 import { mapFrames } from './map.ts';
 import { transcriptToEvents } from './transcript.ts';
 import { fileTimes, HISTORY_MAX_BYTES, transcriptFile, transcriptTimes } from './times.ts';
@@ -82,11 +84,13 @@ class SdkSession implements AgentSession {
   // the commands the CLI tags as bound to its terminal arrive with the first init (a turn's start), after the list was first asked for
   private readonly tap = new CommandTap<SDKMessage>();
 
-  constructor(o: Parameters<AgentBackend['start']>[0]) {
+  constructor(o: Parameters<AgentBackend['start']>[0], projectsDir: string, env?: Record<string, string>) {
     this.q = query({
       prompt: this.input,
       options: {
         cwd: o.cwd,
+        // the SDK's env replaces the CLI's environment: a profile's folder goes on top of the server's (issue 776)
+        ...(env ? { env: { ...process.env, ...env } } : {}),
         ...(o.resume ? { resume: o.resume } : {}),
         ...(o.resume && o.fork ? { forkSession: true } : {}),
         permissionMode: o.permissionMode,
@@ -111,7 +115,7 @@ class SdkSession implements AgentSession {
         },
       },
     });
-    this.messages = offered(mapFrames(this.noted(this.q), (sid, call) => subagentModel(defaultProjectsDir(), sid, call)), () => this.tap.terminal);
+    this.messages = offered(mapFrames(this.noted(this.q), (sid, call) => subagentModel(projectsDir, sid, call)), () => this.tap.terminal);
     // warm the CLI's file index (it answers [] for a few seconds after start); the failure does not matter
     this.warmup = setTimeout(() => void this.fileSuggestions('').catch(() => {}), 2000);
     this.warmup.unref();
@@ -209,26 +213,32 @@ class SdkSession implements AgentSession {
     await this.q.interrupt(); // resolves when idle; real failures reach the session manager
   }
 
-  close(): void {
+  // the CLI writes its last transcript lines as it exits: the SDK's dispose waits for that (capped at 2 s), close() does not
+  async close(): Promise<void> {
     clearTimeout(this.warmup);
     this.input.end();
-    try {
-      this.q.close();
-    } catch {
-      // already closed
-    }
+    await this.q[Symbol.asyncDispose]();
   }
 }
 
-export function sdkBackend(): AgentBackend {
+/**
+ * `env`: what a profile's agent runs with on top of the server's environment (its CLAUDE_CONFIG_DIR, issue 776); none for
+ * main, which runs in the server's own folders. The transcripts are then the profile's, and so are its session helpers.
+ */
+export function sdkBackend(o: { env?: Record<string, string> } = {}): AgentBackend {
   const warning = gitBashWarning(); // checked once, at startup
-  const login = claudeLogin();
+  const configDir = o.env?.CLAUDE_CONFIG_DIR ?? null;
+  const projectsDir = configDir === null ? defaultProjectsDir() : path.join(configDir, 'projects');
+  const { listSessions, getSessionInfo, renameSession, deleteSession, getSessionMessages: messages, getSubagentMessages, listSubagents } = claudeSessions(configDir);
+  const login = claudeLogin(undefined, o.env);
   return {
     capabilities: { ...CLAUDE_CAPABILITIES, deleteSession: true },
+    projectsDir,
+    ...(o.env ? { env: o.env } : {}),
     warning: () => warning,
     login: (done) => login.start(done),
     loginCode: (code) => login.code(code),
-    start: (o) => new SdkSession(o),
+    start: (s) => new SdkSession(s, projectsDir, o.env),
     listSessions: () => listSessions({ limit: 300 }),
     sessionInfo: async (id, dir) => (await getSessionInfo(id, { dir })) ?? null,
     renameSession: (id, title) => renameSession(id, title),
@@ -238,17 +248,18 @@ export function sdkBackend(): AgentBackend {
     }),
     // from the last compaction only (tail.ts); the SDK's messages carry no time: the transcript's records do (times.ts)
     history: async (sessionId, cwd, attachments, onError) => {
-      const file = await transcriptFile(defaultProjectsDir(), sessionId, cwd);
+      const file = await transcriptFile(projectsDir, sessionId, cwd);
       if (!file) return []; // no project holds it: nothing to show, as the SDK would say
       const from = await replayStart(file);
       const size = (await fs.promises.stat(file)).size - from;
       if (size > HISTORY_MAX_BYTES) throw new TranscriptTooLargeError(size);
+      // a store reads the file found above: the SDK of this process serves any profile (and a store cannot cross to a worker)
       const [msgs, times] = await Promise.all([getSessionMessages(sessionId, { dir: cwd, sessionStore: tailStore(file, from) }), fileTimes(file, from)]);
       return transcriptToEvents(msgs, attachments, onError, { times });
     },
     subagent: async (sessionId, cwd, toolUseId, attachments, onError, call) => {
       const ids = await listSubagents(sessionId, { dir: cwd });
-      const meta = findSubagentMeta(defaultProjectsDir(), sessionId, toolUseId);
+      const meta = findSubagentMeta(projectsDir, sessionId, toolUseId);
       let agentId = meta && ids.includes(meta.agentId) ? meta.agentId : null;
       let type = meta?.type ?? '', description = meta?.description ?? '';
       // no live task and no fresh transcript: whatever the meta lacks, it is not running (see isRunning)
@@ -262,15 +273,15 @@ export function sdkBackend(): AgentBackend {
         const hitKey = `${sessionId}\0${toolUseId}`;
         const cached = hitGet(hitKey, ids);
         if (!cached && noMetaHas(key)) return null;
-        let hit = cached ? hitFresh(cached, defaultProjectsDir(), sessionId, call?.live ?? false) : null;
+        let hit = cached ? hitFresh(cached, projectsDir, sessionId, call?.live ?? false) : null;
         if (!hit) {
-          hit = agentOfCall(await getSessionMessages(sessionId, { dir: cwd }), toolUseId, ids, defaultProjectsDir(), sessionId, call?.live ?? false);
+          hit = agentOfCall(await messages(sessionId, { dir: cwd }), toolUseId, ids, projectsDir, sessionId, call?.live ?? false);
           if (!hit) return (noMetaAdd(key), null);
           hitSet(hitKey, hit);
         }
         ({ agentId, type, description, running } = hit);
       }
-      const [msgs, times] = await Promise.all([getSubagentMessages(sessionId, agentId, { dir: cwd }), transcriptTimes(defaultProjectsDir(), sessionId, { agentId, cwd })]);
+      const [msgs, times] = await Promise.all([getSubagentMessages(sessionId, agentId, { dir: cwd }), transcriptTimes(projectsDir, sessionId, { agentId, cwd })]);
       return { events: transcriptToEvents(msgs, attachments, onError, { subagent: true, times }), running, type, description };
     },
   };

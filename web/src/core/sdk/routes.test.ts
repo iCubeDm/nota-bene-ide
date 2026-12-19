@@ -8,8 +8,13 @@ it('encodes query values and leaves out the ones not given', () => {
   expect(routes.vcsDiff('here', 'main')).toBe('/vcs-diff?src=here&base=main');
   expect(routes.vcsFile('here', 'новый.md', { old: 'a.md' })).toBe('/vcs-file?src=here&path=%D0%BD%D0%BE%D0%B2%D1%8B%D0%B9.md&old=a.md');
   expect(routes.usage('codex', 'trip')).toBe('/usage?provider=codex&period=trip');
+  expect(routes.usage('codex', 'trip', 'w1')).toBe('/usage?provider=codex&period=trip&profile=w1');
   expect(routes.systemPrefs()).toBe('/system/prefs');
   expect(routes.systemProjects('stop-others')).toBe('/system/projects/stop-others');
+  expect(routes.systemProfiles()).toBe('/system/profiles');
+  expect(routes.systemProfiles('move')).toBe('/system/profiles/move');
+  expect(routes.systemProfilePropose('/a b')).toBe('/system/profiles/propose?dir=%2Fa%20b');
+  expect(routes.systemProfileIcon('p-1', 'v2')).toBe('/system/profiles/icon?id=p-1&v=v2');
 });
 
 it('a file of the checkout carries no src; another source and a download say so', () => {

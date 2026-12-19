@@ -5,10 +5,11 @@ import { readSmallJson, refuseTooLarge } from '../attachments.ts';
 import { reportError } from '../errors.ts';
 import type { EventHub } from '../hub.ts';
 import type { RateLimitInfo } from '../stats.ts';
+import { ProfileMissingError, type ProfileId, type ProfileStore } from '../profiles.ts';
 import { defaultSource, importUsage, type UsageSource } from './importer.ts';
 import type { LimitRecord, SpendRecord } from './parse.ts';
 import { buildReport } from './report.ts';
-import { UsageStore } from './store.ts';
+import { usageDir, UsageStore } from './store.ts';
 
 const IMPORT_EVERY_MS = 15_000;
 const WINDOW_MINUTES = { five_hour: 300, seven_day: 10080 } as const;
@@ -20,7 +21,7 @@ function json(res: ServerResponse, status: number, body: unknown): void {
   res.end(JSON.stringify(body));
 }
 
-/** One provider's store and its import: never two at once, and not on every request. */
+/** One provider's store of one profile (its account) and its import: never two at once, and not on every request. */
 export class UsageService {
   private readonly store: UsageStore;
   private readonly source: UsageSource;
@@ -29,9 +30,9 @@ export class UsageService {
   private running: Promise<void> | null = null;
   private lastImport = -Infinity;
 
-  constructor(provider: UsageProvider, o: { store?: UsageStore; source?: UsageSource; onError?: (e: unknown) => void; now?: () => number } = {}) {
-    this.store = o.store ?? new UsageStore(provider);
-    this.source = o.source ?? defaultSource(provider);
+  constructor(provider: UsageProvider, o: { profile?: ProfileId; store?: UsageStore; source?: UsageSource; onError?: (e: unknown) => void; now?: () => number } = {}) {
+    this.store = o.store ?? new UsageStore(provider, usageDir(o.profile));
+    this.source = o.source ?? defaultSource(provider, o.profile);
     this.onError = o.onError ?? (() => {});
     this.now = o.now ?? Date.now;
   }
@@ -45,7 +46,7 @@ export class UsageService {
     return this.running;
   }
 
-  async report(period: UsagePeriod): Promise<UsageReport> {
+  async report(period: UsagePeriod): Promise<Omit<UsageReport, 'profile' | 'profiles'>> {
     void this.refresh();
     return buildReport(await this.store.load(), {
       provider: this.store.provider, period, trip: this.store.trip(), importing: this.running !== null, now: this.now(),
@@ -93,13 +94,28 @@ export function hitRecorder(store: UsageStore, now: () => number = Date.now): (i
   };
 }
 
-export function usageRoutes(o: { hub: EventHub; service?: (p: UsageProvider) => UsageService }): Record<string, RequestListener> {
-  const services = new Map<UsageProvider, UsageService>();
-  const service = o.service ?? ((p: UsageProvider) => {
-    let s = services.get(p);
-    if (!s) services.set(p, s = new UsageService(p, { onError: (e) => reportError(o.hub, '/usage', e) }));
+/**
+ * `root`: the window's folder (it changes on a switch), whose profile a request without `profile` means. A folder whose profile cannot be resolved
+ * has no default (never main's, issue 776) but may still ask for a profile by name.
+ */
+export function usageRoutes(o: { hub: EventHub; profiles: ProfileStore; root: () => string; service?: (p: UsageProvider, profile: ProfileId) => UsageService }): Record<string, RequestListener> {
+  const services = new Map<string, UsageService>();
+  const service = o.service ?? ((p: UsageProvider, profile: ProfileId) => {
+    const key = `${p}\0${profile}`;
+    let s = services.get(key);
+    if (!s) services.set(key, s = new UsageService(p, { profile, onError: (e) => reportError(o.hub, '/usage', e) }));
     return s;
   });
+  /** The profile asked for, else the window's; a status and message when there is none. */
+  const profileOf = (asked: unknown): { id: ProfileId } | { status: number; error: string } => {
+    if (asked === undefined || asked === null || asked === '') {
+      try { return { id: o.profiles.resolve(o.root()) }; } catch (e) {
+        if (e instanceof ProfileMissingError) return { status: 409, error: e.message };
+        throw e;
+      }
+    }
+    return typeof asked === 'string' && o.profiles.get(asked) ? { id: asked } : { status: 400, error: 'bad profile' };
+  };
   const failed = (req: IncomingMessage, res: ServerResponse) => (e: unknown) => {
     reportError(o.hub, req.url ?? '/usage', e);
     if (!res.headersSent) json(res, 500, { error: e instanceof Error ? e.message : String(e) });
@@ -110,14 +126,23 @@ export function usageRoutes(o: { hub: EventHub; service?: (p: UsageProvider) => 
       const q = new URL(req.url ?? '/', 'http://x').searchParams;
       const provider = q.get('provider'), period = q.get('period') ?? 'trip';
       if (!isProvider(provider) || !(USAGE_PERIODS as readonly string[]).includes(period)) return json(res, 400, { error: 'bad provider or period' });
-      service(provider).report(period as UsagePeriod).then((r) => json(res, 200, r), failed(req, res));
+      try {
+        const p = profileOf(q.get('profile'));
+        if ('error' in p) return json(res, p.status, { error: p.error });
+        const profiles = o.profiles.list().map((x) => o.profiles.tag(x.id)!);
+        service(provider, p.id).report(period as UsagePeriod).then((r) => json(res, 200, { ...r, profile: p.id, profiles }), failed(req, res));
+      } catch (e) {
+        failed(req, res)(e);
+      }
     },
     '/usage/reset': (req, res) => {
       if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' });
       readSmallJson(req).then((b) => {
         if (!b) return refuseTooLarge(req, res, { error: 'body too large' });
         if (!isProvider(b.provider)) return json(res, 400, { error: 'bad provider' });
-        service(b.provider).reset();
+        const p = profileOf(b.profile);
+        if ('error' in p) return json(res, p.status, { error: p.error });
+        service(b.provider, p.id).reset();
         json(res, 200, { ok: true });
       }).catch((e: unknown) => (e instanceof SyntaxError ? json(res, 400, { error: 'bad json' }) : failed(req, res)(e)));
     },

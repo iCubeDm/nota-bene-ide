@@ -1,6 +1,6 @@
 import type { Middleware, Slice } from '@reduxjs/toolkit';
 import type { RootState, StartListening } from '../store/store.ts';
-import type { AnchorView, AnyFeedRenderer, AnyTabView, CodeBlock, Command, FileView, Registry, SendPart, Services, SettingsSection, Slot, ToolRenderer, TreeAction, UserPart } from './registry.ts';
+import type { AnchorView, AnyFeedRenderer, AskView, AnyTabView, CodeBlock, Command, FileView, Registry, SendPart, Services, SettingsSection, Slot, ToolRenderer, TreeAction, UserPart } from './registry.ts';
 import type { Resource } from './repository.ts';
 
 /**
@@ -40,6 +40,8 @@ export interface Plugin extends Partial<Services> {
   feed?: AnyFeedRenderer[];
   /** the heads of the actions it draws itself */
   tools?: ToolRenderer[];
+  /** how the permission card words the asks of its tools; a tool is worded by one plugin only */
+  asks?: AskView[];
   /** its parts of a user message */
   userParts?: UserPart[];
   /** how a file tab shows its kinds of files; an id is declared once */

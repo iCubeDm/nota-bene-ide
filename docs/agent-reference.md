@@ -18,8 +18,8 @@ Node >= 23.6 runs the server's `.ts` directly. From the repo root:
   `NB_E2E_FFMPEG=0` forces that), `npm run e2e:codex`, `npm run e2e:omp` (a scripted ACP agent). They share ports:
   run them one at a time.
 - `node scripts/build-package.mjs [--out DIR]`: the npm package in `pkg/` (git-ignored; never publishes). esbuild
-  bundles the server, the launcher and the Whisper host (`host.js`) to JS at the sources' depth, with a fresh
-  `web/dist`. Installed, there is no `web/src` or `.git`: the launcher never builds, `/info.codeChanged` is false and
+  bundles the server, the launcher, the Whisper host (`host.js`) and the profiles' Claude sessions worker
+  (`profileSdkWorker.js`) to JS at the sources' depth, with a fresh `web/dist`. Installed, there is no `web/src` or `.git`: the launcher never builds, `/info.codeChanged` is false and
   state lives only in `NOTA_BENE_HOME`. Test: `bin/package.test.ts`.
 
 Ports: windows 4777-4799 except 4780 and 4790-4795; dev 4780 and 5173; tests only 4790-4795 (manual smoke 4790).

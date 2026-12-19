@@ -13,6 +13,9 @@ import { EventHub, type EmitInput } from './hub.ts';
 import { agentPrefix, httpHandler, isAllowedHost, pathOf } from './http.ts';
 import type { IdleConfig } from './idle.ts';
 import { launchTarget } from './sessions.ts';
+import { ProfileMissingError, ProfileStore, type ProfileId } from './profiles.ts';
+import { behind, copySession, countMoving, moveBlockers, moveCounted, sessionProfile } from './profileMove.ts';
+import { profileRoutes, type FolderAgents } from './profileRoutes.ts';
 import { codeChecker } from './codeStamp.ts';
 import { AGENT_ID, agentContext, agentPath, envAgentContext, newAgentId, stateBaseDir, type AgentContext } from './state.ts';
 import { AuditLog } from './audit.ts';
@@ -50,6 +53,8 @@ export type ServerOptions = {
   port: number;
   resume?: string;
   fork?: boolean;
+  /** no `resume`: the launch agent resumes its folder's last session while its transcript is there (main.ts; sessions.ts launchTarget) */
+  last?: boolean;
   /** a start with no agent: the server's home page, where a project is opened (`nota-bene` with no folder); `cwd` is then no project */
   home?: boolean;
   /** the launch agent's id (main.ts --id: the e2e fixtures' page address is fixed); default: a minted one */
@@ -65,9 +70,9 @@ export type ServerOptions = {
   /** idle compaction timing and the settings.json check (tests shorten / stub them) */
   idle?: IdleConfig;
   idleOffInSettings?: () => boolean;
-  /** what records an agent's stats updates and limit hits, by its provider (issue 675: every agent, not the first alone);
-   *  main.ts gives Claude's, tests leave the real store alone */
-  usage?: (provider: AgentProvider) => { onStats?: (s: Stats) => void; onLimit?: (info: unknown) => void };
+  /** what records an agent's stats updates and limit hits, by its provider (issue 675: every agent, not the first alone) and
+   *  its folder's profile (issue 776: its account's); main.ts gives Claude's, tests leave the real store alone */
+  usage?: (provider: AgentProvider, cwd: string) => { onStats?: (s: Stats) => void; onLimit?: (info: unknown) => void };
   /** the `! cmd` runner's timing and environment (tests shorten the timeout and the kill delay) */
   shell?: { timeoutMs?: number; killMs?: number; env?: () => NodeJS.ProcessEnv };
   /**
@@ -89,8 +94,11 @@ export type ServerOptions = {
   remote?: RemoteKeeper;
   /** which agent this is and where its data lives (main.ts); default: the one NOTA_BENE_AGENT chose */
   agent?: AgentContext;
-  /** a backend for an agent of `provider` (main.ts; tests pass fakes) */
-  backends: (provider: AgentProvider) => AgentBackend;
+  /** a backend for an agent of `provider` in `cwd`, under that folder's profile (main.ts; tests pass fakes); throws
+   *  ProfileMissingError for a folder whose profile is gone (issue 776): no agent opens */
+  backends: (provider: AgentProvider, cwd: string) => AgentBackend;
+  /** the profiles the agents' `/info` tags their folders with (issue 776); default: the state folder's own (main.ts passes the one `backends` uses) */
+  profiles?: ProfileStore;
   /**
    * The launcher's server (main.ts): its agents are kept beside its registry entry (`<port>.agents.json`), and a
    * relaunch of the same launch (this launcher pid: a crash; this nonce: a restart or an update) reopens them under their ids
@@ -125,6 +133,9 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
     const agent = o.agent ?? envAgentContext();
     // a picture per project folder, shared by every agent on it: the state folder, never the project
     const projectIcons = new ProjectIconStore({ dir: path.join(stateBaseDir(), 'project-icons') });
+    // the profiles' pictures, keyed by profile id (issue 776)
+    const profileIcons = new ProjectIconStore({ dir: path.join(stateBaseDir(), 'profile-icons'), plain: true });
+    const profiles = o.profiles ?? new ProfileStore();
     // supervised = our launcher is still our parent: an orphan (launcher killed) must not offer a restart nobody catches.
     // Windows never reparents, so the parent must also still be there: its IPC channel open (main.ts watchLauncher), or
     // without one (an older launcher) its pid alive
@@ -154,6 +165,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
     const newer = updateCheck();
     const real = (p: string) => { try { return fs.realpathSync(p); } catch { return p; } };
     const realpathOr = (p: string) => { try { return fs.realpathSync.native(p); } catch { return p; } };
+    const profileOr = (root: string) => { try { return profiles.profileOf(root); } catch { return 'missing'; } };
     // not a pause: any agent's turn, question, switch, `! cmd` run or task. The update's hand-over (77) and a pending
     // restart (75) wait for the same pause
     const notPaused = () => [...agents.values()].some((a) => a.notPaused());
@@ -195,8 +207,9 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
     };
     const s: Shared = {
       o, audit, ...(authorize ? { authorize } : {}), allowedHosts, allowedOrigins, open: { '/auth': authRoute, '/hello': helloRoute }, control,
-      port: () => ownPort, projectIcons, supervised, codeChanged, repoDir, newer, win, restart, requestRestart, exiting: () => exiting, exitWith,
+      port: () => ownPort, projectIcons, profileIcons, supervised, codeChanged, repoDir, newer, win, restart, requestRestart, exiting: () => exiting, exitWith,
       controlOpen: async () => ({ status: 503, body: 'starting' }),
+      profileRoutes: () => ({}), // set below, before any agent starts
       closeAgent: () => 409,
       agents: () => [...agents.values()].map((x) => ({ id: x.id, provider: x.provider, root: x.root() })),
       live: () => [...agents.values()].map((x) => ({ id: x.id, root: x.root(), session: x.session(), working: x.working() })),
@@ -253,25 +266,125 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
     const same = !!kept && ((o.keep!.launcherPid !== undefined && kept.launcherPid === o.keep!.launcherPid) || kept.nonce === nonce);
     const reopen = same ? kept!.agents : [];
     let closing: Promise<void> | null = null;
+    /**
+     * issue 776: the profile a Claude session to resume is in when that is not its folder's (`/nb fork` from a terminal of
+     * another profile): its transcript under main's or another profile's folder. null: the folder's own, or none has it.
+     * The folder's own may be the copy of an earlier fork whose terminal went on: then the terminal's is held, unless the
+     * folder's own copy went its own way
+     */
+    const heldIn = (root: string, session: string): { from: ProfileId; to: ProfileId } | null => {
+      let to: ProfileId;
+      try { to = profiles.resolve(root); } catch { return null; } // such a folder opens no agent at all
+      const from = sessionProfile(root, session, profiles.list().map((p) => p.id).filter((id) => id !== to));
+      return from && behind(root, session, from, to) ? { from, to } : null;
+    };
+    /**
+     * The card of a held session: allowed, its files come over and the agent opens it as asked; refused, it stays where it
+     * is and the agent on its new conversation. A fork copies (its terminal goes on with the source), a hand-over moves.
+     */
+    const hold = async (a: Agent, root: string, session: string, h: { from: ProfileId; to: ProfileId }, fork: boolean) => {
+      if (!(await a.ask('nb_move_session', { from: profiles.tag(h.from), to: profiles.tag(h.to), session, fork }))) return;
+      try {
+        // the source account counts what moves first: from the busy check on, nothing waits until the switch
+        if (!fork) await countMoving(root, h.from, {}, session);
+        // a switch refuses a busy agent (a turn typed while the card waited): nothing moves for a switch that cannot follow
+        if (a.working()) throw new Error('the agent is busy; the conversation was not brought over');
+        // all or nothing: what the target has already (or, for a move, another volume) brings nothing over
+        const blocked = fork ? copySession(root, h.from, h.to, session) : moveBlockers(root, h.from, h.to, {}, session);
+        if (blocked.length) throw new Error(`the conversation cannot be brought over: ${blocked.join(', ')}`);
+        const kept = fork ? [] : moveCounted(root, h.from, h.to, {}, session).kept;
+        // what the pre-scan cannot foresee (EACCES part-way) stays and is said; what moved opens
+        if (kept.length) reportError(a.hub, 'nb_move_session', new Error(`left in place: ${kept.join(', ')}`));
+      } catch (e) {
+        return reportError(a.hub, 'nb_move_session', e);
+      }
+      await a.switch({ id: session, dir: root, ...(fork ? { fork } : {}) }); // at once: nothing can make it busy in between
+    };
     /** an agent (epic 383): its own id, minted unless one is kept, under `/a/<id>/` */
     const openAgent = async (x: { provider: AgentProvider; cwd: string; backend: AgentBackend; resume?: string; fork?: boolean; id?: string }): Promise<string> => {
       if (closing || exiting) throw new Error('the server is stopping');
       if (x.id !== undefined && agents.has(x.id)) throw new Error(`agent ${x.id} is open already`);
       let id = x.id ?? '';
       while (!id || agents.has(id)) id = newAgentId(x.provider);
-      const added = await startAgent(s, { agent: agentContext(x.provider), id, cwd: x.cwd, backend: x.backend, ...(x.resume ? { resume: x.resume } : {}), ...(x.fork ? { fork: true } : {}), ...o.usage?.(x.provider) });
+      // a held session is not opened behind the person's back: the agent starts a new conversation, its feed asks first
+      const held = x.provider === 'claude' && x.resume ? heldIn(x.cwd, x.resume) : null;
+      const target = x.resume && !held ? { resume: x.resume, ...(x.fork ? { fork: true } : {}) } : {};
+      const added = await startAgent(s, { agent: agentContext(x.provider), id, cwd: x.cwd, backend: x.backend, ...target, ...o.usage?.(x.provider, x.cwd) });
       if (closing || exiting) {
         await added.close(); // the close has already gone through the map: this one would outlive it
         throw new Error('the server is stopping');
       }
       adopt(added);
       keep();
+      if (held) void hold(added, x.cwd, x.resume!, held, x.fork === true);
       return id;
     };
-    const launchAgent = () => openAgent({
-      provider: agent.provider, cwd: o.cwd, backend: o.backends(agent.provider),
-      ...(o.resume ? { resume: o.resume } : {}), ...(o.fork ? { fork: true } : {}), ...(o.id ? { id: o.id } : {}),
-    });
+    // a launch folder whose profile is gone opens no agent (issue 776): the server starts all the same, with its home and
+    // whatever agents it keeps, and says why
+    const launchAgent = async () => {
+      let backend: AgentBackend;
+      try {
+        backend = o.backends(agent.provider, o.cwd);
+      } catch (e) {
+        if (!(e instanceof ProfileMissingError)) throw e;
+        return report('agents', e);
+      }
+      const target = o.last ? launchTarget({ dir: o.cwd, native: agent.provider !== 'claude' }, agent.stateDir, backend.projectsDir)
+        : { ...(o.resume ? { resume: o.resume } : {}), ...(o.fork ? { fork: true } : {}) };
+      await openAgent({ provider: agent.provider, cwd: o.cwd, backend, ...target, ...(o.id ? { id: o.id } : {}) });
+    };
+    /** an agent back under its id on its session (or the folder's last; `fresh`: a new one), under the folder's profile of now */
+    const resume = async (k: { id: string; provider: AgentProvider; root: string; session?: string | null; fresh?: boolean }) => {
+      const backend = o.backends(k.provider, k.root);
+      const target = launchTarget({ dir: k.root, ...(k.fresh ? { new: true } : k.session ? { resume: k.session } : {}), native: k.provider !== 'claude' }, agentContext(k.provider).stateDir, backend.projectsDir);
+      await openAgent({ provider: k.provider, cwd: k.root, backend, id: k.id, ...target });
+    };
+    /** the opens one at a time (s.controlOpen), and the stops of a profile change in the same line */
+    let opened: Promise<unknown> = Promise.resolve();
+    /** the folders a profile change has stopped, until it is over: an open of one waits for it (openOne) */
+    const changing = new Map<string, Promise<void>>();
+    // issue 776: a project's move or its profile's delete stops the folder's agents first (each keeps the env it started
+    // with); a tab asking for one meanwhile waits, as for a kept agent a relaunch reopens, and so does an open of the folder
+    const folderAgents: FolderAgents = {
+      working: (root) => [...agents.values()].some((a) => samePath(realpathOr(a.root()), realpathOr(root)) && a.working()),
+      stop: async (root) => {
+        const key = realpathOr(root), over = Promise.withResolvers<void>();
+        // in the opens' line: an open under way ends first and its agent stops with the others; a later one waits
+        const step = opened.then(() => {
+          changing.set(key, over.promise);
+          const gone = [...agents.values()].filter((a) => samePath(realpathOr(a.root()), key));
+          for (const a of gone) agents.delete(a.id);
+          keep();
+          return gone;
+        });
+        opened = step.catch(() => {});
+        const gone = await step;
+        const was = profileOr(key);
+        const kept = gone.map((a) => ({ id: a.id, provider: a.provider, root: a.root(), session: a.session() }));
+        const waits = new Map(kept.map((k) => [k.id, Promise.withResolvers<void>()]));
+        for (const [id, w] of waits) reopening.set(id, w.promise);
+        // a close that fails is said: the change goes on, and the open that waits for it is not left hanging
+        await Promise.all(gone.map((a) => a.close().catch((e: unknown) => report('agents', e))));
+        return async (again) => {
+          // only Claude's conversations move: another agent's stays in the profile it left, so it comes back on a new one
+          const moved = profileOr(key) !== was;
+          for (const k of kept) {
+            try {
+              if (again) await resume({ ...k, fresh: moved && k.provider !== 'claude' });
+            } catch (e) {
+              report('agents', e);
+            } finally {
+              reopening.delete(k.id);
+              waits.get(k.id)!.resolve();
+            }
+          }
+          if (changing.get(key) === over.promise) changing.delete(key);
+          over.resolve();
+        };
+      },
+    };
+    // Settings → Profiles (issue 776): one set for the home page and every agent's, so one queue of changes
+    s.profileRoutes = profileRoutes({ profiles, icons: profileIcons, agents: folderAgents });
     if (!same && !o.home) await launchAgent();
     // issue 639: what has no agent prefix is the server's own: the app shell, the login, its folder and agents, /control/*
     const homeHub = new EventHub();
@@ -280,7 +393,8 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       info: homeInfo,
       extra: {
         // the switcher's, the starter's: the home page lists the projects and opens them (issue 639)
-        ...projectRoutes({ hub: homeHub, port: () => s.port(), self: s.self, ...(o.remote ? { computers: () => o.remote!.computers() } : {}) }),
+        ...projectRoutes({ hub: homeHub, port: () => s.port(), self: s.self, profiles, ...(o.remote ? { computers: () => o.remote!.computers() } : {}) }),
+        ...s.profileRoutes(homeHub),
         '/control/': controlRoute({
           hub: homeHub,
           control: {
@@ -406,7 +520,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
     // POST /control/open {root, provider?, mode?: 'resume' | 'new', session?, fork?, show?}: the agent of that folder and provider,
     // the one open unless a new or a named session is asked for. The launcher's way into a running server; `show: false`
     // (its --no-open) moves no tab
-    const openOne = async (body: unknown): Promise<{ status: number; body: unknown }> => {
+    const openOne = async (body: unknown): Promise<{ status: number; body: unknown } | { after: Promise<void> }> => {
       const b = (body ?? {}) as { root?: unknown; provider?: unknown; mode?: unknown; session?: unknown; fork?: unknown; show?: unknown };
       const shown = b.show === false ? () => ({}) : showIn;
       let provider: AgentProvider;
@@ -417,22 +531,33 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       if (!fs.statSync(root).isDirectory()) return { status: 400, body: 'not a folder' };
       if (b.mode !== undefined && b.mode !== 'resume' && b.mode !== 'new') return { status: 400, body: 'bad mode' };
       if (b.session !== undefined && !isSessionId(b.session)) return { status: 400, body: 'bad session' };
-      // the folder's agent, or (a named session) the one that has that session: a retry opens no second one (fold.ts)
-      if (b.mode !== 'new') {
+      // a folder a profile change has stopped (issue 776): asked again once the change is over, out of the line meanwhile
+      const over = changing.get(root);
+      if (over) return { after: over };
+      // the folder's agent, or (a named session) the one that has that session: a retry opens no second one (fold.ts). Not
+      // for a fork: each is a new conversation, and an open one of an earlier fork may still name its session
+      if (b.mode !== 'new' && b.fork !== true) {
         const have = [...agents.values()].find((a) => a.provider === provider && samePath(realpathOr(a.root()), root)
           && (b.session === undefined || a.session()?.toLowerCase() === String(b.session).toLowerCase()));
         if (have) return { status: 200, body: { agent: have.id, opened: false, ...shown(have) } };
       }
-      const target = launchTarget({ dir: root, resume: b.session as string | undefined, fork: b.fork === true, new: b.mode === 'new', native: provider !== 'claude' }, agentContext(provider).stateDir);
-      const id = await openAgent({ provider, cwd: root, backend: o.backends(provider), ...target });
+      let backend: AgentBackend;
+      try {
+        backend = o.backends(provider, root);
+      } catch (e) {
+        // the launcher says why instead of starting a server for it (attach.ts OpenRefused)
+        if (e instanceof ProfileMissingError) return { status: 400, body: e.message };
+        throw e;
+      }
+      const target = launchTarget({ dir: root, resume: b.session as string | undefined, fork: b.fork === true, new: b.mode === 'new', native: provider !== 'claude' }, agentContext(provider).stateDir, backend.projectsDir);
+      const id = await openAgent({ provider, cwd: root, backend, ...target });
       return { status: 200, body: { agent: id, opened: true, ...shown(agents.get(id)!) } };
     };
     // one at a time: two asks for one folder (a double click, a page and a launcher) open one agent
-    let opened: Promise<unknown> = Promise.resolve();
     s.controlOpen = (body) => {
       const r = opened.then(() => openOne(body));
       opened = r.catch(() => {});
-      return r;
+      return r.then((x) => ('after' in x ? x.after.then(() => s.controlOpen(body)) : x));
     };
     // `shown`: a tab on this computer shows the agent: one already did, or the last one attached moves to it (the launcher
     // then opens no browser); none: the launcher opens one
@@ -460,8 +585,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
         const provider = parseProvider(k.provider);
         if (!AGENT_ID.test(k.id) || !k.id.startsWith(`${provider}-`)) throw new Error(`not an agent id: ${k.id}`);
         if (!fs.statSync(k.root, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`the folder of agent ${k.id} is gone: ${k.root}`);
-        const target = launchTarget({ dir: k.root, ...(k.session ? { resume: k.session } : {}), native: provider !== 'claude' }, agentContext(provider).stateDir);
-        await openAgent({ provider, cwd: k.root, backend: o.backends(provider), id: k.id, ...target });
+        await resume({ ...k, provider });
       } catch (e) {
         report('agents', e); // that one is dropped: its folder is gone, or its backend would not start
       } finally {

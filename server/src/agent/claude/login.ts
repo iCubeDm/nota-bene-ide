@@ -24,16 +24,16 @@ export function claudeBinary(platform: string = process.platform, arch: string =
 /**
  * `claude auth login` without a terminal (issue 769): it opens this computer's browser, whose page calls back on
  * localhost, and prints a link for anywhere else, whose page shows a code it reads from stdin. One sign-in at a time; a
- * new one ends the old. `done` runs once it is signed in, either way.
+ * new one ends the old. `done` runs once it is signed in, either way. `env`: a profile's folder (issue 776), so the sign-in is its own.
  */
-export function claudeLogin(bin: () => string | null = claudeBinary) {
+export function claudeLogin(bin: () => string | null = claudeBinary, env?: Record<string, string>) {
   let run: { code: (code: string) => Promise<void>; stop: () => void } | null = null;
   return {
     start(done: () => void): Promise<{ url: string }> {
       run?.stop();
       const file = bin();
       if (!file) return Promise.reject(new Error('Claude Code is not installed with Nota Bene'));
-      const child = spawn(file, ['auth', 'login'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+      const child = spawn(file, ['auth', 'login'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, ...(env ? { env: { ...process.env, ...env } } : {}) });
       let out = '';
       const end = new Promise<string | null>((ok) => {
         child.on('error', (e) => ok(e.message));

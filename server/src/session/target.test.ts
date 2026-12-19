@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { SessionInfo, SessionListEntry } from '../agent/types.ts';
+import { ProfileStore } from '../profiles.ts';
 import { SwitchError } from './phase.ts';
 import { checkTarget, realOr } from './target.ts';
 
@@ -59,6 +60,21 @@ describe('checkTarget', () => {
     expect(await refusal(check(backend({ info: { cwd: A } }), SID, B))).toBe(`session 44444444 does not belong to ${B}`);
     expect(await refusal(check(backend({ info: new Error('io') }), SID, B))).toBe('cannot read session 44444444: io');
     expect(await check(backend({ info: { cwd: B } }), SID, B)).toBe(B);
+  });
+
+  it("issue 776: a switch stays in the agent's profile: another profile's folder, or one whose profile is gone, is refused", async () => {
+    const profiles = new ProfileStore(tmp);
+    const work = profiles.create({ name: 'Work', colour: '#2fa37a' }).id;
+    profiles.assign(B, work);
+    const b = backend({ list: [{ sessionId: SID, lastModified: 0, cwd: B }], info: { cwd: B } });
+    const to = (id: string | null, ownSession = false) => checkTarget({ backend: b, root: A, id, dir: B, ownSession, profiles });
+    expect(await refusal(to(null))).toBe(`${B} belongs to another profile`);
+    expect(await refusal(to(SID))).toBe(`${B} belongs to another profile`);
+    profiles.assign(A, work);
+    expect(await to(null)).toBe(B);
+    expect(await to(SID)).toBe(B);
+    fs.writeFileSync(path.join(tmp, 'profiles.json'), '{'); // torn: no folder's profile is known
+    expect(await refusal(to(SID, true))).toBe("This folder's profile is gone. Move the project to a profile from its Profile menu in the project list.");
   });
 
   it('realOr: the realpath, or the resolved path when it does not exist', () => {

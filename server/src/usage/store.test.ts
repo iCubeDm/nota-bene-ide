@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { claudeSource, codexSource, importUsage } from './importer.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { claudeSource, codexSource, defaultSource, importUsage } from './importer.ts';
 import { mergeCalls } from './report.ts';
 import { limitRecorder, UsageService } from './routes.ts';
-import { readLines, UsageStore } from './store.ts';
+import { readLines, usageDir, UsageStore } from './store.ts';
 
 let tmp: string, dir: string, store: UsageStore;
 beforeEach(() => {
@@ -13,7 +13,7 @@ beforeEach(() => {
   dir = path.join(tmp, 'usage');
   store = new UsageStore('claude', dir);
 });
-afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+afterEach(() => { vi.unstubAllEnvs(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
 const ts = '2026-10-01T10:00:00.000Z';
 const call = (id: string, out: number, cwd = '/work/app') => JSON.stringify({
@@ -110,6 +110,14 @@ describe('importUsage', () => {
     expect(await calls()).toHaveLength(1);
   });
 
+  it('drops the mark of a moved-in transcript that is gone (deleted, or moved on): the file only holds live ones', async () => {
+    const here = write('-work-app/s1.jsonl', call('m1', 1));
+    const gone = path.join(tmp, 'projects', '-work-app', 'gone.jsonl');
+    store.addMoved({ [here]: 0, [gone]: 10 });
+    await importUsage(store, source());
+    expect(store.readMoved()).toEqual({ [here]: 0 });
+  });
+
   it('a rewritten, smaller file is read anew', async () => {
     write('p/s1.jsonl', call('m1', 5) + call('m2', 5));
     await importUsage(store, source());
@@ -192,5 +200,41 @@ describe('UsageService', () => {
     expect(r.total.calls).toBe(0);
     await s.refresh();
     expect(errors).toHaveLength(1);
+  });
+});
+
+// issue 776: usage is per signed-in account, and a profile is one account per agent
+describe('usage per profile', () => {
+  it("a work profile's transcripts count only in its own report", async () => {
+    vi.stubEnv('NOTA_BENE_HOME', tmp);
+    vi.stubEnv('CLAUDE_CONFIG_DIR', path.join(tmp, 'main-claude'));
+    const put = (root: string, rel: string, text: string) => {
+      const f = path.join(root, 'projects', rel);
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, text);
+    };
+    put(path.join(tmp, 'main-claude'), 'p/main.jsonl', call('personal', 5));
+    put(path.join(tmp, 'profiles', 'w1', 'claude'), 'p/work.jsonl', call('work', 7));
+    expect(usageDir()).toBe(path.join(tmp, 'usage'));
+    expect(usageDir('main')).toBe(path.join(tmp, 'usage'));
+    expect(usageDir('w1')).toBe(path.join(tmp, 'profiles', 'w1', 'usage'));
+    const counted = async (profile?: string) => {
+      const s = new UsageStore('claude', usageDir(profile));
+      await importUsage(s, defaultSource('claude', profile));
+      return mergeCalls(await s.load()).map((c) => c.id);
+    };
+    expect(await counted('w1')).toEqual(['work']);
+    expect(await counted()).toEqual(['personal']);
+  });
+
+  it("codex: a profile reads only its own folder", async () => {
+    vi.stubEnv('NOTA_BENE_HOME', tmp);
+    vi.stubEnv('CODEX_HOME', path.join(tmp, 'main-codex'));
+    for (const home of [path.join(tmp, 'main-codex'), path.join(tmp, 'profiles', 'w1', 'codex')]) {
+      fs.mkdirSync(path.join(home, 'sessions'), { recursive: true });
+      fs.writeFileSync(path.join(home, 'sessions', 'r.jsonl'), '');
+    }
+    expect(defaultSource('codex', 'w1').files()).toEqual([path.join(tmp, 'profiles', 'w1', 'codex', 'sessions', 'r.jsonl')]);
+    expect(defaultSource('codex').files()).toEqual([path.join(tmp, 'main-codex', 'sessions', 'r.jsonl')]);
   });
 });

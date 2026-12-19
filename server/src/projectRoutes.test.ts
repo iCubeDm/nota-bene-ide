@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { EventHub } from './hub.ts';
 import { projectRoutes, validName } from './projectRoutes.ts';
 import type { Self, SelfAgent } from './projects.ts';
+import { MAIN, PALETTE, ProfileStore } from './profiles.ts';
 import { readRecent, recordRecent } from './recent.ts';
 
 let tree: string;
@@ -215,4 +216,56 @@ it('forget drops a folder from Recent and lists it as hidden; a bad root is refu
   const l = await (await fetch(`${s.base}/system/projects`)).json() as { recent: { root: string }[]; hidden: string[] };
   expect(l.recent.map((e) => e.root)).toEqual(['/p/b']);
   expect(l.hidden).toEqual(['/p/a']);
+});
+
+it('open with profile assigns the folder first; a folder with a profile keeps its own; create too', async () => {
+  const at = (d: string) => path.join(tree, d);
+  recordRecent(home, at('known'), 'claude'); // opened before profiles: main's by the store's first write
+  const profiles = new ProfileStore();
+  const work = profiles.create({ name: 'Work', colour: PALETTE[1]! });
+  const seen: Record<string, string> = {};
+  const s = await serve({ open: async (d) => { seen[d] = profiles.profileOf(d); return agentOn(d); } });
+  for (const d of ['new', 'known', 'mine', 'plain']) fs.mkdirSync(path.join(tree, d));
+  expect((await s.post('/system/projects/open', { dir: at('new'), provider: 'claude', profile: work.id })).status).toBe(200);
+  expect(seen[at('new')]).toBe(work.id);
+  // opened before: main's; assigned: its own. Neither is moved by an open
+  const other = profiles.create({ name: 'Other', colour: PALETTE[2]! });
+  profiles.assign(at('mine'), other.id);
+  expect((await s.post('/system/projects/open', { dir: at('known'), provider: 'claude', profile: work.id })).status).toBe(200);
+  expect((await s.post('/system/projects/open', { dir: at('mine'), provider: 'claude', profile: work.id })).status).toBe(200);
+  expect([seen[at('known')], seen[at('mine')]]).toEqual([MAIN, other.id]);
+  // no profile named: main's by record, so the Open dialog asks no more
+  expect((await s.post('/system/projects/open', { dir: at('plain'), provider: 'claude' })).status).toBe(200);
+  expect(profiles.fixed(at('plain'))).toBe(MAIN);
+  expect((await s.post('/system/projects/create', { parent: tree, name: 'made', git: false, provider: 'claude', profile: work.id })).status).toBe(200);
+  expect(seen[at('made')]).toBe(work.id);
+  // a profile that is not there opens nothing
+  expect((await s.post('/system/projects/open', { dir: at('new'), provider: 'claude', profile: 'gone00' })).status).toBe(400);
+  expect((await s.post('/system/projects/create', { parent: tree, name: 'not made', git: false, provider: 'claude', profile: 'gone00' })).status).toBe(400);
+  expect(fs.existsSync(at('not made'))).toBe(false);
+});
+
+it('propose returns the siblings\' profile: theirs when they agree, else main; a project opened before profiles is main\'s', async () => {
+  recordRecent(home, path.join(tree, 'p', 'c'), 'claude');
+  const profiles = new ProfileStore();
+  const work = profiles.create({ name: 'Work', colour: PALETTE[1]! });
+  for (const d of ['p/a', 'p/b', 'q/a']) fs.mkdirSync(path.join(tree, d), { recursive: true });
+  profiles.assign(path.join(tree, 'p', 'a'), work.id);
+  profiles.assign(path.join(tree, 'p', 'b'), work.id);
+  const s = await serve();
+  const propose = async (dir: string) => (await (await fetch(`${s.base}/system/profiles/propose?dir=${encodeURIComponent(dir)}`)).json()) as { id: string; fixed: boolean };
+  expect(await propose(path.join(tree, 'q', 'new'))).toEqual({ id: MAIN, fixed: false });
+  expect(await propose(path.join(tree, 'p', 'new'))).toEqual({ id: MAIN, fixed: false }); // p/c is main's
+  profiles.assign(path.join(tree, 'p', 'c'), work.id);
+  expect(await propose(path.join(tree, 'p', 'new'))).toEqual({ id: work.id, fixed: false });
+  profiles.assign(path.join(tree, 'p', 'c'), MAIN);
+  // a folder with a profile already: its own id, not the siblings'
+  expect(await propose(path.join(tree, 'p', 'a'))).toEqual({ id: work.id, fixed: true });
+  expect(await propose(path.join(tree, 'p', 'c'))).toEqual({ id: MAIN, fixed: true });
+  // a project forgotten with its deleted profile is new again: the dialog asks
+  profiles.assign(path.join(tree, 'q', 'a'), work.id);
+  profiles.remove(work.id, [path.join(tree, 'q', 'a')]);
+  expect(await propose(path.join(tree, 'q', 'a'))).toEqual({ id: MAIN, fixed: false });
+  expect((await fetch(`${s.base}/system/profiles/propose?dir=rel`)).status).toBe(400);
+  expect((await fetch(`${s.base}/system/profiles/propose`)).status).toBe(400);
 });

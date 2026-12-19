@@ -343,5 +343,9 @@
   "notifyWaitingText": "Der Agent wartet auf dich",
   "notifyReplyPublic": "Neue Antwort in {project}",
   "notifyWaitingPublic": "{project}: Der Agent wartet auf dich",
-  "pageSource": "Quelltext"
+  "pageSource": "Quelltext",
+  "profAskFrom": "Unterhaltung aus „{name}“",
+  "profMoveTo": "Nach „{name}“ verschieben",
+  "profAskCopy": "Nach „{name}“ kopieren",
+  "profAskNew": "Neue Unterhaltung"
 }

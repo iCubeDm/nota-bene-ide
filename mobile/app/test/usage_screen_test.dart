@@ -34,6 +34,10 @@ Map<String, Object?> report({
 }) => {
   'provider': provider,
   'period': period,
+  'profile': 'main',
+  'profiles': [
+    {'id': 'main', 'name': 'Personal', 'colour': '#0a84ff', 'icon': null},
+  ],
   'from': 1700000000000,
   'importing': importing,
   'total': row(calls, total, sub: total / 4),
@@ -161,6 +165,24 @@ void main() {
     expect(find.text(w(UsageKey.usageTokens)), findsOneWidget);
     expect(find.textContaining('Opus 5.5'), findsWidgets);
   });
+
+  testWidgets(
+    'a computer before protocol 46 sends no profiles: its report shows all the same',
+    (t) async {
+      host(
+        (p) async => answer(
+          200,
+          jsonEncode(
+            report()
+              ..remove('profile')
+              ..remove('profiles'),
+          ),
+        ),
+      );
+      await show(t);
+      expect(find.text('1.5M'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'tokens per 1% are a table: a column per weekly window with its dates, a 5-hour row then the weekly one, a dash where a week has none',
@@ -296,6 +318,15 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
+  testWidgets('a window whose profile is gone says so, not a bare 409', (
+    t,
+  ) async {
+    host((p) async => answer(409, jsonEncode({'error': 'gone'})));
+    await show(t);
+    expect(find.text(w(UsageKey.usageProfileGone)), findsOneWidget);
+    expect(find.textContaining('409'), findsNothing);
+  });
+
   testWidgets('importing polls every 2 s until the screen is left', (t) async {
     host((p) async => answer(200, jsonEncode(report(importing: true))));
     await show(t);
@@ -331,14 +362,14 @@ void main() {
   });
 
   testWidgets('a refused reset says so', (t) async {
-    host((p) async => answer(200, jsonEncode(report())), reset: 409);
+    host((p) async => answer(200, jsonEncode(report())), reset: 500);
     await show(t);
     await t.tap(find.byTooltip(w(UsageKey.usageReset)));
     await t.pumpAndSettle();
     await t.tap(find.widgetWithText(FilledButton, w(UsageKey.usageReset)));
     await t.pumpAndSettle();
     expect(
-      find.text(usageTemplate(UsageKey.usageLoadFail, 'en', ['409'])),
+      find.text(usageTemplate(UsageKey.usageLoadFail, 'en', ['500'])),
       findsOneWidget,
     );
   });

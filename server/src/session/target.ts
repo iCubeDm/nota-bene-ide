@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ProviderBackend as AgentBackend } from '../agent/types.ts';
 import { samePath } from '../platform.ts';
+import { ProfileStore } from '../profiles.ts';
 import { cwdOf } from '../sessions.ts';
 import { SwitchError } from './phase.ts';
 
@@ -15,9 +16,13 @@ export function realOr(p: string): string {
   }
 }
 
-/** Throws a SwitchError for a target that must not be opened; returns the realpath of `dir`. */
+/**
+ * Throws a SwitchError for a target that must not be opened; returns the realpath of `dir`. The agent runs under its folder's
+ * profile, so it stays in that profile (issue 776): a folder of another one, or one whose profile is gone, is refused.
+ */
 export async function checkTarget(o: {
-  backend: Pick<AgentBackend, 'listSessions' | 'sessionInfo' | 'nativeSessions'>; root: string; id: string | null; dir: string; ownSession: boolean;
+  backend: Pick<AgentBackend, 'listSessions' | 'sessionInfo' | 'nativeSessions' | 'projectsDir'>; root: string; id: string | null; dir: string; ownSession: boolean;
+  /** default: the state's (tests pass their own) */ profiles?: Pick<ProfileStore, 'resolve'>;
 }): Promise<string> {
   const { backend, id, dir } = o;
   let real: string;
@@ -29,6 +34,14 @@ export async function checkTarget(o: {
   } catch {
     throw new SwitchError('switch', `not an existing, readable directory: ${dir}`);
   }
+  const profiles = o.profiles ?? new ProfileStore();
+  let same: boolean;
+  try {
+    same = profiles.resolve(real) === profiles.resolve(o.root);
+  } catch (e) {
+    throw new SwitchError('switch', e instanceof Error ? e.message : String(e)); // ProfileMissingError: says why
+  }
+  if (!same) throw new SwitchError('switch', `${real} belongs to another profile`);
   if (o.ownSession) return real;
   if (id === null) {
     // a new session may only open where a session already lives (or here): a local client must not be able to
@@ -42,7 +55,7 @@ export async function checkTarget(o: {
     }
     const known = new Set<string>();
     for (const x of list) {
-      const cwd = x.cwd || (backend.nativeSessions ? null : cwdOf(x.sessionId));
+      const cwd = x.cwd || (backend.nativeSessions ? null : cwdOf(x.sessionId, backend.projectsDir));
       if (cwd && !known.has(cwd)) known.add(cwd);
     }
     for (const cwd of known) if (samePath(realOr(cwd), real)) return real;
@@ -56,7 +69,7 @@ export async function checkTarget(o: {
   } catch (e) {
     throw new SwitchError('switch', `cannot read session ${id.slice(0, 8)}: ${e instanceof Error ? e.message : String(e)}`);
   }
-  const cwd = info ? info.cwd ?? (backend.nativeSessions ? null : cwdOf(id)) : null;
+  const cwd = info ? info.cwd ?? (backend.nativeSessions ? null : cwdOf(id, backend.projectsDir)) : null;
   if (!info || (cwd !== null && !samePath(realOr(cwd), real))) throw new SwitchError('switch', `session ${id.slice(0, 8)} does not belong to ${real}`);
   return real;
 }

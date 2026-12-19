@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { fakeBackend } from './agent/fake.ts';
 import { verifiedBearer } from './auth.ts';
+import { ProfileStore } from './profiles.ts';
 import { recordRecent } from './recent.ts';
 import { bareRow, enterUrl, listProjects, remoteRows, sessionsOf, stopAt, stopOthers, type ProbedInfo } from './projects.ts';
 import { agentServer, launchServer } from './testing.ts';
@@ -100,7 +101,62 @@ it('recent marks the running folders', async () => {
   recordRecent(home, '/x/old', 'claude', 1);
   recordRecent(home, a, 'claude', 2);
   const list = await listProjects({ port: pa });
-  expect(list.recent).toEqual([{ root: a, provider: 'claude', at: 2, running: true }, { root: '/x/old', provider: 'claude', at: 1, running: false }]);
+  const main = { id: 'main', name: 'Personal', colour: '#4f7cff', icon: null };
+  expect(list.recent).toEqual([{ root: a, provider: 'claude', at: 2, running: true, profile: main }, { root: '/x/old', provider: 'claude', at: 1, running: false, profile: main }]);
+});
+
+/** A profile `Work` with `root` in it. */
+function inWork(root: string) {
+  const store = new ProfileStore(home);
+  const work = store.create({ name: 'Work', colour: '#2fa37a' });
+  store.assign(root, work.id);
+  return { store, tag: { id: work.id, name: 'Work', colour: '#2fa37a', icon: null } };
+}
+
+it('issue 776: /info carries the folder\'s profile tag, main included; none for a folder whose profile is gone', async () => {
+  const a = mk('nb-proj-work-'), b = mk('nb-proj-plain-'), c = mk('nb-proj-gone-');
+  const { store, tag } = inWork(a);
+  const gone = store.create({ name: 'Gone', colour: '#d9822b' });
+  store.assign(c, gone.id);
+  store.remove(gone.id);
+  const infoOf = async (root: string) => {
+    const s = await agentServer({ cwd: root, port: 0, backend: fakeBackend([]), webDist: dist, insecureNoAuth: true, profiles: store });
+    closers.push(s.close);
+    return (await (await fetch(`${s.url}/info`)).json()) as { profile?: unknown };
+  };
+  expect((await infoOf(a)).profile).toEqual(tag);
+  expect((await infoOf(b)).profile).toEqual({ id: 'main', name: 'Personal', colour: '#4f7cff', icon: null });
+  expect(await infoOf(c)).not.toHaveProperty('profile');
+});
+
+it('issue 776: listProjects rows carry the profile: from the window\'s /info, else from the folder', async () => {
+  const a = mk('nb-proj-work-'), b = mk('nb-proj-plain-');
+  const pa = await windowOf('claude', a);
+  const pb = await windowOf('claude', b);
+  const { tag } = inWork(a);
+  const list = await listProjects({ port: pa }, async (port) => ({ root: port === pa ? a : b, agent: 'claude-aaaaaa', ...(port === pa ? { profile: tag } : {}) }));
+  const by = Object.fromEntries(list.running.map((r) => [r.port, r.profile]));
+  expect(by[pa]).toEqual(tag);
+  expect(by[pb]).toEqual({ id: 'main', name: 'Personal', colour: '#4f7cff', icon: null }); // an older window's /info has none
+});
+
+it('issue 776: recent rows carry the profile of their folder', async () => {
+  const a = mk('nb-proj-work-');
+  const { tag } = inWork(a);
+  recordRecent(home, '/x/old', 'codex', 1);
+  recordRecent(home, a, 'claude', 2);
+  const list = await listProjects({ port: 0 });
+  expect(list.recent.map((e) => [e.root, e.profile?.id])).toEqual([[a, tag.id], ['/x/old', 'main']]);
+});
+
+it('issue 776: remoteRows passes a computer\'s profile through, and a row without one has none', () => {
+  const tag = { id: 'k3f7qz', name: 'Work', colour: '#2fa37a', icon: null };
+  const rows = remoteRows([{ id: 'h1', name: 'Studio', windows: [
+    { port: 4777, provider: 'claude', root: '/p/a', profile: tag },
+    { port: 4778, provider: 'claude', root: '/p/b' }, // a computer on an older protocol
+  ] }]);
+  expect(rows[0]!.profile).toEqual(tag);
+  expect(rows[1]).not.toHaveProperty('profile');
 });
 
 const postAuth = (port: number, login: string) => new Promise<number>((resolve, reject) => {

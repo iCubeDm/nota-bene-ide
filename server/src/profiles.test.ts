@@ -1,0 +1,215 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { agentEnv, MAIN, OMP_DIR_VAR, PALETTE, profileDirs, ProfileStore } from './profiles.ts';
+import { forgetRecent, recordRecent } from './recent.ts';
+
+// a folder under `denied` cannot be resolved (EACCES on an ancestor, as some systems answer)
+const denied = vi.hoisted(() => ({ path: '' }));
+vi.mock('./platform.ts', async (orig) => {
+  const real = await orig<typeof import('./platform.ts')>();
+  return {
+    ...real,
+    realpathNative: (p: string) => {
+      if (denied.path && p.startsWith(denied.path)) throw Object.assign(new Error(`EACCES: ${p}`), { code: 'EACCES' });
+      return real.realpathNative(p);
+    },
+  };
+});
+
+let home: string;
+let saved: string | undefined;
+beforeEach(() => {
+  saved = process.env.NOTA_BENE_HOME;
+  home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nb-profiles-')));
+  process.env.NOTA_BENE_HOME = home;
+});
+afterEach(() => {
+  if (saved === undefined) delete process.env.NOTA_BENE_HOME; else process.env.NOTA_BENE_HOME = saved;
+  fs.rmSync(home, { recursive: true, force: true });
+});
+const file = () => path.join(home, 'profiles.json');
+
+it('list() on a fresh state has only main', () => {
+  expect(new ProfileStore().list()).toEqual([{ id: 'main', name: 'Personal', colour: PALETTE[0] }]);
+});
+
+it('create then profileOf after assign', () => {
+  const s = new ProfileStore();
+  const w = s.create({ name: 'Work', colour: PALETTE[1] });
+  expect(w.id).toMatch(/^[a-z2-7]{6}$/);
+  expect(s.list().map((p) => p.id)).toEqual(['main', w.id]);
+  s.assign('/tmp/x/work-api', w.id);
+  expect(s.profileOf('/tmp/x/work-api')).toBe(w.id);
+  expect(s.profileOf('/tmp/x/other')).toBe('main');
+  expect(s.foldersOf(w.id)).toEqual([path.join(fs.realpathSync.native('/tmp'), 'x', 'work-api')]);
+  s.assign('/tmp/x/work-api', 'main');
+  expect(s.profileOf('/tmp/x/work-api')).toBe('main');
+  expect(s.foldersOf(w.id)).toEqual([]);
+});
+
+it('profileOf follows the real path', () => {
+  const s = new ProfileStore();
+  const w = s.create({ name: 'Work', colour: PALETTE[1] });
+  const target = path.join(home, 'target');
+  const link = path.join(home, 'link');
+  fs.mkdirSync(target);
+  fs.symlinkSync(target, link);
+  s.assign(link, w.id);
+  expect(s.profileOf(target)).toBe(w.id);
+  expect(s.profileOf(link)).toBe(w.id);
+});
+
+it('a folder assigned before it exists keeps its profile once it is created, under a symlinked ancestor', () => {
+  const s = new ProfileStore();
+  const w = s.create({ name: 'Work', colour: PALETTE[1] });
+  const real = path.join(home, 'real');
+  const link = path.join(home, 'link');
+  fs.mkdirSync(real);
+  fs.symlinkSync(real, link);
+  const via = path.join(link, 'sub', 'new');
+  s.assign(via, w.id);
+  fs.mkdirSync(via, { recursive: true });
+  expect(s.profileOf(via)).toBe(w.id);
+  expect(s.profileOf(path.join(real, 'sub', 'new'))).toBe(w.id);
+});
+
+it('profileOf is missing for a removed profile or a torn file', () => {
+  const s = new ProfileStore();
+  const w = s.create({ name: 'Work', colour: PALETTE[1] });
+  s.assign('/tmp/x/work-api', w.id);
+  s.remove(w.id);
+  expect(s.get(w.id)).toBeNull();
+  expect(s.profileOf('/tmp/x/work-api')).toBe('missing');
+  expect(s.profileOf('/tmp/x/other')).toBe('main');
+  fs.writeFileSync(file(), '{');
+  expect(s.profileOf('/tmp/x/work-api')).toBe('missing');
+  expect(s.profileOf('/tmp/x/other')).toBe('missing'); // refuse rather than guess
+  expect(() => s.create({ name: 'Play', colour: PALETTE[2] })).toThrow();
+  expect(fs.readFileSync(file(), 'utf8')).toBe('{'); // a write never overwrites what it could not read
+});
+
+it('remove(main) throws; main can be renamed', () => {
+  const s = new ProfileStore();
+  expect(() => s.remove('main')).toThrow();
+  expect(s.update('main', { name: 'Home' })).toEqual({ id: 'main', name: 'Home', colour: PALETTE[0] });
+  expect(s.list()[0].name).toBe('Home');
+  expect(s.update(s.create({ name: 'Work', colour: PALETTE[1] }).id, { colour: PALETTE[2] }).colour).toBe(PALETTE[2]);
+  expect(() => s.update('nope', { name: 'x' })).toThrow();
+  expect(() => s.assign('/tmp/x/a', 'nope')).toThrow();
+});
+
+it('propose: siblings agree', () => {
+  const s = new ProfileStore();
+  const w = s.create({ name: 'Work', colour: PALETTE[1] });
+  const p = s.create({ name: 'Play', colour: PALETTE[2] });
+  expect(s.propose('/tmp/x/new')).toBe('main');
+  s.assign('/tmp/x/a', w.id);
+  expect(s.propose('/tmp/x/new')).toBe(w.id);
+  s.assign('/tmp/x/b', w.id);
+  s.assign('/tmp/y/c', p.id);
+  expect(s.propose('/tmp/x/new')).toBe(w.id);
+  s.assign('/tmp/x/c', p.id);
+  expect(s.propose('/tmp/x/new')).toBe('main');
+});
+
+it('migrate: every project opened before is main\'s by record, once; a folder opened later has none until placed', () => {
+  recordRecent(home, '/tmp/x/old', 'claude');
+  const s = new ProfileStore();
+  expect(s.fixed('/tmp/x/old')).toBeNull(); // not yet: reads never write
+  s.migrate();
+  expect(s.fixed('/tmp/x/old')).toBe(MAIN);
+  recordRecent(home, '/tmp/x/later', 'claude');
+  s.migrate();
+  expect(s.fixed('/tmp/x/later')).toBeNull();
+  s.place('/tmp/x/later', MAIN);
+  expect(s.fixed('/tmp/x/later')).toBe(MAIN);
+});
+
+it('migrate: a forgotten project gets no record (a delete may have released it from a work profile): it reopens as new', () => {
+  recordRecent(home, '/tmp/x/old', 'claude');
+  forgetRecent(home, '/tmp/x/old');
+  const s = new ProfileStore();
+  s.migrate();
+  expect(s.fixed('/tmp/x/old')).toBeNull();
+});
+
+it('the first write migrates before it changes anything: an old project keeps main', () => {
+  recordRecent(home, '/tmp/x/old', 'claude');
+  const s = new ProfileStore();
+  const w = s.create({ name: 'Work', colour: PALETTE[1] });
+  s.place('/tmp/x/old', w.id);
+  s.place('/tmp/x/new', w.id);
+  expect([s.profileOf('/tmp/x/old'), s.profileOf('/tmp/x/new')]).toEqual([MAIN, w.id]);
+});
+
+it('main keeps a record; a remove that releases folders drops theirs: they reopen as new, their profile chosen again', () => {
+  const s = new ProfileStore();
+  const w = s.create({ name: 'Work', colour: PALETTE[1] });
+  const p = s.create({ name: 'Play', colour: PALETTE[2] });
+  s.assign('/tmp/x/a', w.id);
+  s.assign('/tmp/x/b', w.id);
+  s.assign('/tmp/x/a', MAIN);
+  s.assign('/tmp/x/c', p.id);
+  s.remove(w.id, ['/tmp/x/b']);
+  expect([s.fixed('/tmp/x/a'), s.fixed('/tmp/x/b')]).toEqual([MAIN, null]);
+  expect(s.profileOf('/tmp/x/b')).toBe(MAIN); // nothing runs it meanwhile; if it did, as a folder with no record
+  s.assign('/tmp/x/a', p.id);
+  expect(s.propose('/tmp/x/b')).toBe(p.id); // its neighbours decide
+});
+
+it('sameAs: a folder of the same profile; never one of a gone profile or an unreadable store', () => {
+  const s = new ProfileStore();
+  const w = s.create({ name: 'Work', colour: PALETTE[1] });
+  s.assign('/tmp/x/a', w.id);
+  s.assign('/tmp/x/b', w.id);
+  s.assign('/tmp/x/c', MAIN);
+  const work = s.sameAs('/tmp/x/a');
+  expect([work('/tmp/x/b'), work('/tmp/x/c'), work('/tmp/x/new')]).toEqual([true, false, false]);
+  expect(s.sameAs('/tmp/x/c')('/tmp/x/new')).toBe(true);
+  s.remove(w.id);
+  expect(s.sameAs('/tmp/x/a')('/tmp/x/b')).toBe(false);
+  fs.writeFileSync(file(), '{');
+  expect(s.sameAs('/tmp/x/c')('/tmp/x/c')).toBe(false);
+});
+
+it('a folder that cannot be resolved has no profile: profileOf, sameAs and tagOf answer so, never throw', () => {
+  const s = new ProfileStore();
+  s.assign('/tmp/x/c', MAIN);
+  const locked = path.join(home, 'locked', 'a');
+  fs.mkdirSync(locked, { recursive: true });
+  denied.path = path.dirname(locked);
+  try {
+    expect(s.profileOf(locked)).toBe('missing');
+    expect(s.sameAs('/tmp/x/c')(locked)).toBe(false);
+    expect(s.sameAs(locked)('/tmp/x/c')).toBe(false);
+    expect(s.tagOf(locked)).toBeUndefined();
+    expect(() => s.resolve(locked)).toThrow(/profile is gone/);
+  } finally {
+    denied.path = '';
+  }
+});
+
+it('tagOf: none from an unreadable store', () => {
+  const s = new ProfileStore();
+  expect(s.tagOf('/tmp/x/a')).toMatchObject({ id: MAIN });
+  fs.writeFileSync(file(), '{');
+  expect(s.tagOf('/tmp/x/a')).toBeUndefined();
+});
+
+it('agentEnv', () => {
+  const s = new ProfileStore();
+  const w = s.create({ name: 'Work', colour: PALETTE[1] });
+  expect(agentEnv('main', 'claude')).toEqual({});
+  expect(profileDirs('main')).toBeNull();
+  const base = path.join(home, 'profiles', w.id);
+  expect(profileDirs(w.id)).toEqual({ claude: `${base}/claude`, codex: `${base}/codex`, omp: `${base}/omp`, usage: `${base}/usage` });
+  expect(agentEnv(w.id, 'claude')).toEqual({ CLAUDE_CONFIG_DIR: `${base}/claude` });
+  expect(fs.statSync(`${base}/claude`).isDirectory()).toBe(true);
+  expect(agentEnv(w.id, 'codex')).toEqual({ CODEX_HOME: `${base}/codex` });
+  expect(OMP_DIR_VAR).toBe('PI_CODING_AGENT_DIR');
+  expect(agentEnv(w.id, 'omp')).toEqual({ [OMP_DIR_VAR]: `${base}/omp` });
+  expect(fs.statSync(`${base}/omp`).isDirectory()).toBe(true);
+  expect(() => profileDirs('../x')).toThrow();
+});

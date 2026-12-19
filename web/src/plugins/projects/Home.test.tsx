@@ -82,6 +82,15 @@ it('two asks show as two cards, each answering its own id', async () => {
   await waitFor(() => expect(calls.find((c) => c.url === '/a/claude-k3f7qz/permission')?.body).toEqual({ id: 'p2', allow: false }));
 });
 
+it('the /nb question reads in its own words here too (issue 776)', async () => {
+  const tag = (id: string, name: string) => ({ id, name, colour: '#4f7cff', icon: null });
+  list.running = [row('/w/a', 'claude-k3f7qz', 'waiting', { asks: [{ id: 'nb1', toolName: 'nb_move_session', input: { from: tag('main', 'Personal'), to: tag('abc123', 'Work'), session: 's1', fork: false } }] })];
+  setup();
+  expect(await within(inbox()).findByText(t('profAskFrom', 'Personal'))).toBeTruthy();
+  fireEvent.click(within(inbox()).getByRole('button', { name: t('profMoveTo', 'Work') }));
+  await waitFor(() => expect(calls.find((c) => c.url === '/a/claude-k3f7qz/permission')?.body).toEqual({ id: 'nb1', allow: true }));
+});
+
 it('a settled ask toasts askGone and reloads', async () => {
   list.running = [row('/w/a', 'claude-k3f7qz', 'waiting', { asks: [ASK] })];
   answer = () => new Response('already answered', { status: 409 });

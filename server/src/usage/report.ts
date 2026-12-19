@@ -289,7 +289,7 @@ export function periodStart(period: UsagePeriod, trip: number | null, now: numbe
   return days ? now - days * DAY : null;
 }
 
-export function buildReport(records: readonly UsageRecord[], o: { provider: UsageProvider; period: UsagePeriod; trip: number | null; importing: boolean; now: number }): UsageReport {
+export function buildReport(records: readonly UsageRecord[], o: { provider: UsageProvider; period: UsagePeriod; trip: number | null; importing: boolean; now: number }): Omit<UsageReport, 'profile' | 'profiles'> {
   const every = mergeCalls(records);
   const from = periodStart(o.period, o.trip, o.now);
   const calls = from === null ? every : every.filter((c) => c.ts >= from);

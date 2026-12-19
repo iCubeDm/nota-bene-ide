@@ -31,22 +31,28 @@ const missing = (e: unknown) => ['ENOENT', 'ENOTDIR'].includes((e as NodeJS.Errn
  */
 export class ProjectIconStore {
   private readonly dir: string;
+  private readonly plain: boolean;
 
-  constructor(o: { dir: string }) {
+  /** `plain`: the keys are not folders (profile ids, issue 776): hashed as given, never resolved as a path. */
+  constructor(o: { dir: string; plain?: boolean }) {
     this.dir = o.dir;
+    this.plain = o.plain === true;
   }
 
   /** The hash of the root's real path (so a symlinked path is the same folder; on Windows the native one, so another
    *  spelling of the case is the same folder too), else of the path as given. */
   private key(root: string): string {
     let real = root;
-    try {
-      real = process.platform === 'win32' ? fs.realpathSync.native(root) : fs.realpathSync(root);
-    } catch { /* a root that is gone: its own path */ }
+    if (!this.plain) {
+      try {
+        real = process.platform === 'win32' ? fs.realpathSync.native(root) : fs.realpathSync(root);
+      } catch { /* a root that is gone: its own path */ }
+    }
     return createHash('sha256').update(real).digest('hex');
   }
 
-  private files(root: string): string[] {
+  /** The picture's file names in the store's folder, newest first. */
+  files(root: string): string[] {
     const prefix = `${this.key(root)}.`;
     let names: string[];
     try {
@@ -138,19 +144,32 @@ function plain(res: ServerResponse, status: number, body: string, headers: Recor
  * `/project-icon` (protocol 15), key tier like every route: GET/HEAD the picture of the window's project folder (404 when
  * none, the version as its ETag), PUT raw png/jpeg/webp bytes (answers `{icon: version}`), DELETE (204, idempotent).
  * The window list (`/info.icon`) carries the version, so the phone and any other client notice a change on the next poll.
+ * The profile pictures (issue 776) are the same route under another `path`: `root` answers the key of the request, null
+ * for none (404), and `changed` hears every put and delete.
  */
-export function projectIconRoutes(o: { store: ProjectIconStore; root: () => string; hub?: EventHub }): Record<string, RequestListener> {
+export function projectIconRoutes(o: {
+  store: ProjectIconStore;
+  root: (req: IncomingMessage) => string | null;
+  hub?: EventHub;
+  path?: string;
+  changed?: (root: string, version: string | null) => void;
+}): Record<string, RequestListener> {
+  const route = o.path ?? '/project-icon';
   const fail = (req: IncomingMessage, res: ServerResponse, e: unknown) => {
-    if (o.hub) reportError(o.hub, req.url ?? '/project-icon', e);
+    if (o.hub) reportError(o.hub, req.url ?? route, e);
     if (!res.headersSent) plain(res, 500, e instanceof Error ? e.message : String(e));
     else res.destroy();
   };
   return {
-    '/project-icon': (req, res) => {
+    [route]: (req, res) => {
       const method = req.method ?? '';
+      let root: string;
       try {
+        const r = o.root(req);
+        if (r === null) return plain(res, 404, 'not found');
+        root = r;
         if (method === 'GET' || method === 'HEAD') {
-          const found = o.store.get(o.root());
+          const found = o.store.get(root);
           if (!found) return plain(res, 404, 'not found');
           const etag = `"${found.version}"`;
           const headers = {
@@ -168,7 +187,8 @@ export function projectIconRoutes(o: { store: ProjectIconStore; root: () => stri
           return void res.end(method === 'HEAD' ? undefined : found.bytes);
         }
         if (method === 'DELETE') {
-          o.store.remove(o.root());
+          o.store.remove(root);
+          o.changed?.(root, null);
           res.writeHead(204);
           return void res.end();
         }
@@ -183,7 +203,8 @@ export function projectIconRoutes(o: { store: ProjectIconStore; root: () => stri
           const bytes = await readCapped(req, MAX_ICON_BYTES);
           if (bytes === null) return refuseTooLarge(req, res, 'icon too large');
           if (sniffIcon(bytes) !== declared) return plain(res, 415, 'the bytes are not the declared image type');
-          const icon = o.store.put(o.root(), bytes, declared as IconType);
+          const icon = o.store.put(root, bytes, declared as IconType);
+          o.changed?.(root, icon);
           res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify({ icon }));
         } catch (e) {

@@ -9,8 +9,9 @@ import { selectTabs } from '@/core/tabs/slice.ts';
 import { compact } from '@/core/lib/format.ts';
 
 const row = (o: Partial<UsageRow> = {}): UsageRow => ({ in: 10, out: 2_000_000, write: 5, read: 3_000_000_000, calls: 1200, w: 300_000_000, sub: 100_000_000, ...o });
+const PERSONAL = { id: 'main', name: 'Personal', colour: '#0a84ff', icon: null }, WORK = { id: 'w1', name: 'Work', colour: '#30b050', icon: null };
 const REPORT: UsageReport = {
-  provider: 'claude', period: 'trip', from: null, trip: null, importing: false, total: row(),
+  provider: 'claude', period: 'trip', profile: 'main', profiles: [PERSONAL], from: null, trip: null, importing: false, total: row(),
   models: [{ key: 'claude-opus-5-5', ...row({ w: 240_000_000 }) }, { key: 'claude-sonnet', ...row({ w: 60_000_000, calls: 40 }) }],
   projects: [{ key: 'app', ...row() }],
   tasks: [{
@@ -37,7 +38,8 @@ beforeEach(() => {
     if (url.startsWith('/usage')) {
       gets.push(url);
       const q = new URL(url, 'http://x').searchParams;
-      return Response.json({ ...reply(url), provider: q.get('provider'), period: q.get('period') });
+      const r = reply(url);
+      return Response.json({ ...r, provider: q.get('provider'), period: q.get('period'), profile: q.get('profile') ?? r.profile });
     }
     return new Response('[]');
   }));
@@ -259,7 +261,7 @@ it('asks before a reset, then counts from there', async () => {
   expect(posts).toEqual([]);
   const ask = screen.getByText(/Start counting from now/).parentElement!;
   fireEvent.click(within(ask).getByRole('button', { name: 'Reset' }));
-  await waitFor(() => expect(posts).toEqual([{ url: '/usage/reset', body: { provider: 'claude' } }]));
+  await waitFor(() => expect(posts).toEqual([{ url: '/usage/reset', body: { provider: 'claude', profile: 'main' } }]));
   await waitFor(() => expect(gets.length).toBeGreaterThan(n));
 });
 
@@ -282,13 +284,19 @@ it('an empty period says so; a failure shows in the tab', async () => {
   expect((await screen.findByText(/Could not load the report/)).textContent).toBe('Could not load the report: 500');
 });
 
+it('a window whose profile is gone says so, not a bare 409 (issue 776)', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.startsWith('/usage') ? Response.json({ error: 'gone' }, { status: 409 }) : new Response('[]'))));
+  setup();
+  expect((await screen.findByRole('alert')).textContent).toBe("This folder's profile is gone");
+});
+
 it('a failed reset says so until the next report loads', async () => {
   setup();
   await screen.findByText('Review the parser');
   vi.mocked(fetch).mockImplementationOnce(async () => new Response('', { status: 500 }));
   fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
   fireEvent.click(within(screen.getByText(/Start counting from now/).parentElement!).getByRole('button', { name: 'Reset' }));
-  await screen.findByText(/Could not load the report/);
+  expect((await screen.findByText(/Could not load the report/)).textContent).toBe('Could not load the report: 500');
   fireEvent.click(screen.getByRole('button', { name: '7 days' }));
   await waitFor(() => expect(screen.queryByText(/Could not load the report/)).toBeNull());
 });
@@ -310,3 +318,35 @@ it('a failed read ends the import poll', async () => {
   expect(usage()).toBe(n);
 });
 
+
+// issue 776: usage is per signed-in account
+it('the Usage tab switches profiles only when there are two', async () => {
+  setup();
+  await screen.findByText('Review the parser');
+  expect(screen.queryByRole('button', { name: 'Work' })).toBeNull();
+  cleanup();
+  reply = () => ({ ...REPORT, profiles: [PERSONAL, WORK] });
+  setup();
+  await screen.findByText('Review the parser');
+  expect(screen.getByRole('button', { name: 'Personal' }).getAttribute('aria-pressed')).toBe('true');
+  expect(gets.at(-1)).toBe('/usage?provider=claude&period=trip');
+  fireEvent.click(screen.getByRole('button', { name: 'Work' }));
+  await waitFor(() => expect(gets).toContain('/usage?provider=claude&period=trip&profile=w1'));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Work' }).getAttribute('aria-pressed')).toBe('true'));
+  // the choice is kept across a provider switch, and a reset is of the profile shown
+  fireEvent.click(screen.getByRole('button', { name: 'Codex' }));
+  await waitFor(() => expect(gets).toContain('/usage?provider=codex&period=trip&profile=w1'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Reset' }));
+  fireEvent.click(within(screen.getByText(/Start counting from now/).parentElement!).getByRole('button', { name: 'Reset' }));
+  await waitFor(() => expect(posts).toEqual([{ url: '/usage/reset', body: { provider: 'codex', profile: 'w1' } }]));
+});
+
+it('a report with no profiles (a computer before protocol 46) shows with no switch, and a reset names none', async () => {
+  reply = () => { const { profile: _p, profiles: _ps, ...old } = REPORT; return old; };
+  setup();
+  await screen.findByText('Review the parser');
+  expect(screen.queryByRole('button', { name: 'Personal' })).toBeNull();
+  fireEvent.click(await screen.findByRole('button', { name: 'Reset' }));
+  fireEvent.click(within(screen.getByText(/Start counting from now/).parentElement!).getByRole('button', { name: 'Reset' }));
+  await waitFor(() => expect(posts).toEqual([{ url: '/usage/reset', body: { provider: 'claude' } }]));
+});

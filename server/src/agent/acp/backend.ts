@@ -31,8 +31,10 @@ export type AcpProfile = {
 
 const real = (p: string) => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } };
 
-export function acpBackend(profile: AcpProfile, options: { connect?: (mode: AgentMode, cwd?: string) => AcpConnection } = {}): AgentBackend {
-  const connect = options.connect ?? ((mode: AgentMode, cwd?: string) => new AcpRpc({ name: profile.name, command: profile.command(), args: profile.args(mode), cwd, clientVersion: packageVersion() ?? 'unknown', installHint: profile.errors.install }));
+/** `env`: a profile's folder variable, on top of the server's environment (issue 776); none: the server's own. */
+export function acpBackend(profile: AcpProfile, options: { connect?: (mode: AgentMode, cwd?: string) => AcpConnection; env?: Record<string, string> } = {}): AgentBackend {
+  const { env } = options;
+  const connect = options.connect ?? ((mode: AgentMode, cwd?: string) => new AcpRpc({ name: profile.name, command: profile.command(), args: profile.args(mode), cwd, ...(env ? { env: { ...process.env, ...env } } : {}), clientVersion: packageVersion() ?? 'unknown', installHint: profile.errors.install }));
   const first = profile.capabilities.modes[0]!;
   let metadata: AcpConnection | undefined;
   const sessions = new Set<AcpSession>();
@@ -58,7 +60,7 @@ export function acpBackend(profile: AcpProfile, options: { connect?: (mode: Agen
   const take = (): Preopened | undefined => { const p = preopened; preopened = undefined; if (p) clearTimeout(p.timer); return p; };
   const drop = async () => { await take()?.rpc.close(); };
   return {
-    capabilities: profile.capabilities, nativeSessions: true,
+    capabilities: profile.capabilities, nativeSessions: true, ...(env ? { env } : {}),
     start(o) {
       const pre = preopened && o.resume === preopened.id && samePath(real(o.cwd), preopened.cwd) ? take() : undefined;
       let s: AcpSession;

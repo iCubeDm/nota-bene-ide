@@ -10,8 +10,8 @@ type Options = Parameters<typeof startServer>[0];
 export function launchServer(o: Omit<Options, 'backends'> & ({ backend: AgentBackend; backends?: Options['backends'] } | { backends: Options['backends'] })): ReturnType<typeof startServer> {
   let first = 'backend' in o ? o.backend : undefined;
   const { backend: _, ...rest } = o as typeof o & { backend?: AgentBackend };
-  return startServer({ ...rest, backends: (p) => {
-    const b = first ?? o.backends!(p);
+  return startServer({ ...rest, backends: (p, cwd) => {
+    const b = first ?? o.backends!(p, cwd);
     first = undefined;
     return b;
   } });

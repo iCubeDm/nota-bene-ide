@@ -15,6 +15,7 @@ import { HistoryArchive, historyRoutes } from './archive.ts';
 import { subagentRoutes } from './subagent.ts';
 import { taskOutputRoutes } from './taskOutput.ts';
 import { AttachmentStore, attachmentRoutes } from './attachments.ts';
+import { profileIconRoute } from './profileRoutes.ts';
 import { ProjectIconStore, projectIconRoutes } from './projectIcon.ts';
 import { MarkFiles, markRoutes } from './marks.ts';
 import { CommentStore } from './comments.ts';
@@ -34,6 +35,7 @@ import { markSeen, readSeen } from './seen.ts';
 import { forgetSession, type AgentContext } from './state.ts';
 import { AuditLog } from './audit.ts';
 import { clipAsk } from './session/permissions.ts';
+import { ProfileStore } from './profiles.ts';
 import { listProjects, type ProbedInfo, type Self } from './projects.ts';
 import { readJson, systemRoutes } from './system.ts';
 import { RESTART, restartGate } from './restartGate.ts';
@@ -87,6 +89,10 @@ export type Shared = {
   control: string;
   port: () => number;
   projectIcons: ProjectIconStore;
+  /** the profiles' pictures (issue 776) */
+  profileIcons: ProjectIconStore;
+  /** Settings → Profiles' routes for a page's hub, built once: one queue of moves and deletes for every page (issue 776) */
+  profileRoutes: (hub: EventHub) => Record<string, http.RequestListener>;
   supervised: () => boolean;
   codeChanged: () => boolean;
   repoDir: string;
@@ -140,14 +146,19 @@ export type Agent = {
   onSessionId(fn: () => void): void;
   /** a turn the exit cuts stays marked */
   freeze(): void;
+  /** the server's own ask in its feed (issue 776's `/nb` card): true for allow */
+  ask(toolName: string, input: Record<string, unknown>): Promise<boolean>;
+  /** its session switch, as a page's; a refusal is reported to its pages */
+  switch(o: { id: string; dir: string; fork?: boolean }): Promise<void>;
   close(): Promise<void>;
 };
 
 
 /** An agent of the server `s`: its session, stores, routes, socket and one-tab rule. */
 export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
-  const { o, audit, authorize, allowedHosts, allowedOrigins, projectIcons, supervised, codeChanged, repoDir, newer, win, restart, requestRestart, exitWith } = s;
+  const { o, audit, authorize, allowedHosts, allowedOrigins, projectIcons, profileIcons, supervised, codeChanged, repoDir, newer, win, restart, requestRestart, exitWith } = s;
   const agent = a.agent;
+  const profiles = o.profiles ?? new ProfileStore();
   const hub = new EventHub();
   hubs.add(hub);
   audit && hub.tap((ev) => audit.server(ev));
@@ -190,7 +201,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       // a voice message whose transcript failed never reaches the agent: the comments it carried are pending again
       onDropped: (id) => { store.markPending(manager.info().id, id); broadcastComments(); },
     });
-    undo.push(() => { manager.close(); void a.backend.close?.().catch(() => {}); });
+    undo.push(() => { void manager.close(); void a.backend.close?.().catch(() => {}); });
     const store = new CommentStore({ dir: path.join(agent.stateDir, 'comments') });
     // comments are live state, not history: never stored in the replay, a new socket gets the set directly
     const currentComments = () => store.get(manager.info().id);
@@ -357,7 +368,8 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       const asks = manager.asks();
       // busy (a turn or a running task, issue 667) and clients: for the lists of
       // projects; pending, last, replies: the phone's list
-      return { agent: a.id, root, session: id, title, model, supervised: supervised(), codeChanged: codeChanged(), busy: working(), restartPending: restart.pending(), pending: manager.pending(), ...hub.summary(seenAt()), clients: hub.clients(), icon: projectIcons.versionOrNull(root), agents: s.agents(), ...(asks.length ? { asks: asks.map(clipAsk) } : {}) };
+      const profile = profiles.tagOf(root);
+      return { agent: a.id, root, session: id, title, model, supervised: supervised(), codeChanged: codeChanged(), busy: working(), restartPending: restart.pending(), pending: manager.pending(), ...hub.summary(seenAt()), clients: hub.clients(), icon: projectIcons.versionOrNull(root), agents: s.agents(), ...(profile ? { profile } : {}), ...(asks.length ? { asks: asks.map(clipAsk) } : {}) };
     };
     const handler = httpHandler({
       hub,
@@ -377,6 +389,10 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
         ...voiceRoutes({ hub, store: attachments }),
         // the project folder's picture, set from the phone (protocol 15)
         ...projectIconRoutes({ store: projectIcons, root, hub }),
+        // the picture of the folder's profile (read only, issue 776)
+        ...profileIconRoute({ store: profileIcons, profiles, root, hub }),
+        // Settings → Profiles, as on the home page (issue 776)
+        ...s.profileRoutes(hub),
         // only the current conversation's archive: a page of another one (before a switch or a /clear) gets 409
         ...historyRoutes(archive, () => manager.archiveId(), hub),
         // the web's prompt history (HTTP only): the current conversation's sent prompts
@@ -488,11 +504,11 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
             res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' }).end('{"ok":true}');
           }, () => void res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' }).end('bad request'));
         },
-        ...usageRoutes({ hub }),
+        ...usageRoutes({ hub, profiles, root }),
         ...dictationRoutes({ hub }),
         ...cutRoutes({ hub, exporter: cutExporter, peaks: cutPeaks, reverse: cutReverse, root }),
         ...remoteRoutes({ hub, keeper: o.remote }),
-        ...projectRoutes({ hub, port: () => s.port(), agent: a.id, self: s.self, ...(o.remote ? { computers: () => o.remote!.computers() } : {}) }),
+        ...projectRoutes({ hub, port: () => s.port(), agent: a.id, self: s.self, profiles, ...(o.remote ? { computers: () => o.remote!.computers() } : {}) }),
         ...systemRoutes({
           updater: win, newer,
           hub, root, stateDir: agent.stateDir, modes: a.backend.capabilities.modes, port: () => s.port(), repoDir,
@@ -886,13 +902,13 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       order.stop();
       turnMarks.freeze(); // a stop (SIGTERM, ⏻) during a turn keeps its mark: the close ends the turn
       try { drafts.flush(); } catch (e) { reportError(hub, 'draft', e); }
-      manager.close();
+      const managerClose = manager.close(); // the agent's process gone: nothing of it writes after (a profile's move, issue 776)
       const backendClose = a.backend.close?.().catch((e) => reportError(hub, 'backend-close', e));
       cutExporter.dispose();
       cutPeaks.dispose();
       cutReverse.dispose();
       for (const c of wss.clients) c.terminate();
-      wss.close(() => { void Promise.resolve(backendClose).then(() => resolve()); });
+      wss.close(() => { void Promise.all([managerClose, backendClose]).then(() => resolve()); });
     }));
     return {
       id: a.id,
@@ -922,6 +938,8 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       onSwitch: (fn) => manager.onSwitch((_id, { restart: same }) => fn(same)),
       onSessionId: (fn) => manager.onSessionId(() => fn()),
       freeze: () => turnMarks.freeze(),
+      ask: (toolName, input) => manager.ask(toolName, input),
+      switch: (to) => manager.switch(to).catch(switchFailed),
       close,
     };
   } catch (e) {

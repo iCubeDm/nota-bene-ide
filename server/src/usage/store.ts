@@ -1,9 +1,12 @@
-// `<NOTA_BENE_HOME>/usage/`: one store for every project and window. `<provider>.jsonl` is append-only normalized records,
-// `<provider>.state.json` how far each transcript was read, `trips.json` the reset points. It outlives the transcripts.
+// `<NOTA_BENE_HOME>/usage/` (a profile's: `<NOTA_BENE_HOME>/profiles/<id>/usage/`, issue 776): one store for every project and window
+// of an account. `<provider>.jsonl` is append-only normalized records,
+// `<provider>.state.json` how far each transcript was read, `<provider>.moved.json` how much of a transcript that moved in
+// another account's store counted, `trips.json` the reset points. It outlives the transcripts.
 import fs from 'node:fs';
 import path from 'node:path';
 import type { UsageProvider } from '@nota-bene/shared';
 import { updateJson, writeAtomic } from '../atomicFile.ts';
+import { MAIN, profileDirs, type ProfileId } from '../profiles.ts';
 import { stateBaseDir } from '../state.ts';
 import type { CodexContext, UsageRecord } from './parse.ts';
 
@@ -12,7 +15,8 @@ import type { CodexContext, UsageRecord } from './parse.ts';
 export type FileState = { offset: number; v?: number; context?: CodexContext };
 export type ImportState = Record<string, FileState>;
 
-export const usageDir = (): string => path.join(stateBaseDir(), 'usage');
+/** A profile's store; main's keeps its place, so its history stays. */
+export const usageDir = (profile: ProfileId = MAIN, base: string = stateBaseDir()): string => profileDirs(profile, base)?.usage ?? path.join(base, 'usage');
 
 function readJson<T>(file: string, fallback: T): T {
   try {
@@ -89,6 +93,29 @@ export class UsageStore {
   writeState(state: ImportState): void {
     this.ensure();
     writeAtomic(this.path(`${this.provider}.state.json`), JSON.stringify(state), 0o600);
+  }
+
+  /** The transcripts that came from another account's store (issue 776): the bytes of each it counted already. */
+  readMoved(): Record<string, number> {
+    return readJson<Record<string, number>>(this.path(`${this.provider}.moved.json`), {});
+  }
+
+  /** Before they come in: an import that lists them after that reads only what is written past these bytes. */
+  addMoved(files: Record<string, number>): void {
+    if (!Object.keys(files).length) return;
+    this.ensure();
+    updateJson(this.path(`${this.provider}.moved.json`), (d) => ({ ...(d && typeof d === 'object' ? d : {}), ...files }), { mode: 0o600 });
+  }
+
+  /** Drops the marks of `files`: one that did not come in after all, or went on to another account's store. */
+  dropMoved(files: readonly string[]): void {
+    const file = this.path(`${this.provider}.moved.json`);
+    if (!files.length || !fs.existsSync(file)) return;
+    updateJson(file, (d) => {
+      const next = { ...(d && typeof d === 'object' ? d : {}) } as Record<string, number>;
+      for (const f of files) delete next[f];
+      return next;
+    }, { mode: 0o600 });
   }
 
   /** One window imports at a time; a lock left by a dead one goes stale. Returns the release, or null if another holds it. */

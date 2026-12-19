@@ -11,6 +11,7 @@ import { Starter } from './Starter.tsx';
 import { Looking } from './looking.ts';
 import { Arrival } from './landing.ts';
 import { installedResource, nav, openFolder, othersWorking, projectsResource, projectsSlice, reasonText, selectProjectsMenu, setProjectsMenu } from './api.ts';
+import { moveSessionAsk } from './MoveSessionAsk.ts';
 import { projectsSettings } from './settings.tsx';
 
 declare module '@/sdk' {
@@ -53,6 +54,7 @@ export const projectsPlugin = definePlugin({
     { id: 'hk_projects', codes: ['KeyP'], mods: { alt: true }, inFields: true, order: 70, run: ({ store }) => void store.dispatch(setProjectsMenu(!selectProjectsMenu(store.getState()))) },
   ],
   settings: projectsSettings,
+  asks: [moveSessionAsk],
   resources: [projectsResource, installedResource, shortcutResource],
   // epic 383: `nota-bene` or `/nb` opened another agent of this tab's server: the tab moves to it (same origin, logged in)
   listeners: (start) => {

@@ -10,7 +10,7 @@ import path from 'node:path';
 import type { RemoteRefusalCode } from '@nota-bene/shared';
 import { withLock } from '../atomicFile.ts';
 import { readPrivateFile, writePrivateFile } from '../auth.ts';
-import { SecretError, stateBaseDir } from '../state.ts';
+import { B32, SecretError, stateBaseDir } from '../state.ts';
 import { generateKeyPair, publicOf, type KeyPair } from './noise.ts';
 
 const tightened = new Set<string>();
@@ -53,7 +53,6 @@ const sha256 = (b: Buffer): Buffer => createHash('sha256').update(b).digest();
 export const hostId = (pub: Buffer): string => b64u(pub);
 export const deviceHash = (pub: Buffer): string => b64u(sha256(pub));
 
-const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
 /** What a person compares: the first 10 bytes of SHA-256(key), base32, `abcd-efgh-ijkl-mnop`. */
 export function fingerprint(pub: Buffer): string {
   const bytes = sha256(pub).subarray(0, 10);

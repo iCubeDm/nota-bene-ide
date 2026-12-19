@@ -230,6 +230,17 @@ describe('idle compaction', () => {
     expect(idleUsers(a)).toHaveLength(0);
   });
 
+  it("issue 776: the settings that block it are the agent's profile's", async () => {
+    const config = path.join(home, 'profiles', 'w', 'claude');
+    fs.mkdirSync(config, { recursive: true });
+    fs.writeFileSync(path.join(config, 'settings.json'), '{"idleCompaction":false}');
+    const s = await agentServer({ insecureNoAuth: true, cwd: '/proj', port: 0, backend: { ...fakeBackend([big]), env: { CLAUDE_CONFIG_DIR: config } }, webDist: dist, idle });
+    closers.push(s.close);
+    const a = await connect(s.url);
+    await until(() => states(a).length === 1);
+    expect(states(a)[0]).toMatchObject({ blocked: true });
+  });
+
   it('a failed idle compaction is not retried at every quiet stretch (its result does not arm)', async () => {
     const s = await bootIdle([{ ...big, compactError: 'overloaded' }]);
     const a = await connect(s.url);
@@ -251,4 +262,16 @@ describe('idle compaction', () => {
     await new Promise((r) => setTimeout(r, 400));
     expect(idleUsers(a)).toHaveLength(0);
   });
+});
+
+it.skipIf(process.platform === 'win32')("issue 776: a `! cmd` runs with the agent's profile folder on top of the server's environment", async () => {
+  const config = path.join(home, 'profiles', 'w', 'claude');
+  const s = await agentServer({ insecureNoAuth: true, cwd: home, port: 0, backend: { ...fakeBackend([]), env: { CLAUDE_CONFIG_DIR: config } }, webDist: dist });
+  closers.push(s.close);
+  const a = await connect(s.url);
+  a.send({ type: 'shell-run', id: 's1', cmd: 'echo "dir=$CLAUDE_CONFIG_DIR"; command -v sh >/dev/null && echo path-ok' });
+  await until(() => a.events.some((e) => e.kind === 'shell-end'), 5000);
+  const end = a.events.find((e): e is Extract<ServerEvent, { kind: 'shell-end' }> => e.kind === 'shell-end')!;
+  expect(end.output).toContain(`dir=${config}\n`);
+  expect(end.output).toContain('path-ok');
 });

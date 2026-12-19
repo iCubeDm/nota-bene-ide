@@ -11,7 +11,7 @@ import { accessToken } from './auth.ts';
 import { EventHub } from './hub.ts';
 import type { Updater, UpdateStatus } from './updater.ts';
 import { CLEAN_MIN_AGE_MS, CONTROL_HEADER, cleanAttachments, cleanCandidates, cleanStaleArchives, controlToken, describeVersion, dirSize, staleArchives, systemRoutes } from './system.ts';
-import { serverStateDir } from './state.ts';
+import { serverStateDir, stateBaseDir } from './state.ts';
 
 let home: string;
 let dist: string;
@@ -150,6 +150,27 @@ describe('storage', () => {
       expect(r.trash.startsWith(path.join(home, 'trash', 'history'))).toBe(true);
       expect(fs.existsSync(path.join(r.trash, 'gone-1.jsonl'))).toBe(true);
       expect(fs.readdirSync(path.join(home, 'history')).sort()).toEqual(['gone-2.jsonl', 'live-1.jsonl', 'notes.txt']);
+    } finally {
+      fs.rmSync(projects, { recursive: true, force: true });
+    }
+  });
+
+  it("issue 776: an archive whose transcript a profile's Claude folder holds is not stale", () => {
+    const projects = fs.mkdtempSync(path.join(os.tmpdir(), 'nb-system-projects-'));
+    try {
+      const work = path.join(stateBaseDir(), 'profiles', 'w1', 'claude', 'projects', '-p-proj');
+      fs.mkdirSync(work, { recursive: true });
+      fs.writeFileSync(path.join(work, 'work-1.jsonl'), '{}');
+      fs.mkdirSync(path.join(home, 'history'));
+      for (const f of ['work-1.jsonl', 'gone-1.jsonl']) {
+        fs.writeFileSync(path.join(home, 'history', f), 'aaaa');
+        const t = (Date.now() - CLEAN_MIN_AGE_MS - 60_000) / 1000;
+        fs.utimesSync(path.join(home, 'history', f), t, t);
+      }
+      fs.mkdirSync(path.join(stateBaseDir(), 'profiles', 'w2')); // a profile with no Claude folder yet proves nothing either way
+      expect(staleArchives(serverStateDir(), projects).files).toEqual(['gone-1.jsonl']);
+      expect(cleanStaleArchives(serverStateDir(), projects).moved).toBe(1);
+      expect(fs.readdirSync(path.join(home, 'history'))).toEqual(['work-1.jsonl']);
     } finally {
       fs.rmSync(projects, { recursive: true, force: true });
     }

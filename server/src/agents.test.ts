@@ -7,6 +7,8 @@ import WebSocket from 'ws';
 import type { ServerEvent } from '@nota-bene/shared';
 import { fakeBackend } from './agent/fake.ts';
 import { CONTROL_HEADER, controlToken } from './system.ts';
+import { projectFolder } from './agent/claude/times.ts';
+import { ProfileStore, profileDirs } from './profiles.ts';
 import { readKeptAgents } from './windows.ts';
 import { startServer } from './server.ts';
 import { launchServer } from './testing.ts';
@@ -23,6 +25,9 @@ vi.mock('./session.ts', async (orig) => {
     return m.createSessionManager(...a);
   } };
 });
+
+// a deleted profile's sign-out runs no real CLI here
+vi.mock('./agent/bin.ts', async (orig) => ({ ...await orig<typeof import('./agent/bin.ts')>(), agentOutput: async () => '' }));
 
 let tmp: string;
 const prevHome = process.env.NOTA_BENE_HOME;
@@ -445,4 +450,186 @@ describe('kept agents (2c-2, issue 639): a relaunch of the same launch reopens e
     expect(await ids(fresh.url, b)).toBe(404);
     expect(readKeptAgents(port)?.agents.map((k) => k.id)).toEqual(await agents(fresh.url));
   });
+});
+
+describe('issue 776: a folder whose profile is gone opens no agent, and only that one', () => {
+  /** `dir` named by a profile whose record is gone (the state's profiles.json, as the server reads it) */
+  const orphan = (dir: string) => {
+    const store = new ProfileStore();
+    const w = store.create({ name: 'Work', colour: '#2fa37a' });
+    store.assign(dir, w.id);
+    const file = path.join(tmp, 'home', 'profiles.json');
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), profiles: [] }));
+  };
+  // what main.ts's factory does first: a folder's profile, refused when it is gone
+  const backends = (_p: unknown, cwd: string) => (new ProfileStore().resolve(cwd), fakeBackend([]));
+  const agents = async (url: string) => ((await (await fetch(`${url}/info`)).json()) as { agents: { id: string; root?: string }[] }).agents.map((a) => a.id);
+
+  it('a fresh launch in it starts the server with no agent and says why', async () => {
+    orphan(path.join(tmp, 'a'));
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const s = await startServer({ insecureNoAuth: true, cwd: path.join(tmp, 'a'), port: 0, webDist: path.join(tmp, 'dist'), backends });
+    closers.push(s.close);
+    expect(await agents(s.url)).toEqual([]);
+    expect(said.mock.calls.flat().map(String).join('\n')).toContain("This folder's profile is gone");
+    said.mockRestore();
+  });
+
+  it('a relaunch reopens the kept agent of a healthy folder; the launch folder\'s is refused alone', async () => {
+    const start = (port: number) => startServer({ insecureNoAuth: true, cwd: path.join(tmp, 'a'), port, webDist: path.join(tmp, 'dist'), nonce: 'c'.repeat(32), keep: { launcherPid: 111 }, backends });
+    const s = await start(0);
+    const port = Number(new URL(s.url).port);
+    const b = await s.open({ provider: 'claude', cwd: path.join(tmp, 'b'), backend: fakeBackend([]) });
+    await s.close();
+    orphan(path.join(tmp, 'a'));
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    const again = await start(port);
+    closers.push(again.close);
+    expect(await agents(again.url)).toEqual([b]);
+  });
+
+  it('/control/open answers 400 with the reason, so the launcher says it instead of starting a server', async () => {
+    orphan(path.join(tmp, 'b'));
+    const s = await startServer({ insecureNoAuth: true, cwd: tmp, home: true, port: 0, webDist: path.join(tmp, 'dist'), backends });
+    closers.push(s.close);
+    const r = await fetch(`${s.url}/control/open`, { method: 'POST', headers: { [CONTROL_HEADER]: controlToken() }, body: JSON.stringify({ root: path.join(tmp, 'b') }) });
+    expect([r.status, await r.text()]).toEqual([400, "This folder's profile is gone. Move the project to a profile from its Profile menu in the project list."]);
+    expect(await agents(s.url)).toEqual([]);
+  });
+});
+
+it("issue 776: a project's move waits for its agent's CLI to exit, so what it writes as it exits moves too", async () => {
+  const S1 = '11111111-1111-4111-8111-111111111111';
+  const root = path.join(tmp, 'a');
+  const store = new ProfileStore();
+  const [one, two] = [store.create({ name: 'One', colour: '#2fa37a' }), store.create({ name: 'Two', colour: '#3b82f6' })];
+  store.assign(root, one.id);
+  const folder = (id: string) => path.join(profileDirs(id)!.claude, 'projects', projectFolder(root));
+  fs.mkdirSync(folder(one.id), { recursive: true });
+  fs.writeFileSync(path.join(folder(one.id), `${S1}.jsonl`), '{"type":"user"}\n');
+  // as the Claude CLI does: after close() returns, it exits a moment later and appends its last lines to the session's
+  // transcript, under the profile it started with
+  const backends = (_p: unknown, cwd: string) => {
+    const b = fakeBackend([{ text: 'ok' }]);
+    const dir = folder(new ProfileStore().resolve(cwd));
+    const start = b.start;
+    b.start = (o) => {
+      const s = start(o);
+      const close = s.close.bind(s);
+      s.close = () => {
+        close();
+        return new Promise<void>((exited) => setTimeout(() => { fs.mkdirSync(dir, { recursive: true }); fs.appendFileSync(path.join(dir, `${S1}.jsonl`), '{"type":"last-prompt"}\n'); exited(); }, 100));
+      };
+      return s;
+    };
+    return b;
+  };
+  const s = await startServer({ insecureNoAuth: true, cwd: root, port: 0, webDist: path.join(tmp, 'dist'), backends });
+  closers.push(s.close);
+  const tab = await socket((await firstAgent(s.url)).url);
+  tab.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'hi' })); // the agent's CLI runs from its first send
+  await until(() => tab.events.some((e) => e.kind === 'user' && e.id === 'u1'));
+  const r = await fetch(`${s.url}/system/profiles/move`, { method: 'POST', headers: { origin: s.url, 'content-type': 'application/json' }, body: JSON.stringify({ root, id: two.id }) });
+  expect(r.status).toBe(200);
+  await new Promise((ok) => setTimeout(ok, 300)); // a late exit would have written by now
+  expect(fs.existsSync(path.join(folder(one.id), `${S1}.jsonl`))).toBe(false);
+  expect(fs.readFileSync(path.join(folder(two.id), `${S1}.jsonl`), 'utf8')).toBe('{"type":"user"}\n{"type":"last-prompt"}\n');
+});
+
+describe('issue 776: profiles from an agent page', () => {
+  const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('body-a')]);
+  const post = (url: string, body: unknown) => fetch(url, { method: 'POST', headers: { origin: new URL(url).origin, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+  it('the page has the profile routes and their pictures: the list, a save, a move', async () => {
+    const s = await startServer({ insecureNoAuth: true, cwd: path.join(tmp, 'a'), port: 0, webDist: path.join(tmp, 'dist'), backends: () => fakeBackend([]) });
+    closers.push(s.close);
+    const page = (await firstAgent(s.url)).url;
+    const list = async () => ((await (await fetch(`${page}/system/profiles`)).json()) as { profiles: { id: string; name: string }[] }).profiles;
+    expect((await list()).map((p) => p.name)).toEqual(['Personal']);
+    expect((await post(`${page}/system/profiles/save`, { name: 'Work', colour: '#2fa37a' })).status).toBe(200);
+    const work = (await list()).find((p) => p.name === 'Work')!;
+    expect((await post(`${page}/system/profiles/move`, { root: path.join(tmp, 'b'), id: work.id })).status).toBe(200);
+    expect(new ProfileStore().profileOf(path.join(tmp, 'b'))).toBe(work.id);
+    const put = await fetch(`${page}/system/profiles/icon?id=${work.id}`, { method: 'PUT', headers: { origin: s.url, 'content-type': 'image/png' }, body: PNG });
+    expect(put.status).toBe(200);
+    expect((await fetch(`${page}/system/profiles/icon?id=${work.id}`)).status).toBe(200);
+    // the window's own profile's picture: its folder's
+    expect((await fetch(`${page}/profile-icon`)).status).toBe(404);
+    new ProfileStore().assign(path.join(tmp, 'a'), work.id);
+    expect((await fetch(`${page}/profile-icon`)).status).toBe(200);
+  });
+});
+
+describe('issue 776: an open of a folder its profile change is stopping waits for the change', () => {
+  /** the folder's agents, by what main.ts's factory resolves; each closes slowly, as a CLI that takes its time to exit */
+  const rig = async (root: string) => {
+    const made: string[] = [];
+    const backends = (_p: unknown, cwd: string) => {
+      made.push(new ProfileStore().resolve(cwd));
+      const b = fakeBackend([]);
+      b.close = () => new Promise<void>((ok) => setTimeout(ok, 300));
+      return b;
+    };
+    const s = await startServer({ insecureNoAuth: true, cwd: root, port: 0, webDist: path.join(tmp, 'dist'), backends });
+    closers.push(s.close);
+    const ids = async () => ((await (await fetch(`${s.url}/info`)).json()) as { agents: { id: string }[] }).agents.map((a) => a.id);
+    const before = await ids();
+    const change = (route: string, body: unknown) => fetch(`${s.url}${route}`, { method: 'POST', headers: { origin: s.url, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    /** the change, and an open of the folder once its agent has stopped and before the change is over */
+    const raced = async (route: string, body: unknown) => {
+      const changed = change(route, body);
+      const end = Date.now() + 3000;
+      while ((await ids()).length && Date.now() < end) await new Promise((r) => setTimeout(r, 5));
+      const open = fetch(`${s.url}/control/open`, { method: 'POST', headers: { [CONTROL_HEADER]: controlToken() }, body: JSON.stringify({ root }) });
+      expect((await changed).status).toBe(200);
+      return (await open).json() as Promise<{ agent: string; opened: boolean }>;
+    };
+    return { made, ids, before, raced };
+  };
+
+  it('a move: the open finds the agent back under the new profile, and opens no second one', async () => {
+    const root = path.join(tmp, 'a');
+    const work = new ProfileStore().create({ name: 'Work', colour: '#2fa37a' });
+    const r = await rig(root);
+    const opened = await r.raced('/system/profiles/move', { root, id: work.id });
+    expect(opened).toMatchObject({ agent: r.before[0], opened: false });
+    expect(await r.ids()).toEqual(r.before);
+    expect(r.made).toEqual(['main', work.id]);
+  });
+
+  it('a delete that forgets the folder: the open starts after it, under main, never under the deleted profile', async () => {
+    const root = path.join(tmp, 'a');
+    const store = new ProfileStore();
+    const work = store.create({ name: 'Work', colour: '#2fa37a' });
+    store.assign(root, work.id);
+    const r = await rig(root);
+    const opened = await r.raced('/system/profiles/delete', { id: work.id, projects: 'remove' });
+    expect(opened.opened).toBe(true);
+    expect(await r.ids()).toEqual([opened.agent]);
+    expect(r.made).toEqual([work.id, 'main']);
+  });
+});
+
+it("issue 776: a moved folder's Codex agent comes back on a new conversation: its thread stays in the old profile", async () => {
+  const root = path.join(tmp, 'a');
+  const work = new ProfileStore().create({ name: 'Work', colour: '#2fa37a' });
+  const made: ReturnType<typeof fakeBackend>[] = [];
+  const backends = () => { const b = fakeBackend([{ text: 'ok' }, { text: 'again' }]); made.push(b); return b; };
+  const s = await startServer({ insecureNoAuth: true, cwd: tmp, home: true, port: 0, webDist: path.join(tmp, 'dist'), backends });
+  closers.push(s.close);
+  const r = await fetch(`${s.url}/control/open`, { method: 'POST', headers: { [CONTROL_HEADER]: controlToken() }, body: JSON.stringify({ root, provider: 'codex' }) });
+  const { agent } = (await r.json()) as { agent: string };
+  const talk = async (text: string) => {
+    const tab = await socket(`${s.url}/a/${agent}`);
+    tab.ws.send(JSON.stringify({ type: 'send', id: text, text }));
+    await until(() => tab.events.some((e) => e.kind === 'agent' && e.e.t === 'turn-end'));
+    tab.ws.terminate();
+  };
+  await talk('first');
+  expect(made[0]!.starts.at(-1)?.resume).toBeUndefined();
+  const moved = await fetch(`${s.url}/system/profiles/move`, { method: 'POST', headers: { origin: s.url, 'content-type': 'application/json' }, body: JSON.stringify({ root, id: work.id }) });
+  expect(moved.status).toBe(200);
+  await talk('second');
+  expect(made.length).toBe(2);
+  expect(made[1]!.starts).toEqual([expect.not.objectContaining({ resume: expect.anything() })]);
 });

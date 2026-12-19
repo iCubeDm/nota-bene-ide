@@ -54,6 +54,12 @@ describe.skipIf(process.platform === 'win32')('issue 769: claude auth login from
     await expect.poll(() => done).toBe(1);
   });
 
+  it("issue 776: a profile's sign-in runs with its environment on top of the server's", async () => {
+    let done = 0;
+    await claudeLogin(fake, { FAKE_CALLBACK: '1' }).start(() => done++); // `#!/usr/bin/env node` finds node on the server's PATH
+    await expect.poll(() => done).toBe(1);
+  });
+
   it('a code is one line', async () => {
     const login = claudeLogin(fake);
     await login.start(() => {});

@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { UsageProvider } from '@nota-bene/shared';
 import { realpathNative } from '../platform.ts';
+import { MAIN, profileDirs, type ProfileId } from '../profiles.ts';
 import { defaultProjectsDir } from '../sessions.ts';
 import { claudeAgentRecord, claudeFile, isTempDir, parseClaudeLine, parseCodexLine, type UsageRecord } from './parse.ts';
 import { readLines, type FileState, type ImportState, type UsageStore } from './store.ts';
@@ -77,7 +78,12 @@ export function codexSource(home: string = process.env.CODEX_HOME ?? path.join(o
   };
 }
 
-export const defaultSource = (provider: UsageProvider): UsageSource => (provider === 'codex' ? codexSource() : claudeSource());
+/** A profile's source reads that profile's folder only (its account's); main's reads what the server itself uses. */
+export function defaultSource(provider: UsageProvider, profile: ProfileId = MAIN): UsageSource {
+  const dirs = profileDirs(profile);
+  if (provider === 'codex') return codexSource(dirs?.codex);
+  return claudeSource(dirs ? path.join(dirs.claude, 'projects') : undefined);
+}
 
 /** Drops what the store already says: a call's later lines only count when a counter grew. */
 function freshFilter(known: readonly UsageRecord[]): (r: UsageRecord) => boolean {
@@ -117,10 +123,16 @@ export async function importUsage(store: UsageStore, source: UsageSource): Promi
       }
     };
     const flush = () => { store.append(batch); batch = []; };
-    for (const file of source.files()) {
+    const files = source.files();
+    // read after the listing: a session moved in from another account is marked before it moves (profileMove.ts)
+    const moved = store.readMoved();
+    for (const file of files) {
       let size: number;
       try { size = fs.statSync(file).size; } catch { continue; } // vanished meanwhile
-      const known = state[file]?.v === PARSE_VERSION ? state[file] : undefined;
+      // what another account counted before the move in is never read here (a session that comes back included), an older
+      // parser's file neither
+      const read = state[file]?.v === PARSE_VERSION ? state[file] : undefined, floor = moved[file];
+      const known = floor !== undefined && floor > (read?.offset ?? -1) ? { ...read, offset: floor } : read;
       const prev = known && size >= known.offset ? known : { offset: 0 }; // smaller: rewritten, read it anew
       if (size === prev.offset) continue;
       const reader = source.reader(file, prev);
@@ -142,6 +154,10 @@ export async function importUsage(store: UsageStore, source: UsageSource): Promi
     }
     flush();
     store.writeState(state);
+    // a moved-in transcript not listed and gone now (deleted, or moved on) needs its mark no more; one listed later is
+    // marked again before it comes in. Checked at the end: a move marks a file just before it lands
+    const listed = new Set(files);
+    store.dropMoved(Object.keys(moved).filter((f) => !listed.has(f) && !fs.existsSync(f)));
     return true;
   } finally {
     lock.release();

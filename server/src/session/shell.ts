@@ -56,6 +56,8 @@ type Options = {
   timeoutMs?: number;
   killMs?: number;
   env?: () => NodeJS.ProcessEnv;
+  /** the agent's profile folder (issue 776), on top of that: `! claude …` in a Work window is Work's */
+  agentEnv?: Record<string, string>;
   /** Windows: the shell setting (Settings → Defaults), read for every run; tests pick one */
   shell?: () => ShellChoice;
 };
@@ -266,7 +268,7 @@ export class ShellRunner {
     try {
       // `--` ends the shell's own options: a command such as `--version` is a command, not a flag
       let spec: SpawnSpec;
-      const env = { ...(this.o.env ?? (() => shellEnv(process.env)))() };
+      const env = { ...(this.o.env ?? (() => shellEnv(process.env)))(), ...this.o.agentEnv };
       if (isWindows()) {
         const pick = pickWinShell(this.o.shell?.() ?? readPrefs().shell ?? 'auto', winShells());
         if ('missing' in pick) throw new Error(SHELL_MISSING + pick.missing);

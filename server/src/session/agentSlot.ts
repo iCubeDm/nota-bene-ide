@@ -65,13 +65,13 @@ export class AgentSlot {
 
   /** gen++, let go of the agent (`release` runs before it is closed), wait for its loop up to `waitMs` */
   async teardown(waitMs: number, release?: () => void): Promise<void> {
-    const loop = this.detach(release);
+    const { loop } = this.detach(release);
     if (loop) await Promise.race([loop, sleep(waitMs)]);
   }
 
-  /** teardown without the wait (close() is synchronous) */
-  close(release?: () => void): void {
-    void this.detach(release);
+  /** teardown without the wait for the loop: settles once the agent has exited */
+  close(release?: () => void): Promise<void> {
+    return this.detach(release).closed;
   }
 
   /** The current agent's loop ended or threw: the slot is emptied in the same generation, the agent closed. */
@@ -79,21 +79,20 @@ export class AgentSlot {
     if (this.a !== a) throw new Error('died: not the current agent');
     this.a = null;
     this.loop = null;
-    this.closeAgent(a);
+    void this.closeAgent(a);
   }
 
-  private detach(release?: () => void): Promise<void> | null {
+  private detach(release?: () => void): { loop: Promise<void> | null; closed: Promise<void> } {
     this.g++;
     const a = this.a;
     const loop = this.loop;
     this.a = null; // its pump then ends quietly instead of reporting a dead agent
     this.loop = null;
     release?.();
-    if (a) this.closeAgent(a);
-    return loop;
+    return { loop, closed: a ? this.closeAgent(a) : Promise.resolve() };
   }
 
-  private closeAgent(a: AgentSession): void {
-    try { a.close(); } catch (e) { this.o.onError('agent-close', e); }
+  private async closeAgent(a: AgentSession): Promise<void> {
+    try { await a.close(); } catch (e) { this.o.onError('agent-close', e); }
   }
 }

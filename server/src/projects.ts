@@ -5,10 +5,11 @@
 // (remote/discover.ts). The login is the launcher's (`loginTarget` in bin/nota-bene.mjs): derived from the token, that port
 // and the nonce the listener proved. It goes only into the JSON
 // answer to the page, which navigates to it; never into a log, an error or a URL query.
-import type { HostWindow, LastMessage } from '@nota-bene/shared';
+import type { HostWindow, LastMessage, ProfileTag } from '@nota-bene/shared';
 import { PROVIDERS, type AgentProvider } from './agent/provider.ts';
 import path from 'node:path';
 import { helperCredential, loginCredential, proveListener, readSecret } from './auth.ts';
+import { ProfileStore } from './profiles.ts';
 import { readHidden, readRecent, type RecentEntry } from './recent.ts';
 import { CONTROL_HEADER } from './system.ts';
 import { infoAt, registry, SERVER_PROVIDER, serverAgents } from './servers.ts';
@@ -32,11 +33,13 @@ export type RunningRow = {
   agent?: string;
   /** issue 651: its open asks (clipped), for an agent of the asking page's server only: the page answers it there */
   asks?: OpenAsk[];
+  /** issue 776: the profile of its folder; none when it cannot be resolved, or from a computer of an older protocol */
+  profile?: ProfileTag;
 };
-export type ProjectsList = { running: RunningRow[]; recent: (RecentEntry & { running: boolean })[]; /** folders removed from Recent (recent.ts): the page drops them from its session history too */ hidden: string[] };
+export type ProjectsList = { running: RunningRow[]; recent: (RecentEntry & { running: boolean; profile?: ProfileTag })[]; /** folders removed from Recent (recent.ts): the page drops them from its session history too */ hidden: string[] };
 export type ProbedInfo = {
   root: string; session?: string | null; title?: string | null; busy?: boolean; pending?: boolean; clients?: number;
-  unseen?: number; last?: LastMessage | null; /** epic 383: its agent id */ agent?: string; asks?: OpenAsk[];
+  unseen?: number; last?: LastMessage | null; /** epic 383: its agent id */ agent?: string; asks?: OpenAsk[]; /** issue 776 */ profile?: ProfileTag;
   /** epic 383: the other agents of that server, each its own /a/<id>/info (probeWith) */
   extra?: (ProbedInfo & { agent: string; provider: AgentProvider })[];
 };
@@ -53,6 +56,9 @@ export const probeWith: Probe = async (port, token) => {
   if (!rooted(top)) return null;
   return { ...top, extra: agents.flatMap(({ id, provider, info }) => (id !== top.agent && rooted(info) ? [{ ...info, agent: id, provider }] : [])) };
 };
+
+/** `{ profile }` for a tag, `{}` for none (a row has no key then). */
+const tagged = (profile: ProfileTag | undefined): { profile?: ProfileTag } => (profile ? { profile } : {});
 
 const folder = (root: string) => root.split(/[\\/]/).filter(Boolean).pop() ?? root;
 const sameRoot = (stored: string, given: string) => stored === given || wirePath(stored) === given;
@@ -83,6 +89,7 @@ export type Own = { port: number; agent?: string; self?: Self };
 
 export async function listProjects(own: Own, probe: Probe = probeWith, warn: (m: string) => void = () => {}): Promise<ProjectsList> {
   const rows: RunningRow[] = [];
+  const profiles = new ProfileStore();
   const { token = '', entries = [] } = registry((e) => warn(e.message)) ?? {};
   await Promise.all(entries.map(async ([port, w]) => {
     const alive = pidAlive(w.pid);
@@ -95,6 +102,8 @@ export async function listProjects(own: Own, probe: Probe = probeWith, warn: (m:
       current: port === own.port && agent === own.agent, clients: i?.clients ?? 0,
       unseen: typeof i?.unseen === 'number' ? i.unseen : 0, last: i?.last ?? null, ...(agent ? { agent } : {}),
       ...(port === own.port && Array.isArray(i?.asks) && i.asks.length ? { asks: i.asks } : {}),
+      // its own /info says; a window that is restarting, or an older one, is read from the folder's record
+      ...tagged(i?.profile ?? profiles.tagOf(root)),
     });
     // its agents, each its own row (issue 639: the top is the server's home): as they answer, or while it restarts the
     // ones it keeps (they come back with it). The server's own row only for a server that is not answering, or an older
@@ -108,7 +117,7 @@ export async function listProjects(own: Own, probe: Probe = probeWith, warn: (m:
   }));
   rows.sort((a, b) => folder(a.root).localeCompare(folder(b.root)) || a.root.localeCompare(b.root) || PROVIDERS.indexOf(a.provider) - PROVIDERS.indexOf(b.provider));
   const up = new Set(rows.filter((r) => r.state !== 'restarting').map((r) => `${r.provider} ${r.root}`));
-  const recent = readRecent(stateBaseDir()).map((e) => ({ ...e, root: wirePath(e.root), running: up.has(`${e.provider} ${wirePath(e.root)}`) }));
+  const recent = readRecent(stateBaseDir()).map((e) => ({ ...e, root: wirePath(e.root), running: up.has(`${e.provider} ${wirePath(e.root)}`), ...tagged(profiles.tagOf(e.root)) }));
   return { running: rows, recent, hidden: readHidden(stateBaseDir()) };
 }
 
@@ -130,7 +139,7 @@ export function remoteRows(computers: Computer[], current?: { host: string; port
       session: typeof w.session === 'string' ? w.session : null, state: w.pending ? 'waiting' : w.busy ? 'working' : 'idle',
       current: current?.host === c.id && current.port === w.port && current.agent === w.agent, clients: 0,
       unseen: typeof w.unseen === 'number' ? w.unseen : 0, last,
-      remote: { host: c.id, name: c.name }, ...(w.agent ? { agent: w.agent } : {}),
+      remote: { host: c.id, name: c.name }, ...(w.agent ? { agent: w.agent } : {}), ...tagged(w.profile),
     }];
   }));
 }

@@ -13,6 +13,7 @@ import '../voice/voice_bubble.dart';
 import 'feed.dart';
 import 'files.dart';
 import 'media_card.dart';
+import 'permission_sheet.dart' show moveAsk;
 import 'markdown.dart';
 import 'sent_comments.dart';
 import 'tool_group.dart';
@@ -165,12 +166,16 @@ class FeedItemView extends StatelessWidget {
         MarkerKind.compactFailed => t.markerCompactFailed(error ?? ''),
         MarkerKind.cleared => t.markerCleared,
       }),
-      PermissionItem(:final toolName, :final answer) => line(
-        answer == null
-            ? t.permissionAsked(toolName)
-            : (answer ? t.allowed : t.denied),
-        color: answer == null ? c.accent : null,
-      ),
+      final PermissionItem p &&
+          PermissionItem(:final toolName, :final answer) =>
+        line(switch ((moveAsk(t, p), answer)) {
+          (final m?, null) => m.title,
+          (final m?, true) => m.allow,
+          (final m?, false) => m.deny,
+          (null, null) => t.permissionAsked(toolName),
+          (null, true) => t.allowed,
+          (null, false) => t.denied,
+        }, color: answer == null ? c.accent : null),
       ShellItem(:final cmd, :final output) => Container(
         margin: const EdgeInsets.symmetric(vertical: 6),
         padding: const EdgeInsets.all(8),

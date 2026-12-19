@@ -40,7 +40,8 @@ export interface AgentSession<M = Mode, E = EffortLevel> {
   backgroundTask(toolUseId: string): Promise<boolean>;
   /** The end of a background shell / Monitor task's output (the CLI keeps the last 8 KiB, escape sequences included). Rejects for any other task. */
   taskOutput(taskId: string): Promise<{ output: string; totalBytes: number; truncated: boolean }>;
-  close(): void;
+  /** Its promise, if any, settles once the agent's process has exited and written what it writes as it exits (issue 776). */
+  close(): void | Promise<void>;
 }
 
 /** One entry of the CLI's session list (the fields of the SDK's SDKSessionInfo we read). */
@@ -68,6 +69,10 @@ export interface AgentBackend<M = Mode, E = EffortLevel> {
   readonly capabilities: Capabilities;
   /** Native metadata must not fall back to Claude transcript files. */
   nativeSessions?: boolean;
+  /** Claude's: the transcripts' folder, `<config folder>/projects`, of the agent's profile (issue 776); default the server's own. */
+  projectsDir?: string;
+  /** What the agent runs with on top of the server's environment: its profile's folder variable (issue 776); none for main. */
+  env?: Record<string, string>;
   close?(): Promise<void>;
   account?(): Promise<{ signedIn: boolean; required: boolean }>;
   /** A problem of this machine the agent works on with reduced powers (Claude Code on Windows without Git Bash); the

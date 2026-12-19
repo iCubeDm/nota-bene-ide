@@ -1,5 +1,7 @@
 // The usage report: exact token accounting from the agents' transcripts (docs/superpowers/specs/2026-11-01-usage-analytics-design.md).
 
+import type { ProfileTag } from './host.ts';
+
 export type UsageProvider = 'claude' | 'codex';
 export type UsagePeriod = 'trip' | '7d' | '30d' | 'all';
 export const USAGE_PERIODS: readonly UsagePeriod[] = ['trip', '7d', '30d', 'all'];
@@ -34,6 +36,9 @@ export type UsageTank = { from: number; to: number; pct: number; w: number; perP
 
 export type UsageReport = {
   provider: UsageProvider; period: UsagePeriod;
+  /** the profile reported (issue 776: usage is per signed-in account), and every profile of this computer, main first;
+   *  none from a computer older than protocol 46 */
+  profile?: string; profiles?: ProfileTag[];
   /** the start of the period; null: all of it */
   from: number | null;
   /** the last reset; null: never */

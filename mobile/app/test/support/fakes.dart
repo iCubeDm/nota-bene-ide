@@ -6,6 +6,7 @@ import 'package:nb_app/notify/platform.dart';
 import 'package:nb_app/notify/visible.dart';
 import 'package:nb_app/pairing/pair_flow.dart';
 import 'package:nb_channel/nb_channel.dart';
+import 'package:nb_protocol/nb_protocol.dart' show ProfileTag;
 
 /// A channel that never touches the network: windows come from [push], [close] ends it.
 class FakeChannel implements Channel {
@@ -239,6 +240,7 @@ HostWindow window(
   String? model,
   String? icon,
   String? agent,
+  ProfileTag? profile,
 }) => HostWindow(
   id: id,
   port: port,
@@ -249,6 +251,7 @@ HostWindow window(
   model: model,
   icon: icon,
   agent: agent,
+  profile: profile,
 );
 
 /// The Android side of `nb/background`, recorded: [calls] holds each method with its arguments.

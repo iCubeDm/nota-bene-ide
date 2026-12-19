@@ -62,7 +62,8 @@ export const routes = {
   agentAccount: () => '/agent-account',
   subagent: (session: string, tool: string) => q('/subagent', { session, tool }),
   taskOutput: (session: string, task: string) => q('/task-output', { session, task }),
-  usage: (provider: string, period: string) => q('/usage', { provider, period }),
+  /** `profile`: left out, the window's own (issue 776) */
+  usage: (provider: string, period: string, profile?: string) => q('/usage', { provider, period, profile }),
   usageReset: () => '/usage/reset',
   dictation: (action?: 'install' | 'on' | 'remove' | 'lang') => (action ? `/dictation/${action}` : '/dictation'),
 
@@ -86,6 +87,12 @@ export const routes = {
   systemFolders: () => '/system/folders',
   /** the switcher's list; with an action a POST */
   systemProjects: (action?: 'enter' | 'open' | 'create' | 'stop' | 'stop-others' | 'forget' | 'sessions') => (action ? `/system/projects/${action}` : '/system/projects'),
+  /** the profiles (issue 776): the list; with an action a POST */
+  systemProfiles: (action?: 'save' | 'move' | 'delete') => (action ? `/system/profiles/${action}` : '/system/profiles'),
+  /** GET: what Open folder proposes for `dir` (its siblings' profile) */
+  systemProfilePropose: (dir: string) => q('/system/profiles/propose', { dir }),
+  /** a profile's picture, for an img (PUT and DELETE change it); `v`: its version, which makes the URL cacheable */
+  systemProfileIcon: (id: string, v?: string) => q('/system/profiles/icon', { id, v }),
   /** the update's status; with an action a POST */
   systemUpdate: (action?: 'install' | 'restart' | 'auto') => (action ? `/system/update/${action}` : '/system/update'),
   systemUpdateChanges: (from?: string) => q('/system/update/changes', { from }),

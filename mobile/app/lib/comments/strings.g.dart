@@ -172,6 +172,7 @@ enum UsageKey {
   usagePeriod7d,
   usagePeriodAll,
   usagePeriodTrip,
+  usageProfileGone,
   usageProjects,
   usageReset,
   usageResetQ,
@@ -651,6 +652,14 @@ const _json = r'''
    "es": "Desde el reinicio",
    "pt": "Desde o reset",
    "de": "Seit Reset"
+  },
+  "usageProfileGone": {
+   "en": "This folder's profile is gone",
+   "ru": "Профиля этой папки больше нет",
+   "zh": "此文件夹的配置文件已不存在",
+   "es": "El perfil de esta carpeta ya no existe",
+   "pt": "O perfil desta pasta não existe mais",
+   "de": "Das Profil dieses Ordners gibt es nicht mehr"
   },
   "usageProjects": {
    "en": "Projects",

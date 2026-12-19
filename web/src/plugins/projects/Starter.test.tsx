@@ -172,6 +172,14 @@ it('a server refusal is shown in the dialog', async () => {
   expect(nav.go).not.toHaveBeenCalled();
 });
 
+it("a folder whose profile is gone says so in the page's language, and where to move it", async () => {
+  setLang('ru');
+  answer = (url) => (url === '/system/projects/open' ? new Response("This folder's profile is gone. Move the project to a profile from its Profile menu in the project list.", { status: 502 }) : null);
+  await start();
+  fireEvent.click(screen.getByRole('button', { name: t('startOpen') }));
+  expect(await screen.findByText(t('startFailed', t('whyProfileGone')))).toBeInTheDocument();
+});
+
 // issue 449: Back to this page after opening a folder brings it from the back/forward cache with the dialog still open
 it('a page restored by Back has the dialog closed', async () => {
   await start();
@@ -182,4 +190,58 @@ it('a page restored by Back has the dialog closed', async () => {
 it('validName mirrors the server: no Windows-reserved names or characters', () => {
   for (const n of ['a:b', 'a*', 'a?', 'a"b', 'a<b', 'a>b', 'a|b', 'CON', 'nul.txt', 'com1', 'name.', ' a', 'a/b', '']) expect(validName(n), n).toBe(false);
   for (const n of ['console', 'a.b', 'my project', 'проект']) expect(validName(n), n).toBe(true);
+});
+
+const PROFILES = { profiles: [{ id: 'main', name: 'Personal', colour: '#4f7cff', folder: null }, { id: 'p-w1', name: 'Work', colour: '#d9822b', folder: '/s/profiles/p-w1/claude' }] };
+const profileField = () => screen.queryByRole('combobox', { name: t('profField') }) as HTMLSelectElement | null;
+/** `fixed`: the folders that have their profile already */
+const withProfiles = (propose: string, fixed: string[] = []) => {
+  answer = (url) => {
+    if (url === '/system/profiles') return Response.json(PROFILES);
+    if (url.startsWith('/system/profiles/propose')) {
+      const dir = new URL(url, 'http://x').searchParams.get('dir')!;
+      return Response.json(fixed.includes(dir) ? { id: 'main', fixed: true } : { id: propose, fixed: false });
+    }
+    return null;
+  };
+};
+
+it('Open folder proposes the siblings\' profile, and opens a new folder in it', async () => {
+  withProfiles('p-w1');
+  await start();
+  enter('Projects');
+  await waitFor(() => expect(names()).toContain('site'));
+  fireEvent.click(within(list()).getByRole('option', { name: /sandbox/ }));
+  await waitFor(() => expect(profileField()?.value).toBe('p-w1'));
+  expect(calls.some((c) => c.url === `/system/profiles/propose?dir=${encodeURIComponent(`${HOME}/Projects/sandbox`)}`)).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: t('startOpen') }));
+  await waitFor(() => expect(calls.find((c) => c.url === '/system/projects/open')?.body).toEqual({ dir: `${HOME}/Projects/sandbox`, provider: 'codex', profile: 'p-w1' }));
+});
+
+it('the Profile field is absent with fewer than two profiles', async () => {
+  answer = (url) => (url === '/system/profiles' ? Response.json({ profiles: [PROFILES.profiles[0]] }) : null);
+  await start();
+  fireEvent.click(within(list()).getByRole('option', { name: /alpha/ }));
+  await waitFor(() => expect(calls.some((c) => c.url === '/system/profiles')).toBe(true));
+  expect(profileField()).toBeNull();
+});
+
+it('the Profile field is absent for a folder that has its profile already, there for a new one', async () => {
+  withProfiles('main', [`${HOME}/alpha`]);
+  await start();
+  fireEvent.click(within(list()).getByRole('option', { name: /beta/ }));
+  await waitFor(() => expect(profileField()).not.toBeNull());
+  fireEvent.click(within(list()).getByRole('option', { name: /alpha/ }));
+  await waitFor(() => expect(profileField()).toBeNull());
+});
+
+it('a proposal that fails leaves main, not the previous folder\'s choice', async () => {
+  withProfiles('p-w1');
+  await start();
+  fireEvent.click(within(list()).getByRole('option', { name: /alpha/ }));
+  await waitFor(() => expect(profileField()?.value).toBe('p-w1'));
+  const ok = answer;
+  answer = (url, body) => (url.startsWith('/system/profiles/propose') ? new Response('x', { status: 500 }) : ok(url, body));
+  fireEvent.click(within(list()).getByRole('option', { name: /beta/ }));
+  await waitFor(() => expect(profileField()?.value).toBe('main'));
 });

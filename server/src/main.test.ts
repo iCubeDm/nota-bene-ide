@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { STOP_MESSAGE, dropInheritedLauncherEnv, takeFold, invocationCwd, launchTarget, parseArgs, stateLine, takePluginVersion, watchLauncher } from './main.ts';
+import { STOP_MESSAGE, claudeUsage, dropInheritedLauncherEnv, takeFold, invocationCwd, launchTarget, parseArgs, stateLine, takePluginVersion, watchLauncher } from './main.ts';
 import { saveSession, serverStateDir } from './state.ts';
 
 const cwd = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'nb-main-')));
@@ -172,4 +172,23 @@ it('epic 383: takeFold says whether the launcher asked for folding, and takes it
   expect(takeFold(env)).toBe(true);
   expect(env.NOTA_BENE_FOLD).toBeUndefined();
   expect(takeFold(env)).toBe(false);
+});
+
+describe('claudeUsage', () => {
+  it('limit records of a work agent land in the work store', async () => {
+    const { ProfileStore, profileDirs } = await import('./profiles.ts');
+    const { UsageStore } = await import('./usage/store.ts');
+    const store = new ProfileStore();
+    const work = store.create({ name: 'Work', colour: '#336699' });
+    const folder = path.join(cwd, 'work-app');
+    fs.mkdirSync(folder);
+    store.assign(folder, work.id);
+    const stats = { context: null, cost: null, limits: { five_hour: { utilization: 42, resets_at: null } }, extra: null } as never;
+    const usageOf = claudeUsage(store);
+    usageOf(folder).onStats?.(stats);
+    usageOf(cwd).onStats?.(stats);
+    const records = async (dir: string) => (await new UsageStore('claude', dir).load()).map((r) => r.k);
+    expect(await records(profileDirs(work.id)!.usage)).toEqual(['l']);
+    expect(await records(path.join(home, 'usage'))).toEqual(['l']);
+  });
 });

@@ -5,6 +5,7 @@ import type { RequestListener } from 'node:http';
 import { isSessionId } from '@nota-bene/shared';
 import { SessionNotFoundError, type ProviderBackend as AgentBackend } from './agent/types.ts';
 import { reportError } from './errors.ts';
+import { ProfileStore } from './profiles.ts';
 import type { EventHub } from './hub.ts';
 import { wirePath } from './wirePath.ts';
 import { readJson } from './system.ts';
@@ -102,19 +103,20 @@ function realOr(p: string): string {
   }
 }
 
-/** GET /sessions: every project's sessions; the ones without a cwd are dropped (they cannot be resumed in the right folder). */
+/** GET /sessions: the sessions of every project of the window's profile; the ones without a cwd are dropped (they cannot be resumed in the right folder). */
 export async function listSessionsView(o: {
-  backend: Pick<AgentBackend, 'listSessions' | 'nativeSessions'>;
+  backend: Pick<AgentBackend, 'listSessions' | 'nativeSessions' | 'projectsDir'>;
   current: string | null;
   root: string;
-  projectsDir?: string;
   archived?: ReadonlySet<string>;
+  /** default: the state's (tests pass their own) */ profiles?: Pick<ProfileStore, 'sameAs'>;
 }): Promise<SessionsView> {
   const list = await o.backend.listSessions();
+  const mine = (o.profiles ?? new ProfileStore()).sameAs(o.root); // another profile's session is not this window's (issue 776)
   const sessions: SessionsView['sessions'] = [];
   for (const x of list) {
-    const cwd = x.cwd || (o.backend.nativeSessions ? null : cwdOf(x.sessionId, o.projectsDir));
-    if (!cwd) continue;
+    const cwd = x.cwd || (o.backend.nativeSessions ? null : cwdOf(x.sessionId, o.backend.projectsDir));
+    if (!cwd || !mine(realOr(cwd))) continue;
     sessions.push({
       id: x.sessionId, title: titleOf(x) ?? '', at: x.lastModified, size: x.fileSize ?? 0, cwd: wirePath(realOr(cwd)),
       ...(o.archived?.has(x.sessionId) ? { archived: true as const } : {}),
@@ -206,7 +208,10 @@ export function deleteRoute(o: {
   });
 }
 
-/** The session a launch opens in `args.dir`: the one named, a new one, or the folder's last one (`native`: Codex, omp). */
+/**
+ * The session a launch opens in `args.dir`: the one named, a new one, or the folder's last one (`native`: Codex, omp).
+ * `projectsDir`: Claude's transcripts, of the folder's profile (issue 776).
+ */
 export function launchTarget(
   args: { dir: string; resume?: string; fork?: boolean; new?: boolean; native?: boolean },
   stateDir: string,

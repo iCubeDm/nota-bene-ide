@@ -1,4 +1,4 @@
-// The project pictures the app has fetched (issue 565: a store, apart from the avatar and the image work in
+// The project and profile pictures the app has fetched (issue 565: a store, apart from the avatar and the image work in
 // hosts/project_icon.dart).
 import 'dart:typed_data';
 
@@ -15,21 +15,30 @@ class ProjectIcons {
 
   Uint8List? cached(String version) => _bytes[version];
 
-  /// The picture of [version] through [http] (null while the host is offline); null when the host has none by now.
-  Future<Uint8List?> load(String version, WindowHttp? http) {
+  /// The picture of [version] through [http] (null while the host is offline); null when the host has none by now. [path]:
+  /// the folder's picture, or the window's profile's (`/profile-icon`, issue 776).
+  Future<Uint8List?> load(
+    String version,
+    WindowHttp? http, {
+    String path = '/project-icon',
+  }) {
     final have = _bytes[version];
     if (have != null) return Future.value(have);
     if (http == null) return Future.value(null);
-    return _pending[version] ??= _fetch(version, http).whenComplete(() {
+    return _pending[version] ??= _fetch(version, http, path).whenComplete(() {
       _pending.remove(
         version,
       ); // a block: a returned future would be awaited, and this one is its own
     });
   }
 
-  Future<Uint8List?> _fetch(String version, WindowHttp http) async {
+  Future<Uint8List?> _fetch(
+    String version,
+    WindowHttp http,
+    String path,
+  ) async {
     try {
-      final res = await http('GET', '/project-icon');
+      final res = await http('GET', path);
       if (res.status != 200 || res.body.isEmpty) return null;
       // kept only when the host says these are the bytes of the version asked for: the picture may have changed
       // between the list and the fetch, and the next list names the new version

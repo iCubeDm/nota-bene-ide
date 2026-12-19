@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { chat, useAppDispatch, type AnyFeedRenderer, type FeedItem, type Held } from '@/sdk';
+import { chat, useAppDispatch, useRegistry, type AnyFeedRenderer, type FeedItem, type Held } from '@/sdk';
 import { DoneLine, IdleCompactLine, MarkerLine, NoticeLine } from './DoneLine.tsx';
 import { MsgTime } from './MsgTime.tsx';
 import { PlanCard } from './PlanCard.tsx';
@@ -27,7 +27,8 @@ const Reply = memo(function Reply({ item: it }: { item: Of<'assistant'> }) {
 /** The chat's ask: answered over the socket. */
 function ChatPermission({ item }: { item: Of<'permission'> }) {
   const d = useAppDispatch();
-  return <PermissionCard ask={item} answer={item.answer} archived={item.archived} onAnswer={(allow, r) => d(chat.answer(item.id, allow, r))} />;
+  const view = useRegistry().asks.get(item.toolName)?.view;
+  return <PermissionCard ask={item} answer={item.answer} archived={item.archived} {...(view ? { view } : {})} onAnswer={(allow, r) => d(chat.answer(item.id, allow, r))} />;
 }
 
 /** A permission request: a plan to approve is a card of its own. */

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import http from 'node:http';
 import { SessionNotFoundError } from './agent/types.ts';
 import { EventHub } from './hub.ts';
+import { PALETTE, ProfileStore } from './profiles.ts';
 import { archiveRoute, cwdOf, deleteRoute, listSessionsView, renameRoute, seenRoute, titleOf } from './sessions.ts';
 import { wirePath } from './wirePath.ts';
 
@@ -27,8 +28,9 @@ describe('listSessionsView cwd', () => {
         { sessionId: 'a', cwd: link, lastModified: 1, fileSize: 1 },
         { sessionId: 'b', cwd: '/nb-no-such-dir/x', lastModified: 2, fileSize: 1 },
       ],
+      projectsDir: dir,
     } as never;
-    const view = await listSessionsView({ backend, current: null, root: real, projectsDir: dir });
+    const view = await listSessionsView({ backend, current: null, root: real });
     // in the wire form: `C:/...` on Windows, the path itself on POSIX
     expect(view.sessions.map((s) => s.cwd)).toEqual([wirePath(real), '/nb-no-such-dir/x']);
     expect(view.root).toBe(wirePath(real));
@@ -100,8 +102,9 @@ describe('listSessionsView', () => {
         { sessionId: 'no-cwd', summary: 'C', lastModified: 30, fileSize: 300 },
         { sessionId: 'slash', summary: '/clear', lastModified: 40, fileSize: 400, cwd: '/nb-d' },
       ],
+      projectsDir: dir, // the agent's profile's transcripts (issue 776)
     };
-    const view = await listSessionsView({ backend, current: 'with-cwd', root: '/nb-a', projectsDir: dir });
+    const view = await listSessionsView({ backend, current: 'with-cwd', root: '/nb-a' });
     expect(view).toEqual({
       current: 'with-cwd',
       root: '/nb-a',
@@ -122,6 +125,43 @@ describe('listSessionsView', () => {
     };
     const view = await listSessionsView({ backend, current: null, root: '/nb-a', archived: new Set(['hidden', 'gone']) });
     expect(view.sessions.map((s) => [s.id, s.archived])).toEqual([['kept', undefined], ['hidden', true]]);
+  });
+
+  it('lists only the sessions of folders of the window\'s profile (issue 776)', async () => {
+    const backend = {
+      listSessions: async () => [
+        { sessionId: 'mine', lastModified: 1, cwd: '/nb-a' },
+        { sessionId: 'theirs', lastModified: 2, cwd: '/nb-w' },
+      ],
+    };
+    const profiles = { sameAs: (root: string) => (dir: string) => dir === root };
+    const view = await listSessionsView({ backend, current: null, root: '/nb-a', profiles });
+    expect(view.sessions.map((s) => s.id)).toEqual(['mine']);
+  });
+
+  it("the state's own profiles by default: a session whose cwd is a link to a folder of the window's profile is its", async () => {
+    const home = path.join(dir, 'home');
+    vi.stubEnv('NOTA_BENE_HOME', home);
+    try {
+      const at = (n: string) => { const d = path.join(fs.realpathSync.native(dir), n); fs.mkdirSync(d, { recursive: true }); return d; };
+      const [own, work, other] = [at('own'), at('work'), at('other')];
+      const link = path.join(dir, 'link');
+      fs.symlinkSync(work, link);
+      const store = new ProfileStore(home);
+      const w = store.create({ name: 'Work', colour: PALETTE[1]! });
+      store.assign(own, w.id);
+      store.assign(work, w.id);
+      const backend = {
+        listSessions: async () => [
+          { sessionId: 'via-link', lastModified: 1, cwd: link },
+          { sessionId: 'personal', lastModified: 2, cwd: other },
+        ],
+      };
+      const view = await listSessionsView({ backend, current: null, root: own });
+      expect(view.sessions.map((s) => [s.id, s.cwd])).toEqual([['via-link', wirePath(work)]]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

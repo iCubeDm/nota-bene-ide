@@ -3,7 +3,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
-import 'package:nb_protocol/nb_protocol.dart' show AgentMode, AgentProvider;
+import 'package:nb_protocol/nb_protocol.dart'
+    show AgentMode, AgentProvider, ProfileTag;
 import 'package:nb_app/chat/chat_header.dart';
 import 'package:nb_app/chat/chat_screen.dart';
 import 'package:nb_app/chat/window_tab.dart';
@@ -73,6 +74,34 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('project-icon')), findsOneWidget);
     expect(find.byKey(const ValueKey('provider-badge')), findsOneWidget);
+  });
+
+  testWidgets('the chip in the chat header', (t) async {
+    const work = ProfileTag(id: 'k3j9x2', name: 'Work', colour: '#d0654a');
+    const personal = ProfileTag(
+      id: 'main',
+      name: 'Personal',
+      colour: '#4a7bd0',
+    );
+    final mine = window(4791, '/home/u/notes', profile: work);
+    await rig.open(
+      t,
+      win: mine,
+      events: [session(title: 'Spec work')],
+    );
+    // one profile in sight: no chip
+    expect(find.byKey(const ValueKey('profile-chip')), findsNothing);
+    // a second one: the window's own, by name
+    rig.ch.push([mine, window(4792, '/home/u/site', profile: personal)]);
+    await t.pumpAndSettle();
+    final chip = find.byKey(const ValueKey('profile-chip'));
+    expect(chip, findsOneWidget);
+    expect(find.descendant(of: chip, matching: find.text('Work')), findsOne);
+    expect(find.text('Personal'), findsNothing);
+    // an older host sends no profile: no chip
+    rig.ch.push([window(4791, '/home/u/notes'), window(4792, '/home/u/site')]);
+    await t.pumpAndSettle();
+    expect(chip, findsNothing);
   });
 
   testWidgets('the pill shows the title, not the model', (t) async {
