@@ -249,8 +249,8 @@ The canonical security model. Nothing on the machine reaches the API or the sock
   use the raw token in your own shell: `curl -H "Authorization: Bearer $(cat "$NOTA_BENE_HOME/token")" http://127.0.0.1:4790/info`.
 
 **Remote connector** (`server/src/remote/`). It runs inside the launcher's server that holds `remote/host.lock`
-(`keeper.ts`; the lock names that server's port, and a lock whose pid lives but whose port proves nothing is taken
-over). It reads each provider's `token` (never creates one), sends the helper bearer only to a window that proved itself,
+(`keeper.ts`; the lock names that server's port; a lock whose pid lives but whose port proves nothing for three passes
+is taken over, and a holder that finds its lock taken stops its connector). It reads each provider's `token` (never creates one), sends the helper bearer only to a window that proved itself,
 and adds `Host` and, on non-GET, `Origin` to what it proxies. Its secrets are `remote/host.key`, `devices.json` and
 `access-key` (mode 600, never logged; the page only learns `accessKey: true`). `nota-bene remote` calls the holder's
 `/remote` routes with the helper bearer. A server outside the launcher (dev, a test server) has no remote access and its

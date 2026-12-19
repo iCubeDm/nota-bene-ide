@@ -4,6 +4,7 @@
 // finds it there and calls the holder's /remote routes (routes.ts). The state goes to the page as the `remote` event.
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import type { RemoteDevice, RemoteHost, RemoteState } from '@nota-bene/shared';
 import { renderSVG } from 'uqr';
@@ -29,6 +30,7 @@ export const ENSURE_MS = 5000;
 /** After a relay refusal for good (or a failed start), the next start waits this long: 1, 2, 5, then every 10 minutes. */
 export const BACKOFF_MS = [60_000, 120_000, 300_000, 600_000];
 const PROVE_MS = 1000;
+const UNPROVED_PASSES = 3;
 
 /** This server runs no connector: none is needed, it could not start, or another server holds remote access. */
 export class NotRunning extends Error {
@@ -48,7 +50,19 @@ function hasAccessKey(): boolean {
   }
 }
 
-const savedDevice = (d: Device): RemoteDevice => ({ id: d.id, ...(d.name ? { name: d.name } : {}), fingerprint: fingerprint(fromB64u(d.pub, 32)), online: false, pairedAt: d.addedAt });
+/**
+ * The previous release ran the connector as a process of its own, which the servers in the registry keep from ever
+ * exiting: it is asked to stop through its control socket (its pipe on Windows takes a handshake, so it stays until the
+ * user signs out). Remove at the next release cleanup.
+ */
+function stopPreviousRelease(): void {
+  const sock = path.join(stateBaseDir(), 'remote', 'control.sock');
+  if (process.platform === 'win32' || !fs.existsSync(sock)) return;
+  const s = net.connect(sock, () => s.end('{"op":"stop"}\n'));
+  s.on('error', () => {});
+}
+
+const savedDevice =(d: Device): RemoteDevice => ({ id: d.id, ...(d.name ? { name: d.name } : {}), fingerprint: fingerprint(fromB64u(d.pub, 32)), online: false, pairedAt: d.addedAt });
 const savedHost = (h: Host): RemoteHost => ({ id: h.id, ...(h.name ? { name: h.name } : {}), fingerprint: fingerprint(fromB64u(h.pub, 32)), state: 'connecting', pairedAt: h.addedAt });
 
 /** A state file's list; a broken file (reported where it is used) lists nothing. */
@@ -86,6 +100,8 @@ export class RemoteKeeper extends EventEmitter {
   #retryAt = 0;
   #startError: string | null = null;
   #stopped = false;
+  /** the other holder's lock, and how many passes in a row its port proved nothing */
+  #unproved = { lock: '', passes: 0 };
 
   constructor(o: { pollMs?: number; now?: () => number } = {}) {
     super();
@@ -161,7 +177,7 @@ export class RemoteKeeper extends EventEmitter {
       h = await pairHost(code);
     } finally {
       // also after a failure: a link that gave up (revoked, then paired again) starts over
-      this.#syncHosts();
+      this.#syncHosts(true);
     }
     const s = await this.refresh();
     return s.hosts?.find((x) => x.id === h.id) ?? savedHost(h);
@@ -207,9 +223,9 @@ export class RemoteKeeper extends EventEmitter {
     if (!this.#held && this.#elsewhere !== null) throw new NotRunning();
   }
 
-  #syncHosts(): void {
+  #syncHosts(retry = false): void {
     try {
-      this.#connector?.syncHosts();
+      this.#connector?.syncHosts({ retry });
     } catch (e) {
       this.#warn((e as Error).message);
     }
@@ -220,14 +236,26 @@ export class RemoteKeeper extends EventEmitter {
       const dir = path.join(stateBaseDir(), 'remote');
       // never set up: nothing to run, and nothing is created by asking (a connector needs a saved relay or a paired computer)
       const setUp = fs.existsSync(path.join(dir, 'config.json')) || fs.existsSync(path.join(dir, 'hosts.json'));
+      // another server took the lock while this one did not answer (paused, a sleeping machine): it is that one's now
+      if (this.#held && !this.#holdsLock()) {
+        this.#stopConnector();
+        this.#held = false;
+      }
       if (setUp && this.#port && !this.#held && !this.#stopped) await this.#claim();
       const cfg = setUp ? readConfig() : {};
       if (this.#held && !this.#stopped) await this.#run(cfg);
+      // online, a saved refusal is stale (one a replaced connector wrote, such as one of the previous release)
+      if (this.#connector?.online && readLastError()) clearLastError();
       this.#publish(this.#compute(cfg, setUp));
     } catch (e) {
       this.#warn((e as Error).message);
     }
     return this.#state;
+  }
+
+  #holdsLock(): boolean {
+    const l = readLock(hostLock());
+    return !!l && l !== 'stale' && l.pid === process.pid && l.version === String(this.#port);
   }
 
   /** Takes the lock, unless a live server of this home holds it: then `#elsewhere` is that one's port. */
@@ -237,6 +265,8 @@ export class RemoteKeeper extends EventEmitter {
       if (takeLockFile(lock, String(this.#port))) {
         this.#held = true;
         this.#elsewhere = null;
+        this.#unproved = { lock: '', passes: 0 };
+        stopPreviousRelease();
         return;
       }
       let seen: string;
@@ -244,9 +274,18 @@ export class RemoteKeeper extends EventEmitter {
       const l = readLock(lock);
       const port = l && l !== 'stale' ? Number(l.version) : NaN;
       if (!Number.isInteger(port) || port <= 0) return; // being written: the next pass
-      if (port !== this.#port && await proveListener({ dial: port, timeoutMs: PROVE_MS }) !== null) {
-        this.#elsewhere = port;
-        return;
+      if (port !== this.#port) {
+        if (await proveListener({ dial: port, timeoutMs: PROVE_MS }) !== null) {
+          this.#unproved = { lock: '', passes: 0 };
+          this.#elsewhere = port;
+          return;
+        }
+        // a holder that does not answer may only be paused: its lock goes after it failed several passes in a row
+        if (this.#unproved.lock !== seen) this.#unproved = { lock: seen, passes: 0 };
+        if (++this.#unproved.passes < UNPROVED_PASSES) {
+          this.#elsewhere = port;
+          return;
+        }
       }
       // its pid lives, but no server of this home answers on its port: a pid reused since that server ended
       breakLock(lock, seen);
@@ -274,17 +313,20 @@ export class RemoteKeeper extends EventEmitter {
       this.#backOff();
       void this.refresh();
     });
-    this.#connector = c;
-    this.#relay = relay;
     try {
       await c.start();
-      this.#failures = 0;
-      this.#startError = null;
     } catch (e) {
-      if (this.#connector === c) this.#stopConnector();
+      void c.stop();
       this.#startError = (e as Error).message;
       this.#backOff();
+      return;
     }
+    // the routes reach it only once it started; a server that stopped or lost the lock meanwhile runs none
+    if (this.#stopped || !this.#held) return void c.stop();
+    this.#connector = c;
+    this.#relay = relay;
+    this.#failures = 0;
+    this.#startError = null;
   }
 
   #stopConnector(): void {
@@ -311,8 +353,7 @@ export class RemoteKeeper extends EventEmitter {
       hostFingerprint: c?.hostFingerprint ?? null,
       devices: !setUp ? [] : listed(() => (c ? c.devices() : readDevices().map(savedDevice))),
       pairing: c?.pairing ?? null,
-      // online, a refusal is stale: one another connector wrote as it was replaced (a `nota-bene remote` of an older release)
-      lastError: setUp && !c?.online ? readLastError() : null,
+      lastError: setUp ? readLastError() : null,
       startError: this.#startError,
       accessKey: hasAccessKey(),
       hosts: !setUp ? [] : listed(() => (c ? c.hosts() : readHosts().map(savedHost))),

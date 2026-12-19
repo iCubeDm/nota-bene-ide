@@ -130,13 +130,14 @@ export class Connector extends EventEmitter {
 
   /**
    * Brings the links in line with hosts.json: a forgotten computer's link stops, a new one starts, and one whose relay
-   * changed or that gave up (revoked, paired again since) starts over.
+   * changed starts over. With `retry` (the person paired again) so does one that gave up: never by itself, since a link
+   * the other computer refused or replaced must not reconnect on its own.
    */
-  syncHosts(): void {
+  syncHosts(o: { retry?: boolean } = {}): void {
     const hosts = readHosts();
     for (const [id, l] of [...this.#links]) {
       const h = hosts.find((x) => x.id === id);
-      if (h && h.pub === l.host.pub && h.relay === l.host.relay && !l.link.done) {
+      if (h && h.pub === l.host.pub && h.relay === l.host.relay && !(o.retry && l.link.done)) {
         l.host = h;
         continue;
       }

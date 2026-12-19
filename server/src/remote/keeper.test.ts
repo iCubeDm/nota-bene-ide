@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,11 +8,12 @@ import { verifiedBearer } from '../auth.ts';
 import { launchServer } from '../testing.ts';
 import { remoteMain } from './cli.ts';
 import { pairHost } from './hostLink.ts';
-import { BACKOFF_MS, hostLock, RemoteKeeper, type PairOutcome } from './keeper.ts';
+import { Windows } from './discover.ts';
+import { BACKOFF_MS, hostLock, NotRunning, RemoteKeeper, type PairOutcome } from './keeper.ts';
 import { generateKeyPair } from './noise.ts';
 import { RelayClient } from './relayClient.ts';
 import {
-  addHost, b64u, hostKey, pairProof, pairTicket, pairUri, parsePairUri, readAccessKey, readConfig, readHosts, readLastError, Refusal, remoteDir, writeConfig,
+  addHost, b64u, hostKey, pairProof, pairTicket, pairUri, parsePairUri, readAccessKey, readConfig, readHosts, readLastError, Refusal, remoteDir, writeConfig, writeLastError,
 } from './store.ts';
 import { relayPhone } from './testPhone.ts';
 import { inviteMember, startRelay, type TestRelay } from './testRelay.ts';
@@ -116,12 +118,55 @@ describe('remote access in the server', () => {
     await until(async () => (await b.k.refresh()).online);
   }, 30_000);
 
-  it('a lock whose pid lives on but whose port proves no server of this home is taken over (a pid reused since)', async () => {
+  it('a lock whose pid lives on but whose port proves no server of this home is taken over after three passes (a pid reused since, not a server that paused)', async () => {
     writeConfig({ relay: relay.url });
     fs.writeFileSync(hostLock(), JSON.stringify({ version: '1', pid: process.pid }), { mode: 0o600 });
     const k = keeper({ port: 2 });
+    expect(await k.refresh()).toMatchObject({ running: false, elsewhere: 1 });
+    expect(await k.refresh()).toMatchObject({ running: false, elsewhere: 1 });
     expect(await k.refresh()).toMatchObject({ running: true, elsewhere: null });
     expect(JSON.parse(fs.readFileSync(hostLock(), 'utf8'))).toMatchObject({ version: '2' });
+  });
+
+  it('a holder whose lock another server took stops its connector and runs none', async () => {
+    writeConfig({ relay: relay.url });
+    const a = await server();
+    const b = await server();
+    expect(await a.k.refresh()).toMatchObject({ running: true });
+    expect(await b.k.refresh()).toMatchObject({ running: false, elsewhere: a.port });
+    // what happens while `a` is paused long enough: `b` takes the lock
+    fs.writeFileSync(hostLock(), JSON.stringify({ version: String(b.port), pid: process.pid }), { mode: 0o600 });
+    expect(await a.k.refresh()).toMatchObject({ running: false, elsewhere: b.port });
+  }, 30_000);
+
+  it('the routes answer notRunning while the connector starts', async () => {
+    writeConfig({ relay: relay.url });
+    let release = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    vi.spyOn(Windows.prototype, 'start').mockImplementation(() => gate);
+    const k = keeper();
+    const pass = k.refresh();
+    await new Promise((r) => setImmediate(r));
+    await expect(k.pair()).rejects.toBeInstanceOf(NotRunning);
+    expect(await k.computers()).toEqual([]);
+    release();
+    expect(await pass).toMatchObject({ running: true });
+  });
+
+  it('a connector of the previous release is asked to stop; a refusal it leaves is dropped once this one is online', async () => {
+    writeConfig({ relay: relay.url });
+    const said: string[] = [];
+    const old = net.createServer((s) => s.on('data', (d) => said.push(String(d))));
+    await new Promise<void>((r) => old.listen(path.join(remoteDir(), 'control.sock'), r));
+    closers.push(() => new Promise<void>((r) => old.close(() => r())));
+    const k = keeper();
+    await until(async () => (await k.refresh()).online);
+    await until(() => said.join('').includes('\n'));
+    expect(said.join('')).toBe('{"op":"stop"}\n');
+    // what the old one writes as the relay replaces it
+    writeLastError({ code: 4409, message: 'another nota-bene remote with this host key is connected to the relay', at: 1 });
+    await k.refresh();
+    expect(readLastError()).toBeNull();
   });
 
   it('a stopped keeper starts nothing and leaves the lock', async () => {
@@ -268,6 +313,11 @@ describe('remote access in the server', () => {
     await k.refresh();
     const revoked = () => logs.filter((l) => l.endsWith(`computer ${h.id}: revoked`)).length;
     await until(() => revoked() === 1);
+    // a link that gave up stays down: the poll never reconnects it (4403, 4409 must not retry by themselves)
+    await k.refresh();
+    await k.refresh();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(revoked()).toBe(1);
     await expect(k.connect('nbremote://nope')).rejects.toThrow(Refusal);
     await until(() => revoked() === 2);
   });
@@ -381,5 +431,13 @@ describe('nota-bene remote', () => {
     expect((await a.k.refresh()).accessKey).toBe(true);
     expect(await remoteMain(['--relay', relay.url], o)).toBe(0);
     expect(readLastError()).toBeNull();
+  }, 30_000);
+
+  it('status says when access is off', async () => {
+    writeConfig({ relay: relay.url, enabled: false });
+    await server();
+    const { out, io: o } = io();
+    expect(await remoteMain(['status'], o)).toBe(0);
+    expect(out.join('')).toMatch(/^access off/);
   }, 30_000);
 });

@@ -180,7 +180,9 @@ function command(cmd: string | undefined, rest: string[], io: Io): (() => Promis
       };
       case 'status': return async () => {
         const st = await state(await need());
-        io.out(`relay ${String(st.relay)}: ${st.online ? 'online' : 'offline'}\nhost fingerprint ${String(st.hostFingerprint)}\n${st.devices.map(deviceLine).join('')}`);
+        const access = !st.configured ? 'no relay saved\n' : !st.enabled ? `access off (relay ${String(st.relay)})\n`
+          : `relay ${String(st.relay)}: ${st.online ? 'online' : 'offline'}\nhost fingerprint ${String(st.hostFingerprint)}\n`;
+        io.out(`${access}${st.devices.map(deviceLine).join('')}`);
         return 0;
       };
       case 'computers': return async () => {
