@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import type { AgentProvider } from '@nota-bene/shared';
 import { ago, useT, selectBusy, selectSession, useAppDispatch, useAppSelector, repository, byteSize, selectSwitching, switchSession, REFUSED, useNote, archiveSession, brief, deleteSession, renameSession, useService, sessionsResource, type SessionsView, type SessionRow } from '@/sdk';
 import { Popover, PopoverContent, PopoverTrigger, ConfirmDialog, ArchiveIcon } from '@/sdk/ui';
 
 type Item = SessionRow;
 
 const matches = (x: Item, needle: string) => !needle || x.title.toLowerCase().includes(needle);
+const SWITCH_WARN = { claude: 'switchWarn', codex: 'switchWarnCodex', omp: 'switchWarnOmp' } as const satisfies Record<AgentProvider, string>;
 
 /**
  * What the menu shows: this project's sessions only (another project is the project switcher's), the ones not archived that
@@ -293,7 +295,7 @@ export function SessionPicker() {
       {ask && v && (
         <ConfirmDialog
           title={ask.id ? t('openQ', ask.title) : t('newQ')}
-          body={t(provider === 'codex' ? 'switchWarnCodex' : provider === 'omp' ? 'switchWarnOmp' : 'switchWarn').trim()}
+          body={t(SWITCH_WARN[provider ?? 'claude']).trim()}
           confirm={t('switchBtn')}
           onConfirm={() => {
             setAsk(null);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../comments/strings.g.dart';
 import '../theme.dart';
 import 'pair_flow.dart';
 import '../ui/paper.dart';
@@ -40,7 +41,10 @@ class ConfirmScreen extends StatelessWidget {
               children: [
                 Text(t.compareHint),
                 const SizedBox(height: 12),
-                fp(t.hostFingerprint, result.hostFingerprint),
+                fp(
+                  webString(WebKey.remoteHostFp, t.localeName),
+                  result.hostFingerprint,
+                ),
                 fp(t.phoneFingerprint, result.phoneFingerprint),
                 const Spacer(),
                 SizedBox(

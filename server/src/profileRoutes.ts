@@ -30,9 +30,12 @@ type SignOut = (provider: 'claude' | 'codex', env: Record<string, string>) => Pr
  * The CLI's own sign-out, run with the profile's folder: Claude keeps its sign-in outside the folder (the keychain).
  * Claude's is the binary its sign-in runs (login.ts), so one installed nowhere else still signs out.
  */
+const SIGN_OUT: Record<Parameters<SignOut>[0], () => [string, string[]]> = {
+  claude: () => [claudeBinary() ?? 'claude', ['auth', 'logout']],
+  codex: () => [process.env.NOTA_BENE_CODEX ?? process.env.CODEX_CLI_PATH ?? 'codex', ['logout']],
+};
 const cliSignOut: SignOut = async (provider, env) => {
-  const cmd = provider === 'claude' ? claudeBinary() ?? 'claude' : process.env.NOTA_BENE_CODEX ?? process.env.CODEX_CLI_PATH ?? 'codex';
-  const args = provider === 'claude' ? ['auth', 'logout'] : ['logout'];
+  const [cmd, args] = SIGN_OUT[provider]();
   if (await agentOutput(cmd, args, 15_000, { env: { ...process.env, ...env } }) === null) throw new Error(`${cmd} ${args.join(' ')} failed`);
 };
 const NONE = { claude: 0, codex: 0 };

@@ -295,7 +295,7 @@ class _ModelRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      t.modelAndEffort,
+                      webString(WebKey.modelTip, t.localeName),
                       style: TextStyle(fontSize: 12, color: c.mutedFg),
                     ),
                     if (name != null)
