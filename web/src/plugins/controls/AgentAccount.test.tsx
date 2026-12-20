@@ -30,6 +30,8 @@ it('issue 769: a login that is gone offers a sign-in: the link, then the code it
     : Response.json((b as { code?: string } | undefined)?.code ? { signedIn: true } : { url: 'https://claude.ai/oauth/authorize?x' })));
   expect(screen.queryByRole('button', { name: 'Sign in to Claude' })).toBeNull();
   ev({ kind: 'sign-in', needed: true });
+  // a strip over the message field that says so, not a word among the meters
+  expect(screen.getByRole('alert')).toHaveTextContent('Not signed in to Claude');
   await userEvent.click(screen.getByRole('button', { name: 'Sign in to Claude' }));
   expect(await screen.findByRole('link', { name: 'claude.ai ↗' })).toHaveAttribute('href', 'https://claude.ai/oauth/authorize?x');
   const field = screen.getByRole('textbox', { name: 'Code from claude.ai' });
@@ -40,4 +42,5 @@ it('issue 769: a login that is gone offers a sign-in: the link, then the code it
   expect(bodies).toEqual([undefined, { code: 'bad' }, { code: 'good#s' }]);
   ev({ kind: 'sign-in', needed: false }); // the server says so to every client
   expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
 });

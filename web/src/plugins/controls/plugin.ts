@@ -24,9 +24,10 @@ export const controlsPlugin = definePlugin({
     { slot: 'header.end', order: 50, render: ModelPill },
     { slot: 'header.end', order: 80, render: StopButton },
     { slot: 'overlay', order: 60, render: Activity },
-    // the composer's tools row: the mode after the keys help; the account and compaction around the meters (20)
+    // over the message field, before the context nudge (10): a missing login
+    { slot: 'composer.status', order: 5, render: AgentAccount },
+    // the composer's tools row: the mode after the keys help; compaction after the meters (20)
     { slot: 'composer.tools', order: 10, render: ModePill },
-    { slot: 'composer.end', order: 10, render: AgentAccount },
     { slot: 'composer.end', order: 30, render: CompactClear },
   ],
   settings: controlsSettings,

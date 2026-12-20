@@ -676,7 +676,7 @@ export const ptBR: Dict = {
   agentSignIn: 'Entrar no Codex',
   agentRetry: 'Tentar novamente',
   agentSignInClaude: 'Entrar no Claude',
-  agentSignInTip: 'O login do Claude expirou',
+  agentSignedOut: (who: string) => `Sem login no ${who}`,
   agentSignInCode: 'Código do claude.ai',
   agentSignInSend: 'Entrar',
   effort_max: 'Máximo',
