@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { agentEnv, MAIN, OMP_DIR_VAR, PALETTE, profileDirs, ProfileStore } from './profiles.ts';
+import { agentEnv, claudeEnv, MAIN, OMP_DIR_VAR, PALETTE, profileDirs, ProfileStore } from './profiles.ts';
 import { forgetRecent, recordRecent } from './recent.ts';
 
 // a folder under `denied` cannot be resolved (EACCES on an ancestor, as some systems answer)
@@ -212,4 +212,57 @@ it('agentEnv', () => {
   expect(agentEnv(w.id, 'omp')).toEqual({ [OMP_DIR_VAR]: `${base}/omp` });
   expect(fs.statSync(`${base}/omp`).isDirectory()).toBe(true);
   expect(() => profileDirs('../x')).toThrow();
+});
+
+it('logins start with an unnamed default', () => {
+  expect(new ProfileStore().logins(MAIN)).toEqual([{ id: 'default', name: '' }]);
+});
+
+it('claudeEnv: default has no storage variable; another login has its own folder', () => {
+  const s = new ProfileStore();
+  const work = s.create({ name: 'Work', colour: PALETTE[1] });
+  const base = home;
+  expect(claudeEnv(MAIN, 'default', base)).toEqual({});
+  expect(Object.keys(claudeEnv(work.id, 'default', base))).toEqual(['CLAUDE_CONFIG_DIR']);
+  const dir = claudeEnv(work.id, 'l2', base).CLAUDE_SECURESTORAGE_CONFIG_DIR;
+  expect(dir).toBe(path.join(base, 'logins', work.id, 'l2'));
+  expect(fs.statSync(dir).isDirectory()).toBe(true);
+  expect(fs.statSync(dir).mode & 0o777).toBe(0o700);
+  expect(claudeEnv(MAIN, 'l2', base)).toEqual({ CLAUDE_SECURESTORAGE_CONFIG_DIR: path.join(base, 'logins', MAIN, 'l2') });
+  expect(() => claudeEnv(MAIN, '../x', base)).toThrow();
+});
+
+it('a pick of a removed login is default', () => {
+  const s = new ProfileStore();
+  s.addLogin(MAIN, { id: 'l2', name: 'b@x' });
+  s.setPick('/tmp/p', 'l2');
+  expect(s.pick('/tmp/p')).toBe('l2');
+  s.removeLogin(MAIN, 'l2');
+  expect(s.pick('/tmp/p')).toBe('default');
+  s.setPick('/tmp/q', 'never');
+  expect(s.pick('/tmp/q')).toBe('default');
+});
+
+it('removing default keeps it, unnamed', () => {
+  const s = new ProfileStore();
+  s.addLogin(MAIN, { id: 'default', name: 'a@x' });
+  s.addLogin(MAIN, { id: 'l2', name: 'b@x' });
+  expect(s.logins(MAIN).map((l) => l.name)).toEqual(['a@x', 'b@x']);
+  s.removeLogin(MAIN, 'default');
+  expect(s.logins(MAIN)[0]).toEqual({ id: 'default', name: '' });
+  expect(s.logins(MAIN)).toHaveLength(2);
+});
+
+it('noteUsage keeps the last reading', () => {
+  const s = new ProfileStore();
+  s.noteUsage(MAIN, 'default', { h5: 10, week: 20, at: 1 });
+  s.noteUsage(MAIN, 'default', { h5: 30, at: 2 });
+  expect(s.logins(MAIN)[0].usage).toEqual({ h5: 30, at: 2 });
+});
+
+it('a torn logins field reads as phase 1', () => {
+  const s = new ProfileStore();
+  fs.writeFileSync(file(), '{"version":2,"profiles":[{"id":"w","name":"W","colour":"#c7457a","logins":[{"id":"../x"}]}],"folders":{}}');
+  expect(s.list()).toEqual([{ id: 'main', name: 'Personal', colour: PALETTE[0] }]);
+  expect(s.profileOf('/tmp/x/a')).toBe('missing');
 });
