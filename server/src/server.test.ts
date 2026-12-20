@@ -13,6 +13,7 @@ import { tmpDirNames } from './tmpImage.ts';
 import { whisperDir } from './dictation/install.ts';
 import { WHISPER_MODEL, WHISPER_REVISION, WHISPER_VERSION } from './dictation/whisper.ts';
 import { setPref } from './prefs.ts';
+import { agentContext, agentPath } from './state.ts';
 import { quiet } from './quiet.ts';
 
 let home: string;
@@ -1009,6 +1010,65 @@ describe('issue 769: the agent signs in again from any client', () => {
       const s = await agentServer({ insecureNoAuth: true, cwd: '/proj', port: 0, backend: fakeBackend([{ text: 'x' }]), webDist: dist });
       closers.push(s.close);
       expect((await fetch(`${s.url}/agent-logins`)).status).toBe(404);
+    });
+  });
+
+  describe("a profile's ChatGPT accounts in a Codex window", () => {
+    const rows: LoginRow[] = [{ id: 'default', name: 'a@example.com' }, { id: 'c2', name: 'b@example.com' }];
+    // the launch agent and another Codex agent of the profile, and a Claude one beside them
+    async function profile(turns: FakeTurn[] = [{ text: 'x' }], logged = rows) {
+      const project = fs.mkdtempSync(path.join(home, 'project-'));
+      const l = { current: 'default', used: [] as string[] };
+      const logins = { list: () => ({ current: l.current, logins: logged }), use: (id: string) => { l.used.push(id); l.current = id; }, wide: true as const };
+      const first = { ...fakeBackend(turns, { provider: 'codex' }), logins };
+      const second = fakeBackend([{ text: 'y'.repeat(3000), chunk: 1, delayMs: 5 }], { provider: 'codex' });
+      const claude = fakeBackend([{ text: 'z' }]);
+      const s = await agentServer({ insecureNoAuth: true, cwd: project, port: 0, backend: first, agent: agentContext('codex'), webDist: dist });
+      closers.push(s.close);
+      const id2 = await s.open({ provider: 'codex', cwd: project, backend: second });
+      await s.open({ provider: 'claude', cwd: project, backend: claude });
+      const post = (body: unknown) => fetch(`${s.url}/agent-logins`, { method: 'POST', headers: { origin: new URL(s.url).origin, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      return { s, l, first, second, claude, post, url2: `${s.server}${agentPath(id2)}` };
+    }
+
+    it('a pick switches the whole profile: refused while any of its Codex agents works, then every one restarts', async () => {
+      const { s, l, first, second, claude, post, url2 } = await profile();
+      expect(await (await fetch(`${s.url}/agent-logins`)).json()).toEqual({ current: 'default', logins: rows });
+      const c2 = await connect(url2);
+      c2.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'work' }));
+      await until(() => c2.events.some((e) => e.kind === 'user'));
+      expect((await post({ login: 'c2' })).status).toBe(409);
+      expect(l.used).toEqual([]);
+      c2.ws.send(JSON.stringify({ type: 'interrupt' }));
+      await until(() => c2.events.some(isResult));
+      const r = await post({ login: 'c2' });
+      expect(r.status).toBe(200);
+      expect(await r.json()).toEqual({ current: 'c2' });
+      expect(l.used).toEqual(['c2']);
+      await until(() => first.starts.length === 2 && second.starts.length === 2);
+      expect(claude.starts).toHaveLength(1);
+      expect((await post({ add: true })).status).toBe(404);
+    });
+
+    it('a rejected limit offers the next account with room, and Allow switches the profile; with none left no card asks', async () => {
+      const rejected = { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: 1767000000 } };
+      const card = (c: Client) => c.events.filter((e): e is Extract<ServerEvent, { kind: 'permission' }> => e.kind === 'permission' && e.toolName === 'nb_limit');
+      let t = await profile([{ text: 'limit', frames: [rejected] }], [{ id: 'default', name: 'a@example.com', usage: { h5: 100, at: 1 } }, { id: 'c2', name: 'b@example.com' }]);
+      let c = await connect(t.s.url);
+      c.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'hi' }));
+      await until(() => card(c).length === 1);
+      expect(card(c)[0]!.input).toMatchObject({ next: { id: 'c2' }, resetsAt: 1767000000_000 });
+      await until(() => c.events.some(isResult));
+      c.ws.send(JSON.stringify({ type: 'permission', id: card(c)[0]!.id, allow: true }));
+      await until(() => t.first.starts.length === 2 && t.second.starts.length === 2);
+      expect(t.l.used).toEqual(['c2']);
+
+      t = await profile([{ text: 'limit', frames: [rejected] }], [{ id: 'default', name: 'a@example.com', usage: { h5: 100, at: 1 } }]);
+      c = await connect(t.s.url);
+      c.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'hi' }));
+      await until(() => c.events.some(isResult));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(card(c)).toEqual([]);
     });
   });
 

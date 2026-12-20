@@ -71,13 +71,16 @@ export interface AgentBackend<M = Mode, E = EffortLevel> {
   nativeSessions?: boolean;
   /** What the agent runs with on top of the server's environment (its profile's folder variable), as of now: read at each start. */
   env?(): Record<string, string>;
-  /** The Claude logins of the agent's profile; `current`: the one the agent last started on (its folder's pick before that). */
+  /** The logins of the agent's profile; `current`: the one the agent last started on (its folder's pick before that). */
   logins?: {
     list(): { current: string; logins: LoginRow[] };
-    /** The folder's agents run on `login` from their next start. */
+    /** The folder's agents run on `login` from their next start; `wide`: every agent of the profile of this provider does. */
     use(login: string): void;
-    /** A new login, pending: the sign-ins use its storage until one succeeds, which records and picks it, or a login is picked. */
-    add(): string;
+    /** A new login, pending: the sign-ins use its storage until one succeeds, which records and picks it, or a login is picked;
+     *  none: logins are added in Settings only. */
+    add?(): string;
+    /** a pick is the whole profile's (Codex: one auth.json): its agents of this provider restart on it, refused while one works */
+    wide?: true;
   };
   close?(): Promise<void>;
   account?(): Promise<{ signedIn: boolean; required: boolean }>;

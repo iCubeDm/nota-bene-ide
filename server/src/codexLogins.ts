@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { CodexLogins as CodexGroup, LoginRow } from '@nota-bene/shared';
 import { writeAtomic } from './atomicFile.ts';
+import { agentOutput } from './agent/bin.ts';
 import { LOGIN_MS } from './agent/claude/login.ts';
 import { CodexRpc } from './agent/codex/rpc.ts';
 import { record, string } from './agent/codex/map.ts';
@@ -17,6 +18,8 @@ import { moveToTrash } from './system.ts';
 const AUTH = 'auth.json';
 const PLAIN_ID = /^[\w-]+$/;
 const LOGOUT_MS = 15_000;
+/** how long a look for the Codex binary holds: one installed meanwhile shows within it */
+const INSTALLED_MS = 60_000;
 
 /** The CODEX_HOME profile `id`'s agents run with: main's is the server's own, as a terminal `codex` has it. */
 export function codexHome(id: ProfileId, base: string = stateBaseDir()): string {
@@ -39,15 +42,27 @@ export class CodexLogins {
   private readonly home: (id: ProfileId) => string;
   private readonly command: string | undefined;
   private readonly prefix: string[];
+  private readonly probe: () => Promise<boolean>;
+  private found: { at: number; yes: Promise<boolean> } | null = null;
   /** the sign-in under way: Codex takes its browser callback on a fixed port, so one at a time in the process */
   private signIn: { stop(): void } | null = null;
 
-  constructor(o: { store: ProfileStore; base?: string; home?: (id: ProfileId) => string; command?: string; args?: string[] }) {
+  /** `command`, `args`: what runs app-server (`<command> <args> app-server`); `installed`: whether Codex is there (tests) */
+  constructor(o: { store: ProfileStore; base?: string; home?: (id: ProfileId) => string; command?: string; args?: string[]; installed?: () => Promise<boolean> }) {
     this.store = o.store;
     this.base = o.base ?? stateBaseDir();
     this.home = o.home ?? ((id) => codexHome(id, this.base));
     this.command = o.command;
     this.prefix = o.args ?? [];
+    const cmd = o.command ?? process.env.NOTA_BENE_CODEX ?? process.env.CODEX_CLI_PATH ?? 'codex';
+    this.probe = o.installed ?? (async () => (await agentOutput(cmd, ['--version'], 5000)) !== null);
+  }
+
+  /** Whether the Codex binary is there. */
+  installed(): Promise<boolean> {
+    const now = Date.now();
+    if (!this.found || now - this.found.at > INSTALLED_MS) this.found = { at: now, yes: this.probe().catch(() => false) };
+    return this.found.yes;
   }
 
   /** An app-server on `home`; `add`: one that signs in, whose sign-in goes to auth.json whatever the person's config says. */

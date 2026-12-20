@@ -16,6 +16,7 @@ import { launchTarget } from './sessions.ts';
 import { ProfileMissingError, ProfileStore, type ProfileId } from './profiles.ts';
 import { behind, copySession, countMoving, moveBlockers, moveCounted, sessionProfile } from './profileMove.ts';
 import { profileRoutes, type FolderAgents } from './profileRoutes.ts';
+import type { CodexLogins } from './codexLogins.ts';
 import { codeChecker } from './codeStamp.ts';
 import { AGENT_ID, agentContext, agentPath, envAgentContext, newAgentId, stateBaseDir, type AgentContext } from './state.ts';
 import { AuditLog } from './audit.ts';
@@ -97,6 +98,8 @@ export type ServerOptions = {
   backends: (provider: AgentProvider, cwd: string) => AgentBackend;
   /** the profiles the agents' `/info` tags their folders with; default: the state folder's own (main.ts passes the one `backends` uses) */
   profiles?: ProfileStore;
+  /** the profiles' ChatGPT accounts (main.ts; the one its Codex agents switch through); none: Settings shows none */
+  codex?: CodexLogins;
   /**
    * The launcher's server (main.ts): its agents are kept beside its registry entry (`<port>.agents.json`), and a
    * relaunch of the same launch (this launcher pid: a crash; this nonce: a restart or an update) reopens them under their ids
@@ -162,6 +165,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
     const real = (p: string) => { try { return fs.realpathSync(p); } catch { return p; } };
     const realpathOr = (p: string) => { try { return fs.realpathSync.native(p); } catch { return p; } };
     const profileOr = (root: string) => { try { return profiles.profileOf(root); } catch { return 'missing'; } };
+    const peers = (id: string, provider: AgentProvider) => [...agents.values()].filter((x) => x.provider === provider && profileOr(x.root()) === id);
     // not a pause: any agent's turn, question, switch, `! cmd` run or task. The update's hand-over (77) and a pending
     // restart (75) wait for the same pause
     const notPaused = () => [...agents.values()].some((a) => a.notPaused());
@@ -205,6 +209,10 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       agents: () => [...agents.values()].map((x) => ({ id: x.id, provider: x.provider, root: x.root() })),
       live: () => [...agents.values()].map((x) => ({ id: x.id, root: x.root(), session: x.session(), working: x.working() })),
       othersBusy: (id) => [...agents.values()].some((x) => x.id !== id && x.notPaused()),
+      profileWorking: (id, provider) => peers(id, provider).some((x) => x.working()),
+      profileRestart: async (id, provider) => {
+        for (const x of peers(id, provider)) await x.restart().catch((e: unknown) => report('agents', e));
+      },
       self: {
         info: () => ({ ...homeInfo(), extra: [...agents.values()].map((x) => ({ ...x.info(), agent: x.id, provider: x.provider })) }),
         agent: (id) => { const x = agents.get(id); return x ? selfAgent(x) : null; },
@@ -337,6 +345,8 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
     // a project's move or its profile's delete stops the folder's agents first (each keeps the env it started
     // with); a tab asking for one meanwhile waits, as for a kept agent a relaunch reopens, and so does an open of the folder
     const folderAgents: FolderAgents = {
+      profileWorking: s.profileWorking,
+      profileRestart: s.profileRestart,
       working: (root) => [...agents.values()].some((a) => samePath(realpathOr(a.root()), realpathOr(root)) && a.working()),
       stop: async (root) => {
         const key = realpathOr(root), over = Promise.withResolvers<void>();
@@ -375,7 +385,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       },
     };
     // Settings → Profiles: one set for the home page and every agent's, so one queue of changes
-    s.profileRoutes = profileRoutes({ profiles, icons: profileIcons, agents: folderAgents });
+    s.profileRoutes = profileRoutes({ profiles, icons: profileIcons, agents: folderAgents, ...(o.codex ? { codex: o.codex } : {}) });
     if (!same && !o.home) await launchAgent();
     // what has no agent prefix is the server's own: the app shell, the login, its folder and agents, /control/*
     const homeHub = new EventHub();

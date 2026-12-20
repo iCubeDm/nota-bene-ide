@@ -105,6 +105,18 @@ describe('Codex session ownership', () => {
     expect(s.rpc.calls.some((x) => x.method === 'turn/steer')).toBe(false);
     await s.close();
   });
+  it("a turn the usage limit refused says so before its end, with the full window's reset", async () => {
+    const s = setup(); await s.session.ready; send(s.session, 'a'); await flush();
+    s.rpc.emit('account/rateLimits/updated', { rateLimits: { primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: 1767000000 }, secondary: { usedPercent: 40, windowDurationMins: 10080, resetsAt: 1767500000 } } });
+    s.rpc.emit('turn/completed', { turn: { id: 't1', status: 'failed', error: { message: 'You have hit your usage limit.', codexErrorInfo: 'usageLimitExceeded' } } }); await flush();
+    const at = s.events.findIndex((e) => e.t === 'rate-limit');
+    expect(s.events[at]).toEqual({ t: 'rate-limit', info: { status: 'rejected', resetsAt: 1767000000 } });
+    expect(s.events[at + 1]).toMatchObject({ t: 'turn-end', stop: 'failed' });
+    send(s.session, 'b'); await flush();
+    s.rpc.emit('turn/completed', { turn: { id: 't1', status: 'failed', error: { message: 'boom', codexErrorInfo: 'other' } } }); await flush();
+    expect(s.events.filter((e) => e.t === 'rate-limit')).toHaveLength(1);
+    await s.close();
+  });
   it('does not retry a timed out steer as another model turn', async () => {
     const s = setup(); await s.session.ready; send(s.session, 'a'); await flush();
     const base = s.rpc.reply; s.rpc.reply = async (m, p) => { if (m === 'turn/steer') throw new Error('timed out'); return base(m, p); };
