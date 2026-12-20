@@ -69,6 +69,19 @@ it('cost shows with or without limits; on a plan it is labelled the cost at API 
   expect(screen.getAllByRole('meter')).toHaveLength(2);
 });
 
+it('a monthly spend limit: a meter of the share spent, what is left beside it', () => {
+  const { stats } = setup();
+  stats({ ...none, extra: { used: 12_345, limit: 50_000, currency: 'USD' } });
+  const m = screen.getByRole('meter', { name: 'spend 25%' });
+  expect(m).toHaveTextContent('$376.55');
+  stats({ ...none, extra: { used: 60_000, limit: 50_000, currency: 'USD' } });
+  expect(screen.getByRole('meter', { name: 'spend 100%' })).toHaveTextContent('$0.00');
+  // no limit: only what was spent
+  stats({ ...none, extra: { used: 900, limit: null, currency: 'EUR' } });
+  expect(screen.queryByRole('meter')).toBeNull();
+  expect(screen.getByLabelText('Spent this month')).toHaveTextContent('€9.00');
+});
+
 it('null stats and null parts render nothing', () => {
   const { stats, container } = setup();
   expect(container).toBeEmptyDOMElement();
