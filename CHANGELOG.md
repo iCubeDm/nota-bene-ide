@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Phone: an offline computer no longer shakes the list.** Each retry flipped it to *Connecting* and back and showed placeholder rows for a moment, so the list moved every few seconds; it now reads offline until it answers (#918).
 - **Phone: the window's profile and its accounts.** The chat header shows the window's profile with one profile too; a tap opens a sheet with the window's Claude login and a pick of its others, and the profile's accounts with their state and **Use** for a ChatGPT account. Settings shows the app's version and build, and each CI build has its own build number (#911).
 - **Settings: fuller Defaults, About and Storage.** Defaults groups its rows under **Interface**, **Agent**, **Notifications**, **Updates** and **Logs**. About has **Check for updates** beside the version with what it found, links to the guide, the changelog and the issues, and a copy button for the state folder and each log. Storage shows each category's share as a bar and gives the cleanable ones their own **Clean**. The server needs a restart (#910).
 - **Settings → Themes: a preview.** The themes are listed beside a small window (header, messages, code, a diff, buttons, a comment) drawn in the theme under the pointer or focus, else the current one, so you see a theme before picking it (#908).

@@ -350,16 +350,26 @@ void main() {
       },
     );
 
-    test('a retry after the backoff shows connecting, not offline', () async {
-      f.results.add(ChannelError('no answer'));
-      final l = link()..start();
-      await settle();
-      expect(l.state, LinkState.offline);
-      f.results.add(Completer<Channel>().future);
-      await retry(); // the backoff ends, the next connect is under way
-      expect(l.state, LinkState.connecting);
-      l.stop();
-    });
+    test(
+      'a retry after the backoff stays offline until the host answers',
+      () async {
+        f.results.add(ChannelError('no answer'));
+        final l = link()..start();
+        await settle();
+        expect(l.state, LinkState.offline);
+        var changes = 0;
+        l.addListener(() => changes++);
+        final gate = Completer<Channel>();
+        f.results.add(gate.future);
+        await retry(); // the backoff ends, the next connect is under way
+        expect(l.state, LinkState.offline);
+        expect(changes, 0, reason: 'a retry redraws nothing');
+        gate.complete(FakeChannel([window(4791, '/p')]));
+        await settle();
+        expect(l.state, LinkState.online);
+        l.stop();
+      },
+    );
 
     test(
       'an offline host that is still down stays offline and the refresh ends',
