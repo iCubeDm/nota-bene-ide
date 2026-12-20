@@ -207,9 +207,8 @@ class HostLink extends ChangeNotifier {
   Future<void> _loop(int gen) async {
     bool live() => _running && gen == _gen;
     while (live()) {
-      _set(
-        LinkState.connecting,
-      ); // also while a retry connects, so a refresh never starts a second loop
+      // a host known offline stays so while it is retried: a flip to connecting every few seconds shifts the whole list
+      if (_state != LinkState.offline) _set(LinkState.connecting);
       final Channel ch;
       try {
         ch = await _connect(
