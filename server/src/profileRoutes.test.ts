@@ -467,8 +467,8 @@ describe.skipIf(process.platform === 'win32')("a profile's ChatGPT accounts in S
     s.profiles.addLogin(work.id, { id: 'c2', name: 'b@example.com' }, 'codex');
     s.profiles.setCodexPick(work.id, 'c2');
     const rows = await s.list();
-    // default has no saved sign-in to switch back to
-    expect(rows[1]!.codex).toEqual({ current: 'c2', logins: [{ id: 'default', name: '', signedOut: true }, { id: 'c2', name: 'b@example.com' }], canAdd: true });
+    // default was never signed in: no account
+    expect(rows[1]!.codex).toEqual({ current: 'c2', logins: [{ id: 'c2', name: 'b@example.com' }], canAdd: true });
     expect(rows[1]).not.toHaveProperty('codexLogins');
     expect(rows[1]).not.toHaveProperty('codexPick');
     s = await serveCodex(false);
@@ -483,7 +483,7 @@ describe.skipIf(process.platform === 'win32')("a profile's ChatGPT accounts in S
     expect(r.status).toBe(200);
     const { login, url } = (await r.json()) as { login: string; url: string };
     expect(url).toBe('https://auth.example.com/oauth');
-    await expect.poll(async () => (await s.list())[1]!.codex!.logins.map((l) => l.id)).toEqual(['default', login]);
+    await expect.poll(async () => (await s.list())[1]!.codex!.logins.map((l) => l.id)).toEqual([login]);
     expect((await s.list())[1]!.codex!.current).toBe('default');
     expect((await s.post('/system/profiles/codex/add', { id: 'nope00' })).status).toBe(404);
   });

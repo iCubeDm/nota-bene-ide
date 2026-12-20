@@ -207,9 +207,19 @@ it('a login with no saved sign-in is refused before anything is touched, and sho
     put(copy(id!, work.id), name!);
   }
   codex.use(work.id, 'c2');
-  expect(codex.inventory(work.id).logins[0]).toEqual({ id: 'default', name: '', signedOut: true });
+  expect(codex.inventory(work.id).logins.map((l) => l.id)).toEqual(['c2', 'c3']);
   expect(() => codex.check(work.id, 'default')).toThrow(expect.objectContaining({ where: 'codex-signed-out' }));
   expect(() => codex.check(work.id, 'c3')).not.toThrow();
   expect(() => codex.check(work.id, 'nope')).toThrow(expect.objectContaining({ where: 'codex-login' }));
   expect(fs.readFileSync(live(work.id), 'utf8')).toContain('b@example.com');
+});
+
+it('a profile lists an unnamed ChatGPT login only for a sign-in in its CODEX_HOME, named from it', () => {
+  const { store, codex, live } = setup();
+  const work = store.create({ name: 'Work', colour: PALETTE[1] });
+  expect(codex.inventory(work.id)).toEqual({ current: 'default', logins: [], canAdd: true });
+  fs.mkdirSync(path.dirname(live(work.id)), { recursive: true });
+  fs.writeFileSync(live(work.id), signedIn('w@example.com'));
+  expect(codex.inventory(work.id).logins).toEqual([{ id: 'default', name: 'w@example.com' }]);
+  expect(store.logins(work.id, 'codex')[0]!.name).toBe('');
 });
