@@ -7,7 +7,6 @@ import 'package:flutter/rendering.dart';
 
 import 'package:nb_protocol/nb_protocol.dart' show AgentProvider;
 
-import '../comments/strings.g.dart';
 import '../l10n/app_localizations.dart';
 import '../theme.dart';
 import '../ui/nb_icon.dart';
@@ -64,8 +63,8 @@ class ChatHeader extends StatelessWidget {
     builder: (context, _) => _pill(context),
   );
 
-  /// The window's profile, whenever it has one: its mark and name in a border that is the profile's colour where the
-  /// phone sees two or more profiles, the neutral one otherwise (as the desktop's chip). A tap opens the profile sheet.
+  /// The window's profile, whenever it has one: its mark alone, the header being narrow (the name is the tooltip and the
+  /// sheet's), ringed in the profile's colour where the phone sees two or more profiles. A tap opens the profile sheet.
   Widget _chip(BuildContext context, NbColors c) => ListenableBuilder(
     listenable: tab.links ?? tab.connection.link,
     builder: (_, _) {
@@ -75,16 +74,13 @@ class ChatHeader extends StatelessWidget {
       final border = profileCount(links) >= 2
           ? profileColour(p.colour, c.border).withValues(alpha: 0.45)
           : c.border;
-      final shape = StadiumBorder(side: BorderSide(color: border));
+      final shape = CircleBorder(side: BorderSide(color: border));
       void open() => showProfileSheet(context, tab, p);
       return Padding(
         key: const ValueKey('profile-chip'),
         padding: const EdgeInsets.only(left: 8),
         child: Tooltip(
-          message: webString(
-            WebKey.profMenu,
-            Localizations.localeOf(context).languageCode,
-          ),
+          message: p.name,
           // the pill's whole height takes the tap (the header's slop adds the rest of 48 dp); the chip keeps its look
           child: GestureDetector(
             key: const ValueKey('profile-chip-target'),
@@ -100,31 +96,13 @@ class ChatHeader extends StatelessWidget {
                     customBorder: shape,
                     onTap: open,
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 3,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          ProfileMark(
-                            tag: p,
-                            size: 16,
-                            icons: tab.stores.icons,
-                            link: tab.connection.link,
-                            address: tab.connection.address,
-                          ),
-                          const SizedBox(width: 5),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 90),
-                            child: Text(
-                              p.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 12, color: c.mutedFg),
-                            ),
-                          ),
-                        ],
+                      padding: const EdgeInsets.all(5),
+                      child: ProfileMark(
+                        tag: p,
+                        size: 20,
+                        icons: tab.stores.icons,
+                        link: tab.connection.link,
+                        address: tab.connection.address,
                       ),
                     ),
                   ),

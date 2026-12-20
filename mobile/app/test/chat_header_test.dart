@@ -99,18 +99,28 @@ void main() {
                           ),
                         )
                         .shape
-                    as StadiumBorder)
+                    as CircleBorder)
                 .side)
             .color;
     final c = Theme.of(t.element(chip)).extension<NbColors>()!;
-    // one profile in sight: the chip all the same, in the neutral border
-    expect(find.descendant(of: chip, matching: find.text('Work')), findsOne);
+    // one profile in sight: the chip all the same, its mark alone (the name is its tooltip), in the neutral border
+    expect(
+      find.descendant(of: chip, matching: find.text('Work')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: chip, matching: find.byTooltip('Work')),
+      findsOne,
+    );
     expect(border(), c.border);
-    // a second one: the window's own, by name, in its colour
+    // a second one: the window's own, in its colour
     rig.ch.push([mine, window(4792, '/home/u/site', profile: personal)]);
     await t.pumpAndSettle();
     expect(chip, findsOneWidget);
-    expect(find.descendant(of: chip, matching: find.text('Work')), findsOne);
+    expect(
+      find.descendant(of: chip, matching: find.byTooltip('Work')),
+      findsOne,
+    );
     expect(find.text('Personal'), findsNothing);
     expect(border(), isNot(c.border));
     // an older host sends no profile: no chip

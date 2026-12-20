@@ -9,6 +9,7 @@ import '../chat/chat_header.dart' show providerLetter;
 import '../store/project_icons.dart';
 import '../store/unread.dart';
 import '../theme.dart';
+import '../ui/insets.dart';
 import '../ui/paper.dart';
 import '../ui/time.dart';
 import 'host_link.dart';
@@ -145,7 +146,7 @@ class HostsList extends StatelessWidget {
     final list = ListView(
       // an empty or short list can still be pulled
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: EdgeInsets.only(bottom: bottomRoom(context, 8)),
       children: rows,
     );
     final refresh = onRefresh;
