@@ -3,8 +3,11 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LoginRow } from '@nota-bene/shared';
+import type { CodexLogins as CodexGroup, LoginRow, OmpInventory } from '@nota-bene/shared';
+import { OmpLogins } from './ompLogins.ts';
+import { CodexLogins } from './codexLogins.ts';
 import { EventHub } from './hub.ts';
+import { NamedError } from './errors.ts';
 import { copyMain, mainFolders } from './profileCopy.ts';
 import { profileIconRoute, profileRoutes, trashStrayLogins } from './profileRoutes.ts';
 import { claudeAuthEnv, MAIN, PALETTE, ProfileStore, profileDirs } from './profiles.ts';
@@ -345,15 +348,19 @@ if (args === 'auth status --json') {
     const profiles = new ProfileStore(base);
     const work = profiles.create({ name: 'Work', colour: PALETTE[1] });
     profiles.addLogin(work.id, { id: 'l2', name: 'b@x' });
+    profiles.addLogin(work.id, { id: 'c2', name: 'b@example.com' }, 'codex');
     const old = new Date(Date.now() - 11 * 60_000);
-    for (const rel of [[work.id, 'l2'], [work.id, 'x'], [work.id, 'y'], ['gone', 'z']]) {
+    const codex = (id: string) => path.join('codex', id);
+    for (const rel of [[work.id, 'l2'], [work.id, 'x'], [work.id, 'y'], ['gone', 'z'], [work.id, codex('default')], [work.id, codex('c2')], [work.id, codex('cx')]]) {
       const dir = path.join(base, 'logins', ...rel);
       fs.mkdirSync(dir, { recursive: true });
       if (rel[1] !== 'y') fs.utimesSync(dir, old, old); // y: a sign-in still under way
     }
+    fs.utimesSync(path.join(base, 'logins', work.id, 'codex'), old, old);
     expect(trashStrayLogins(profiles, base)).toEqual([]);
-    expect(fs.readdirSync(path.join(base, 'logins', work.id)).sort()).toEqual(['l2', 'y']);
-    expect([trashed(path.join(work.id, 'x')), trashed(path.join('gone', 'z'))]).toEqual([true, true]);
+    expect(fs.readdirSync(path.join(base, 'logins', work.id)).sort()).toEqual(['codex', 'l2', 'y']);
+    expect(fs.readdirSync(path.join(base, 'logins', work.id, 'codex')).sort()).toEqual(['c2', 'default']);
+    expect([trashed(path.join(work.id, 'x')), trashed(path.join('gone', 'z')), trashed(path.join(work.id, codex('cx')))]).toEqual([true, true, true]);
   });
 
   it('a bad code leaves no login', async () => {
@@ -405,6 +412,214 @@ if (args === 'auth status --json') {
     expect(signOuts).toEqual([['claude', { CLAUDE_CONFIG_DIR: dirs.claude }], ['claude', login('l2')], ['claude', login('l3')], ['codex', { CODEX_HOME: dirs.codex }]]);
     expect(fs.existsSync(path.join(base, 'logins', work.id))).toBe(false);
     expect(trashed(path.join(work.id, 'l2'))).toBe(true);
+  });
+});
+
+describe.skipIf(process.platform === 'win32')("a profile's ChatGPT accounts in Settings", () => {
+  const fixture = path.join(import.meta.dirname, '..', 'test', 'fixtures', 'codex-login.mjs');
+  const env = { ...process.env };
+  afterEach(() => { for (const k of ['FAKE_CODEX_LOGIN', 'FAKE_CODEX_EMAIL', 'FAKE_CODEX_LOG']) if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; });
+
+  async function serveCodex(installed = true) {
+    const profiles = new ProfileStore(base);
+    const icons = new ProjectIconStore({ dir: path.join(base, 'profile-icons'), plain: true });
+    const hub = new EventHub();
+    const errors: string[] = [];
+    hub.tap((ev) => { if (ev.kind === 'server-error') errors.push(`${ev.where}: ${ev.message}`); });
+    const home = (id: string) => path.join(base, 'homes', id);
+    const codex = new CodexLogins({ store: profiles, base, home, command: process.execPath, args: [fixture], installed: async () => installed });
+    const busy = new Set<string>();
+    // the profile's Codex agents: each stop ends late, its process writing refreshed tokens back to auth.json as it exits
+    const restarts: string[] = [];
+    const agents = {
+      working: () => false, stop: async () => async () => {},
+      profileWorking: (id: string, provider: string) => busy.has(`${id}/${provider}`),
+      // as the server's: a busy agent refuses the stop, which ends once their processes have written their last
+      profileChange: async <T,>(id: string, provider: string, change: (stop: () => Promise<void>) => T | Promise<T>): Promise<T> => {
+        let stopped = false;
+        const stop = async () => {
+          if (busy.has(`${id}/${provider}`)) throw new NamedError('busy', '');
+          restarts.push(`stop ${id}/${provider}`);
+          stopped = true;
+          await new Promise((r) => setTimeout(r, 40));
+          const live = path.join(home(id), 'auth.json');
+          if (fs.existsSync(live)) fs.writeFileSync(live, JSON.stringify({ email: `${(JSON.parse(fs.readFileSync(live, 'utf8')) as { email: string }).email}-refreshed` }));
+        };
+        try { return await change(stop); } finally { if (stopped) restarts.push(`start ${id}/${provider}`); }
+      },
+    };
+    const signOut = async (p: 'claude' | 'codex', e: Record<string, string>) => void signOuts.push([p, e]);
+    const routes = profileRoutes({ profiles, icons, base, signOut, codex, agents })(hub);
+    const srv = http.createServer((req, res) => (routes[new URL(req.url!, 'http://x').pathname] ?? ((_q, r) => { r.writeHead(404); r.end(); }))(req, res));
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+    closers.push(() => new Promise<void>((r) => srv.close(() => r())));
+    const url = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
+    const post = (p: string, body: unknown) => fetch(`${url}${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const list = async () => ((await (await fetch(`${url}/system/profiles`)).json()) as { profiles: { id: string; codex: CodexGroup | null; codexLogins?: unknown; codexPick?: unknown }[] }).profiles;
+    const put = (file: string, email: string) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify({ email })); };
+    const copy = (id: string, login: string) => path.join(base, 'logins', id, 'codex', login, 'auth.json');
+    return { profiles, post, list, put, copy, home, busy, restarts, errors };
+  }
+
+  it('the list shows each profile\'s ChatGPT accounts, or none without Codex', async () => {
+    let s = await serveCodex();
+    const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+    s.profiles.addLogin(work.id, { id: 'c2', name: 'b@example.com' }, 'codex');
+    s.profiles.setCodexPick(work.id, 'c2');
+    const rows = await s.list();
+    // default has no saved sign-in to switch back to
+    expect(rows[1]!.codex).toEqual({ current: 'c2', logins: [{ id: 'default', name: '', signedOut: true }, { id: 'c2', name: 'b@example.com' }], canAdd: true });
+    expect(rows[1]).not.toHaveProperty('codexLogins');
+    expect(rows[1]).not.toHaveProperty('codexPick');
+    s = await serveCodex(false);
+    expect((await s.list()).map((p) => p.codex)).toEqual([null, null]);
+  });
+
+  it('+ Add answers the link and records the account once signed in, not switched to', async () => {
+    const s = await serveCodex();
+    const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+    process.env.FAKE_CODEX_EMAIL = 'new@example.com';
+    const r = await s.post('/system/profiles/codex/add', { id: work.id });
+    expect(r.status).toBe(200);
+    const { login, url } = (await r.json()) as { login: string; url: string };
+    expect(url).toBe('https://auth.example.com/oauth');
+    await expect.poll(async () => (await s.list())[1]!.codex!.logins.map((l) => l.id)).toEqual(['default', login]);
+    expect((await s.list())[1]!.codex!.current).toBe('default');
+    expect((await s.post('/system/profiles/codex/add', { id: 'nope00' })).status).toBe(404);
+  });
+
+  it('a Codex that keeps its sign-in in the keychain refuses + Add and a switch', async () => {
+    const s = await serveCodex();
+    fs.mkdirSync(s.home(MAIN), { recursive: true });
+    fs.writeFileSync(path.join(s.home(MAIN), 'config.toml'), 'cli_auth_credentials_store = "keyring"\n');
+    const r = await s.post('/system/profiles/codex/add', { id: MAIN });
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ where: 'codex-keyring', error: '' });
+    expect((await s.list())[0]!.codex!.canAdd).toBe(false);
+  });
+
+  it("a switch is refused while a Codex agent of the profile works; idle, they stop first, the swap waits for their processes' last writes, then they start again", async () => {
+    const s = await serveCodex();
+    const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+    s.put(path.join(s.home(work.id), 'auth.json'), 'a@example.com');
+    s.profiles.addLogin(work.id, { id: 'c2', name: 'b@example.com' }, 'codex');
+    s.put(s.copy(work.id, 'c2'), 'b@example.com');
+    s.busy.add(`${work.id}/codex`);
+    const refused = await s.post('/system/profiles/codex/use', { id: work.id, login: 'c2' });
+    expect([refused.status, await refused.json()]).toEqual([409, { where: 'busy', error: '' }]);
+    expect(s.profiles.codexPick(work.id)).toBe('default');
+    expect(s.restarts).toEqual([]);
+    s.busy.clear();
+    const r = await s.post('/system/profiles/codex/use', { id: work.id, login: 'c2' });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ current: 'c2' });
+    expect(fs.readFileSync(path.join(s.home(work.id), 'auth.json'), 'utf8')).toBe('{"email":"b@example.com"}');
+    expect(fs.readFileSync(s.copy(work.id, 'default'), 'utf8')).toBe('{"email":"a@example.com-refreshed"}');
+    expect(s.restarts).toEqual([`stop ${work.id}/codex`, `start ${work.id}/codex`]);
+    expect((await s.post('/system/profiles/codex/use', { id: work.id, login: 'nope' })).status).toBe(404);
+    // a login with no saved sign-in is refused before anything stops
+    s.profiles.addLogin(work.id, { id: 'c3', name: 'c@example.com' }, 'codex');
+    s.restarts.length = 0;
+    const none = await s.post('/system/profiles/codex/use', { id: work.id, login: 'c3' });
+    expect([none.status, await none.json()]).toEqual([409, { where: 'codex-signed-out', error: 'c3' }]);
+    expect(s.restarts).toEqual([]);
+    // a swap that fails after the stop brings them back all the same, on the file it left, which the pick still names; its
+    // reason stays in the server's log
+    s.put(s.copy(work.id, 'c3'), 'c@example.com');
+    const printed = quiet();
+    fs.chmodSync(s.home(work.id), 0o500);
+    const failed = await s.post('/system/profiles/codex/use', { id: work.id, login: 'c3' }).finally(() => fs.chmodSync(s.home(work.id), 0o700));
+    expect([failed.status, await failed.json()]).toEqual([503, { error: '' }]);
+    expect(printed().join()).toMatch(/EACCES/);
+    expect(s.restarts).toEqual([`stop ${work.id}/codex`, `start ${work.id}/codex`]);
+    expect(s.profiles.codexPick(work.id)).toBe('c2');
+    expect(fs.readFileSync(path.join(s.home(work.id), 'auth.json'), 'utf8')).toBe('{"email":"b@example.com-refreshed"}');
+  });
+
+  it("remove signs an account out and forgets it; the active one only once its agents have stopped, which then start signed out; Personal's own stays", async () => {
+    const s = await serveCodex();
+    const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+    process.env.FAKE_CODEX_LOG = path.join(base, 'codex.log');
+    s.put(path.join(s.home(work.id), 'auth.json'), 'a@example.com');
+    s.profiles.addLogin(work.id, { id: 'c2', name: 'b@example.com' }, 'codex');
+    s.put(s.copy(work.id, 'c2'), 'b@example.com');
+    expect((await s.post('/system/profiles/codex/remove', { id: work.id, login: 'c2' })).status).toBe(200);
+    expect(s.restarts).toEqual([]);
+    expect(s.profiles.logins(work.id, 'codex').map((l) => l.id)).toEqual(['default']);
+    s.busy.add(`${work.id}/codex`);
+    const refused = await s.post('/system/profiles/codex/remove', { id: work.id, login: 'default' });
+    expect([refused.status, await refused.json()]).toEqual([409, { where: 'busy', error: '' }]);
+    s.busy.clear();
+    expect((await s.post('/system/profiles/codex/remove', { id: work.id, login: 'default' })).status).toBe(200);
+    expect(fs.readFileSync(path.join(base, 'codex.log'), 'utf8')).toContain(`logout ${s.home(work.id)}`);
+    expect(fs.existsSync(path.join(s.home(work.id), 'auth.json'))).toBe(false); // the late write came before the sign-out
+    expect(s.restarts).toEqual([`stop ${work.id}/codex`, `start ${work.id}/codex`]);
+    expect(s.profiles.logins(work.id, 'codex')[0]).toEqual({ id: 'default', name: '', signedOut: true });
+    expect((await s.post('/system/profiles/codex/remove', { id: MAIN, login: 'default' })).status).toBe(400);
+  });
+
+  it('deleting a profile signs out its saved ChatGPT accounts too', async () => {
+    const s = await serveCodex();
+    const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+    s.profiles.addLogin(work.id, { id: 'c2', name: 'b@example.com' }, 'codex');
+    s.put(s.copy(work.id, 'c2'), 'b@example.com');
+    expect((await s.post('/system/profiles/delete', { id: work.id, projects: 'remove' })).status).toBe(200);
+    expect(signOuts.filter(([p]) => p === 'codex')).toEqual([['codex', { CODEX_HOME: profileDirs(work.id, base)!.codex }], ['codex', { CODEX_HOME: path.dirname(s.copy(work.id, 'c2')) }]]);
+  });
+});
+
+describe.skipIf(process.platform === 'win32')("a profile's omp accounts in Settings", () => {
+  const fixture = path.join(import.meta.dirname, '..', 'test', 'fixtures', 'omp-rpc.mjs');
+  const env = { ...process.env };
+  afterEach(() => { for (const k of ['FAKE_OMP', 'FAKE_OMP_LOGIN']) if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; });
+
+  async function serveOmp(command: string = process.execPath) {
+    const profiles = new ProfileStore(base);
+    const icons = new ProjectIconStore({ dir: path.join(base, 'profile-icons'), plain: true });
+    const hub = new EventHub();
+    const dir = (id: string) => path.join(base, 'omp', id);
+    const omp = new OmpLogins({ env: (id) => { fs.mkdirSync(dir(id), { recursive: true }); return { PI_CODING_AGENT_DIR: dir(id) }; }, command, args: command === process.execPath ? [fixture] : [], timeoutMs: 300 });
+    const routes = profileRoutes({ profiles, icons, base, omp })(hub);
+    const srv = http.createServer((req, res) => (routes[new URL(req.url!, 'http://x').pathname] ?? ((_q, r) => { r.writeHead(404); r.end(); }))(req, res));
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+    closers.push(() => new Promise<void>((r) => srv.close(() => r())));
+    const url = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
+    const post = (p: string, body: unknown) => fetch(`${url}${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const list = (id: string) => fetch(`${url}/system/profiles/omp?id=${id}`);
+    return { profiles, post, list, dir };
+  }
+
+  it('lists, signs in with a code and signs out an account of the profile', async () => {
+    const s = await serveOmp();
+    const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+    let r = await s.list(work.id);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ providers: [{ id: 'anthropic', name: 'Anthropic' }, { id: 'github-copilot', name: 'GitHub Copilot' }], accounts: [] });
+    expect((await s.list('nope00')).status).toBe(404);
+    process.env.FAKE_OMP_LOGIN = 'code';
+    r = await s.post('/system/profiles/omp/login', { id: work.id, provider: 'anthropic' });
+    expect(await r.json()).toEqual({ url: 'http://localhost:54545/go', page: 'https://auth.example.com/omp' });
+    expect((await s.post('/system/profiles/omp/code', { id: MAIN, code: 'good' })).status).toBe(404);
+    expect((await s.post('/system/profiles/omp/code', { id: work.id, code: 'good' })).status).toBe(200);
+    const { accounts } = (await (await s.list(work.id)).json()) as OmpInventory;
+    expect(accounts).toEqual([{ providerId: 'anthropic', credentialId: 7, label: 'new@example.com', type: 'oauth', active: true }]);
+    expect((await s.post('/system/profiles/omp/logout', { id: work.id, provider: 'anthropic', credential: 7 })).status).toBe(200);
+    expect(((await (await s.list(work.id)).json()) as OmpInventory).accounts).toEqual([]);
+    r = await s.post('/system/profiles/omp/logout', { id: work.id, provider: 'anthropic', credential: 7 });
+    expect([r.status, await r.json()]).toEqual([503, { error: 'no such credential' }]);
+  });
+
+  it('a secret prompt fails naming omp login; no omp lists nothing; a hung one is an error, not a wait', async () => {
+    let s = await serveOmp();
+    process.env.FAKE_OMP_LOGIN = 'secret';
+    const r = await s.post('/system/profiles/omp/login', { id: MAIN, provider: 'anthropic' });
+    expect(r.status).toBe(503);
+    expect(((await r.json()) as { error: string }).error).toContain('omp login anthropic');
+    process.env.FAKE_OMP = 'hang';
+    expect((await s.list(MAIN)).status).toBe(503);
+    s = await serveOmp(path.join(base, 'no-such-omp'));
+    const none = await s.list(MAIN);
+    expect([none.status, await none.json()]).toEqual([200, null]);
   });
 });
 

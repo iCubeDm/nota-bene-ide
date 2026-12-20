@@ -7,6 +7,17 @@ export type LoginUsage = { h5?: number; week?: number; at: number; h5Reset?: num
  * until a sign-in names it again.
  */
 export type LoginRow = { id: string; name: string; org?: string; plan?: string; usage?: LoginUsage; signedOut?: true };
+/**
+ * A profile's ChatGPT accounts for Codex (`org`: the workspace). `current`: the one in its CODEX_HOME, which every Codex
+ * agent of the profile runs on. `canAdd`: false while its Codex keeps the sign-in in the keychain, where no switch reaches.
+ */
+export type CodexLogins = { current: string; logins: LoginRow[]; canAdd: boolean };
+/** A provider omp signs into. */
+export type OmpProvider = { id: string; name: string };
+/** An account omp keeps for a provider (`credentialId`: what a sign-out names); `active`: one its sessions may be using. */
+export type OmpAccount = { providerId: string; credentialId: string | number; label: string; detail?: string; type?: string; active: boolean };
+/** A profile's omp providers and accounts, as omp lists them. */
+export type OmpInventory = { providers: OmpProvider[]; accounts: OmpAccount[] };
 
 /** `u`'s reading at `now`: a window whose reset has passed is empty. */
 export function readingAt(u: LoginUsage, now: number): { h5?: number; week?: number } {

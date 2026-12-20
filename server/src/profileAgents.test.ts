@@ -6,11 +6,17 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 
 // the agents' processes, as their backends start them: the options they get (the environment among them)
 const spawned = vi.hoisted(() => [] as { env?: NodeJS.ProcessEnv }[]);
+// the account a Codex app-server reads in its CODEX_HOME
+const codexAccount = vi.hoisted(() => ({ value: null as Record<string, unknown> | null }));
 const rpc = vi.hoisted(() => class {
   closed = new Promise(() => {});
   constructor(o: { env?: NodeJS.ProcessEnv }) { spawned.push(o); }
-  async request(): Promise<unknown> { return { account: null, requiresOpenaiAuth: false, sessions: [] }; }
+  async request(method?: string): Promise<unknown> {
+    return method === 'account/read' && codexAccount.value ? { account: codexAccount.value, requiresOpenaiAuth: true } : { account: null, requiresOpenaiAuth: false, sessions: [] };
+  }
   async close(): Promise<void> {}
+  onNotification() { return () => {}; }
+  onRequest() {}
 });
 vi.mock('./agent/codex/rpc.ts', () => ({ CodexRpc: rpc }));
 vi.mock('./agent/acp/rpc.ts', async (real) => ({ ...await real<object>(), AcpRpc: rpc }));
@@ -34,7 +40,7 @@ vi.mock('./agent/claude/sdk.ts', async (real) => {
   return { ...r, sdkBackend: (o: Parameters<typeof r.sdkBackend>[0]) => ({ ...r.sdkBackend(o), start: () => (starts.push(o?.env?.()), {} as never) }) };
 });
 
-const { backendFactory, claudeUsage } = await import('./main.ts');
+const { backendFactory, claudeUsage, codexUsage } = await import('./main.ts');
 const { MAIN, ProfileMissingError, ProfileStore, claudeAuthEnv, claudeEnv, profileDirs } = await import('./profiles.ts');
 
 const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'nb-profile-agents-')));
@@ -117,7 +123,7 @@ describe('a Claude agent runs on its folder\'s login', () => {
   it('a pending login signs into its own folder and is picked only once signed in; the agent stays on its pick meanwhile', async () => {
     const { base, project, store, work } = setup('pending');
     const backend = backendFactory(store, base)('claude', project);
-    const id = backend.logins!.add();
+    const id = backend.logins!.add!();
     expect(backend.env!()).toEqual(claudeEnv(work, 'default', base));
     expect(store.pick(project)).toBe('default');
     signIns.length = 0;
@@ -142,7 +148,7 @@ describe('a Claude agent runs on its folder\'s login', () => {
     await backend.login!(() => {});
     await backend.signedOut!();
     expect([signIns[0]!.env!(), auth.asked]).toEqual([{}, []]); // the person's own: nothing set, nothing asked
-    const id = backend.logins!.add();
+    const id = backend.logins!.add!();
     await backend.login!(() => {});
     const dir = path.join(base, 'logins', MAIN, id);
     expect(signIns[1]!.env!()).toEqual({ CLAUDE_CONFIG_DIR: dir, CLAUDE_SECURESTORAGE_CONFIG_DIR: dir });
@@ -158,7 +164,7 @@ describe('a Claude agent runs on its folder\'s login', () => {
     const { base, project, store, work } = setup('abandoned');
     store.addLogin(work, { id: 'l2', name: 'c@x' });
     const backend = backendFactory(store, base)('claude', project);
-    backend.logins!.add();
+    backend.logins!.add!();
     signIns.length = 0;
     await backend.login!(() => {}); // the sign-in times out: its `done` never runs
     expect(backend.env!()).toEqual(claudeEnv(work, 'default', base));
@@ -173,7 +179,7 @@ describe('a Claude agent runs on its folder\'s login', () => {
     const { base, project, store, work } = setup('started');
     store.addLogin(work, { id: 'l2', name: 'c@x' });
     const backend = backendFactory(store, base)('claude', project);
-    const id = backend.logins!.add();
+    const id = backend.logins!.add!();
     signIns.length = 0;
     auth.named.length = 0;
     let done = 0;
@@ -190,7 +196,7 @@ describe('a Claude agent runs on its folder\'s login', () => {
     const { base, project, store, work } = setup('twin');
     store.addLogin(work, { id: 'l2', name: 'b@x', org: 'Org' });
     const backend = backendFactory(store, base)('claude', project);
-    const id = backend.logins!.add();
+    const id = backend.logins!.add!();
     signIns.length = 0;
     auth.out.length = 0;
     const failed: unknown[] = [];
@@ -207,7 +213,7 @@ describe('a Claude agent runs on its folder\'s login', () => {
     // the same account under another organisation is another login
     auth.who = { name: 'b@x', org: 'Other' };
     try {
-      const other = backend.logins!.add();
+      const other = backend.logins!.add!();
       await backend.login!(() => {});
       signIns[1]!.done();
       await expect.poll(() => store.pick(project)).toBe(other);
@@ -285,5 +291,63 @@ describe('a Claude agent runs on its folder\'s login', () => {
     expect(store.pick(project)).toBe('l2');
     backend.logins!.use('default');
     expect(store.pick(project)).toBe('default');
+  });
+});
+
+describe("a Codex agent runs on its profile's ChatGPT account", () => {
+  const put = (file: string, email: string) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify({ email })); };
+
+  it("its logins are the profile's ChatGPT accounts, added in Settings; use() swaps the profile's auth.json", () => {
+    const { base, project, store, work, dirs } = setup('codex-logins');
+    put(path.join(dirs.codex, 'auth.json'), 'a@example.com');
+    store.addLogin(work, { id: 'c2', name: 'b@example.com' }, 'codex');
+    put(path.join(base, 'logins', work, 'codex', 'c2', 'auth.json'), 'b@example.com');
+    const { logins } = backendFactory(store, base)('codex', project);
+    expect(logins!.list()).toEqual({ current: 'default', logins: store.logins(work, 'codex') });
+    expect([logins!.wide, logins!.add]).toEqual([true, undefined]);
+    logins!.use('c2');
+    expect(fs.readFileSync(path.join(dirs.codex, 'auth.json'), 'utf8')).toContain('b@example.com');
+    expect(logins!.list().current).toBe('c2');
+  });
+
+  it('a start names the account the profile runs on; one another login has, or none has, moves the pick to its own login', async () => {
+    const { base, project, store, work } = setup('codex-named');
+    store.addLogin(work, { id: 'c2', name: 'b@example.com' }, 'codex');
+    const backend = backendFactory(store, base)('codex', project);
+    try {
+      codexAccount.value = { type: 'chatgpt', email: 'a@example.com', planType: 'plus', workspaceName: 'Team' };
+      backend.start({ cwd: project } as never);
+      await expect.poll(() => store.logins(work, 'codex')[0]).toEqual({ id: 'default', name: 'a@example.com', org: 'Team', plan: 'plus' });
+      codexAccount.value = { type: 'chatgpt', email: 'b@example.com', planType: 'pro', workspaceName: null };
+      backend.start({ cwd: project } as never);
+      await expect.poll(() => store.codexPick(work)).toBe('c2');
+      expect(store.logins(work, 'codex')[0]!.name).toBe('a@example.com');
+      // signed in outside Nota Bene as an account no login has: a login of its own, not b's renamed
+      codexAccount.value = { type: 'chatgpt', email: 'c@example.com', planType: 'plus', workspaceName: null };
+      backend.start({ cwd: project } as never);
+      await expect.poll(() => store.logins(work, 'codex').map((l) => l.name)).toEqual(['a@example.com', 'b@example.com', 'c@example.com']);
+      expect(store.codexPick(work)).toBe(store.logins(work, 'codex')[2]!.id);
+      // the active login signed out leaves none picked: the next sign-in is a login of its own too
+      store.removeLogin(work, store.codexPick(work), 'codex');
+      codexAccount.value = { type: 'chatgpt', email: 'd@example.com', planType: 'plus', workspaceName: null };
+      backend.start({ cwd: project } as never);
+      await expect.poll(() => store.logins(work, 'codex').map((l) => l.name)).toEqual(['a@example.com', 'b@example.com', 'd@example.com']);
+      expect(store.codexPick(work)).toBe(store.logins(work, 'codex')[2]!.id);
+    } finally {
+      codexAccount.value = null;
+    }
+  });
+
+  it("each reading is noted on the profile's account; a refusal leaves it without room until the full window resets", () => {
+    const { project, store, work } = setup('codex-usage');
+    store.addLogin(work, { id: 'c2', name: 'b@example.com' }, 'codex');
+    store.setCodexPick(work, 'c2');
+    const recorder = codexUsage(store)(project);
+    const h5Reset = '2030-01-01T05:00:00.000Z', weekReset = '2030-01-07T00:00:00.000Z';
+    recorder.onStats!({ context: null, cost: null, limits: null, windows: [{ label: 'primary', minutes: 300, utilization: 97, resets_at: h5Reset }, { label: 'secondary', minutes: 10080, utilization: 40, resets_at: weekReset }] });
+    expect(store.logins(work, 'codex')[1]!.usage).toEqual({ h5: 97, h5Reset: Date.parse(h5Reset), week: 40, weekReset: Date.parse(weekReset), at: expect.any(Number) });
+    recorder.onLimit!({ status: 'rejected', resetsAt: 1893474000 });
+    expect(store.logins(work, 'codex')[1]!.usage).toMatchObject({ h5: 97, blocked: 1893474000_000 });
+    expect(store.logins(work)[0]!.usage).toBeUndefined();
   });
 });

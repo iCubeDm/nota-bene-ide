@@ -7,7 +7,7 @@ import type { RemoteState, Stats } from '@nota-bene/shared';
 import type { ProviderBackend as AgentBackend } from './agent/types.ts';
 import { parseProvider, type AgentProvider } from './agent/provider.ts';
 import { hubs, startAgent, type Agent, type Shared } from './agent.ts';
-import { reportError } from './errors.ts';
+import { NamedError, reportError } from './errors.ts';
 import { ProjectIconStore } from './projectIcon.ts';
 import { EventHub, type EmitInput } from './hub.ts';
 import { agentPrefix, httpHandler, isAllowedHost, json, NO_STORE, pathOf, text } from './http.ts';
@@ -16,6 +16,8 @@ import { launchTarget } from './sessions.ts';
 import { ProfileMissingError, ProfileStore, type ProfileId } from './profiles.ts';
 import { behind, copySession, countMoving, moveBlockers, moveCounted, sessionProfile } from './profileMove.ts';
 import { profileRoutes, type FolderAgents } from './profileRoutes.ts';
+import type { CodexLogins } from './codexLogins.ts';
+import type { OmpLogins } from './ompLogins.ts';
 import { codeChecker } from './codeStamp.ts';
 import { AGENT_ID, agentContext, agentPath, envAgentContext, newAgentId, stateBaseDir, type AgentContext } from './state.ts';
 import { AuditLog } from './audit.ts';
@@ -97,6 +99,10 @@ export type ServerOptions = {
   backends: (provider: AgentProvider, cwd: string) => AgentBackend;
   /** the profiles the agents' `/info` tags their folders with; default: the state folder's own (main.ts passes the one `backends` uses) */
   profiles?: ProfileStore;
+  /** the profiles' ChatGPT accounts (main.ts; the one its Codex agents switch through); none: Settings shows none */
+  codex?: CodexLogins;
+  /** the profiles' omp accounts (main.ts); none: Settings shows none */
+  omp?: OmpLogins;
   /**
    * The launcher's server (main.ts): its agents are kept beside its registry entry (`<port>.agents.json`), and a
    * relaunch of the same launch (this launcher pid: a crash; this nonce: a restart or an update) reopens them under their ids
@@ -205,6 +211,8 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       agents: () => [...agents.values()].map((x) => ({ id: x.id, provider: x.provider, root: x.root() })),
       live: () => [...agents.values()].map((x) => ({ id: x.id, root: x.root(), session: x.session(), working: x.working() })),
       othersBusy: (id) => [...agents.values()].some((x) => x.id !== id && x.notPaused()),
+      profileWorking: (id, provider) => [...agents.values()].some((x) => x.provider === provider && profileOr(x.root()) === id && x.working()),
+      profileChange: async (_id, _provider, change) => change(async () => {}), // set below, with the folders' stop
       self: {
         info: () => ({ ...homeInfo(), extra: [...agents.values()].map((x) => ({ ...x.info(), agent: x.id, provider: x.provider })) }),
         agent: (id) => { const x = agents.get(id); return x ? selfAgent(x) : null; },
@@ -332,50 +340,78 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
     };
     /** the opens one at a time (s.controlOpen), and the stops of a profile change in the same line */
     let opened: Promise<unknown> = Promise.resolve();
-    /** the folders a profile change has stopped, until it is over: an open of one waits for it (openOne) */
+    /** the folders a profile change has stopped, until it is over: an open of one waits for it (openOne); also, by
+     *  `<provider> <profile>`, the profiles whose agents of that provider a profile-wide change has stopped */
     const changing = new Map<string, Promise<void>>();
     // a project's move or its profile's delete stops the folder's agents first (each keeps the env it started
     // with); a tab asking for one meanwhile waits, as for a kept agent a relaunch reopens, and so does an open of the folder
-    const folderAgents: FolderAgents = {
-      working: (root) => [...agents.values()].some((a) => samePath(realpathOr(a.root()), realpathOr(root)) && a.working()),
-      stop: async (root) => {
-        const key = realpathOr(root), over = Promise.withResolvers<void>();
-        // in the opens' line: an open under way ends first and its agent stops with the others; a later one waits
-        const step = opened.then(() => {
-          changing.set(key, over.promise);
-          const gone = [...agents.values()].filter((a) => samePath(realpathOr(a.root()), key));
-          for (const a of gone) agents.delete(a.id);
-          keep();
-          return gone;
-        });
-        opened = step.catch(() => {});
-        const gone = await step;
-        const was = profileOr(key);
-        const kept = gone.map((a) => ({ id: a.id, provider: a.provider, root: a.root(), session: a.session() }));
-        const waits = new Map(kept.map((k) => [k.id, Promise.withResolvers<void>()]));
-        for (const [id, w] of waits) reopening.set(id, w.promise);
-        // a close that fails is said: the change goes on, and the open that waits for it is not left hanging
-        await Promise.all(gone.map((a) => a.close().catch((e: unknown) => report('agents', e))));
-        return async (again) => {
-          // only Claude's conversations move: another agent's stays in the profile it left, so it comes back on a new one
-          const moved = profileOr(key) !== was;
-          for (const k of kept) {
-            try {
-              if (again) await resume({ ...k, fresh: moved && k.provider !== 'claude' });
-            } catch (e) {
-              report('agents', e);
-            } finally {
-              reopening.delete(k.id);
-              waits.get(k.id)!.resolve();
-            }
+    /**
+     * Stops the agents `pick` names (`hold`: a folder or a profile key of `changing` whose opens wait too), answering once
+     * each has closed, its processes gone; what it answers brings them back on their sessions (`again`), or lets them go.
+     * `refuse`: checked in the opens' line, before anything stops; true throws NamedError `busy`.
+     */
+    const stopAgents = async (pick: (a: Agent) => boolean, hold?: string, refuse?: () => boolean): Promise<(again: boolean) => Promise<void>> => {
+      const over = Promise.withResolvers<void>();
+      let keys: string[] = [];
+      // in the opens' line: an open under way ends first and its agent stops with the others; a later one waits
+      const step = opened.then(() => {
+        if (refuse?.()) throw new NamedError('busy', '');
+        const gone = [...agents.values()].filter(pick);
+        keys = [...new Set([...(hold ? [hold] : []), ...gone.map((a) => realpathOr(a.root()))])];
+        for (const k of keys) changing.set(k, over.promise);
+        for (const a of gone) agents.delete(a.id);
+        keep();
+        return gone;
+      });
+      opened = step.catch(() => {});
+      const gone = await step;
+      const kept = gone.map((a) => ({ id: a.id, provider: a.provider, root: a.root(), session: a.session(), was: profileOr(realpathOr(a.root())) }));
+      const waits = new Map(kept.map((k) => [k.id, Promise.withResolvers<void>()]));
+      for (const [id, w] of waits) reopening.set(id, w.promise);
+      // a close that fails is said: the change goes on, and the open that waits for it is not left hanging
+      await Promise.all(gone.map((a) => a.close().catch((e: unknown) => report('agents', e))));
+      return async (again) => {
+        for (const { was, ...k } of kept) {
+          try {
+            // only Claude's conversations move: another agent's stays in the profile it left, so it comes back on a new one
+            if (again) await resume({ ...k, fresh: profileOr(realpathOr(k.root)) !== was && k.provider !== 'claude' });
+          } catch (e) {
+            report('agents', e);
+          } finally {
+            reopening.delete(k.id);
+            waits.get(k.id)!.resolve();
           }
-          if (changing.get(key) === over.promise) changing.delete(key);
-          over.resolve();
+        }
+        for (const k of keys) if (changing.get(k) === over.promise) changing.delete(k);
+        over.resolve();
+      };
+    };
+    // a profile-wide change, one at a time per profile and provider from every entry point (Settings, a window, a limit
+    // card): two swaps of one auth.json must not overlap
+    const profileChanges = new Map<string, Promise<unknown>>();
+    const profileKey = (provider: AgentProvider, id: ProfileId) => `${provider} ${id}`; // never a folder's real path
+    s.profileChange = (id, provider, change) => {
+      const key = profileKey(provider, id);
+      const run = (profileChanges.get(key) ?? Promise.resolve()).then(async () => {
+        let back: ((again: boolean) => Promise<void>) | undefined;
+        const stop = async () => {
+          back ??= await stopAgents((a) => a.provider === provider && profileOr(a.root()) === id, key, () => s.profileWorking(id, provider));
         };
-      },
+        try { return await change(stop); } finally { await back?.(true); }
+      });
+      const tail = run.then(() => {}, () => {});
+      profileChanges.set(key, tail);
+      void tail.then(() => { if (profileChanges.get(key) === tail) profileChanges.delete(key); });
+      return run;
+    };
+    const folderAgents: FolderAgents = {
+      profileWorking: s.profileWorking,
+      profileChange: s.profileChange,
+      working: (root) => [...agents.values()].some((a) => samePath(realpathOr(a.root()), realpathOr(root)) && a.working()),
+      stop: (root) => stopAgents((a) => samePath(realpathOr(a.root()), realpathOr(root)), realpathOr(root)),
     };
     // Settings → Profiles: one set for the home page and every agent's, so one queue of changes
-    s.profileRoutes = profileRoutes({ profiles, icons: profileIcons, agents: folderAgents });
+    s.profileRoutes = profileRoutes({ profiles, icons: profileIcons, agents: folderAgents, ...(o.codex ? { codex: o.codex } : {}), ...(o.omp ? { omp: o.omp } : {}) });
     if (!same && !o.home) await launchAgent();
     // what has no agent prefix is the server's own: the app shell, the login, its folder and agents, /control/*
     const homeHub = new EventHub();
@@ -515,8 +551,9 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       if (!fs.statSync(root).isDirectory()) return { status: 400, body: 'not a folder' };
       if (b.mode !== undefined && b.mode !== 'resume' && b.mode !== 'new') return { status: 400, body: 'bad mode' };
       if (b.session !== undefined && !isSessionId(b.session)) return { status: 400, body: 'bad session' };
-      // a folder a profile change has stopped: asked again once the change is over, out of the line meanwhile
-      const over = changing.get(root);
+      // a folder a profile change has stopped, or a profile-wide one of this provider (its agents start on what it leaves):
+      // asked again once the change is over, out of the line meanwhile
+      const over = changing.get(root) ?? changing.get(profileKey(provider, profileOr(root)));
       if (over) return { after: over };
       // the folder's agent, or (a named session) the one that has that session: a retry opens no second one. Not
       // for a fork: each is a new conversation, and an open one of an earlier fork may still name its session

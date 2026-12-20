@@ -14,7 +14,7 @@ import { HistoryArchive, historyRoutes } from './archive.ts';
 import { subagentRoutes } from './subagent.ts';
 import { taskOutputRoutes } from './taskOutput.ts';
 import { AttachmentStore, attachmentRoutes } from './attachments.ts';
-import { profileIconRoute } from './profileRoutes.ts';
+import { profileIconRoute, type ProfileAgents } from './profileRoutes.ts';
 import { ProjectIconStore, projectIconRoutes } from './projectIcon.ts';
 import { MarkFiles, markRoutes } from './marks.ts';
 import { CommentStore } from './comments.ts';
@@ -107,6 +107,9 @@ export type Shared = {
   live: () => { id: string; root: string; session: string | null; working: boolean }[];
   /** some agent but this one is not in a pause */
   othersBusy: (id: string) => boolean;
+  /** an agent of `provider` under profile `id` is at work; a change of the whole profile's, its agents stopped meanwhile */
+  profileWorking: ProfileAgents['profileWorking'];
+  profileChange: ProfileAgents['profileChange'];
   /** POST /a/<id>/control/close, set once the server is up: 200, or 409 for the server's last agent */
   closeAgent: (id: string) => number;
   /** POST /control/open, set once the server is up */
@@ -235,35 +238,60 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       // a voice message whose transcript failed never reaches the agent: the comments it carried are pending again
       onDropped: (id) => { store.markPending(manager.info().id, id); broadcastComments(); },
     });
-    // a turn the limit refused offers the next login of the profile with room left, else a new one: one card per turn
+    // a turn the limit refused offers the next login of the profile with room left, else a new one (when the agent adds
+    // them here): one card per turn
     const limitOnce = oncePerTurn(hub);
     const limitCard = (info: unknown) => {
       const { logins } = a.backend;
       const { status, resetsAt } = (info ?? {}) as { status?: unknown; resetsAt?: unknown };
-      if (!logins || status !== 'rejected' || !limitOnce()) return;
+      if (!logins || status !== 'rejected') return;
       const { current, logins: rows } = logins.list();
       const now = Date.now();
       const next = rows.find((l) => l.id !== current && hasRoom(l, now)) ?? null;
+      if ((!next && !logins.add) || !limitOnce()) return;
       const login = rows.find((l) => l.id === current) ?? { id: current, name: '' };
-      void manager.ask('nb_limit', { login, next, resetsAt: typeof resetsAt === 'number' ? resetsAt * 1000 : null }).then((allow) => {
+      void manager.ask('nb_limit', { provider: agent.provider, login, next, resetsAt: typeof resetsAt === 'number' ? resetsAt * 1000 : null }).then(async (allow) => {
         if (!allow) return;
         if (next) {
-          if (manager.busy()) reportError(hub, 'limit', new Error('the agent is busy: switch the login once it is done'));
-          else switchLogin(next.id);
+          if (busy()) throw new NamedError('busy', '');
+          await switchLogin(next.id);
         } else {
-          logins.add();
+          logins.add!();
           setSignIn(true);
         }
-      }).catch((e: unknown) => reportError(hub, 'limit', e));
+      }).catch((e: unknown) => {
+        // a busy refusal the page words: its message is the provider
+        if (e instanceof NamedError && e.where === 'busy') reportError(hub, 'limit-busy', new Error(agent.provider));
+        else reportError(hub, 'limit', e);
+      });
     };
-    // never while the agent works (a restart would cut its turn); the strip then follows the login it runs on
-    const switchLogin = (login: string) => {
+    // a login of the whole profile (`wide`) is the profile's agents of this provider, else this one's
+    const peers = () => {
+      try { return profiles.resolve(root()); } catch { return null; }
+    };
+    const busy = () => {
+      if (!a.backend.logins?.wide) return manager.busy();
+      const id = peers();
+      return id === null || s.profileWorking(id, agent.provider);
+    };
+    const recheck = () => void a.backend.signedOut?.().then(setSignIn, (e: unknown) => reportError(hub, 'sign-in', e));
+    // never while the agent works (a restart would cut its turn); the strip then follows the login it runs on. A login of the
+    // whole profile is swapped with its agents stopped, their processes gone, so none writes the old one's tokens after
+    const switchLogin = async (login: string) => {
       const logins = a.backend.logins!;
-      const same = logins.list().current === login;
-      logins.use(login);
-      const recheck = () => void a.backend.signedOut?.().then(setSignIn, (e: unknown) => reportError(hub, 'sign-in', e));
-      if (same) recheck();
-      else manager.restart().then(recheck, switchFailed);
+      if (logins.list().current === login) return void (logins.use(login), recheck());
+      if (!logins.wide) {
+        logins.use(login);
+        return void manager.restart().then(recheck, switchFailed);
+      }
+      const id = peers();
+      if (id === null) throw new Error("this folder's profile is gone");
+      await s.profileChange(id, agent.provider, async (stop) => {
+        logins.check?.(login);
+        if (logins.list().current === login) return;
+        await stop();
+        logins.use(login);
+      });
     };
     parts.push({ name: 'backend-close', dispose: () => a.backend.close?.() }, { name: 'session', dispose: () => manager.close() });
     void a.backend.signedOut?.().then((out) => { if (out) setSignIn(true); }, (e) => reportError(hub, 'sign-in', e));
@@ -548,15 +576,22 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
           void readJson(req).then((b) => {
             const { login, add } = (b ?? {}) as { login?: unknown; add?: unknown };
             if (add === true) {
+              if (!logins.add) return reply(404, { error: 'no sign-in of a new login here' });
               logins.add();
               setSignIn(true);
               return reply(200, {});
             }
             if (typeof login !== 'string' || !logins.list().logins.some((l) => l.id === login)) return reply(404, { error: 'no such login' });
-            if (manager.busy()) return reply(409, { error: 'the agent is busy' });
-            switchLogin(login);
-            reply(200, { current: login });
-          }, () => text(res, 400, 'bad request')).catch((e: unknown) => reply(503, { error: e instanceof Error ? e.message : String(e) }));
+            if (busy()) return reply(409, { where: 'busy', error: '' });
+            return switchLogin(login).then(() => reply(200, { current: login }), (e: unknown) => {
+              if (e instanceof NamedError) reply(409, { where: e.where, error: e.message });
+              else throw e;
+            });
+          }, () => text(res, 400, 'bad request')).catch((e: unknown) => {
+            // the page words the failure; its detail is for the server's log only
+            console.error('[logins] switch:', e);
+            reply(503, { error: '' });
+          });
         },
         '/restart-server': (req, res) => {
           if (!only('POST', req, res)) return;

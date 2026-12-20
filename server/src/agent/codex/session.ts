@@ -129,8 +129,14 @@ export class CodexSession implements AgentSession {
     if (!t.end || t.pending || t.finished) return;
     t.finished = true; if (this.active === t) this.active = undefined;
     const status = string(t.end.status), error = string(record(t.end.error).message);
+    if (record(t.end.error).codexErrorInfo === 'usageLimitExceeded') this.out.push({ t: 'rate-limit', info: this.refusal() });
     this.out.push({ t: 'turn-end', stop: status === 'interrupted' ? 'interrupted' : status === 'failed' ? 'failed' : 'done', secs: (Date.now() - t.at) / 1000, answers: [...t.ids], queued: 0, ...(error ? { error } : {}) });
     t.resolve(); void this.pollTerminals();
+  }
+  /** A refused turn as the limit card reads it: room again once every full window has reset (epoch seconds), when known. */
+  private refusal(): { status: 'rejected'; resetsAt?: number } {
+    const resets = (this.windows ?? []).filter((w) => w.utilization >= 100 && w.resets_at).map((w) => Date.parse(w.resets_at!) / 1000);
+    return { status: 'rejected', ...(resets.length ? { resetsAt: Math.max(...resets) } : {}) };
   }
   private notification(method: string, p: Record<string, unknown>): void {
     if (this.out.ended || (p.threadId && p.threadId !== this.tid)) return;

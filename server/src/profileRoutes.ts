@@ -5,21 +5,34 @@ import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http
 import path from 'node:path';
 import { agentOutput } from './agent/bin.ts';
 import type { LoginRow } from '@nota-bene/shared';
+import type { AgentProvider } from './agent/provider.ts';
+import type { CodexLogins } from './codexLogins.ts';
+import type { OmpLogins } from './ompLogins.ts';
 import { claudeBinary, claudeIdentity, claudeLogin, claudeSignOut, LOGIN_MS } from './agent/claude/login.ts';
 import { NamedError, reportError } from './errors.ts';
 import type { EventHub } from './hub.ts';
 import { json, NO_STORE, only, text } from './http.ts';
 import { copyMain as copyMainFolders, type MainFolders } from './profileCopy.ts';
 import { forgetProject, moveBlockers, moveSessions, sessionsOf } from './profileMove.ts';
-import { claudeAuthEnv, DEFAULT_LOGIN, MAIN, PALETTE, profileDirs, type ProfileId, type ProfileStore } from './profiles.ts';
+import { claudeAuthEnv, DEFAULT_LOGIN, type LoginAgent, MAIN, PALETTE, profileDirs, type ProfileId, type ProfileStore } from './profiles.ts';
 import { projectIconRoutes, type ProjectIconStore } from './projectIcon.ts';
 import { randomId, stateBaseDir } from './state.ts';
 import { moveToTrash, readJson } from './system.ts';
 import { forgetUsage } from './usage/routes.ts';
 
+/**
+ * A profile's agents of one provider on this server (server.ts): whether one is at work; a change of the whole profile's,
+ * one at a time per profile and provider, its opens of that provider waiting meanwhile. Its `stop` closes those agents,
+ * refused (NamedError `busy`) while one works, and answers once their processes are gone; they start again on their
+ * sessions once the change is over.
+ */
+export type ProfileAgents = {
+  profileWorking(id: ProfileId, provider: AgentProvider): boolean;
+  profileChange<T>(id: ProfileId, provider: AgentProvider, change: (stop: () => Promise<void>) => T | Promise<T>): Promise<T>;
+};
 /** A folder's agents of this server (server.ts): whether one is at work, and stopping them; `stop` answers what brings them
  *  back on their sessions under the folder's profile of then (`again`), or lets them go. */
-export type FolderAgents = { working(root: string): boolean; stop(root: string): Promise<(again: boolean) => Promise<void>> };
+export type FolderAgents = { working(root: string): boolean; stop(root: string): Promise<(again: boolean) => Promise<void>> } & Partial<ProfileAgents>;
 type SignOut = (provider: 'claude' | 'codex', env: Record<string, string>) => Promise<void>;
 type SignOutOf = Parameters<SignOut>;
 
@@ -48,13 +61,18 @@ export function trashStrayLogins(profiles: ProfileStore, base: string, now = Dat
   const root = path.join(base, 'logins');
   const stray: string[] = [];
   const list = (dir: string) => { try { return fs.readdirSync(dir); } catch { return []; } };
-  for (const id of list(root)) {
-    const known = new Set(profiles.get(id) ? profiles.logins(id).map((l) => l.id) : []);
-    for (const login of list(path.join(root, id))) {
+  const sweep = (dir: string, known: Set<string>) => {
+    for (const login of list(path.join(root, dir))) {
       if (known.has(login)) continue;
-      try { if (now - fs.statSync(path.join(root, id, login)).mtimeMs < LOGIN_MS) continue; } catch { continue; }
-      stray.push(path.join(id, login));
+      try { if (now - fs.statSync(path.join(root, dir, login)).mtimeMs < LOGIN_MS) continue; } catch { continue; }
+      stray.push(path.join(dir, login));
     }
+  };
+  for (const id of list(root)) {
+    const ids = (agent: LoginAgent) => new Set(profiles.get(id) ? profiles.logins(id, agent).map((l) => l.id) : []);
+    // a Claude login's id is never `codex`: randomId's are longer
+    sweep(id, new Set([...ids('claude'), 'codex']));
+    sweep(path.join(id, 'codex'), ids('codex'));
   }
   return stray.length ? moveToTrash(base, 'logins', stray, now).errors : [];
 }
@@ -101,9 +119,13 @@ export function profileRoutes(o: {
   agents?: FolderAgents;
   /** signs a deleted profile out of a CLI, its folder in `env`; default: `claude auth logout`, `codex logout` */
   signOut?: SignOut;
+  /** the profiles' ChatGPT accounts; none: Settings shows none */
+  codex?: CodexLogins;
+  /** the profiles' omp accounts; none: Settings shows none */
+  omp?: OmpLogins;
 }): (hub: EventHub) => Record<string, RequestListener> {
   const copy = o.copyMain ?? ((to: ProfileId) => copyMainFolders(to, undefined, o.base));
-  const agents = o.agents ?? { working: () => false, stop: async () => async () => {} };
+  const agents: Required<FolderAgents> = { working: () => false, stop: async () => async () => {}, profileWorking: () => false, profileChange: async (_id, _p, change) => change(async () => {}), ...o.agents };
   const signOut = o.signOut ?? cliSignOut;
   const where = { ...(o.base ? { base: o.base } : {}), ...(o.main ? { main: o.main } : {}) };
   // the changes one at a time: a move and a delete stop agents and move folders another may be moving
@@ -138,6 +160,12 @@ export function profileRoutes(o: {
       reportError(hub, where, e);
       if (!res.headersSent) text(res, 500, 'internal error', NO_STORE);
     };
+    // a refusal the page names (busy, a keychain sign-in, none saved); any other failure only the server's log details
+    const codexRefused = (res: ServerResponse, e: unknown) => {
+      if (e instanceof NamedError) return json(res, 409, { where: e.where, error: e.message });
+      console.error('[logins] ChatGPT:', e);
+      json(res, 503, { error: '' });
+    };
     // `queued: false`: a sign-in, which may wait minutes on the person, holds up no move or delete
     const post = (route: string, fn: (b: Record<string, unknown>, res: ServerResponse) => unknown | Promise<unknown>, queued = true): RequestListener => (req, res) => {
       if (!only('POST', req, res)) return;
@@ -152,7 +180,11 @@ export function profileRoutes(o: {
       '/system/profiles': (req, res) => {
         if (!only('GET', req, res)) return;
         try {
-          json(res, 200, { profiles: o.profiles.list().map((p) => ({ ...p, logins: o.profiles.logins(p.id), folder: profileDirs(p.id, o.base)?.claude ?? null })) });
+          void (o.codex?.installed() ?? Promise.resolve(false)).then((codex) => json(res, 200, {
+            profiles: o.profiles.list().map(({ codexLogins: _, codexPick: __, ...p }) => ({
+              ...p, logins: o.profiles.logins(p.id), folder: profileDirs(p.id, o.base)?.claude ?? null, codex: codex ? o.codex!.inventory(p.id) : null,
+            })),
+          })).catch((e: unknown) => fail(res, '/system/profiles', e));
         } catch (e) {
           fail(res, '/system/profiles', e);
         }
@@ -242,7 +274,10 @@ export function profileRoutes(o: {
           if (kept.length) return json(res, 409, { kept, moved });
           const dirs = profileDirs(id, o.base)!;
           const added = o.profiles.logins(id).filter((l) => l.id !== DEFAULT_LOGIN).map((l): SignOutOf => ['claude', claudeAuthEnv(id, l.id, base)]);
-          for (const [provider, env] of [['claude', { CLAUDE_CONFIG_DIR: dirs.claude }], ...added, ['codex', { CODEX_HOME: dirs.codex }]] satisfies SignOutOf[]) {
+          // a ChatGPT account's saved copy: the active one is CODEX_HOME's
+          const saved = o.profiles.logins(id, 'codex').map((l) => path.join(base, 'logins', id, 'codex', l.id))
+            .filter((dir) => fs.existsSync(path.join(dir, 'auth.json'))).map((dir): SignOutOf => ['codex', { CODEX_HOME: dir }]);
+          for (const [provider, env] of [['claude', { CLAUDE_CONFIG_DIR: dirs.claude }], ...added, ['codex', { CODEX_HOME: dirs.codex }], ...saved] satisfies SignOutOf[]) {
             try { await signOut(provider, env); } catch (e) { reportError(hub, '/system/profiles/delete', e); }
           }
           const now = Date.now();
@@ -313,6 +348,98 @@ export function profileRoutes(o: {
         if (errors.length) reportError(hub, '/system/profiles/logins/remove', new Error(errors.join(', ')));
         o.profiles.removeLogin(id, login);
         json(res, 200, {});
+      }),
+
+      // a new ChatGPT account of profile `id`: its link; recorded once signed in by this computer's browser, never switched to
+      '/system/profiles/codex/add': post('/system/profiles/codex/add', async (b, res) => {
+        if (typeof b.id !== 'string') return text(res, 400, 'bad request', NO_STORE);
+        if (!o.codex || !o.profiles.get(b.id)) return text(res, 404, 'no such profile', NO_STORE);
+        try {
+          json(res, 200, await o.codex.add(b.id, (e) => { if (e) reportError(hub, e instanceof NamedError ? e.where : '/system/profiles/codex/add', e); }));
+        } catch (e) {
+          codexRefused(res, e);
+        }
+      }, false),
+
+      // every Codex agent of the profile goes on the account: refused while one works; they stop, their processes gone (none
+      // writes the old tokens after the swap), and start again on whatever auth.json the swap leaves
+      '/system/profiles/codex/use': post('/system/profiles/codex/use', async (b, res) => {
+        if (typeof b.id !== 'string' || typeof b.login !== 'string') return text(res, 400, 'bad request', NO_STORE);
+        const id = b.id, login = b.login, codex = o.codex;
+        if (!codex || !o.profiles.get(id) || !o.profiles.logins(id, 'codex').some((l) => l.id === login)) return text(res, 404, 'no such login', NO_STORE);
+        try {
+          await agents.profileChange(id, 'codex', async (stop) => {
+            codex.check(id, login);
+            if (o.profiles.codexPick(id) === login) return;
+            await stop();
+            codex.use(id, login);
+          });
+        } catch (e) {
+          return codexRefused(res, e);
+        }
+        json(res, 200, { current: login });
+      }),
+
+      // signs an account out and forgets it; the active one leaves the profile signed out of Codex, its agents restarted so
+      // none keeps its tokens. Personal's own is the person's: never signed out here
+      '/system/profiles/codex/remove': post('/system/profiles/codex/remove', async (b, res) => {
+        if (typeof b.id !== 'string' || typeof b.login !== 'string') return text(res, 400, 'bad request', NO_STORE);
+        const id = b.id, login = b.login, codex = o.codex;
+        if (!codex || !o.profiles.get(id) || !o.profiles.logins(id, 'codex').some((l) => l.id === login)) return text(res, 404, 'no such login', NO_STORE);
+        if (id === MAIN && login === DEFAULT_LOGIN) return text(res, 400, "main's own account is signed out in Codex", NO_STORE);
+        try {
+          await agents.profileChange(id, 'codex', async (stop) => {
+            if (o.profiles.codexPick(id) === login) await stop();
+            const errors = await codex.remove(id, login);
+            if (errors.length) reportError(hub, '/system/profiles/codex/remove', new Error(errors.join(', ')));
+          });
+        } catch (e) {
+          return codexRefused(res, e);
+        }
+        json(res, 200, {});
+      }),
+
+      // omp's providers and the accounts it keeps for profile `id`: null when omp is not installed
+      '/system/profiles/omp': (req, res) => {
+        if (!only('GET', req, res)) return;
+        const id = idOf(req);
+        if (id === null) return text(res, 404, 'no such profile', NO_STORE);
+        if (!o.omp) return json(res, 200, null);
+        o.omp.inventory(id).then((inv) => json(res, 200, inv), (e: unknown) => json(res, 503, { error: e instanceof Error ? e.message : String(e) }));
+      },
+
+      // signs profile `id` into an omp provider: omp's link (null: signed in without one); omp keeps the account
+      '/system/profiles/omp/login': post('/system/profiles/omp/login', async (b, res) => {
+        if (typeof b.id !== 'string' || typeof b.provider !== 'string') return text(res, 400, 'bad request', NO_STORE);
+        if (!o.omp || !o.profiles.get(b.id)) return text(res, 404, 'no such profile', NO_STORE);
+        try {
+          json(res, 200, await o.omp.login(b.id, b.provider, (e) => { if (e) reportError(hub, '/system/profiles/omp/login', e); }));
+        } catch (e) {
+          json(res, 503, { error: e instanceof Error ? e.message : String(e) });
+        }
+      }, false),
+
+      '/system/profiles/omp/code': post('/system/profiles/omp/code', async (b, res) => {
+        if (typeof b.id !== 'string' || typeof b.code !== 'string') return text(res, 400, 'bad request', NO_STORE);
+        if (!o.omp?.signingIn(b.id)) return text(res, 404, 'no sign-in under way', NO_STORE);
+        try {
+          await o.omp.code(b.id, b.code);
+          json(res, 200, {});
+        } catch (e) {
+          json(res, 503, { error: e instanceof Error ? e.message : String(e) });
+        }
+      }, false),
+
+      '/system/profiles/omp/logout': post('/system/profiles/omp/logout', async (b, res) => {
+        const { id, provider, credential } = b;
+        if (typeof id !== 'string' || typeof provider !== 'string' || (typeof credential !== 'string' && typeof credential !== 'number')) return text(res, 400, 'bad request', NO_STORE);
+        if (!o.omp || !o.profiles.get(id)) return text(res, 404, 'no such profile', NO_STORE);
+        try {
+          await o.omp.logout(id, provider, credential);
+          json(res, 200, {});
+        } catch (e) {
+          json(res, 503, { error: e instanceof Error ? e.message : String(e) });
+        }
       }),
 
       ...projectIconRoutes({

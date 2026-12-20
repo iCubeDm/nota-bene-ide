@@ -2,8 +2,9 @@
 // and the move of this tab to another window.
 import { useEffect, useRef, useState } from 'react';
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
-import type { AgentProvider, InteractionAnswer, LoginRow, ProjectsList, RunningRow } from '@nota-bene/shared';
+import type { AgentProvider, CodexLogins, InteractionAnswer, LoginRow, OmpInventory, ProjectsList, RunningRow } from '@nota-bene/shared';
 import { t, defineResource, repository, routes, toast, useResource, remotePage, type RootState, send, prepareImage } from '@/sdk';
+import type { SignInLink } from '@/sdk/ui';
 
 export type { LastMessage, OpenAsk, ProfileTag, ProjectsList, ProjectState, RunningRow } from '@nota-bene/shared';
 export type Provider = AgentProvider;
@@ -69,13 +70,25 @@ export const installedResource = defineResource<void, { agents: Provider[]; defa
   },
 });
 
-/** GET /system/profiles: this computer's profiles; `folder` is where a non-main one keeps its Claude settings, `logins` its Claude logins (`default` first). Read when asked, no poll. */
-export type Profile = { id: string; name: string; colour: string; icon?: string; folder: string | null; logins?: LoginRow[] };
+/**
+ * GET /system/profiles: this computer's profiles; `folder` is where a non-main one keeps its Claude settings, `logins` its
+ * Claude logins (`default` first), `codex` its ChatGPT accounts (null without Codex). Read when asked, no poll.
+ */
+export type Profile = { id: string; name: string; colour: string; icon?: string; folder: string | null; logins?: LoginRow[]; codex?: CodexLogins | null };
 export const profilesResource = defineResource<void, Profile[]>({
   key: () => '',
   route: () => routes.systemProfiles(),
   // a malformed answer is no profiles
   parse: (text) => { const j = JSON.parse(text) as { profiles?: unknown }; return Array.isArray(j?.profiles) ? (j.profiles as Profile[]) : []; },
+});
+/** GET /system/profiles/omp: the omp providers and accounts of a profile; null without omp. omp is spawned for it, so it is a read of its own. */
+export const ompResource = defineResource<string, OmpInventory | null>({
+  key: (id) => id,
+  route: (id) => routes.systemProfileOmp(id),
+  parse: (text) => {
+    const j = JSON.parse(text) as Partial<OmpInventory> | null;
+    return j && Array.isArray(j.providers) && Array.isArray(j.accounts) ? (j as OmpInventory) : null;
+  },
 });
 /** This computer's profiles; none until they are read. Fewer than two: nothing of profiles shows. */
 export const useProfiles = (): Profile[] => useResource(profilesResource, undefined).data ?? NO_PROFILES;
@@ -254,14 +267,19 @@ export async function deleteProfile(id: string, projects: 'remove' | 'main'): Pr
   }
 }
 
-/** A login route's answer; a refusal throws its reason (`{ error }` from the CLI, else the text; a second login of an account, in the page's language). */
+/**
+ * A login route's answer; a refusal throws its reason: `{ error }` from the CLI, else the text; in the page's language a
+ * second login of an account, a busy Codex agent of the profile, a Codex keeping its sign-in in the keychain, and a failure
+ * whose detail only the server log has.
+ */
 async function loginAnswer<T>(r: Response): Promise<T> {
   const text = await r.text().catch(() => '');
   if (r.ok) return JSON.parse(text) as T;
   let why = text.trim();
   try {
     const j = JSON.parse(text) as { error?: string; where?: string };
-    why = j.where === 'login-duplicate' && j.error ? t('loginDuplicate', j.error) : j.error ?? why;
+    why = j.where === 'login-duplicate' && j.error ? t('loginDuplicate', j.error) : j.where === 'codex-keyring' ? t('codexKeyring')
+      : j.where === 'busy' ? t('codexBusy') : j.where === 'codex-signed-out' ? t('codexSignedOut') : j.error || t('serverLogDetail');
   } catch { /* plain text */ }
   throw new Error(why || String(r.status));
 }
@@ -272,6 +290,20 @@ export const addLogin = async (id: string): Promise<{ login: string; url: string
 export const loginCode = async (id: string, login: string, code: string): Promise<void> => { await loginAnswer(await send(routes.systemProfiles('logins/code'), { id, login, code })); };
 /** Signs a login out and forgets it. */
 export const removeLogin = async (id: string, login: string): Promise<void> => { await loginAnswer(await send(routes.systemProfiles('logins/remove'), { id, login })); };
+/** Starts a sign-in of a new ChatGPT account of profile `id`, which this computer's browser completes: its id and the link. */
+export const addCodex = async (id: string): Promise<{ login: string; url: string }> => loginAnswer(await send(routes.systemProfiles('codex/add'), { id }));
+/** Puts every Codex agent of profile `id` on ChatGPT account `login`. */
+export const pickCodex = async (id: string, login: string): Promise<void> => { await loginAnswer(await send(routes.systemProfiles('codex/use'), { id, login })); };
+/** Signs profile `id` into an omp provider: omp's link, or null when it signed in without one. omp keeps the account. */
+export const ompLogin = async (id: string, provider: string): Promise<SignInLink> => loginAnswer(await send(routes.systemProfiles('omp/login'), { id, provider }));
+/** The code an omp sign-in's page showed. */
+export const ompCode = async (id: string, code: string): Promise<void> => { await loginAnswer(await send(routes.systemProfiles('omp/code'), { id, code })); };
+/** Signs an omp account out (`credential`: as omp listed it). */
+export const ompLogout = async (id: string, provider: string, credential: string | number): Promise<void> => {
+  await loginAnswer(await send(routes.systemProfiles('omp/logout'), { id, provider, credential }));
+};
+/** Signs a ChatGPT account out and forgets it. */
+export const removeCodex = async (id: string, login: string): Promise<void> => { await loginAnswer(await send(routes.systemProfiles('codex/remove'), { id, login })); };
 
 /** Sets a profile's picture (PUT /system/profiles/icon, the file's bytes), or takes it away with none. The refusal's reason, or null. */
 export async function setProfileIcon(id: string, file: Blob | null): Promise<string | null> {

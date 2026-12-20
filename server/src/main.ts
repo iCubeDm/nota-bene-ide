@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { LoginUsage, Stats } from '@nota-bene/shared';
+import type { Limit, LoginUsage, Stats } from '@nota-bene/shared';
 import { SecretError, isNonce } from './auth.ts';
 import { fakeFromScript } from './agent/fake.ts';
 import { codexBackend } from './agent/codex/backend.ts';
@@ -17,7 +17,9 @@ import { usageDir, UsageStore } from './usage/store.ts';
 import { launchTarget } from './sessions.ts';
 import { migratePrefs } from './prefsMigration.ts';
 import { AGENT_ID, agentContext, randomId, serverStateDir, stateBaseDir } from './state.ts';
-import { DEFAULT_LOGIN, ProfileStore, agentEnv, claudeAuthEnv, claudeEnv, type ProfileId } from './profiles.ts';
+import { DEFAULT_LOGIN, ProfileStore, agentEnv, claudeAuthEnv, claudeEnv, type LoginAgent, type ProfileId } from './profiles.ts';
+import { CodexLogins } from './codexLogins.ts';
+import { OmpLogins } from './ompLogins.ts';
 import { dropLogin, trashStrayLogins } from './profileRoutes.ts';
 import { NamedError } from './errors.ts';
 import { claudeIdentity, claudeSignOut } from './agent/claude/login.ts';
@@ -131,14 +133,49 @@ export function takePluginVersion(env: NodeJS.ProcessEnv): string | undefined {
  * the profile `cwd` belongs to. A folder whose profile cannot be resolved gets none: ProfileMissingError,
  * never the main profile's folders. `base`: the state folder the profiles' folders are in.
  */
-export function backendFactory(store: ProfileStore, base: string = stateBaseDir()): (p: AgentProvider, cwd: string) => AgentBackend {
+export function backendFactory(store: ProfileStore, base: string = stateBaseDir(), codex: CodexLogins = new CodexLogins({ store, base })): (p: AgentProvider, cwd: string) => AgentBackend {
   return (p, cwd) => {
     const id = store.resolve(cwd);
     switch (p) {
       case 'claude': return claudeBackend(store, id, cwd, base);
-      case 'codex': return codexBackend({ stateDir: agentContext(p).stateDir, env: agentEnv(id, p, base) });
+      case 'codex': return codexAgent(store, codex, id, base);
       case 'omp': return ompBackend(agentEnv(id, p, base));
     }
+  };
+}
+
+/** A Codex agent on its profile's ChatGPT account: one auth.json for the profile, so a switch is the whole profile's. */
+function codexAgent(store: ProfileStore, codex: CodexLogins, id: ProfileId, base: string): AgentBackend {
+  const backend = codexBackend({ stateDir: agentContext('codex').stateDir, env: agentEnv(id, 'codex', base) });
+  // the account in CODEX_HOME can change outside Nota Bene (a terminal `codex login`, a window's sign-in after the active
+  // login was signed out): the pick follows it to its login, or to a new one, so a switch saves it as that account's
+  const name = async () => {
+    const at = store.codexPick(id), who = await backend.who();
+    if (!who) return;
+    const rows = store.logins(id, 'codex'), row = rows.find((l) => l.id === at);
+    const twin = rows.find((l) => l.id !== at && l.name === who.name && (l.org ?? '') === (who.org ?? ''));
+    if (twin) return store.setCodexPick(id, twin.id);
+    if (!row || (row.name !== '' && row.name !== who.name)) {
+      const login = randomId();
+      store.addLogin(id, { id: login, ...who }, 'codex');
+      return store.setCodexPick(id, login);
+    }
+    const same = row.name === who.name && row.org === who.org;
+    if (same && row.plan === who.plan && !row.signedOut) return;
+    store.addLogin(id, { id: at, ...who, ...(same && row.usage ? { usage: row.usage } : {}) }, 'codex');
+  };
+  return {
+    ...backend,
+    start: (s) => {
+      void name().catch((e) => console.error('[logins] naming the ChatGPT account:', e));
+      return backend.start(s);
+    },
+    logins: {
+      list: () => { const { current, logins } = codex.inventory(id); return { current, logins }; },
+      use: (l) => codex.use(id, l),
+      check: (l) => codex.check(id, l),
+      wide: true,
+    },
   };
 }
 
@@ -228,31 +265,55 @@ export function claudeUsage(store: ProfileStore) {
 const H5_MS = 5 * 3_600_000;
 const READING = ['h5', 'h5Reset', 'week', 'weekReset'] as const;
 
+/**
+ * What records a Codex agent's limit readings and refusals on its profile's ChatGPT account: the one in CODEX_HOME, which
+ * every Codex agent of the profile runs on.
+ */
+export function codexUsage(store: ProfileStore) {
+  return (cwd: string): { onStats?: (s: Stats) => void; onLimit?: (info: unknown) => void } => {
+    let id: ProfileId;
+    try { id = store.resolve(cwd); } catch { return {}; } // its agent has not started either
+    const login = () => store.codexPick(id);
+    return { onStats: (s) => noteLogin(store, id, login, s, 'codex'), onLimit: (info) => blockLogin(store, id, login, info, 'codex') };
+  };
+}
+
+/** A day: a Codex window up to it is its short one, a longer one its week. */
+const DAY_MIN = 24 * 60;
+
+/** The short and the weekly window of `s`: Claude's by name, Codex's by length (by order when it is not said). */
+function windowsOf(s: Stats): { five?: Limit | null; seven?: Limit | null } {
+  if (s.limits) return { five: s.limits.five_hour, seven: s.limits.seven_day };
+  const w = s.windows ?? [];
+  const short = (x: (typeof w)[number], i: number) => (x.minutes === null ? i === 0 : x.minutes <= DAY_MIN);
+  return { five: w.find(short) ?? null, seven: w.find((x, i) => !short(x, i)) ?? null };
+}
+
 /** Keeps the reading, with each window's reset, as the last of the agent's login, for the limit card's choice of the next one; an unchanged one is not written again. */
-function noteLogin(store: ProfileStore, id: ProfileId, login: () => string, s: Stats): void {
-  const five = s.limits?.five_hour, seven = s.limits?.seven_day;
+function noteLogin(store: ProfileStore, id: ProfileId, login: () => string, s: Stats, agent: LoginAgent = 'claude'): void {
+  const { five, seven } = windowsOf(s);
   if (!five && !seven) return;
   try {
     const at = login(), now = Date.now();
-    const last = store.logins(id).find((l) => l.id === at)?.usage;
+    const last = store.logins(id, agent).find((l) => l.id === at)?.usage;
     const u: LoginUsage = { at: now };
     const set = (k: (typeof READING)[number], v: number | undefined) => { if (v !== undefined && !Number.isNaN(v)) u[k] = v; };
     const reset = (l: typeof five) => (l?.resets_at ? Date.parse(l.resets_at) : undefined);
     set('h5', five?.utilization); set('h5Reset', reset(five)); set('week', seven?.utilization); set('weekReset', reset(seven));
     if (last && READING.every((k) => last[k] === u[k])) return;
     if (last?.blocked !== undefined && last.blocked > now) u.blocked = last.blocked;
-    store.noteUsage(id, at, u);
+    store.noteUsage(id, at, u, agent);
   } catch { /* the meters go on without it */ }
 }
 
 /** A refused turn leaves its login without room until the refusal's reset, whatever its last reading said. */
-function blockLogin(store: ProfileStore, id: ProfileId, login: () => string, info: unknown): void {
+function blockLogin(store: ProfileStore, id: ProfileId, login: () => string, info: unknown, agent: LoginAgent = 'claude'): void {
   const { status, resetsAt } = (info ?? {}) as { status?: unknown; resetsAt?: unknown };
   if (status !== 'rejected') return;
   try {
     const at = login(), now = Date.now();
-    const last = store.logins(id).find((l) => l.id === at)?.usage;
-    store.noteUsage(id, at, { at: now, ...last, blocked: typeof resetsAt === 'number' ? resetsAt * 1000 : now + H5_MS });
+    const last = store.logins(id, agent).find((l) => l.id === at)?.usage;
+    store.noteUsage(id, at, { at: now, ...last, blocked: typeof resetsAt === 'number' ? resetsAt * 1000 : now + H5_MS }, agent);
   } catch { /* the card still asks */ }
 }
 
@@ -286,13 +347,15 @@ async function main(): Promise<void> {
   }
   // --fake (the launcher's tests): every agent plays the same script
   const script = args.fake ? JSON.parse(fs.readFileSync(args.fake, 'utf8')) : undefined;
-  const backends = script ? (p: AgentProvider) => fakeFromScript(script, args.dir, p) : backendFactory(profiles);
+  const codex = new CodexLogins({ store: profiles });
+  const backends = script ? (p: AgentProvider) => fakeFromScript(script, args.dir, p) : backendFactory(profiles, stateBaseDir(), codex);
   // the launcher's launch nonce (public, but it stays out of the agent's and the `!` commands' environment all the same)
   const nonce = isNonce(process.env.NOTA_BENE_NONCE) ? process.env.NOTA_BENE_NONCE : undefined;
   delete process.env.NOTA_BENE_NONCE;
   const pluginVersion = takePluginVersion(process.env);
   const webDist = fileURLToPath(new URL('../../web/dist', import.meta.url));
   const usageOf = claudeUsage(profiles);
+  const codexUsageOf = codexUsage(profiles);
   let started: Awaited<ReturnType<typeof startServer>>;
   try {
     started = await startServer({
@@ -307,7 +370,7 @@ async function main(): Promise<void> {
       profiles,
       webDist,
       allowedOrigins: args.allowOrigins,
-      ...(args.fake ? {} : { usage: (provider, cwd, backend) => (provider === 'claude' ? usageOf(cwd, backend) : {}) }),
+      ...(args.fake ? {} : { usage: (provider, cwd, backend) => (provider === 'claude' ? usageOf(cwd, backend) : provider === 'codex' ? codexUsageOf(cwd) : {}), codex, omp: new OmpLogins({ env: (id) => agentEnv(id, 'omp') }) }),
       ...(nonce ? { nonce } : {}),
       ...(pluginVersion ? { pluginVersion } : {}),
       audit: {},

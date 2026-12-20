@@ -13,8 +13,14 @@ import { ensureStateDir, randomId, stateBaseDir } from './state.ts';
 
 /** `main` or 6 base32 characters. */
 export type ProfileId = string;
-/** `icon`: the version of the profile's picture. `logins`: Claude's; absent, only `default`. */
-export type Profile = { id: ProfileId; name: string; colour: string; icon?: string; logins?: LoginRow[] };
+/**
+ * `icon`: the version of the profile's picture. `logins`: Claude's, `codexLogins`: ChatGPT's (Codex); absent, only `default`.
+ * `codexPick`: the Codex login in the profile's CODEX_HOME; absent, `default`; '': none (the active one was signed out).
+ */
+export type Profile = { id: ProfileId; name: string; colour: string; icon?: string; logins?: LoginRow[]; codexLogins?: LoginRow[]; codexPick?: string };
+/** The agents whose logins a profile keeps several of. */
+export type LoginAgent = 'claude' | 'codex';
+const FIELD = { claude: 'logins', codex: 'codexLogins' } as const;
 
 export const MAIN: ProfileId = 'main';
 export { PALETTE };
@@ -45,7 +51,7 @@ function parse(data: unknown): Data | null {
   const { version, profiles, folders, picks } = data as Record<string, unknown>;
   if (!Array.isArray(profiles) || !isMap(folders)) return null;
   const ok = profiles.every((p) => p && isStr(p.id) && isStr(p.name) && isStr(p.colour) && maybe(p.icon, isStr)
-    && maybe(p.logins, (ls) => Array.isArray(ls) && ls.every(isLogin)));
+    && Object.values(FIELD).every((f) => maybe(p[f], (ls) => Array.isArray(ls) && ls.every(isLogin))) && maybe(p.codexPick, isStr));
   if (!ok || !Object.values(folders).every(isStr) || !maybe(picks, (m) => isMap(m) && Object.values(m).every(isStr))) return null;
   return {
     ...(typeof version === 'number' ? { version } : {}), profiles, folders: folders as Record<string, ProfileId>,
@@ -65,8 +71,8 @@ function storedAt(d: Data, id: ProfileId): number {
   return d.profiles.push({ ...MAIN_DEFAULT }) - 1;
 }
 
-function loginsOf(p: Profile | null | undefined): LoginRow[] {
-  const rows = p?.logins ?? [];
+function loginsOf(p: Profile | null | undefined, agent: LoginAgent = 'claude'): LoginRow[] {
+  const rows = p?.[FIELD[agent]] ?? [];
   return [rows.find((l) => l.id === DEFAULT_LOGIN) ?? { id: DEFAULT_LOGIN, name: '' }, ...rows.filter((l) => l.id !== DEFAULT_LOGIN)];
 }
 
@@ -175,48 +181,68 @@ export class ProfileStore {
     });
   }
 
-  /** Profile `id`'s Claude logins, `default` first (unnamed until a sign-in names it). */
-  logins(id: ProfileId): LoginRow[] {
-    return loginsOf(this.get(id));
+  /** Profile `id`'s logins of `agent`, `default` first (unnamed until a sign-in names it). */
+  logins(id: ProfileId, agent: LoginAgent = 'claude'): LoginRow[] {
+    return loginsOf(this.get(id), agent);
   }
 
   /** Records `row`, in place of a row with its id. */
-  addLogin(id: ProfileId, row: LoginRow): void {
+  addLogin(id: ProfileId, row: LoginRow, agent: LoginAgent = 'claude'): void {
     this.change((d) => {
       const p = d.profiles[storedAt(d, id)];
-      const rows = loginsOf(p);
+      const rows = loginsOf(p, agent);
       const i = rows.findIndex((l) => l.id === row.id);
       if (i < 0) rows.push(row); else rows[i] = row;
-      p.logins = rows;
+      p[FIELD[agent]] = rows;
     });
   }
 
   /** The recorded login of profile `id` that is `who`'s account already (its name and organisation), when `login` is a new one. */
-  twinOf(id: ProfileId, login: string, who: { name: string; org?: string }): LoginRow | undefined {
-    const rows = this.logins(id);
+  twinOf(id: ProfileId, login: string, who: { name: string; org?: string }, agent: LoginAgent = 'claude'): LoginRow | undefined {
+    const rows = this.logins(id, agent);
     if (rows.some((l) => l.id === login)) return undefined;
     return rows.find((l) => l.name !== '' && l.name === who.name && (l.org ?? '') === (who.org ?? ''));
   }
 
   /** Drops `login` and the picks of it; `default` stays, unnamed and signed out. */
-  removeLogin(id: ProfileId, login: string): void {
+  removeLogin(id: ProfileId, login: string, agent: LoginAgent = 'claude'): void {
     this.change((d) => {
       const p = d.profiles[storedAt(d, id)];
-      const rest = loginsOf(p).filter((l) => l.id !== login);
-      p.logins = login === DEFAULT_LOGIN ? [{ id: DEFAULT_LOGIN, name: '', signedOut: true }, ...rest] : rest;
+      const rest = loginsOf(p, agent).filter((l) => l.id !== login);
+      p[FIELD[agent]] = login === DEFAULT_LOGIN ? [{ id: DEFAULT_LOGIN, name: '', signedOut: true }, ...rest] : rest;
+      if (agent === 'codex') {
+        // CODEX_HOME is left signed out: no login is in it, `default` included
+        if ((p.codexPick ?? DEFAULT_LOGIN) === login) p.codexPick = '';
+        return;
+      }
       for (const [key, l] of Object.entries(d.picks ?? {})) if (l === login && (d.folders[key] ?? MAIN) === id) delete d.picks![key];
     });
   }
 
   /** Keeps `u` as `login`'s last reading; a login not recorded is left alone. */
-  noteUsage(id: ProfileId, login: string, u: LoginUsage): void {
+  noteUsage(id: ProfileId, login: string, u: LoginUsage, agent: LoginAgent = 'claude'): void {
     this.change((d) => {
       const p = d.profiles[storedAt(d, id)];
-      const rows = loginsOf(p);
+      const rows = loginsOf(p, agent);
       const row = rows.find((l) => l.id === login);
       if (!row) return;
       row.usage = u;
-      p.logins = rows;
+      p[FIELD[agent]] = rows;
+    });
+  }
+
+  /** The Codex login in profile `id`'s CODEX_HOME: `default` when none is picked or the picked one is gone; '': none. */
+  codexPick(id: ProfileId): string {
+    const p = this.get(id);
+    const login = p?.codexPick;
+    if (login === '') return '';
+    return login && loginsOf(p, 'codex').some((l) => l.id === login) ? login : DEFAULT_LOGIN;
+  }
+
+  setCodexPick(id: ProfileId, login: string): void {
+    this.change((d) => {
+      const p = d.profiles[storedAt(d, id)];
+      if (login === DEFAULT_LOGIN) delete p.codexPick; else p.codexPick = login;
     });
   }
 

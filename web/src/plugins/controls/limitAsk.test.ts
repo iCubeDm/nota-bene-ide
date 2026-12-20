@@ -16,3 +16,8 @@ it('with none left: + Add login; no time when the reset is unknown; an unnamed l
   expect(v.title).toBe('Limit of “Claude” reached');
   expect(v.allow).toBe('+ Add login');
 });
+
+it('in a Codex window an unnamed account is ChatGPT', () => {
+  const v = limitAsk.view({ provider: 'codex', login: { id: 'c2', name: 'me@example.com' }, next: { id: 'default', name: '' }, resetsAt: null });
+  expect(v.allow).toBe('Continue on “ChatGPT”');
+});

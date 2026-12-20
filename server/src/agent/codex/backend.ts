@@ -14,7 +14,7 @@ const real = (p: string) => { try { return fs.realpathSync.native(p); } catch { 
 export function codexBackend(options: {
   connect?: (cwd?: string) => CodexConnection; /** the agent's state folder, for the replay history; default: the env-chosen one (tests) */ stateDir?: string;
   /** a profile's CODEX_HOME, on top of the server's environment; none: the server's own */ env?: Record<string, string>;
-} = {}): AgentBackend {
+} = {}): AgentBackend & { who(): Promise<{ name: string; org?: string; plan?: string } | null> } {
   const agentDir = () => options.stateDir ?? envAgentContext().stateDir;
   const { env } = options;
   const connect = options.connect ?? ((cwd?: string) => new CodexRpc({ cwd, ...(env ? { env: { ...process.env, ...env } } : {}) }));
@@ -36,6 +36,12 @@ export function codexBackend(options: {
     start(o) { const s = new CodexSession(o, connect(o.cwd)); sessions.add(s); void s.rpc.closed.then(() => sessions.delete(s)); return s; },
     async close() { for (const s of sessions) s.close(); await Promise.all([...sessions].map((s) => s.rpc.closed)); await metadata?.close(); },
     async account() { const r = record(await rpc().request('account/read', {})); return { signedIn: !!r.account || r.requiresOpenaiAuth === false, required: r.requiresOpenaiAuth === true }; },
+    /** the ChatGPT account signed in (`org`: its workspace); null for none or another kind */
+    async who() {
+      const a = record(record(await rpc().request('account/read', {})).account);
+      if (a.type !== 'chatgpt' || !string(a.email)) return null;
+      return { name: string(a.email), ...(string(a.workspaceName) ? { org: string(a.workspaceName) } : {}), ...(string(a.planType) ? { plan: string(a.planType) } : {}) };
+    },
     async login() { const r = record(await rpc().request('account/login/start', { type: 'chatgpt' })); const url = string(r.authUrl); if (!/^https:\/\//.test(url)) throw new Error('Codex did not return a sign-in URL'); return { url }; },
     resumable: async () => true,
     async listSessions() {

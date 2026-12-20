@@ -1,14 +1,15 @@
-// Settings → Profiles: a card per profile (its picture, name, Claude folder and Claude logins, ✎ and Delete…), New profile,
+// Settings → Profiles: a card per profile (its picture, name, Claude folder and accounts, ✎ and Delete…), New profile,
 // and the dialogs of both. Every change reads the list again, so the menu, the chip and the Open folder field follow
 // without a reload.
-import { useEffect, useRef, useState } from 'react';
-import { PALETTE, type LoginRow } from '@nota-bene/shared';
-import { repository, shortHome, t, toast, useT } from '@/sdk';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { PALETTE, type LoginRow, type OmpAccount } from '@nota-bene/shared';
+import { repository, shortHome, t, toast, useResource, useT } from '@/sdk';
 import { Button, ConfirmDialog, Dialog, DialogContent, DialogTitle, ProfileMark, SignInFlow } from '@/sdk/ui';
-import { addLogin, deleteProfile, loginCode, nav, profilesResource, projectsResource, reasonText, removeLogin, saveProfile, setProfileIcon, useProfiles, type Profile } from './api.ts';
+import { addCodex, addLogin, deleteProfile, loginCode, nav, ompCode, ompLogin, ompLogout, ompResource, pickCodex, profilesResource, projectsResource, PROVIDER_LABEL, reasonText, removeCodex, removeLogin, saveProfile, setProfileIcon, useProfiles, type Profile } from './api.ts';
 import { folderOf } from './Tile.tsx';
 
 const MAIN = 'main';
+const CHATGPT = 'ChatGPT';
 const tagOf = (p: Profile) => ({ ...p, icon: p.icon ?? null });
 const reload = () => repository.load(profilesResource, undefined);
 const field = 'rounded-md border border-border bg-muted px-2 py-1.5 text-[0.8125rem] text-foreground';
@@ -139,30 +140,114 @@ function DeleteDialog({ d, main, onClose }: { d: Deleting; main: string; onClose
   );
 }
 
-/** A profile's Claude logins: each signs out on its own; main's first one is the person's own and stays. */
-function Logins({ profile }: { profile: Profile }) {
+/** A sign-out to confirm: what the dialog names, and what does it. */
+type Leaving = { name: string; out: () => Promise<unknown> };
+
+/** An agent's accounts beside its name; `pick`: one of them is chosen (a radio group). */
+function Group({ label, pick = false, children }: { label: string; pick?: boolean; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[4.5rem_1fr] gap-x-2">
+      <span className="text-muted-foreground">{label}</span>
+      <div role={pick ? 'radiogroup' : 'group'} aria-label={label} className="flex flex-col items-start gap-1">{children}</div>
+    </div>
+  );
+}
+
+/** An account: what it is (its name, then org/detail and plan where known), and its Sign out unless `leave` is absent. */
+function Line({ children, leave }: { children: ReactNode; leave?: (() => void) | undefined }) {
   const t = useT();
-  const [leaving, setLeaving] = useState<LoginRow | null>(null);
+  return (
+    <div className="flex w-full items-center gap-2">
+      <span className="min-w-0 flex-1 break-all">{children}</span>
+      {leave && <Button type="button" variant="ghost" size="xs" onClick={leave}>{t('loginSignOut')}</Button>}
+    </div>
+  );
+}
+
+const words = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' · ');
+
+/** omp's providers and the accounts it keeps, read on their own (omp is spawned for them); none without omp or when it failed. */
+function OmpGroup({ profile, leave }: { profile: Profile; leave: (l: Leaving) => void }) {
+  const t = useT();
+  const { data, refresh } = useResource(ompResource, profile.id);
+  // the accounts before a sign-in: a new one ends it
+  const [before, setBefore] = useState<Set<string> | null>(null);
+  useEffect(() => { window.addEventListener('focus', refresh); return () => window.removeEventListener('focus', refresh); }, [refresh]);
+  if (!data) return null;
+  const key = (a: OmpAccount) => `${a.providerId}\0${a.credentialId}`;
+  const name = (a: OmpAccount) => words(data.providers.find((p) => p.id === a.providerId)?.name ?? a.providerId, a.label, a.detail);
+  const out = async (a: OmpAccount) => { try { await ompLogout(profile.id, a.providerId, a.credentialId); } finally { refresh(); } };
+  return (
+    <Group label={PROVIDER_LABEL.omp}>
+      {data.accounts.map((a) => (
+        <Line key={key(a)} leave={() => leave({ name: name(a), out: () => out(a) })}>
+          <span aria-current={a.active || undefined}>{name(a)}{a.active && <span aria-hidden> ✓</span>}</span>
+        </Line>
+      ))}
+      <SignInFlow label={t('ompAdd')} choices={data.providers} done={!!before && data.accounts.some((a) => !before.has(key(a)))} poll={refresh}
+        start={async (provider) => {
+          setBefore(new Set(data.accounts.map(key)));
+          const r = await ompLogin(profile.id, provider!);
+          if (!r.url) refresh();
+          return r;
+        }}
+        code={async (c) => { await ompCode(profile.id, c); refresh(); }} />
+    </Group>
+  );
+}
+
+/** A profile's accounts, a group per agent: each signs out on its own; Personal's own Claude login and ChatGPT account stay. */
+function Accounts({ profile }: { profile: Profile }) {
+  const t = useT();
+  const [leaving, setLeaving] = useState<Leaving | null>(null);
   const [adding, setAdding] = useState('');
-  const name = (l: LoginRow) => l.name || t('loginDefault');
-  const signOut = async (l: LoginRow) => {
+  const [addingCodex, setAddingCodex] = useState('');
+  const own = (l: LoginRow) => profile.id === MAIN && l.id === 'default';
+  const signOut = async ({ name, out }: Leaving) => {
     setLeaving(null);
-    try { await removeLogin(profile.id, l.id); } catch (e) { toast(reasonText(e instanceof Error ? e.message : String(e)), name(l)); }
+    try { await out(); } catch (e) { toast(reasonText(e instanceof Error ? e.message : String(e)), name); }
     await reload();
   };
+  const pick = async (login: string) => {
+    try { await pickCodex(profile.id, login); } catch (e) { toast(t('switchFail'), e instanceof Error ? e.message : String(e)); }
+    await reload();
+  };
+  const claudeName = (l: LoginRow) => l.name || t('loginDefault');
+  const codexName = (l: LoginRow) => l.name || t('loginDefaultCodex');
+  const { logins, codex } = profile;
   return (
-    <div className="mt-2 flex flex-col gap-1 text-xs">
-      <span className="text-muted-foreground">{t('loginsTitle')}</span>
-      {profile.logins?.map((l) => (
-        <div key={l.id} className="flex items-center gap-2">
-          <span className="flex-1 break-all">{[name(l), l.org, l.plan].filter(Boolean).join(' · ')}</span>
-          {!(profile.id === MAIN && l.id === 'default') && <Button type="button" variant="ghost" size="xs" onClick={() => setLeaving(l)}>{t('loginSignOut')}</Button>}
-        </div>
-      ))}
-      <SignInFlow label={t('loginAdd')} done={!!adding && !!profile.logins?.some((l) => l.id === adding)}
-        start={async () => { const r = await addLogin(profile.id); setAdding(r.login); return r; }}
-        code={async (c) => { await loginCode(profile.id, adding, c); await reload(); }} />
-      {leaving && <ConfirmDialog title={t('loginSignOutAsk', name(leaving))} body="" confirm={t('loginSignOut')} danger
+    <div className="mt-2 flex flex-col gap-1.5 text-xs">
+      {logins && (
+        <Group label={PROVIDER_LABEL.claude}>
+          {logins.map((l) => (
+            <Line key={l.id} leave={own(l) ? undefined : () => setLeaving({ name: claudeName(l), out: () => removeLogin(profile.id, l.id) })}>
+              {words(claudeName(l), l.org, l.plan)}
+            </Line>
+          ))}
+          <SignInFlow label={t('loginAdd')} done={!!adding && logins.some((l) => l.id === adding)} poll={reload}
+            start={async () => { const r = await addLogin(profile.id); setAdding(r.login); return r; }}
+            code={async (c) => { await loginCode(profile.id, adding, c); await reload(); }} />
+        </Group>
+      )}
+      {codex && (
+        <Group label={CHATGPT} pick>
+          {codex.logins.map((l) => (
+            <Line key={l.id} leave={own(l) ? undefined : () => setLeaving({ name: codexName(l), out: () => removeCodex(profile.id, l.id) })}>
+              <button type="button" role="radio" aria-checked={l.id === codex.current} disabled={!codex.canAdd || !!l.signedOut}
+                onClick={() => { if (l.id !== codex.current) void pick(l.id); }}
+                className="cursor-pointer text-left enabled:hover:underline disabled:cursor-default">
+                {words(codexName(l), l.org, l.plan)}{l.id === codex.current && <span aria-hidden> ✓</span>}
+              </button>
+            </Line>
+          ))}
+          {codex.canAdd && (
+            <SignInFlow label={t('codexAdd')} done={!!addingCodex && codex.logins.some((l) => l.id === addingCodex)} poll={reload}
+              start={async () => { const r = await addCodex(profile.id); setAddingCodex(r.login); return r; }} />
+          )}
+        </Group>
+      )}
+      <OmpGroup profile={profile} leave={setLeaving} />
+      {leaving && <ConfirmDialog title={t('loginSignOutAsk', leaving.name)} body="" confirm={t('loginSignOut')} danger
         onConfirm={() => void signOut(leaving)} onCancel={() => setLeaving(null)} />}
     </div>
   );
@@ -196,7 +281,7 @@ export function Profiles() {
               {p.id !== MAIN && <Button type="button" variant="outline" size="sm" onClick={() => void askDelete(p)}>{t('profDelete')}</Button>}
             </div>
             {p.folder && <div className="mt-1 font-mono text-xs break-all text-muted-foreground">{p.folder}</div>}
-            {p.logins && <Logins profile={p} />}
+            <Accounts profile={p} />
           </li>
         ))}
       </ul>

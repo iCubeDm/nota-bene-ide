@@ -35,6 +35,8 @@ export const toastMiddleware: Middleware = () => (next) => (action) => {
     // another client answered this ask first; this answer did not count
     else if (action.payload.where === 'permission') toast(t('alreadyAnswered'), '');
     else if (action.payload.where === 'login-duplicate') toast(t('loginDuplicate', action.payload.message), '');
+    // a limit card's switch while an agent works: its message is the agent's provider
+    else if (action.payload.where === 'limit-busy') toast(t('switchFail'), action.payload.message === 'codex' ? t('codexBusy') : t('vcsSwitchBusy'));
     else toast(t('serverError', action.payload.where), action.payload.message);
   }
   // the page's connection sends such a server nothing
