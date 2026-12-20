@@ -79,18 +79,22 @@ const setup = async () => {
 };
 const posted = (url: string) => calls.filter((c) => c.url === url).map((c) => c.body);
 
-it('a card per profile with icon, name, folder path, ✎ and Delete… (none on main)', async () => {
+it('a card per profile: mark, name, folder count, ✎ and delete (none on main); the folder path is in the edit dialog', async () => {
+  profiles = [{ ...MAIN, folders: 0 }, { ...WORK, folders: 3 }];
   await setup();
   const cards = screen.getAllByRole('listitem');
   expect(cards).toHaveLength(2);
   const [main, work] = cards.map((c) => within(c));
   expect(main!.getByText('Personal')).toBeInTheDocument();
+  expect(main!.getByText(t('profFolders', 0))).toBeInTheDocument();
   expect(main!.getByRole('button', { name: t('profEdit') })).toBeInTheDocument();
   expect(main!.queryByRole('button', { name: t('profDelete') })).toBeNull();
-  expect(work!.getByText('/tmp/nb/profiles/abc123/claude')).toBeInTheDocument();
-  expect(work!.getByRole('button', { name: t('profEdit') })).toBeInTheDocument();
+  expect(work!.getByText('3 folders')).toBeInTheDocument();
+  expect(work!.queryByText('/tmp/nb/profiles/abc123/claude')).toBeNull();
   expect(work!.getByRole('button', { name: t('profDelete') })).toBeInTheDocument();
   expect(cards[1]!.querySelector('[data-mark]')).not.toBeNull();
+  fireEvent.click(work!.getByRole('button', { name: t('profEdit') }));
+  expect(within(await screen.findByRole('dialog')).getByText('/tmp/nb/profiles/abc123/claude')).toBeInTheDocument();
 });
 
 it('New profile: name, icon, colour from PALETTE, Empty (default) or Copy of “<main>”, Create', async () => {
@@ -226,16 +230,29 @@ it('a new profile\'s icon goes to the id the save answers, not to a name found i
   expect(getToasts().some((x) => x.title === t('profIconFailed'))).toBe(false);
 });
 
-it('a card lists its Claude logins; Sign out asks, then removes', async () => {
+const card = (i: number) => within(screen.getAllByRole('listitem')[i]!);
+const group = (i: number, label: string) => within(card(i).getByRole('group', { name: label }));
+/** the row of the account named `name` in card `i` */
+const rowEl = (i: number, name: string) => [...screen.getAllByRole('listitem')[i]!.querySelectorAll<HTMLElement>('[data-account]')].find((r) => within(r).queryByText(name))!;
+const account = (i: number, name: string) => within(rowEl(i, name));
+const signOutOf = async (row: ReturnType<typeof account>) => {
+  await userEvent.click(row.getByRole('button', { name: t('accMore') }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: t('loginSignOut') }));
+};
+const addVia = async (i: number, item: string) => {
+  await userEvent.click(card(i).getByRole('button', { name: t('accAdd') }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: item }));
+};
+
+it('a card lists its Claude logins with their tags; Sign out from ⋯ asks, then removes; Personal\'s own has no ⋯', async () => {
   profiles = [{ ...MAIN, logins: LOGINS.main }, { ...WORK, logins: LOGINS.abc123 }];
   await setup();
-  const [main, work] = screen.getAllByRole('listitem').map((c) => within(c));
-  expect(main!.getByText('me@example.com')).toBeInTheDocument();
-  expect(main!.queryByRole('button', { name: t('loginSignOut') })).toBeNull(); // the person's own login
-  expect(within(work!.getByRole('group', { name: 'Claude' })).getByText(t('loginDefault'))).toBeInTheDocument();
-  expect(work!.getByText('a@example.com · Org · team')).toBeInTheDocument();
+  expect(account(0, 'me@example.com').queryByRole('button', { name: t('accMore') })).toBeNull();
+  expect(within(card(1).getByRole('group', { name: 'Claude' })).getAllByText(t('loginDefault'))).toHaveLength(2); // the head and the row
+  const a = account(1, 'a@example.com');
+  expect([a.getByText('Org'), a.getByText('team')]).toHaveLength(2);
   const reads = calls.filter((c) => c.url === '/system/profiles').length;
-  fireEvent.click(work!.getAllByRole('button', { name: t('loginSignOut') })[1]!);
+  await signOutOf(a);
   const dlg = within(await screen.findByRole('dialog'));
   expect(dlg.getByText(t('loginSignOutAsk', 'a@example.com'))).toBeInTheDocument();
   fireEvent.click(dlg.getByRole('button', { name: t('loginSignOut') }));
@@ -243,31 +260,64 @@ it('a card lists its Claude logins; Sign out asks, then removes', async () => {
   await waitFor(() => expect(calls.filter((c) => c.url === '/system/profiles').length).toBeGreaterThan(reads));
 });
 
-it('+ Add login: the link, then the code; the list reloads', async () => {
+it('a row says its state, the first that holds: signed out, a limit until its reset, in use; readings as meters', async () => {
+  const at = new Date();
+  at.setHours(18, 0, 0, 0);
+  const reset = at.getTime() > Date.now() ? at.getTime() : Date.now() + 60_000;
+  profiles = [MAIN, {
+    ...WORK, claudeInUse: ['l2', 'l4'], logins: [
+      { id: 'default', name: '', signedOut: true },
+      { id: 'l2', name: 'a@example.com', usage: { h5: 23, week: 6, at: 1 } },
+      { id: 'l3', name: 'x@example.com', usage: { h5: 100, h5Reset: reset, at: 1 } },
+      { id: 'l4', name: 'y@example.com', usage: { blocked: reset, at: 1 } },
+    ],
+  }];
+  await setup();
+  expect(account(1, t('loginDefault')).getByText(t('accSignedOut'))).toBeInTheDocument();
+  const inUse = account(1, 'a@example.com');
+  expect(inUse.getByText(t('accInUse'))).toBeInTheDocument();
+  expect(rowEl(1, 'a@example.com')).toHaveAttribute('aria-current', 'true');
+  expect(inUse.getAllByRole('meter').map((m) => [m.getAttribute('aria-label'), m.getAttribute('aria-valuenow')])).toEqual([['5h', '23'], ['week', '6']]);
+  const until = new Date(reset).toLocaleString('en', { ...(new Date(reset).toDateString() === new Date().toDateString() ? {} : { weekday: 'short' }), hour: '2-digit', minute: '2-digit' });
+  expect(account(1, 'x@example.com').getByText(t('accLimit', until))).toBeInTheDocument();
+  // in use but with no room: the limit is said
+  expect(account(1, 'y@example.com').getByText(t('accLimit', until))).toBeInTheDocument();
+  expect(rowEl(1, 'x@example.com')).not.toHaveAttribute('aria-current');
+});
+
+it('+ Add account → Claude: the link, then the code, in a box under the button; the list reloads and the box goes', async () => {
   profiles = [{ ...MAIN, logins: LOGINS.main }, { ...WORK, logins: LOGINS.abc123 }];
   await setup();
-  const work = within(screen.getAllByRole('listitem')[1]!);
-  fireEvent.click(work.getByRole('button', { name: t('loginAdd') }));
-  expect(await work.findByRole('link', { name: 'claude.ai ↗' })).toHaveAttribute('href', 'https://claude.ai/oauth/authorize?x');
+  await addVia(1, 'Claude');
+  expect(await card(1).findByRole('link', { name: 'claude.ai ↗' })).toHaveAttribute('href', 'https://claude.ai/oauth/authorize?x');
   expect(posted('/system/profiles/logins/add')).toEqual([{ id: 'abc123' }]);
   const reads = calls.filter((c) => c.url === '/system/profiles').length;
-  fireEvent.change(work.getByRole('textbox', { name: t('signInCode', 'claude.ai') }), { target: { value: ' abc ' } });
-  fireEvent.click(work.getByRole('button', { name: t('agentSignInSend') }));
+  fireEvent.change(card(1).getByRole('textbox', { name: t('signInCode', 'claude.ai') }), { target: { value: ' abc ' } });
+  fireEvent.click(card(1).getByRole('button', { name: t('agentSignInSend') }));
   await waitFor(() => expect(posted('/system/profiles/logins/code')).toEqual([{ id: 'abc123', login: 'l3', code: 'abc' }]));
   await waitFor(() => expect(calls.filter((c) => c.url === '/system/profiles').length).toBeGreaterThan(reads));
+  await waitFor(() => expect(card(1).queryByRole('link')).toBeNull());
+});
+
+it('Cancel ends a sign-in under way', async () => {
+  await setup();
+  await addVia(1, 'Claude');
+  await card(1).findByRole('link', { name: 'claude.ai ↗' });
+  fireEvent.click(card(1).getByRole('button', { name: t('cancel') }));
+  expect(card(1).queryByRole('link')).toBeNull();
+  expect(card(1).queryByRole('button', { name: t('cancel') })).toBeNull();
 });
 
 it('a sign-in approved in this browser ends the flow once the list has the login', async () => {
   profiles = [{ ...MAIN, logins: LOGINS.main }, { ...WORK, logins: LOGINS.abc123 }];
   await setup();
-  const work = () => within(screen.getAllByRole('listitem')[1]!);
-  fireEvent.click(work().getByRole('button', { name: t('loginAdd') }));
-  expect(await work().findByRole('link', { name: 'claude.ai ↗' })).toBeInTheDocument();
+  await addVia(1, 'Claude');
+  expect(await card(1).findByRole('link', { name: 'claude.ai ↗' })).toBeInTheDocument();
   profiles = [{ ...MAIN, logins: LOGINS.main }, { ...WORK, logins: [...LOGINS.abc123, { id: 'l3', name: 'b@example.com' }] }];
   fireEvent.focus(window);
-  expect(await work().findByText('b@example.com')).toBeInTheDocument();
-  expect(work().queryByRole('link', { name: 'claude.ai ↗' })).toBeNull();
-  expect(work().getByRole('button', { name: t('loginAdd') })).toBeInTheDocument();
+  expect(await card(1).findByText('b@example.com')).toBeInTheDocument();
+  expect(card(1).queryByRole('link', { name: 'claude.ai ↗' })).toBeNull();
+  expect(card(1).getByRole('button', { name: t('accAdd') })).toBeInTheDocument();
 });
 
 it('a second login of an account the profile has says which account it was', async () => {
@@ -276,77 +326,93 @@ it('a second login of an account the profile has says which account it was', asy
   const real = fetch;
   vi.stubGlobal('fetch', vi.fn(async (u: string, init?: RequestInit) =>
     String(u) === '/system/profiles/logins/code' ? Response.json({ where: 'login-duplicate', error: 'a@example.com' }, { status: 409 }) : real(u, init)));
-  const work = within(screen.getAllByRole('listitem')[1]!);
-  fireEvent.click(work.getByRole('button', { name: t('loginAdd') }));
-  fireEvent.change(await work.findByRole('textbox', { name: t('signInCode', 'claude.ai') }), { target: { value: 'abc' } });
-  fireEvent.click(work.getByRole('button', { name: t('agentSignInSend') }));
-  expect(await work.findByText(t('loginDuplicate', 'a@example.com'))).toBeInTheDocument();
+  await addVia(1, 'Claude');
+  fireEvent.change(await card(1).findByRole('textbox', { name: t('signInCode', 'claude.ai') }), { target: { value: 'abc' } });
+  fireEvent.click(card(1).getByRole('button', { name: t('agentSignInSend') }));
+  expect(await card(1).findByText(t('loginDuplicate', 'a@example.com'))).toBeInTheDocument();
 });
 
 const CODEX = { current: 'c1', canAdd: true, logins: [{ id: 'default', name: '' }, { id: 'c1', name: 'b@example.com', plan: 'plus' }, { id: 'c2', name: 'c@example.com', org: 'Team', plan: 'pro' }] };
 const MAIN_CODEX = { current: 'default', canAdd: true, logins: [{ id: 'default', name: 'me@example.com', plan: 'plus' }] };
-const chatgpt = (card: number) => within(within(screen.getAllByRole('listitem')[card]!).getByRole('radiogroup', { name: 'ChatGPT' }));
 
-it('a card lists its ChatGPT accounts, the active one marked; a pick switches the profile, or says why it could not', async () => {
+it('a card lists its ChatGPT accounts, the active one in use; Use switches the profile, or says why it could not', async () => {
   profiles = [{ ...MAIN, codex: MAIN_CODEX }, { ...WORK, codex: CODEX }];
   use = () => Response.json({ where: 'busy', error: '' }, { status: 409 });
   await setup();
-  const chat = chatgpt(1);
-  expect(chat.getByRole('radio', { name: 'b@example.com · plus' })).toBeChecked();
-  expect(chat.getByRole('radio', { name: t('loginDefaultCodex') })).not.toBeChecked();
-  fireEvent.click(chat.getByRole('radio', { name: 'c@example.com · Team · pro' }));
+  const chat = group(1, 'ChatGPT');
+  expect(chat.getByText('b@example.com').closest('[data-account]')).toHaveAttribute('aria-current', 'true');
+  expect(account(1, 'b@example.com').queryByRole('button', { name: t('accUse') })).toBeNull();
+  expect(rowEl(1, t('loginDefaultCodex'))).toBeInTheDocument();
+  const c2 = () => account(1, 'c@example.com').getByRole('button', { name: t('accUse') });
+  fireEvent.click(c2());
   await waitFor(() => expect(getToasts().some((x) => x.title === t('switchFail') && x.msg === t('codexBusy'))).toBe(true));
   use = () => Response.json({ where: 'codex-signed-out', error: 'c2' }, { status: 409 });
-  fireEvent.click(chat.getByRole('radio', { name: 'c@example.com · Team · pro' }));
+  fireEvent.click(c2());
   await waitFor(() => expect(getToasts().some((x) => x.title === t('switchFail') && x.msg === t('codexSignedOut'))).toBe(true));
   // a failure the server keeps in its log is said in the page's language, not as its English text
   use = () => Response.json({ error: '' }, { status: 503 });
-  fireEvent.click(chat.getByRole('radio', { name: 'c@example.com · Team · pro' }));
+  fireEvent.click(c2());
   await waitFor(() => expect(getToasts().some((x) => x.title === t('switchFail') && x.msg === t('serverLogDetail'))).toBe(true));
   use = () => Response.json({ current: 'c2' });
   const reads = calls.filter((c) => c.url === '/system/profiles').length;
-  fireEvent.click(chat.getByRole('radio', { name: 'c@example.com · Team · pro' }));
+  fireEvent.click(c2());
   await waitFor(() => expect(calls.filter((c) => c.url === '/system/profiles').length).toBeGreaterThan(reads));
   expect(posted('/system/profiles/codex/use')).toEqual(Array(4).fill({ id: 'abc123', login: 'c2' }));
+});
+
+it('a signed-out ChatGPT account says so and has no Use', async () => {
+  profiles = [MAIN, { ...WORK, codex: { ...CODEX, logins: [...CODEX.logins, { id: 'c3', name: 'd@example.com', signedOut: true as const }] } }];
+  await setup();
+  const d = account(1, 'd@example.com');
+  expect(d.getByText(t('accSignedOut'))).toBeInTheDocument();
+  expect(d.queryByRole('button', { name: t('accUse') })).toBeNull();
 });
 
 it('Sign out of a ChatGPT account asks first; Personal\'s own has none', async () => {
   profiles = [{ ...MAIN, codex: MAIN_CODEX }, { ...WORK, codex: CODEX }];
   await setup();
-  expect(chatgpt(0).queryByRole('button', { name: t('loginSignOut') })).toBeNull();
-  fireEvent.click(chatgpt(1).getAllByRole('button', { name: t('loginSignOut') })[2]!);
+  expect(within(group(0, 'ChatGPT').getByText('me@example.com').closest<HTMLElement>('[data-account]')!).queryByRole('button', { name: t('accMore') })).toBeNull();
+  await signOutOf(account(1, 'c@example.com'));
   const dlg = within(await screen.findByRole('dialog'));
   expect(dlg.getByText(t('loginSignOutAsk', 'c@example.com'))).toBeInTheDocument();
   fireEvent.click(dlg.getByRole('button', { name: t('loginSignOut') }));
   await waitFor(() => expect(posted('/system/profiles/codex/remove')).toEqual([{ id: 'abc123', login: 'c2' }]));
 });
 
-it('+ Add account: the link and no code; it ends once the list has the account', async () => {
+it('+ Add account → ChatGPT: the link and no code; it ends once the list has the account', async () => {
   profiles = [{ ...MAIN, codex: MAIN_CODEX }, { ...WORK, codex: CODEX }];
   await setup();
-  fireEvent.click(chatgpt(1).getByRole('button', { name: t('codexAdd') }));
-  expect(await chatgpt(1).findByRole('link', { name: 'auth.example.com ↗' })).toHaveAttribute('href', 'https://auth.example.com/oauth/authorize?x');
+  await addVia(1, 'ChatGPT');
+  expect(await card(1).findByRole('link', { name: 'auth.example.com ↗' })).toHaveAttribute('href', 'https://auth.example.com/oauth/authorize?x');
   expect(posted('/system/profiles/codex/add')).toEqual([{ id: 'abc123' }]);
-  expect(chatgpt(1).queryByRole('textbox')).toBeNull();
+  expect(card(1).queryByRole('textbox')).toBeNull();
   profiles = [{ ...MAIN, codex: MAIN_CODEX }, { ...WORK, codex: { ...CODEX, logins: [...CODEX.logins, { id: 'c3', name: 'd@example.com' }] } }];
   fireEvent.focus(window);
-  expect(await chatgpt(1).findByRole('radio', { name: 'd@example.com' })).not.toBeChecked();
-  expect(chatgpt(1).queryByRole('link')).toBeNull();
+  expect(await group(1, 'ChatGPT').findByText('d@example.com')).toBeInTheDocument();
+  expect(card(1).queryByRole('link')).toBeNull();
 });
 
-it('no ChatGPT group without Codex; with Codex keeping its sign-in in the keychain, no + Add account and no switch', async () => {
+it('a profile with only Claude shows its group alone; + Add account still offers ChatGPT where Codex is installed', async () => {
+  profiles = [MAIN, { ...WORK, logins: LOGINS.abc123, codex: { current: 'default', canAdd: true, logins: [] } }];
+  await setup();
+  expect(card(1).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Claude']);
+  await userEvent.click(card(1).getByRole('button', { name: t('accAdd') }));
+  expect((await screen.findAllByRole('menuitem')).map((m) => m.textContent)).toEqual(['Claude', 'ChatGPT']);
+});
+
+it('no ChatGPT group without Codex; with Codex keeping its sign-in in the keychain, no ChatGPT to add and no Use', async () => {
   profiles = [{ ...MAIN, codex: { ...CODEX, canAdd: false } }, { ...WORK, codex: null }];
   await setup();
-  expect(within(screen.getAllByRole('listitem')[1]!).queryByRole('radiogroup', { name: 'ChatGPT' })).toBeNull();
-  expect(chatgpt(0).queryByRole('button', { name: t('codexAdd') })).toBeNull();
-  expect(chatgpt(0).getByRole('radio', { name: 'c@example.com · Team · pro' })).toBeDisabled();
+  expect(card(1).queryByRole('group', { name: 'ChatGPT' })).toBeNull();
+  expect(account(0, 'c@example.com').queryByRole('button', { name: t('accUse') })).toBeNull();
+  await userEvent.click(card(0).getByRole('button', { name: t('accAdd') }));
+  expect((await screen.findAllByRole('menuitem')).map((m) => m.textContent)).toEqual(['Claude']);
 });
 
 const OMP = {
   providers: [{ id: 'anthropic', name: 'Anthropic' }, { id: 'openrouter', name: 'OpenRouter' }],
   accounts: [{ providerId: 'anthropic', credentialId: 7, label: 'd@example.com', active: true }, { providerId: 'openrouter', credentialId: 'k1', label: 'key', type: 'api_key', active: false }],
 };
-const ompOf = (card: number) => within(within(screen.getAllByRole('listitem')[card]!).getByRole('group', { name: 'omp' }));
 const ompReads = () => calls.filter((c) => c.url === '/system/profiles/omp?id=abc123').length;
 
 it('omp\'s accounts show once omp answers, the others not waiting; none when omp is missing or fails; Sign out asks first', async () => {
@@ -354,17 +420,17 @@ it('omp\'s accounts show once omp answers, the others not waiting; none when omp
   const late = Promise.withResolvers<Response>();
   omp = (id) => (id === 'abc123' ? late.promise : Response.json({ error: 'omp did not answer' }, { status: 503 }));
   await setup();
-  const work = within(screen.getAllByRole('listitem')[1]!);
-  expect(work.getByRole('group', { name: 'Claude' })).toBeInTheDocument();
-  expect(work.getByRole('radiogroup', { name: 'ChatGPT' })).toBeInTheDocument();
-  expect(work.queryByRole('group', { name: 'omp' })).toBeNull();
+  expect(card(1).getByRole('group', { name: 'Claude' })).toBeInTheDocument();
+  expect(card(1).getByRole('group', { name: 'ChatGPT' })).toBeInTheDocument();
+  expect(card(1).queryByRole('group', { name: 'omp' })).toBeNull();
   late.resolve(Response.json(OMP));
-  await work.findByRole('group', { name: 'omp' });
-  expect(ompOf(1).getByText(/^Anthropic · d@example\.com/)).toHaveAttribute('aria-current', 'true');
-  expect(ompOf(1).getByText('OpenRouter · key')).not.toHaveAttribute('aria-current');
-  expect(within(screen.getAllByRole('listitem')[0]!).queryByRole('group', { name: 'omp' })).toBeNull();
+  await card(1).findByRole('group', { name: 'omp' });
+  expect(group(1, 'omp').getByText('d@example.com').closest('[data-account]')).toHaveAttribute('aria-current', 'true');
+  expect(account(1, 'd@example.com').getByText('Anthropic')).toBeInTheDocument();
+  expect(group(1, 'omp').getByText('key').closest('[data-account]')).not.toHaveAttribute('aria-current');
+  expect(card(0).queryByRole('group', { name: 'omp' })).toBeNull();
   const reads = ompReads();
-  fireEvent.click(ompOf(1).getAllByRole('button', { name: t('loginSignOut') })[1]!);
+  await signOutOf(account(1, 'key'));
   const dlg = within(await screen.findByRole('dialog'));
   expect(dlg.getByText(t('loginSignOutAsk', 'OpenRouter · key'))).toBeInTheDocument();
   fireEvent.click(dlg.getByRole('button', { name: t('loginSignOut') }));
@@ -372,32 +438,27 @@ it('omp\'s accounts show once omp answers, the others not waiting; none when omp
   await waitFor(() => expect(ompReads()).toBeGreaterThan(reads));
 });
 
-it('+ Sign in to a provider: the pick opens its link, with a field for a code it may ask; omp\'s refusal is shown', async () => {
+it('+ Add account → an omp provider opens its link, with a field for a code it may ask; omp\'s refusal is shown', async () => {
   omp = (id) => Response.json(id === 'abc123' ? OMP : null);
   await setup();
-  await within(screen.getAllByRole('listitem')[1]!).findByRole('group', { name: 'omp' });
-  expect(within(screen.getAllByRole('listitem')[0]!).queryByRole('group', { name: 'omp' })).toBeNull();
-  const add = async (provider: string) => {
-    await userEvent.click(ompOf(1).getByRole('button', { name: t('ompAdd') }));
-    await userEvent.click(await screen.findByRole('menuitem', { name: provider }));
-  };
-  await add('OpenRouter');
-  expect(await ompOf(1).findByRole('link', { name: 'login.example.com ↗' })).toHaveAttribute('href', 'https://login.example.com/authorize?x');
+  await card(1).findByRole('group', { name: 'omp' });
+  await addVia(1, 'omp · OpenRouter');
+  expect(await card(1).findByRole('link', { name: 'login.example.com ↗' })).toHaveAttribute('href', 'https://login.example.com/authorize?x');
   expect(posted('/system/profiles/omp/login')).toEqual([{ id: 'abc123', provider: 'openrouter' }]);
   let reads = ompReads();
-  fireEvent.change(ompOf(1).getByRole('textbox', { name: t('signInCode', 'login.example.com') }), { target: { value: 'xyz' } });
-  fireEvent.click(ompOf(1).getByRole('button', { name: t('agentSignInSend') }));
+  fireEvent.change(card(1).getByRole('textbox', { name: t('signInCode', 'login.example.com') }), { target: { value: 'xyz' } });
+  fireEvent.click(card(1).getByRole('button', { name: t('agentSignInSend') }));
   await waitFor(() => expect(posted('/system/profiles/omp/code')).toEqual([{ id: 'abc123', code: 'xyz' }]));
   await waitFor(() => expect(ompReads()).toBeGreaterThan(reads));
-  expect(ompOf(1).queryByRole('link')).toBeNull();
+  expect(card(1).queryByRole('link')).toBeNull();
   ompLogin = () => Response.json({ url: null });
   reads = ompReads();
-  await add('Anthropic');
+  await addVia(1, 'omp · Anthropic');
   await waitFor(() => expect(ompReads()).toBeGreaterThan(reads));
-  expect(ompOf(1).queryByRole('link')).toBeNull();
+  expect(card(1).queryByRole('link')).toBeNull();
   ompLogin = () => Response.json({ error: 'a secret prompt: run omp login anthropic' }, { status: 503 });
-  await add('Anthropic');
-  expect(await ompOf(1).findByText('a secret prompt: run omp login anthropic')).toBeInTheDocument();
+  await addVia(1, 'omp · Anthropic');
+  expect(await card(1).findByText('a secret prompt: run omp login anthropic')).toBeInTheDocument();
 });
 
 it('a sign-in finished in the browser shows while the page keeps the focus', async () => {
@@ -405,12 +466,12 @@ it('a sign-in finished in the browser shows while the page keeps the focus', asy
   try {
     profiles = [{ ...MAIN, codex: MAIN_CODEX }, { ...WORK, codex: CODEX }];
     await setup();
-    fireEvent.click(chatgpt(1).getByRole('button', { name: t('codexAdd') }));
-    await chatgpt(1).findByRole('link', { name: 'auth.example.com ↗' });
+    await addVia(1, 'ChatGPT');
+    await card(1).findByRole('link', { name: 'auth.example.com ↗' });
     profiles = [{ ...MAIN, codex: MAIN_CODEX }, { ...WORK, codex: { ...CODEX, logins: [...CODEX.logins, { id: 'c3', name: 'd@example.com' }] } }];
     await act(() => vi.advanceTimersByTimeAsync(3000));
-    expect(await chatgpt(1).findByRole('radio', { name: 'd@example.com' })).toBeInTheDocument();
-    expect(chatgpt(1).queryByRole('link')).toBeNull();
+    expect(await group(1, 'ChatGPT').findByText('d@example.com')).toBeInTheDocument();
+    expect(card(1).queryByRole('link')).toBeNull();
   } finally {
     vi.useRealTimers();
   }
@@ -418,25 +479,19 @@ it('a sign-in finished in the browser shows while the page keeps the focus', asy
 
 it("omp's code field names the provider's page, not its loopback launcher; a device code omp words is shown", async () => {
   omp = (id) => Response.json(id === 'abc123' ? OMP : null);
-  await setup();
-  await within(screen.getAllByRole('listitem')[1]!).findByRole('group', { name: 'omp' });
-  const add = async (provider: string) => {
-    await userEvent.click(ompOf(1).getByRole('button', { name: t('ompAdd') }));
-    await userEvent.click(await screen.findByRole('menuitem', { name: provider }));
-  };
+  const again = async () => { await setup(); await card(1).findByRole('group', { name: 'omp' }); };
+  await again();
   ompLogin = () => Response.json({ url: 'http://localhost:54545/go', page: 'https://auth.example.com/omp' });
-  await add('Anthropic');
-  expect(await ompOf(1).findByRole('textbox', { name: t('signInCode', 'auth.example.com') })).toBeInTheDocument();
+  await addVia(1, 'omp · Anthropic');
+  expect(await card(1).findByRole('textbox', { name: t('signInCode', 'auth.example.com') })).toBeInTheDocument();
   cleanup();
   ompLogin = () => Response.json({ url: 'http://127.0.0.1:54545/go' });
-  await setup();
-  await within(screen.getAllByRole('listitem')[1]!).findByRole('group', { name: 'omp' });
-  await add('Anthropic');
-  expect(await ompOf(1).findByRole('textbox', { name: t('signInCodeAny') })).toBeInTheDocument();
+  await again();
+  await addVia(1, 'omp · Anthropic');
+  expect(await card(1).findByRole('textbox', { name: t('signInCodeAny') })).toBeInTheDocument();
   cleanup();
   ompLogin = () => Response.json({ url: 'https://auth.example.com/device', instructions: 'Enter code ABCD-1234' });
-  await setup();
-  await within(screen.getAllByRole('listitem')[1]!).findByRole('group', { name: 'omp' });
-  await add('OpenRouter');
-  expect(await ompOf(1).findByText('Enter code ABCD-1234')).toBeInTheDocument();
+  await again();
+  await addVia(1, 'omp · OpenRouter');
+  expect(await card(1).findByText('Enter code ABCD-1234')).toBeInTheDocument();
 });

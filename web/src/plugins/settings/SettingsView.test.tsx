@@ -7,6 +7,7 @@ import { makeStore } from '@/core/testing';
 import { PROTOCOL, CLAUDE_CAPABILITIES } from '@nota-bene/shared';
 import { App } from '@/App.tsx';
 import { selectTabs } from '@/core/tabs/slice.ts';
+import { openSettingsAt } from '@/core/tabs/settingsAt.ts';
 import { theme } from '@/core/shell/theme.ts';
 
 let posts: { url: string; body: unknown }[];
@@ -39,7 +40,8 @@ beforeEach(() => {
     return new Response('[]');
   }));
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+const scrollIntoView = Element.prototype.scrollIntoView;
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); Element.prototype.scrollIntoView = scrollIntoView; });
 
 /** ⚙ is a menu: its last item opens the tab */
 function openTab() {
@@ -184,7 +186,7 @@ it('Defaults: the mode is saved on the server; About shows the version', async (
   expect(await screen.findByText('Could not load: 500')).toBeInTheDocument();
   expect(screen.getByText(/in the Claude Code task/)).toBeInTheDocument();
   act(() => void fireEvent.change(screen.getByRole('combobox', { name: 'Interface language' }), { target: { value: 'ru' } }));
-  expect(await screen.findByText('Хранилище')).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Хранилище' })).toBeInTheDocument();
 });
 
 it('About names the agent of the window where a log would be', async () => {
@@ -197,12 +199,39 @@ it('About names the agent of the window where a log would be', async () => {
 it('the sections and the Defaults rows keep their order, whichever plugin registers them (issue 511)', async () => {
   setup();
   await screen.findByText('v0.9-12-gabc');
-  expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Storage', 'Profiles', 'Voice messages (Whisper)', 'Defaults', 'Themes', 'About']);
+  expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Profiles and accounts', 'Storage', 'Voice messages (Whisper)', 'Defaults', 'Themes', 'About']);
   const defaults = screen.getByRole('heading', { name: 'Defaults' }).closest('section')!;
   await within(defaults).findByRole('combobox', { name: 'Agent mode for projects without their own' });
   const labels = [...defaults.querySelectorAll('.w-56')].map((n) => n.textContent);
   expect(labels).toEqual(['Interface language', 'Interface scale', 'Agent mode for projects without their own', 'Check npm for new versions', 'Update automatically', 'Write an audit log of system events', 'Projects rail', 'Sounds']);
   expect(document.getElementById('settings-dictation')).toHaveTextContent('Voice messages (Whisper)');
+});
+
+it('a column lists the sections: a click scrolls to one and marks it', async () => {
+  const scrolled: string[] = [];
+  Element.prototype.scrollIntoView = vi.fn(function (this: Element) { if (this.id.startsWith('settings-')) scrolled.push(this.id); });
+  setup();
+  const nav = within(screen.getByRole('navigation', { name: 'Settings' }));
+  expect(nav.getAllByRole('button').map((b) => b.textContent)).toEqual(['Profiles and accounts', 'Storage', 'Voice messages (Whisper)', 'Defaults', 'Themes', 'About']);
+  expect(nav.getByRole('button', { name: 'Profiles and accounts' })).toHaveAttribute('aria-current', 'true');
+  fireEvent.click(nav.getByRole('button', { name: 'Themes' }));
+  expect(scrolled).toEqual(['settings-themes']);
+  expect(nav.getByRole('button', { name: 'Themes' })).toHaveAttribute('aria-current', 'true');
+  expect(nav.getByRole('button', { name: 'Profiles and accounts' })).not.toHaveAttribute('aria-current');
+});
+
+it('openSettingsAt opens the tab at a section, and scrolls there again when it is open already', async () => {
+  const scrolled: string[] = [];
+  Element.prototype.scrollIntoView = vi.fn(function (this: Element) { if (this.id.startsWith('settings-')) scrolled.push(this.id); });
+  const store = makeStore({ url: 'ws://x', connect: () => ({ send: () => true, close() {} }) });
+  render(<Provider store={store}><App /></Provider>);
+  act(() => void store.dispatch(openSettingsAt('about')));
+  expect(selectTabs(store.getState()).active).toBe('settings');
+  await waitFor(() => expect(scrolled).toEqual(['settings-about']));
+  act(() => void store.dispatch(openSettingsAt('profiles')));
+  await waitFor(() => expect(scrolled).toEqual(['settings-about', 'settings-profiles']));
+  act(() => void store.dispatch(openSettingsAt('profiles')));
+  await waitFor(() => expect(scrolled).toEqual(['settings-about', 'settings-profiles', 'settings-profiles']));
 });
 
 it('the language select follows a change made elsewhere (a hello), with no copy of its own', async () => {

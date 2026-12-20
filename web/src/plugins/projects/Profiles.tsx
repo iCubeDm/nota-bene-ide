@@ -1,11 +1,11 @@
-// Settings → Profiles: a card per profile (its picture, name, Claude folder and accounts, ✎ and Delete…), New profile,
-// and the dialogs of both. Every change reads the list again, so the menu, the chip and the Open folder field follow
-// without a reload.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { PALETTE, type LoginRow, type OmpAccount } from '@nota-bene/shared';
-import { repository, shortHome, t, toast, useResource, useT } from '@/sdk';
-import { Button, ConfirmDialog, Dialog, DialogContent, DialogTitle, ProfileMark, SignInFlow } from '@/sdk/ui';
-import { addCodex, addLogin, deleteProfile, loginCode, nav, ompCode, ompLogin, ompLogout, ompResource, pickCodex, profilesResource, projectsResource, PROVIDER_LABEL, reasonText, removeCodex, removeLogin, saveProfile, setProfileIcon, useProfiles, type Profile } from './api.ts';
+// Settings → Profiles and accounts: a card per profile (its mark, name, folder count, ✎ and delete), its accounts in a
+// group per agent with their state and actions, one + Add account, New profile, and the dialogs. Every change reads the
+// list again, so the chip, the menus and the Open folder field follow without a reload.
+import { useEffect, useRef, useState } from 'react';
+import { hasRoom, PALETTE, readingAt, type LoginRow, type LoginUsage, type OmpAccount } from '@nota-bene/shared';
+import { getLang, percent, repository, shortHome, t, toast, useResource, useT } from '@/sdk';
+import { AgentIcon, Button, ConfirmDialog, Dialog, DialogContent, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, ProfileMark, SignInFlow, Svg } from '@/sdk/ui';
+import { addCodex, addLogin, deleteProfile, loginCode, nav, ompCode, ompLogin, ompLogout, ompResource, pickCodex, profilesResource, projectsResource, PROVIDER_LABEL, reasonText, removeCodex, removeLogin, saveProfile, setProfileIcon, useProfiles, type Profile, type Provider } from './api.ts';
 import { folderOf } from './Tile.tsx';
 
 const MAIN = 'main';
@@ -60,6 +60,7 @@ function ProfileDialog({ profile, main, taken, onClose }: { profile?: Profile; m
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
       <DialogContent className="flex w-[420px] max-w-[94vw] flex-col gap-3">
         <DialogTitle>{profile ? t('profEdit') : t('profNew')}</DialogTitle>
+        {profile?.folder && <div className="-mt-1 font-mono text-[0.6875rem] break-all text-muted-foreground">{profile.folder}</div>}
         <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
           <label className="flex flex-col gap-1 text-[0.6875rem] text-muted-foreground">
             {t('profName')}
@@ -143,65 +144,103 @@ function DeleteDialog({ d, main, onClose }: { d: Deleting; main: string; onClose
 /** A sign-out to confirm: what the dialog names, and what does it. */
 type Leaving = { name: string; out: () => Promise<unknown> };
 
-/** An agent's accounts beside its name; `pick`: one of them is chosen (a radio group). */
-function Group({ label, pick = false, children }: { label: string; pick?: boolean; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-[4.5rem_1fr] gap-x-2">
-      <span className="text-muted-foreground">{label}</span>
-      <div role={pick ? 'radiogroup' : 'group'} aria-label={label} className="flex flex-col items-start gap-1">{children}</div>
-    </div>
-  );
+/** An account as a row shows it; `login`: a Claude or ChatGPT one, whose readings and sign-in the row reads. */
+type Row = { key: string; name: string; tags: (string | undefined)[]; login?: LoginRow; inUse: boolean; use?: (() => void) | undefined; leave?: (() => void) | undefined };
+
+/** When a login with no room gets it back: its refusal's end, else its full window's reset; '' when none is known. */
+function limitEnd(u: LoginUsage | undefined, now: number): string {
+  if (!u) return '';
+  const r = readingAt(u, now);
+  const at = Math.max(u.blocked !== undefined && u.blocked > now ? u.blocked : 0, (r.h5 ?? 0) >= 100 ? u.h5Reset ?? 0 : 0, (r.week ?? 0) >= 100 ? u.weekReset ?? 0 : 0);
+  if (!at) return '';
+  const today = new Date(at).toDateString() === new Date(now).toDateString();
+  return new Date(at).toLocaleString(getLang(), { ...(today ? {} : { weekday: 'short' }), hour: '2-digit', minute: '2-digit' });
 }
 
-/** An account: what it is (its name, then org/detail and plan where known), and its Sign out unless `leave` is absent. */
-function Line({ children, leave }: { children: ReactNode; leave?: (() => void) | undefined }) {
+function Meters({ usage }: { usage: LoginUsage }) {
   const t = useT();
+  const r = readingAt(usage, Date.now());
+  const bars = ([[t('h5'), r.h5], [t('week'), r.week]] as const).filter((b): b is readonly [string, number] => b[1] !== undefined);
+  if (!bars.length) return null;
   return (
-    <div className="flex w-full items-center gap-2">
-      <span className="min-w-0 flex-1 break-all">{children}</span>
-      {leave && <Button type="button" variant="ghost" size="xs" onClick={leave}>{t('loginSignOut')}</Button>}
-    </div>
-  );
-}
-
-const words = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' · ');
-
-/** omp's providers and the accounts it keeps, read on their own (omp is spawned for them); none without omp or when it failed. */
-function OmpGroup({ profile, leave }: { profile: Profile; leave: (l: Leaving) => void }) {
-  const t = useT();
-  const { data, refresh } = useResource(ompResource, profile.id);
-  // the accounts before a sign-in: a new one ends it
-  const [before, setBefore] = useState<Set<string> | null>(null);
-  useEffect(() => { window.addEventListener('focus', refresh); return () => window.removeEventListener('focus', refresh); }, [refresh]);
-  if (!data) return null;
-  const key = (a: OmpAccount) => `${a.providerId}\0${a.credentialId}`;
-  const name = (a: OmpAccount) => words(data.providers.find((p) => p.id === a.providerId)?.name ?? a.providerId, a.label, a.detail);
-  const out = async (a: OmpAccount) => { try { await ompLogout(profile.id, a.providerId, a.credentialId); } finally { refresh(); } };
-  return (
-    <Group label={PROVIDER_LABEL.omp}>
-      {data.accounts.map((a) => (
-        <Line key={key(a)} leave={() => leave({ name: name(a), out: () => out(a) })}>
-          <span aria-current={a.active || undefined}>{name(a)}{a.active && <span aria-hidden> ✓</span>}</span>
-        </Line>
+    <div className="w-[4.5rem] flex-none">
+      {bars.map(([label, v]) => (
+        <div key={label} role="meter" aria-label={label} aria-valuenow={v} aria-valuemin={0} aria-valuemax={100}>
+          <span className="text-[0.625rem] text-muted-foreground">{label} · {percent(v / 100)}</span>
+          <span className="my-0.5 block h-1 overflow-hidden rounded-sm bg-muted"><span className="block h-full bg-primary" style={{ width: `${Math.min(v, 100)}%` }} /></span>
+        </div>
       ))}
-      <SignInFlow label={t('ompAdd')} choices={data.providers} done={!!before && data.accounts.some((a) => !before.has(key(a)))} poll={refresh}
-        start={async (provider) => {
-          setBefore(new Set(data.accounts.map(key)));
-          const r = await ompLogin(profile.id, provider!);
-          if (!r.url) refresh();
-          return r;
-        }}
-        code={async (c) => { await ompCode(profile.id, c); refresh(); }} />
-    </Group>
+    </div>
   );
 }
 
-/** A profile's accounts, a group per agent: each signs out on its own; Personal's own Claude login and ChatGPT account stay. */
+const STATUS = { ok: 'text-success', warn: 'text-warn', off: 'text-muted-foreground' } as const;
+
+/** An account: its letter, name and tags, readings, state (signed out, no room, in use: the first that holds) and actions. */
+function Account({ row }: { row: Row }) {
+  const t = useT();
+  const now = Date.now();
+  const l = row.login;
+  const status: [keyof typeof STATUS, string] | null = l?.signedOut ? ['off', t('accSignedOut')]
+    : l && !hasRoom(l, now) ? ['warn', t('accLimit', limitEnd(l.usage, now))]
+    : row.inUse ? ['ok', t('accInUse')] : null;
+  return (
+    <div data-account aria-current={row.inUse || undefined}
+      className={`flex items-center gap-2.5 rounded-md px-2 py-1.5 ${row.inUse ? 'bg-primary/10 outline-1 outline-primary/40' : 'hover:bg-muted/50'}`}>
+      <span aria-hidden className="grid size-[26px] flex-none place-items-center rounded-full bg-muted text-xs font-semibold text-foreground">{[...row.name][0]?.toUpperCase()}</span>
+      <div className="min-w-0 flex-1">
+        <div className="truncate font-medium text-foreground">{row.name}</div>
+        {row.tags.some(Boolean) && (
+          <div className="mt-0.5 flex flex-wrap gap-1">
+            {row.tags.filter(Boolean).map((tag) => <span key={tag} className="rounded bg-muted px-1.5 text-[0.65625rem] leading-4 text-muted-foreground">{tag}</span>)}
+          </div>
+        )}
+      </div>
+      {l?.usage && !l.signedOut && <Meters usage={l.usage} />}
+      {status && <span className={`inline-flex flex-none items-center gap-1 text-[0.6875rem] whitespace-nowrap ${STATUS[status[0]]}`}><span aria-hidden className="size-[7px] rounded-full bg-current" />{status[1]}</span>}
+      {row.use && <Button type="button" variant="outline" size="xs" onClick={row.use}>{t('accUse')}</Button>}
+      {row.leave ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button type="button" aria-label={t('accMore')} title={t('accMore')} className="grid size-6 flex-none cursor-pointer place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground">⋯</button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={row.leave}>{t('loginSignOut')}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : <span className="size-6 flex-none" />}
+    </div>
+  );
+}
+
+/** An agent's accounts under its mark and name; none: no group. */
+function Group({ provider, label, rows }: { provider: Provider; label: string; rows: Row[] }) {
+  if (!rows.length) return null;
+  return (
+    <div role="group" aria-label={label} className="flex flex-col gap-0.5 px-3 pt-2 pb-1">
+      <div className="mb-0.5 flex items-center gap-1.5 text-[0.6875rem] tracking-wide text-muted-foreground uppercase"><AgentIcon provider={provider} size={12} />{label}</div>
+      {rows.map((r) => <Account key={r.key} row={r} />)}
+    </div>
+  );
+}
+
+const ompKey = (a: OmpAccount) => `${a.providerId}\0${a.credentialId}`;
+
+/** A sign-in under way from + Add account: its kind, the login it names once started, the omp accounts before it. */
+type Kind = { kind: 'claude' | 'codex' } | { kind: 'omp'; provider: string; before: Set<string> };
+type Adding = Kind & { seq: number; id?: string };
+
+/**
+ * A profile's accounts, a group per agent, and its one + Add account. Each signs out on its own; Personal's own Claude
+ * login and ChatGPT account stay. omp's are read on their own (omp is spawned for them): none without omp or when it failed.
+ */
 function Accounts({ profile }: { profile: Profile }) {
   const t = useT();
+  const omp = useResource(ompResource, profile.id);
   const [leaving, setLeaving] = useState<Leaving | null>(null);
-  const [adding, setAdding] = useState('');
-  const [addingCodex, setAddingCodex] = useState('');
+  const [adding, setAdding] = useState<Adding | null>(null);
+  const seq = useRef(0);
+  useEffect(() => { window.addEventListener('focus', omp.refresh); return () => window.removeEventListener('focus', omp.refresh); }, [omp.refresh]);
   const own = (l: LoginRow) => profile.id === MAIN && l.id === 'default';
   const signOut = async ({ name, out }: Leaving) => {
     setLeaving(null);
@@ -212,46 +251,78 @@ function Accounts({ profile }: { profile: Profile }) {
     try { await pickCodex(profile.id, login); } catch (e) { toast(t('switchFail'), e instanceof Error ? e.message : String(e)); }
     await reload();
   };
-  const claudeName = (l: LoginRow) => l.name || t('loginDefault');
-  const codexName = (l: LoginRow) => l.name || t('loginDefaultCodex');
-  const { logins, codex } = profile;
+  const { logins = [], codex, claudeInUse = [] } = profile;
+  const inv = omp.data;
+  const claude = logins.map((l): Row => {
+    const name = l.name || t('loginDefault');
+    return { key: l.id, name, tags: [l.org, l.plan], login: l, inUse: claudeInUse.includes(l.id), leave: own(l) ? undefined : () => setLeaving({ name, out: () => removeLogin(profile.id, l.id) }) };
+  });
+  const chatgpt = (codex?.logins ?? []).map((l): Row => {
+    const name = l.name || t('loginDefaultCodex');
+    const current = l.id === codex!.current;
+    return {
+      key: l.id, name, tags: [l.org, l.plan], login: l, inUse: current,
+      use: codex!.canAdd && !current && !l.signedOut ? () => void pick(l.id) : undefined,
+      leave: own(l) ? undefined : () => setLeaving({ name, out: () => removeCodex(profile.id, l.id) }),
+    };
+  });
+  const ompRows = (inv?.accounts ?? []).map((a): Row => {
+    const provider = inv!.providers.find((p) => p.id === a.providerId)?.name ?? a.providerId;
+    const out = async () => { try { await ompLogout(profile.id, a.providerId, a.credentialId); } finally { omp.refresh(); } };
+    return { key: ompKey(a), name: a.label, tags: [provider, a.detail], inUse: a.active, leave: () => setLeaving({ name: `${provider} · ${a.label}`, out }) };
+  });
+
+  const start = (k: Kind) => setAdding({ ...k, seq: ++seq.current });
+  const named = (id: string) => setAdding((a) => a && { ...a, id });
+  const done = !adding ? false
+    : adding.kind === 'omp' ? !!inv?.accounts.some((a) => !adding.before.has(ompKey(a)))
+    : !!adding.id && (adding.kind === 'claude' ? logins : codex?.logins ?? []).some((l) => l.id === adding.id);
+  const provider = adding?.kind === 'omp' ? adding.provider : '';
+  const flow = adding && !done && (adding.kind === 'claude' ? (
+    <SignInFlow key={adding.seq} auto label="" poll={reload}
+      start={async () => { const r = await addLogin(profile.id); named(r.login); return r; }}
+      code={async (c) => { await loginCode(profile.id, adding.id ?? '', c); setAdding(null); await reload(); }} />
+  ) : adding.kind === 'codex' ? (
+    <SignInFlow key={adding.seq} auto label="" poll={reload} start={async () => { const r = await addCodex(profile.id); named(r.login); return r; }} />
+  ) : (
+    <SignInFlow key={adding.seq} auto label="" poll={omp.refresh}
+      start={async () => { const r = await ompLogin(profile.id, provider); if (!r.url) { setAdding(null); omp.refresh(); } return r; }}
+      code={async (c) => { await ompCode(profile.id, c); setAdding(null); omp.refresh(); }} />
+  ));
   return (
-    <div className="mt-2 flex flex-col gap-1.5 text-xs">
-      {logins && (
-        <Group label={PROVIDER_LABEL.claude}>
-          {logins.map((l) => (
-            <Line key={l.id} leave={own(l) ? undefined : () => setLeaving({ name: claudeName(l), out: () => removeLogin(profile.id, l.id) })}>
-              {words(claudeName(l), l.org, l.plan)}
-            </Line>
-          ))}
-          <SignInFlow label={t('loginAdd')} done={!!adding && logins.some((l) => l.id === adding)} poll={reload}
-            start={async () => { const r = await addLogin(profile.id); setAdding(r.login); return r; }}
-            code={async (c) => { await loginCode(profile.id, adding, c); await reload(); }} />
-        </Group>
-      )}
-      {codex && (
-        <Group label={CHATGPT} pick>
-          {codex.logins.map((l) => (
-            <Line key={l.id} leave={own(l) ? undefined : () => setLeaving({ name: codexName(l), out: () => removeCodex(profile.id, l.id) })}>
-              <button type="button" role="radio" aria-checked={l.id === codex.current} disabled={!codex.canAdd || !!l.signedOut}
-                onClick={() => { if (l.id !== codex.current) void pick(l.id); }}
-                className="cursor-pointer text-left enabled:hover:underline disabled:cursor-default">
-                {words(codexName(l), l.org, l.plan)}{l.id === codex.current && <span aria-hidden> ✓</span>}
-              </button>
-            </Line>
-          ))}
-          {codex.canAdd && (
-            <SignInFlow label={t('codexAdd')} done={!!addingCodex && codex.logins.some((l) => l.id === addingCodex)} poll={reload}
-              start={async () => { const r = await addCodex(profile.id); setAddingCodex(r.login); return r; }} />
-          )}
-        </Group>
-      )}
-      <OmpGroup profile={profile} leave={setLeaving} />
+    <>
+      <Group provider="claude" label={PROVIDER_LABEL.claude} rows={claude} />
+      <Group provider="codex" label={CHATGPT} rows={chatgpt} />
+      <Group provider="omp" label={PROVIDER_LABEL.omp} rows={ompRows} />
+      <div className="px-3 pt-2 pb-3">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="outline" size="xs">{t('accAdd')} <span aria-hidden className="text-[0.625rem] text-muted-foreground">▾</span></Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            <DropdownMenuItem onSelect={() => start({ kind: 'claude' })}><AgentIcon provider="claude" />{PROVIDER_LABEL.claude}</DropdownMenuItem>
+            {codex?.canAdd && <DropdownMenuItem onSelect={() => start({ kind: 'codex' })}><AgentIcon provider="codex" />{CHATGPT}</DropdownMenuItem>}
+            {inv?.providers.map((p) => (
+              <DropdownMenuItem key={p.id} onSelect={() => start({ kind: 'omp', provider: p.id, before: new Set(inv.accounts.map(ompKey)) })}>
+                <AgentIcon provider="omp" />{PROVIDER_LABEL.omp} · {p.name}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {flow && (
+          <div className="mt-2 flex items-center gap-2.5 rounded-lg border border-dashed border-border p-2.5">
+            <span className="min-w-0 flex-1">{flow}</span>
+            <Button type="button" variant="ghost" size="xs" onClick={() => setAdding(null)}>{t('cancel')}</Button>
+          </div>
+        )}
+      </div>
       {leaving && <ConfirmDialog title={t('loginSignOutAsk', leaving.name)} body="" confirm={t('loginSignOut')} danger
         onConfirm={() => void signOut(leaving)} onCancel={() => setLeaving(null)} />}
-    </div>
+    </>
   );
 }
+
+const iconBtn = 'grid size-7 flex-none cursor-pointer place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground';
 
 export function Profiles() {
   const t = useT();
@@ -271,16 +342,20 @@ export function Profiles() {
     <div className="flex flex-col gap-3 text-[0.8125rem]">
       <ul className="flex flex-col gap-3">
         {profiles.map((p) => (
-          <li key={p.id} className="rounded-lg border border-border px-3 py-2.5">
-            <div className="flex items-center gap-2">
-              <ProfileMark tag={tagOf(p)} size={18} />
-              <b className="text-sm">{p.name}</b>
-              <span className="flex-1" />
-              <button type="button" aria-label={t('profEdit')} title={t('profEdit')} onClick={() => setEditing(p)}
-                className="grid size-6 cursor-pointer place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground">✎</button>
-              {p.id !== MAIN && <Button type="button" variant="outline" size="sm" onClick={() => void askDelete(p)}>{t('profDelete')}</Button>}
+          <li key={p.id} className="rounded-lg border border-border">
+            <div className="flex items-center gap-2.5 border-b border-border px-3 py-2.5">
+              <ProfileMark tag={tagOf(p)} size={28} />
+              <div className="min-w-0 flex-1">
+                <b className="block truncate text-sm text-foreground">{p.name}</b>
+                {p.folders !== undefined && <span className="text-[0.6875rem] text-muted-foreground">{t('profFolders', p.folders)}</span>}
+              </div>
+              <button type="button" aria-label={t('profEdit')} title={t('profEdit')} onClick={() => setEditing(p)} className={iconBtn}>✎</button>
+              {p.id !== MAIN && (
+                <button type="button" aria-label={t('profDelete')} title={t('profDelete')} onClick={() => void askDelete(p)} className={`${iconBtn} hover:text-destructive`}>
+                  <Svg size={14}><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /></Svg>
+                </button>
+              )}
             </div>
-            {p.folder && <div className="mt-1 font-mono text-xs break-all text-muted-foreground">{p.folder}</div>}
             <Accounts profile={p} />
           </li>
         ))}

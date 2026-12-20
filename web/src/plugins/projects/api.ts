@@ -72,9 +72,13 @@ export const installedResource = defineResource<void, { agents: Provider[]; defa
 
 /**
  * GET /system/profiles: this computer's profiles; `folder` is where a non-main one keeps its Claude settings, `logins` its
- * Claude logins (`default` first), `codex` its ChatGPT accounts (null without Codex). Read when asked, no poll.
+ * Claude logins (`default` first), `codex` its ChatGPT accounts (null without Codex), `folders` how many folders it has by
+ * record and `claudeInUse` the Claude logins they run on. Read when asked, no poll.
  */
-export type Profile = { id: string; name: string; colour: string; icon?: string; folder: string | null; logins?: LoginRow[]; codex?: CodexLogins | null };
+export type Profile = {
+  id: string; name: string; colour: string; icon?: string; folder: string | null; logins?: LoginRow[]; codex?: CodexLogins | null;
+  folders?: number; claudeInUse?: string[];
+};
 export const profilesResource = defineResource<void, Profile[]>({
   key: () => '',
   route: () => routes.systemProfiles(),
