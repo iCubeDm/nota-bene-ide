@@ -824,6 +824,7 @@ export const ptBR: Dict = {
   loginAdd: '+ Adicionar conta',
   loginSignOut: 'Sair',
   loginSignOutAsk: (n: string) => `Sair de “${n}”?`,
+  loginDuplicate: (n: string) => `“${n}” já é uma conta deste perfil`,
   loginDefault: 'Claude',
   limitReached: (n: string, until: string) => `Limite de “${n}” atingido · até ${until}`,
   limitReachedNoTime: (n: string) => `Limite de “${n}” atingido`,

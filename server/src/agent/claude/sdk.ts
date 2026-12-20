@@ -224,16 +224,18 @@ class SdkSession implements AgentSession {
 /**
  * `env`: what the agent runs with on top of the server's environment (a profile's CLAUDE_CONFIG_DIR, a login's
  * credential folder), read at every start; none for main's own login, which runs in the server's own folders. The
- * transcripts are then the profile's, and so are its session helpers.
+ * transcripts are then the profile's, and so are its session helpers. `authEnv`: what `claude auth status` runs with,
+ * `loginEnv` its sign-in; both default to `env`.
  */
-export function sdkBackend(o: { env?: () => Record<string, string> } = {}): AgentBackend {
+export function sdkBackend(o: { env?: () => Record<string, string>; authEnv?: () => Record<string, string>; loginEnv?: () => Record<string, string> } = {}): AgentBackend {
   const warning = gitBashWarning(); // checked once, at startup
   const env = o.env ?? ((): Record<string, string> => ({}));
+  const authEnv = o.authEnv ?? env;
   // a login changes where the credentials are, never CLAUDE_CONFIG_DIR: the first read names the transcripts' folder for good
   const configDir = env().CLAUDE_CONFIG_DIR ?? null;
   const projectsDir = configDir === null ? defaultProjectsDir() : path.join(configDir, 'projects');
   const { listSessions, getSessionInfo, renameSession, deleteSession, getSessionMessages: messages, getSubagentMessages, listSubagents } = claudeSessions(configDir);
-  const login = claudeLogin(undefined, env);
+  const login = claudeLogin(undefined, o.loginEnv ?? authEnv);
   // the SDK names no folder for some sessions: the head of the transcript does
   const cwd = (id: string) => cwdOf(id, projectsDir) ?? undefined;
   return {
@@ -244,7 +246,7 @@ export function sdkBackend(o: { env?: () => Record<string, string> } = {}): Agen
     login: (done) => login.start(done),
     loginCode: (code) => login.code(code),
     // a profile's folder or an added login starts with no sign-in; main's own is the person's, asked for when a turn fails on it
-    ...(o.env ? { signedOut: async () => { const e = env(); return Object.keys(e).length > 0 && claudeSignedOut(e); } } : {}),
+    ...(o.env ? { signedOut: async () => { const e = authEnv(); return Object.keys(e).length > 0 && claudeSignedOut(e); } } : {}),
     start: (s) => new SdkSession(s, projectsDir, env()),
     listSessions: async () => (await listSessions({ limit: 300 })).map((x) => ({ ...x, cwd: x.cwd || cwd(x.sessionId) })),
     sessionInfo: async (id, dir) => {

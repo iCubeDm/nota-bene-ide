@@ -190,6 +190,13 @@ export class ProfileStore {
     });
   }
 
+  /** The recorded login of profile `id` that is `who`'s account already (its name and organisation), when `login` is a new one. */
+  twinOf(id: ProfileId, login: string, who: { name: string; org?: string }): LoginRow | undefined {
+    const rows = this.logins(id);
+    if (rows.some((l) => l.id === login)) return undefined;
+    return rows.find((l) => l.name !== '' && l.name === who.name && (l.org ?? '') === (who.org ?? ''));
+  }
+
   /** Drops `login` and the picks of it; `default` stays, unnamed. */
   removeLogin(id: ProfileId, login: string): void {
     this.change((d) => {
@@ -366,4 +373,13 @@ export function loginDir(id: ProfileId, login: string, base: string = stateBaseD
 export function claudeEnv(id: ProfileId, login: string, base: string = stateBaseDir()): Record<string, string> {
   const dir = loginDir(id, login, base);
   return { ...agentEnv(id, 'claude', base), ...(dir ? { CLAUDE_SECURESTORAGE_CONFIG_DIR: dir } : {}) };
+}
+
+/**
+ * What `claude auth` runs with on `login`: the CLI keeps the account's record (`oauthAccount`) in `CLAUDE_CONFIG_DIR`'s
+ * `.claude.json`, so an added login keeps its own there and rewrites neither the profile's nor the person's `~/.claude.json`.
+ */
+export function claudeAuthEnv(id: ProfileId, login: string, base: string = stateBaseDir()): Record<string, string> {
+  const dir = loginDir(id, login, base);
+  return dir ? { CLAUDE_CONFIG_DIR: dir, CLAUDE_SECURESTORAGE_CONFIG_DIR: dir } : agentEnv(id, 'claude', base);
 }

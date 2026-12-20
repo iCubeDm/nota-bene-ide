@@ -129,3 +129,8 @@ process.exitCode = s.loggedIn ? 0 : 1; // as the CLI does (checked against 2.1.3
     expect(await claudeIdentity(env, () => null)).toBeNull();
   });
 });
+
+// the credential-folder variable is undocumented: an SDK update that drops it would sign added logins in to the person's own storage
+it.skipIf(!claudeBinary())('the bundled claude still reads CLAUDE_SECURESTORAGE_CONFIG_DIR', () => {
+  expect(fs.readFileSync(claudeBinary()!).includes('CLAUDE_SECURESTORAGE_CONFIG_DIR')).toBe(true);
+});

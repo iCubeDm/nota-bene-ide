@@ -243,3 +243,29 @@ it('+ Add login: the link, then the code; the list reloads', async () => {
   await waitFor(() => expect(posted('/system/profiles/logins/code')).toEqual([{ id: 'abc123', login: 'l3', code: 'abc' }]));
   await waitFor(() => expect(calls.filter((c) => c.url === '/system/profiles').length).toBeGreaterThan(reads));
 });
+
+it('a sign-in approved in this browser ends the flow once the list has the login', async () => {
+  profiles = [{ ...MAIN, logins: LOGINS.main }, { ...WORK, logins: LOGINS.abc123 }];
+  await setup();
+  const work = () => within(screen.getAllByRole('listitem')[1]!);
+  fireEvent.click(work().getByRole('button', { name: t('loginAdd') }));
+  expect(await work().findByRole('link', { name: 'claude.ai ↗' })).toBeInTheDocument();
+  profiles = [{ ...MAIN, logins: LOGINS.main }, { ...WORK, logins: [...LOGINS.abc123, { id: 'l3', name: 'b@example.com' }] }];
+  fireEvent.focus(window);
+  expect(await work().findByText('b@example.com')).toBeInTheDocument();
+  expect(work().queryByRole('link', { name: 'claude.ai ↗' })).toBeNull();
+  expect(work().getByRole('button', { name: t('loginAdd') })).toBeInTheDocument();
+});
+
+it('a second login of an account the profile has says which account it was', async () => {
+  profiles = [{ ...MAIN, logins: LOGINS.main }, { ...WORK, logins: LOGINS.abc123 }];
+  await setup();
+  const real = fetch;
+  vi.stubGlobal('fetch', vi.fn(async (u: string, init?: RequestInit) =>
+    String(u) === '/system/profiles/logins/code' ? Response.json({ where: 'login-duplicate', error: 'a@example.com' }, { status: 409 }) : real(u, init)));
+  const work = within(screen.getAllByRole('listitem')[1]!);
+  fireEvent.click(work.getByRole('button', { name: t('loginAdd') }));
+  fireEvent.change(await work.findByRole('textbox', { name: t('agentSignInCode') }), { target: { value: 'abc' } });
+  fireEvent.click(work.getByRole('button', { name: t('agentSignInSend') }));
+  expect(await work.findByText(t('loginDuplicate', 'a@example.com'))).toBeInTheDocument();
+});

@@ -1,10 +1,12 @@
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import { agentOutput } from '../bin.ts';
 
 const SDK = '@anthropic-ai/claude-agent-sdk';
 const LINK_MS = 15_000;
-const LOGIN_MS = 10 * 60_000;
+/** The longest a sign-in waits on the person. */
+export const LOGIN_MS = 10 * 60_000;
 const CODE_MAX = 4096;
 const STATUS_MS = 15_000;
 
@@ -29,6 +31,12 @@ export function claudeBinary(platform: string = process.platform, arch: string =
 export async function claudeSignedOut(env: Record<string, string>, bin: () => string | null = claudeBinary): Promise<boolean> {
   const s = await authStatus(env, bin);
   return s?.loggedIn === false && s.apiProvider === 'firstParty';
+}
+
+/** `claude auth logout` of the login in `env`: it forgets the credentials and revokes them; throws when the CLI fails. */
+export async function claudeSignOut(env: Record<string, string>, bin: () => string | null = claudeBinary): Promise<void> {
+  const file = bin() ?? 'claude';
+  if (await agentOutput(file, ['auth', 'logout'], STATUS_MS, { env: { ...process.env, ...env } }) === null) throw new Error(`${file} auth logout failed`);
 }
 
 /** Who `env`'s login is, as `claude auth status` says; null when signed out or the CLI fails. */

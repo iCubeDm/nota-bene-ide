@@ -9,7 +9,7 @@ import type { ClientMessage, Comment, ServerEvent, Stats } from '@nota-bene/shar
 import type { ProviderBackend as AgentBackend } from './agent/types.ts';
 import type { AgentProvider } from './agent/provider.ts';
 import type { ServerOptions } from './server.ts';
-import { guard, reportError } from './errors.ts';
+import { guard, NamedError, reportError } from './errors.ts';
 import { HistoryArchive, historyRoutes } from './archive.ts';
 import { subagentRoutes } from './subagent.ts';
 import { taskOutputRoutes } from './taskOutput.ts';
@@ -511,7 +511,11 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
             const { account, login, loginCode } = a.backend;
             if (req.method === 'GET' ? !account : typeof code === 'string' ? !loginCode : !login) { res.writeHead(404); res.end(); return; }
             // signed in again: every client hears it, and the agent starts over on the new login
-            const signedIn = () => { setSignIn(false); manager.restart().catch(switchFailed); };
+            const signedIn = (failed?: unknown) => {
+              if (failed) reportError(hub, failed instanceof NamedError ? failed.where : 'sign-in', failed);
+              setSignIn(false);
+              manager.restart().catch(switchFailed);
+            };
             const value = req.method === 'GET' ? await account!() : typeof code === 'string' ? (await loginCode!(code), { signedIn: true }) : await login!(signedIn);
             res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(value));
           };

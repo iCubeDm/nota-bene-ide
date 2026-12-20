@@ -254,12 +254,15 @@ export async function deleteProfile(id: string, projects: 'remove' | 'main'): Pr
   }
 }
 
-/** A login route's answer; a refusal throws its reason (`{ error }` from the CLI, else the text). */
+/** A login route's answer; a refusal throws its reason (`{ error }` from the CLI, else the text; a second login of an account, in the page's language). */
 async function loginAnswer<T>(r: Response): Promise<T> {
   const text = await r.text().catch(() => '');
   if (r.ok) return JSON.parse(text) as T;
   let why = text.trim();
-  try { why = (JSON.parse(text) as { error?: string }).error ?? why; } catch { /* plain text */ }
+  try {
+    const j = JSON.parse(text) as { error?: string; where?: string };
+    why = j.where === 'login-duplicate' && j.error ? t('loginDuplicate', j.error) : j.error ?? why;
+  } catch { /* plain text */ }
   throw new Error(why || String(r.status));
 }
 

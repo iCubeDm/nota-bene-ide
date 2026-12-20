@@ -824,6 +824,7 @@ export const de: Dict = {
   loginAdd: '+ Konto hinzufügen',
   loginSignOut: 'Abmelden',
   loginSignOutAsk: (n: string) => `Von „${n}“ abmelden?`,
+  loginDuplicate: (n: string) => `„${n}“ ist schon ein Konto dieses Profils`,
   loginDefault: 'Claude',
   limitReached: (n: string, until: string) => `Limit von „${n}“ erreicht · bis ${until}`,
   limitReachedNoTime: (n: string) => `Limit von „${n}“ erreicht`,

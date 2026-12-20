@@ -843,6 +843,7 @@ export const en: Dict = {
   loginAdd: '+ Add login',
   loginSignOut: 'Sign out',
   loginSignOutAsk: (n: string) => `Sign out of “${n}”?`,
+  loginDuplicate: (n: string) => `“${n}” is already a login of this profile`,
   loginDefault: 'Claude',
   limitReached: (n: string, until: string) => `Limit of “${n}” reached · until ${until}`,
   limitReachedNoTime: (n: string) => `Limit of “${n}” reached`,

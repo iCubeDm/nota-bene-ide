@@ -824,6 +824,7 @@ export const es: Dict = {
   loginAdd: '+ Añadir cuenta',
   loginSignOut: 'Cerrar sesión',
   loginSignOutAsk: (n: string) => `¿Cerrar la sesión de «${n}»?`,
+  loginDuplicate: (n: string) => `«${n}» ya es una cuenta de este perfil`,
   loginDefault: 'Claude',
   limitReached: (n: string, until: string) => `Límite de «${n}» alcanzado · hasta ${until}`,
   limitReachedNoTime: (n: string) => `Límite de «${n}» alcanzado`,

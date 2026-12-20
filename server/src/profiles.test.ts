@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { agentEnv, claudeEnv, MAIN, OMP_DIR_VAR, PALETTE, profileDirs, ProfileStore } from './profiles.ts';
+import { agentEnv, claudeAuthEnv, claudeEnv, MAIN, OMP_DIR_VAR, PALETTE, profileDirs, ProfileStore } from './profiles.ts';
 import { forgetRecent, recordRecent } from './recent.ts';
 
 // a folder under `denied` cannot be resolved (EACCES on an ancestor, as some systems answer)
@@ -230,6 +230,18 @@ it('claudeEnv: default has no storage variable; another login has its own folder
   expect(fs.statSync(dir).mode & 0o777).toBe(0o700);
   expect(claudeEnv(MAIN, 'l2', base)).toEqual({ CLAUDE_SECURESTORAGE_CONFIG_DIR: path.join(base, 'logins', MAIN, 'l2') });
   expect(() => claudeEnv(MAIN, '../x', base)).toThrow();
+});
+
+it("claudeAuthEnv: an added login's account record stays in its own folder; default signs in as the agent runs", () => {
+  const s = new ProfileStore();
+  const work = s.create({ name: 'Work', colour: PALETTE[1] });
+  const base = home;
+  expect(claudeAuthEnv(MAIN, 'default', base)).toEqual({});
+  expect(claudeAuthEnv(work.id, 'default', base)).toEqual(claudeEnv(work.id, 'default', base));
+  for (const id of [MAIN, work.id]) {
+    const dir = path.join(base, 'logins', id, 'l2');
+    expect(claudeAuthEnv(id, 'l2', base)).toEqual({ CLAUDE_CONFIG_DIR: dir, CLAUDE_SECURESTORAGE_CONFIG_DIR: dir });
+  }
 });
 
 it('a pick of a removed login is default', () => {

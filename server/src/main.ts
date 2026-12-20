@@ -17,8 +17,10 @@ import { usageDir, UsageStore } from './usage/store.ts';
 import { launchTarget } from './sessions.ts';
 import { migratePrefs } from './prefsMigration.ts';
 import { AGENT_ID, agentContext, randomId, serverStateDir, stateBaseDir } from './state.ts';
-import { ProfileStore, agentEnv, claudeEnv, type ProfileId } from './profiles.ts';
-import { claudeIdentity } from './agent/claude/login.ts';
+import { ProfileStore, agentEnv, claudeAuthEnv, claudeEnv, type ProfileId } from './profiles.ts';
+import { dropLogin, trashStrayLogins } from './profileRoutes.ts';
+import { NamedError } from './errors.ts';
+import { claudeIdentity, claudeSignOut } from './agent/claude/login.ts';
 import { parseProvider, type AgentProvider } from './agent/provider.ts';
 import { pidAlive, realpathNative, samePath } from './platform.ts';
 
@@ -142,25 +144,41 @@ export function backendFactory(store: ProfileStore, base: string = stateBaseDir(
 
 /** A Claude agent on its folder's login, read at every start: a switch is a restart. */
 function claudeBackend(store: ProfileStore, id: ProfileId, cwd: string, base: string): AgentBackend {
+  // `pending`: the login + Add login signs into, recorded and picked once signed in; `used`: the login of the agent's last start
   let pending: string | null = null;
-  const login = () => pending ?? store.pick(cwd);
-  const env = () => claudeEnv(id, login(), base);
-  const backend = sdkBackend({ env });
-  // read right after the sign-in: `auth status` names whoever last signed in to the profile, whichever login that was
-  const signedIn = async () => {
-    const at = login();
-    const who = await claudeIdentity(env());
-    store.addLogin(id, { id: at, name: '', ...(who ?? {}) });
-    if (pending === at) {
-      store.setPick(cwd, at);
-      pending = null;
+  let used: string | null = null;
+  const signingInto = () => pending ?? store.pick(cwd);
+  const backend: AgentBackend = sdkBackend({
+    env: () => claudeEnv(id, store.pick(cwd), base),
+    authEnv: () => claudeAuthEnv(id, store.pick(cwd), base),
+    loginEnv: () => claudeAuthEnv(id, signingInto(), base),
+  });
+  const signedIn = async (at: string) => {
+    const env = claudeAuthEnv(id, at, base);
+    const who = await claudeIdentity(env);
+    const twin = who && store.twinOf(id, at, who);
+    if (pending === at && !twin) store.setPick(cwd, at);
+    if (pending === at) pending = null;
+    if (twin) {
+      const errors = await dropLogin(base, id, at, claudeSignOut);
+      if (errors.length) console.error('[logins] a second login of the same account was left:', errors.join(', '));
+      throw new NamedError('login-duplicate', twin.name);
     }
+    store.addLogin(id, { id: at, name: '', ...(who ?? {}) });
   };
   return {
     ...backend,
-    login: (done) => backend.login!(() => void signedIn().catch((e: unknown) => console.error('[logins] could not record the sign-in:', e)).finally(done)),
+    start: (s) => {
+      used = store.pick(cwd);
+      return backend.start(s);
+    },
+    // the login is the one the sign-in starts for, whatever is picked by the time it ends
+    login: (done) => {
+      const at = signingInto();
+      return backend.login!(() => void signedIn(at).then(() => done(), done));
+    },
     logins: {
-      list: () => ({ current: store.pick(cwd), logins: store.logins(id) }),
+      list: () => ({ current: used ?? store.pick(cwd), logins: store.logins(id) }),
       use: (l) => {
         pending = null;
         store.setPick(cwd, l);
@@ -177,7 +195,8 @@ function claudeBackend(store: ProfileStore, id: ProfileId, cwd: string, base: st
 export function claudeUsage(store: ProfileStore) {
   type Pair = { onStats: ReturnType<typeof limitRecorder>; onLimit: ReturnType<typeof hitRecorder> };
   const pairs = new Map<ProfileId, Pair>();
-  return (cwd: string): Partial<Pair> => {
+  // `backend`: the agent's, whose last start names the login the readings are of
+  return (cwd: string, backend?: AgentBackend): Partial<Pair> => {
     let id: ProfileId;
     try { id = store.resolve(cwd); } catch { return {}; } // its agent has not started either
     let pair = pairs.get(id);
@@ -186,19 +205,20 @@ export function claudeUsage(store: ProfileStore) {
       pairs.set(id, pair = { onStats: limitRecorder(usage()), onLimit: hitRecorder(usage()) });
     }
     const { onStats, onLimit } = pair;
-    return { onLimit, onStats: (s) => (onStats(s), noteLogin(store, id, cwd, s)) };
+    const login = () => backend?.logins?.list().current ?? store.pick(cwd);
+    return { onLimit, onStats: (s) => (onStats(s), noteLogin(store, id, login, s)) };
   };
 }
 
-/** Keeps the reading as the last of the login `cwd` runs on, for the limit card's choice of the next one; an unchanged one is not written again. */
-function noteLogin(store: ProfileStore, id: ProfileId, cwd: string, s: Stats): void {
+/** Keeps the reading as the last of the agent's login, for the limit card's choice of the next one; an unchanged one is not written again. */
+function noteLogin(store: ProfileStore, id: ProfileId, login: () => string, s: Stats): void {
   const h5 = s.limits?.five_hour?.utilization, week = s.limits?.seven_day?.utilization;
   if (h5 === undefined && week === undefined) return;
   try {
-    const login = store.pick(cwd);
-    const last = store.logins(id).find((l) => l.id === login)?.usage;
+    const at = login();
+    const last = store.logins(id).find((l) => l.id === at)?.usage;
     if (last && last.h5 === h5 && last.week === week) return;
-    store.noteUsage(id, login, { ...(h5 === undefined ? {} : { h5 }), ...(week === undefined ? {} : { week }), at: Date.now() });
+    store.noteUsage(id, at, { ...(h5 === undefined ? {} : { h5 }), ...(week === undefined ? {} : { week }), at: Date.now() });
   } catch { /* the meters go on without it */ }
 }
 
@@ -224,6 +244,12 @@ async function main(): Promise<void> {
   } catch (e) {
     console.error('[profiles] could not bring in the projects opened before:', e);
   }
+  try {
+    const left = trashStrayLogins(profiles, stateBaseDir());
+    if (left.length) console.error('[logins] not moved to the trash:', left.join(', '));
+  } catch (e) {
+    console.error('[logins] could not clear the folders of unfinished sign-ins:', e);
+  }
   // --fake (the launcher's tests): every agent plays the same script
   const script = args.fake ? JSON.parse(fs.readFileSync(args.fake, 'utf8')) : undefined;
   const backends = script ? (p: AgentProvider) => fakeFromScript(script, args.dir, p) : backendFactory(profiles);
@@ -247,7 +273,7 @@ async function main(): Promise<void> {
       profiles,
       webDist,
       allowedOrigins: args.allowOrigins,
-      ...(args.fake ? {} : { usage: (provider, cwd) => (provider === 'claude' ? usageOf(cwd) : {}) }),
+      ...(args.fake ? {} : { usage: (provider, cwd, backend) => (provider === 'claude' ? usageOf(cwd, backend) : {}) }),
       ...(nonce ? { nonce } : {}),
       ...(pluginVersion ? { pluginVersion } : {}),
       audit: {},

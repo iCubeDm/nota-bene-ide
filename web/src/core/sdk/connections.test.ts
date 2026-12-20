@@ -202,3 +202,11 @@ it('a lost race to answer an ask is a toast in the page\'s language, not a serve
   f.ev({ kind: 'server-error', where: 'permission', message: 'already answered' });
   expect(getToasts().map((x) => x.title)).toEqual([t('alreadyAnswered')]);
 });
+
+it('a second login of an account the profile has is a toast in the page\'s language, naming the account', () => {
+  resetToasts();
+  const f = fake();
+  makeStore({ url: 'u', connect: f.connect });
+  f.ev({ kind: 'server-error', where: 'login-duplicate', message: 'a@example.com' });
+  expect(getToasts().map((x) => x.title)).toEqual([t('loginDuplicate', 'a@example.com')]);
+});

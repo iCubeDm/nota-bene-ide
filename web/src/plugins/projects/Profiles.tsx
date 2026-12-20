@@ -143,7 +143,7 @@ function DeleteDialog({ d, main, onClose }: { d: Deleting; main: string; onClose
 function Logins({ profile }: { profile: Profile }) {
   const t = useT();
   const [leaving, setLeaving] = useState<LoginRow | null>(null);
-  const adding = useRef('');
+  const [adding, setAdding] = useState('');
   const name = (l: LoginRow) => l.name || t('loginDefault');
   const signOut = async (l: LoginRow) => {
     setLeaving(null);
@@ -159,9 +159,9 @@ function Logins({ profile }: { profile: Profile }) {
           {!(profile.id === MAIN && l.id === 'default') && <Button type="button" variant="ghost" size="xs" onClick={() => setLeaving(l)}>{t('loginSignOut')}</Button>}
         </div>
       ))}
-      <SignInFlow label={t('loginAdd')}
-        start={async () => { const r = await addLogin(profile.id); adding.current = r.login; return r; }}
-        code={async (c) => { await loginCode(profile.id, adding.current, c); await reload(); }} />
+      <SignInFlow label={t('loginAdd')} done={!!adding && !!profile.logins?.some((l) => l.id === adding)}
+        start={async () => { const r = await addLogin(profile.id); setAdding(r.login); return r; }}
+        code={async (c) => { await loginCode(profile.id, adding, c); await reload(); }} />
       {leaving && <ConfirmDialog title={t('loginSignOutAsk', name(leaving))} body="" confirm={t('loginSignOut')} danger
         onConfirm={() => void signOut(leaving)} onCancel={() => setLeaving(null)} />}
     </div>

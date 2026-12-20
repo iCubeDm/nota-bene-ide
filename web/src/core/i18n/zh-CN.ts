@@ -824,6 +824,7 @@ export const zhCN: Dict = {
   loginAdd: '+ 添加账号',
   loginSignOut: '退出登录',
   loginSignOutAsk: (n: string) => `退出“${n}”的登录？`,
+  loginDuplicate: (n: string) => `“${n}”已是此配置文件的账号`,
   loginDefault: 'Claude',
   limitReached: (n: string, until: string) => `“${n}”已达限额 · 至 ${until}`,
   limitReachedNoTime: (n: string) => `“${n}”已达限额`,

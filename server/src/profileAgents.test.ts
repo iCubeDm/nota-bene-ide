@@ -14,19 +14,28 @@ const rpc = vi.hoisted(() => class {
 });
 vi.mock('./agent/codex/rpc.ts', () => ({ CodexRpc: rpc }));
 vi.mock('./agent/acp/rpc.ts', async (real) => ({ ...await real<object>(), AcpRpc: rpc }));
-// Claude's sign-ins, as its backend starts them: the environment each reads and its `done`
+// Claude's sign-ins, as its backend starts them: the environment each reads and its `done`; the auth commands' environments
 const signIns = vi.hoisted(() => [] as { env?: () => Record<string, string>; done: () => void }[]);
+const auth = vi.hoisted(() => ({ who: { name: 'b@x', org: 'Org', plan: 'team' } as { name: string; org?: string; plan?: string } | null, named: [] as Record<string, string>[], asked: [] as Record<string, string>[], out: [] as Record<string, string>[] }));
 vi.mock('./agent/claude/login.ts', async (real) => ({
   ...await real<object>(),
   claudeLogin: (_bin: unknown, env?: () => Record<string, string>) => ({
     start: async (done: () => void) => (signIns.push({ env, done }), { url: 'https://claude.ai/x' }),
     code: async () => {},
   }),
-  claudeIdentity: async () => ({ name: 'b@x', org: 'Org', plan: 'team' }),
+  claudeIdentity: async (env: Record<string, string>) => (auth.named.push(env), auth.who),
+  claudeSignedOut: async (env: Record<string, string>) => (auth.asked.push(env), false),
+  claudeSignOut: async (env: Record<string, string>) => void auth.out.push(env),
 }));
+// the CLI a start would run: what each start was given
+const starts = vi.hoisted(() => [] as (Record<string, string> | undefined)[]);
+vi.mock('./agent/claude/sdk.ts', async (real) => {
+  const r = await real<typeof import('./agent/claude/sdk.ts')>();
+  return { ...r, sdkBackend: (o: Parameters<typeof r.sdkBackend>[0]) => ({ ...r.sdkBackend(o), start: () => (starts.push(o?.env?.()), {} as never) }) };
+});
 
 const { backendFactory, claudeUsage } = await import('./main.ts');
-const { MAIN, ProfileMissingError, ProfileStore, profileDirs } = await import('./profiles.ts');
+const { MAIN, ProfileMissingError, ProfileStore, claudeAuthEnv, claudeEnv, profileDirs } = await import('./profiles.ts');
 
 const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'nb-profile-agents-')));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -105,21 +114,119 @@ describe('a Claude agent runs on its folder\'s login', () => {
     expect(backendFactory(store, base)('claude', other).env!()).toEqual({});
   });
 
-  it('a pending login signs into its own storage and is picked only once signed in', async () => {
+  it('a pending login signs into its own folder and is picked only once signed in; the agent stays on its pick meanwhile', async () => {
     const { base, project, store, work } = setup('pending');
     const backend = backendFactory(store, base)('claude', project);
     const id = backend.logins!.add();
-    const dir = path.join(base, 'logins', work, id);
-    expect(backend.env!().CLAUDE_SECURESTORAGE_CONFIG_DIR).toBe(dir);
+    expect(backend.env!()).toEqual(claudeEnv(work, 'default', base));
     expect(store.pick(project)).toBe('default');
     signIns.length = 0;
+    auth.named.length = 0;
     await backend.login!(() => {});
-    expect(signIns[0]!.env!().CLAUDE_SECURESTORAGE_CONFIG_DIR).toBe(dir);
+    expect(signIns[0]!.env!()).toEqual(claudeAuthEnv(work, id, base));
     expect(store.logins(work).map((l) => l.id)).toEqual(['default']);
     signIns[0]!.done();
     await expect.poll(() => store.pick(project)).toBe(id);
+    expect(auth.named).toEqual([claudeAuthEnv(work, id, base)]); // named from its own account record
     expect(store.logins(work).at(-1)).toEqual({ id, name: 'b@x', org: 'Org', plan: 'team' });
-    expect(backend.env!().CLAUDE_SECURESTORAGE_CONFIG_DIR).toBe(dir);
+    expect(backend.env!().CLAUDE_SECURESTORAGE_CONFIG_DIR).toBe(path.join(base, 'logins', work, id));
+  });
+
+  it("main's added login signs in and is named in its own folder; main's own login keeps the person's", async () => {
+    const { base, store } = setup('main-add');
+    const personal = path.join(base, 'personal');
+    fs.mkdirSync(personal);
+    const backend = backendFactory(store, base)('claude', personal);
+    signIns.length = 0;
+    auth.asked.length = 0;
+    await backend.login!(() => {});
+    await backend.signedOut!();
+    expect([signIns[0]!.env!(), auth.asked]).toEqual([{}, []]); // the person's own: nothing set, nothing asked
+    const id = backend.logins!.add();
+    await backend.login!(() => {});
+    const dir = path.join(base, 'logins', MAIN, id);
+    expect(signIns[1]!.env!()).toEqual({ CLAUDE_CONFIG_DIR: dir, CLAUDE_SECURESTORAGE_CONFIG_DIR: dir });
+    expect(backend.env!()).toEqual({});
+    signIns[1]!.done();
+    await expect.poll(() => store.pick(personal)).toBe(id);
+    await backend.signedOut!();
+    expect(auth.asked).toEqual([{ CLAUDE_CONFIG_DIR: dir, CLAUDE_SECURESTORAGE_CONFIG_DIR: dir }]);
+    expect(backend.env!()).toEqual({ CLAUDE_SECURESTORAGE_CONFIG_DIR: dir }); // the agent itself runs in main's own folders
+  });
+
+  it('an abandoned + Add login leaves the agent on its pick; picking a login ends it', async () => {
+    const { base, project, store, work } = setup('abandoned');
+    store.addLogin(work, { id: 'l2', name: 'c@x' });
+    const backend = backendFactory(store, base)('claude', project);
+    backend.logins!.add();
+    signIns.length = 0;
+    await backend.login!(() => {}); // the sign-in times out: its `done` never runs
+    expect(backend.env!()).toEqual(claudeEnv(work, 'default', base));
+    backend.start({} as never);
+    expect(starts.at(-1)).toEqual(claudeEnv(work, 'default', base));
+    backend.logins!.use('default');
+    await backend.login!(() => {});
+    expect(signIns[1]!.env!()).toEqual(claudeAuthEnv(work, 'default', base));
+  });
+
+  it('a sign-in records on the login it started for, whatever is picked meanwhile', async () => {
+    const { base, project, store, work } = setup('started');
+    store.addLogin(work, { id: 'l2', name: 'c@x' });
+    const backend = backendFactory(store, base)('claude', project);
+    const id = backend.logins!.add();
+    signIns.length = 0;
+    auth.named.length = 0;
+    let done = 0;
+    await backend.login!(() => done++);
+    backend.logins!.use('l2');
+    signIns[0]!.done();
+    await expect.poll(() => done).toBe(1);
+    expect(auth.named).toEqual([claudeAuthEnv(work, id, base)]);
+    expect(store.logins(work).map((l) => [l.id, l.name])).toEqual([['default', ''], ['l2', 'c@x'], [id, 'b@x']]);
+    expect(store.pick(project)).toBe('l2');
+  });
+
+  it('a new login of an account the profile has already is refused: signed out, its folder in the trash', async () => {
+    const { base, project, store, work } = setup('twin');
+    store.addLogin(work, { id: 'l2', name: 'b@x', org: 'Org' });
+    const backend = backendFactory(store, base)('claude', project);
+    const id = backend.logins!.add();
+    signIns.length = 0;
+    auth.out.length = 0;
+    const failed: unknown[] = [];
+    await backend.login!((e?: unknown) => failed.push(e));
+    const env = signIns[0]!.env!();
+    signIns[0]!.done();
+    await expect.poll(() => failed.length).toBe(1);
+    expect(failed[0]).toMatchObject({ where: 'login-duplicate', message: 'b@x' });
+    expect(auth.out).toEqual([env]);
+    expect(store.logins(work).map((l) => l.id)).toEqual(['default', 'l2']);
+    expect(store.pick(project)).toBe('default');
+    expect(fs.existsSync(path.join(base, 'logins', work, id))).toBe(false);
+    expect(fs.readdirSync(path.join(base, 'trash', 'logins')).some((stamp) => fs.existsSync(path.join(base, 'trash', 'logins', stamp, work, id)))).toBe(true);
+    // the same account under another organisation is another login
+    auth.who = { name: 'b@x', org: 'Other' };
+    try {
+      const other = backend.logins!.add();
+      await backend.login!(() => {});
+      signIns[1]!.done();
+      await expect.poll(() => store.pick(project)).toBe(other);
+    } finally {
+      auth.who = { name: 'b@x', org: 'Org', plan: 'team' };
+    }
+  });
+
+  it("the login of the agent's last start is its own: another window's switch moves neither its menu nor its readings", () => {
+    const { base, project, store, work } = setup('used');
+    store.addLogin(work, { id: 'l2', name: 'b@x' });
+    store.setPick(project, 'l2');
+    const backend = backendFactory(store, base)('claude', project);
+    backend.start({} as never);
+    store.setPick(project, 'default'); // another window of the folder
+    expect(backend.logins!.list().current).toBe('l2');
+    const limits = { context: null, cost: null, limits: { five_hour: { utilization: 10, resets_at: null }, seven_day: { utilization: 40, resets_at: null } } };
+    claudeUsage(store)(project, backend).onStats!(limits);
+    expect(store.logins(work).map((l) => l.usage?.week)).toEqual([undefined, 40]);
   });
 
   it("each limit reading is noted on the folder's login", () => {

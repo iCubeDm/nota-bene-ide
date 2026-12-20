@@ -1,15 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useT } from '@/core/i18n/index.ts';
 
 /**
  * A Claude sign-in: `label` starts it, then the link (it signs in on this computer by itself) and the field for the code its
- * page shows elsewhere. A refusal is shown as the caller's error says it; once the code is taken it starts over.
+ * page shows elsewhere. A refusal is shown as the caller's error says it; once the code is taken, or `done` (signed in
+ * by the link's page), it starts over.
  */
-export function SignInFlow({ label, start, code }: { label: string; start: () => Promise<{ url: string }>; code: (c: string) => Promise<void> }) {
+export function SignInFlow({ label, start, code, done = false }: { label: string; start: () => Promise<{ url: string }>; code: (c: string) => Promise<void>; done?: boolean }) {
   const t = useT();
   const [url, setUrl] = useState('');
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
+  useEffect(() => { if (done) { setUrl(''); setValue(''); } }, [done]);
   const run = async (step: () => Promise<void>) => {
     setError('');
     try { await step(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }

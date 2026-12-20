@@ -841,6 +841,7 @@ export const ru = {
   loginAdd: '+ Добавить аккаунт',
   loginSignOut: 'Выйти',
   loginSignOutAsk: (n: string) => `Выйти из «${n}»?`,
+  loginDuplicate: (n: string) => `«${n}» уже есть среди аккаунтов этого профиля`,
   loginDefault: 'Claude',
   limitReached: (n: string, until: string) => `Лимит «${n}» исчерпан · до ${until}`,
   limitReachedNoTime: (n: string) => `Лимит «${n}» исчерпан`,
