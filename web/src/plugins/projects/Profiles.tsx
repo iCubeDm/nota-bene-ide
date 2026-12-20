@@ -1,7 +1,7 @@
 // Settings → Profiles: a card per profile (its picture, name and Claude folder, ✎ and Delete…), New profile, and
 // the dialogs of both. Signing in stays in the agent's window. Every change reads the list again, so the menu, the chip and
 // the Open folder field follow without a reload.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PALETTE } from '@nota-bene/shared';
 import { repository, shortHome, t, toast, useT } from '@/sdk';
 import { Button, ConfirmDialog, Dialog, DialogContent, DialogTitle, ProfileMark } from '@/sdk/ui';
@@ -34,6 +34,13 @@ function ProfileDialog({ profile, main, taken, onClose }: { profile?: Profile; m
   const pick = useRef<HTMLInputElement>(null);
   const trimmed = name.trim();
   const shown = icon === undefined ? profile?.icon ?? null : null;
+  const [preview, setPreview] = useState<string>();
+  useEffect(() => {
+    if (!icon) return setPreview(undefined);
+    const url = URL.createObjectURL(icon);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [icon]);
   const submit = async () => {
     if (!trimmed || busy) return;
     setBusy(true);
@@ -60,7 +67,7 @@ function ProfileDialog({ profile, main, taken, onClose }: { profile?: Profile; m
           <div className="flex flex-col gap-1 text-[0.6875rem] text-muted-foreground">
             {t('profIcon')}
             <div className="flex items-center gap-2.5">
-              <ProfileMark tag={{ id: profile?.id ?? '', name: trimmed || '?', colour, icon: shown }} size={32} />
+              <ProfileMark tag={{ id: profile?.id ?? '', name: trimmed || '?', colour, icon: shown }} size={32} {...(preview ? { src: preview } : {})} />
               <input ref={pick} type="file" hidden accept="image/png,image/jpeg,image/webp" aria-label={t('profIcon')}
                 onChange={(e) => { const f = e.target.files?.[0]; if (f) setIcon(f); e.target.value = ''; }} />
               <Button type="button" variant="outline" size="sm" onClick={() => pick.current?.click()}>{t('profUpload')}</Button>

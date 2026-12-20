@@ -257,8 +257,12 @@ describe('credentials', () => {
     }
   });
 
-  it('cookieRoute: only GET/HEAD of /file, /attach/<id> and /voice/<id>; a new route is in the key tier by default', () => {
+  it('cookieRoute: only GET/HEAD of /file, /attach/<id>, /voice/<id> and a profile picture; a new route is in the key tier by default', () => {
     expect(cookieRoute('GET', '/file')).toBe(true);
+    // the profile mark's <img>
+    expect(cookieRoute('GET', '/system/profiles/icon')).toBe(true);
+    expect(cookieRoute('HEAD', '/system/profiles/icon')).toBe(true);
+    for (const m of ['PUT', 'DELETE']) expect(cookieRoute(m, '/system/profiles/icon'), m).toBe(false);
     expect(cookieRoute('HEAD', '/file')).toBe(true);
     expect(cookieRoute('GET', '/attach/' + 'a'.repeat(64))).toBe(true);
     // what <audio> plays a voice message from: it cannot add the key
@@ -266,7 +270,7 @@ describe('credentials', () => {
     expect(cookieRoute('HEAD', '/voice/' + 'a'.repeat(64))).toBe(true);
     for (const p of ['/voice', '/voice/', '/voice/x', `/voice/${'a'.repeat(64)}/text`, `/voice/${'a'.repeat(63)}`]) expect(cookieRoute('GET', p), p).toBe(false);
     expect(cookieRoute('POST', '/voice/' + 'a'.repeat(64))).toBe(false);
-    for (const [m, p] of [['POST', '/file'], ['POST', '/attach'], ['POST', '/attach/x'], ['GET', '/attach/'], ['GET', '/attach'], ['GET', '/tmpimage'], ['HEAD', '/tmpimage'], ['GET', '/project-icon'], ['PUT', '/project-icon'], ['GET', '/info'], ['GET', '/tree'],
+    for (const [m, p] of [['POST', '/file'], ['POST', '/attach'], ['POST', '/attach/x'], ['GET', '/attach/'], ['GET', '/attach'], ['GET', '/tmpimage'], ['HEAD', '/tmpimage'], ['GET', '/project-icon'], ['PUT', '/project-icon'], ['GET', '/system/profiles'], ['GET', '/system/profiles/icon/x'], ['GET', '/info'], ['GET', '/tree'],
       ['GET', '/sessions'], ['GET', '/anything-new'], ['GET', '/file/x'], ['GET', '/filesystem'], ['GET', '/ws'], ['DELETE', '/attach/x'], [undefined, '/file']] as const) {
       expect(cookieRoute(m, p), `${m} ${p}`).toBe(false);
     }

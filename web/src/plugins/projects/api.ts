@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { AgentProvider, InteractionAnswer, ProjectsList, RunningRow } from '@nota-bene/shared';
-import { t, defineResource, repository, routes, toast, useResource, remotePage, type RootState, send } from '@/sdk';
+import { t, defineResource, repository, routes, toast, useResource, remotePage, type RootState, send, prepareImage } from '@/sdk';
 
 export type { LastMessage, OpenAsk, ProfileTag, ProjectsList, ProjectState, RunningRow } from '@nota-bene/shared';
 export type Provider = AgentProvider;
@@ -257,7 +257,9 @@ export async function deleteProfile(id: string, projects: 'remove' | 'main'): Pr
 /** Sets a profile's picture (PUT /system/profiles/icon, the file's bytes), or takes it away with none. The refusal's reason, or null. */
 export async function setProfileIcon(id: string, file: Blob | null): Promise<string | null> {
   try {
-    const r = await send(routes.systemProfileIcon(id), file ?? undefined, { method: file ? 'PUT' : 'DELETE' });
+    // the server takes 256 KB at most; a mark is drawn at 32 px
+    const body = file ? await prepareImage(file, { edge: 256, bytes: 256 * 1024 }) : undefined;
+    const r = await send(routes.systemProfileIcon(id), body, { method: file ? 'PUT' : 'DELETE' });
     return r.ok ? null : await reasonOf(r);
   } catch (e) {
     return e instanceof Error ? e.message : String(e);
