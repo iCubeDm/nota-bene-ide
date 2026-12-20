@@ -3,8 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import { CLAUDE_CAPABILITIES, PROTOCOL, type Capabilities, type ServerEvent } from '@nota-bene/shared';
-import { fakeBackend } from './agent/fake.ts';
+import { CLAUDE_CAPABILITIES, PROTOCOL, type Capabilities, type LoginRow, type ServerEvent } from '@nota-bene/shared';
+import { fakeBackend, type FakeTurn } from './agent/fake.ts';
 import { HistoryArchive } from './archive.ts';
 import { PAGE_SIZE } from './hub.ts';
 import { agentServer } from './testing.ts';
@@ -866,12 +866,12 @@ describe('issue 769: the agent signs in again from any client', () => {
   });
 
   describe('several Claude logins', () => {
-    const rows = [{ id: 'default', name: 'a@x' }, { id: 'l2', name: 'b@x' }];
-    async function withLogins() {
+    const rows: LoginRow[] = [{ id: 'default', name: 'a@x' }, { id: 'l2', name: 'b@x' }];
+    async function withLogins(logged = rows, turns: FakeTurn[] = [{ text: 'x' }]) {
       const project = fs.mkdtempSync(path.join(home, 'project-'));
       const l = { current: 'default', used: [] as string[], added: 0 };
-      const logins = { list: () => ({ current: l.current, logins: rows }), use: (id: string) => { l.used.push(id); l.current = id; }, add: () => (l.added++, 'l3') };
-      const backend = { ...fakeBackend([{ text: 'x' }]), logins };
+      const logins = { list: () => ({ current: l.current, logins: logged }), use: (id: string) => { l.used.push(id); l.current = id; }, add: () => (l.added++, 'l3') };
+      const backend = { ...fakeBackend(turns), logins };
       const s = await agentServer({ insecureNoAuth: true, cwd: project, port: 0, backend, webDist: dist });
       closers.push(s.close);
       return { s, l, backend, post: (body: unknown) => fetch(`${s.url}/agent-logins`, { method: 'POST', headers: { origin: new URL(s.url).origin, 'content-type': 'application/json' }, body: JSON.stringify(body) }) };
@@ -902,6 +902,47 @@ describe('issue 769: the agent signs in again from any client', () => {
       await until(() => signIn(c).length === 1);
       expect(signIn(c)).toEqual([{ kind: 'sign-in', needed: true }]);
       expect(l.added).toBe(1);
+    });
+
+    describe('the limit card', () => {
+      const rejected = { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'seven_day', resetsAt: 1767000000 } };
+      const at = (week: number): LoginRow['usage'] => ({ week, h5: 10, at: 1 });
+      const card = (c: Client) => c.events.filter((e): e is Extract<ServerEvent, { kind: 'permission' }> => e.kind === 'permission' && e.toolName === 'nb_limit');
+      async function limited(logged: LoginRow[], frames = [rejected]) {
+        const t = await withLogins(logged, [{ text: 'limit', frames }]);
+        const c = await connect(t.s.url);
+        c.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'hi' }));
+        await until(() => card(c).length === 1);
+        return { ...t, c };
+      }
+
+      it('a rejected limit asks to continue on the next login with room', async () => {
+        const logged = [{ id: 'default', name: 'a@x', usage: at(100) }, { id: 'l2', name: 'b@x', usage: at(40) }];
+        const { c, l, backend } = await limited(logged);
+        expect(card(c)[0]!.input).toEqual({ login: logged[0], next: logged[1], resetsAt: 1767000000_000 });
+        await until(() => c.events.some(isResult));
+        c.ws.send(JSON.stringify({ type: 'permission', id: card(c)[0]!.id, allow: true }));
+        await until(() => backend.starts.length === 2);
+        expect(l.used).toEqual(['l2']);
+      });
+
+      it('with no login left it offers to add one', async () => {
+        const { c, l } = await limited([{ id: 'default', name: 'a@x', usage: at(100) }, { id: 'l2', name: 'b@x', usage: at(100) }]);
+        expect(card(c)[0]!.input.next).toBeNull();
+        c.ws.send(JSON.stringify({ type: 'permission', id: card(c)[0]!.id, allow: true }));
+        await until(() => signIn(c).length === 1);
+        expect(signIn(c)).toEqual([{ kind: 'sign-in', needed: true }]);
+        expect(l.added).toBe(1);
+      });
+
+      it('two rejected events in one turn ask once', async () => {
+        const { c, l } = await limited([{ id: 'default', name: 'a@x' }, { id: 'l2', name: 'b@x' }], [rejected, rejected]);
+        await until(() => c.events.some(isResult));
+        expect(card(c)).toHaveLength(1);
+        c.ws.send(JSON.stringify({ type: 'permission', id: card(c)[0]!.id, allow: false }));
+        await new Promise((r) => setTimeout(r, 50));
+        expect([l.used, l.added]).toEqual([[], 0]);
+      });
     });
 
     it('an agent with one login of its own has no route for them', async () => {

@@ -215,7 +215,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       archive,
       backend: a.backend,
       ...(a.onStats ? { onStats: a.onStats } : {}),
-      ...(a.onLimit ? { onLimit: a.onLimit } : {}),
+      ...(a.onLimit || a.backend.logins ? { onLimit: (info: unknown) => { a.onLimit?.(info); limitCard(info); } } : {}),
       onSignedOut: () => setSignIn(true),
       cwd: a.cwd,
       ...(a.resume ? { resume: a.resume } : {}),
@@ -226,6 +226,29 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       // a voice message whose transcript failed never reaches the agent: the comments it carried are pending again
       onDropped: (id) => { store.markPending(manager.info().id, id); broadcastComments(); },
     });
+    // a turn the limit refused offers the next login of the profile with room left, else a new one: one card per turn
+    let limitAsked = false;
+    hub.tap((ev) => { if (ev.kind === 'agent' && ev.e.t === 'turn-end') limitAsked = false; });
+    const limitCard = (info: unknown) => {
+      const { logins } = a.backend;
+      const { status, resetsAt } = (info ?? {}) as { status?: unknown; resetsAt?: unknown };
+      if (!logins || status !== 'rejected' || limitAsked) return;
+      limitAsked = true;
+      const { current, logins: rows } = logins.list();
+      const room = (pct: number | undefined) => pct === undefined || pct < 100;
+      const next = rows.find((l) => l.id !== current && room(l.usage?.h5) && room(l.usage?.week)) ?? null;
+      const login = rows.find((l) => l.id === current) ?? { id: current, name: '' };
+      void manager.ask('nb_limit', { login, next, resetsAt: typeof resetsAt === 'number' ? resetsAt * 1000 : null }).then((allow) => {
+        if (!allow) return;
+        if (next) {
+          logins.use(next.id);
+          manager.restart().catch(switchFailed);
+        } else {
+          logins.add();
+          setSignIn(true);
+        }
+      }).catch((e: unknown) => reportError(hub, 'limit', e));
+    };
     parts.push({ name: 'backend-close', dispose: () => a.backend.close?.() }, { name: 'session', dispose: () => manager.close() });
     void a.backend.signedOut?.().then((out) => { if (out) setSignIn(true); }, (e) => reportError(hub, 'sign-in', e));
     manager.onSessionId((id, prev) => each((p) => p.onId?.(id, prev)));

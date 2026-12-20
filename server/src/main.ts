@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { Stats } from '@nota-bene/shared';
 import { SecretError, isNonce } from './auth.ts';
 import { fakeFromScript } from './agent/fake.ts';
 import { codexBackend } from './agent/codex/backend.ts';
@@ -184,8 +185,21 @@ export function claudeUsage(store: ProfileStore) {
       const usage = () => new UsageStore('claude', usageDir(id));
       pairs.set(id, pair = { onStats: limitRecorder(usage()), onLimit: hitRecorder(usage()) });
     }
-    return pair;
+    const { onStats, onLimit } = pair;
+    return { onLimit, onStats: (s) => (onStats(s), noteLogin(store, id, cwd, s)) };
   };
+}
+
+/** The reading as the last of the login `cwd` runs on (the limit card's choice of the next login); a reading it already has is not written again. */
+function noteLogin(store: ProfileStore, id: ProfileId, cwd: string, s: Stats): void {
+  const h5 = s.limits?.five_hour?.utilization, week = s.limits?.seven_day?.utilization;
+  if (h5 === undefined && week === undefined) return;
+  try {
+    const login = store.pick(cwd);
+    const last = store.logins(id).find((l) => l.id === login)?.usage;
+    if (last && last.h5 === h5 && last.week === week) return;
+    store.noteUsage(id, login, { ...(h5 === undefined ? {} : { h5 }), ...(week === undefined ? {} : { week }), at: Date.now() });
+  } catch { /* the meters go on without it */ }
 }
 
 async function main(): Promise<void> {

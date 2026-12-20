@@ -25,7 +25,7 @@ vi.mock('./agent/claude/login.ts', async (real) => ({
   claudeIdentity: async () => ({ name: 'b@x', org: 'Org', plan: 'team' }),
 }));
 
-const { backendFactory } = await import('./main.ts');
+const { backendFactory, claudeUsage } = await import('./main.ts');
 const { MAIN, ProfileMissingError, ProfileStore, profileDirs } = await import('./profiles.ts');
 
 const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'nb-profile-agents-')));
@@ -120,6 +120,16 @@ describe('a Claude agent runs on its folder\'s login', () => {
     await expect.poll(() => store.pick(project)).toBe(id);
     expect(store.logins(work).at(-1)).toEqual({ id, name: 'b@x', org: 'Org', plan: 'team' });
     expect(backend.env!().CLAUDE_SECURESTORAGE_CONFIG_DIR).toBe(dir);
+  });
+
+  it("each limit reading is noted on the folder's login", () => {
+    const { project, store, work } = setup('usage');
+    store.addLogin(work, { id: 'l2', name: 'b@x' });
+    store.setPick(project, 'l2');
+    const limits = (h5: number, week: number) => ({ context: null, cost: null, limits: { five_hour: { utilization: h5, resets_at: null }, seven_day: { utilization: week, resets_at: null } } });
+    claudeUsage(store)(project).onStats!(limits(10, 40));
+    expect(store.logins(work)[1]!.usage).toEqual({ h5: 10, week: 40, at: expect.any(Number) });
+    expect(store.logins(work)[0]!.usage).toBeUndefined();
   });
 
   it('use() picks a recorded login for the folder', () => {
