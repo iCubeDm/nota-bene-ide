@@ -11,7 +11,7 @@ import type { EventHub } from './hub.ts';
 import { json, NO_STORE, only, text } from './http.ts';
 import { copyMain as copyMainFolders, type MainFolders } from './profileCopy.ts';
 import { forgetProject, moveBlockers, moveSessions, sessionsOf } from './profileMove.ts';
-import { claudeAuthEnv, DEFAULT_LOGIN, MAIN, PALETTE, profileDirs, type ProfileId, type ProfileStore } from './profiles.ts';
+import { claudeAuthEnv, DEFAULT_LOGIN, type LoginAgent, MAIN, PALETTE, profileDirs, type ProfileId, type ProfileStore } from './profiles.ts';
 import { projectIconRoutes, type ProjectIconStore } from './projectIcon.ts';
 import { randomId, stateBaseDir } from './state.ts';
 import { moveToTrash, readJson } from './system.ts';
@@ -48,13 +48,18 @@ export function trashStrayLogins(profiles: ProfileStore, base: string, now = Dat
   const root = path.join(base, 'logins');
   const stray: string[] = [];
   const list = (dir: string) => { try { return fs.readdirSync(dir); } catch { return []; } };
-  for (const id of list(root)) {
-    const known = new Set(profiles.get(id) ? profiles.logins(id).map((l) => l.id) : []);
-    for (const login of list(path.join(root, id))) {
+  const sweep = (dir: string, known: Set<string>) => {
+    for (const login of list(path.join(root, dir))) {
       if (known.has(login)) continue;
-      try { if (now - fs.statSync(path.join(root, id, login)).mtimeMs < LOGIN_MS) continue; } catch { continue; }
-      stray.push(path.join(id, login));
+      try { if (now - fs.statSync(path.join(root, dir, login)).mtimeMs < LOGIN_MS) continue; } catch { continue; }
+      stray.push(path.join(dir, login));
     }
+  };
+  for (const id of list(root)) {
+    const ids = (agent: LoginAgent) => new Set(profiles.get(id) ? profiles.logins(id, agent).map((l) => l.id) : []);
+    // a Claude login's id is never `codex`: randomId's are longer
+    sweep(id, new Set([...ids('claude'), 'codex']));
+    sweep(path.join(id, 'codex'), ids('codex'));
   }
   return stray.length ? moveToTrash(base, 'logins', stray, now).errors : [];
 }

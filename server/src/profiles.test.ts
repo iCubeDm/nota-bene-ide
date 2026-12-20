@@ -280,3 +280,33 @@ it('a torn logins field reads as phase 1', () => {
   expect(s.list()).toEqual([{ id: 'main', name: 'Personal', colour: PALETTE[0] }]);
   expect(s.profileOf('/tmp/x/a')).toBe('missing');
 });
+
+it('Codex logins are a list of their own, picked for the whole profile', () => {
+  const s = new ProfileStore();
+  expect(s.logins(MAIN, 'codex')).toEqual([{ id: 'default', name: '' }]);
+  s.addLogin(MAIN, { id: 'c2', name: 'b@example.com', plan: 'plus' }, 'codex');
+  expect(s.logins(MAIN).map((l) => l.id)).toEqual(['default']);
+  expect(s.codexPick(MAIN)).toBe('default');
+  s.setCodexPick(MAIN, 'c2');
+  expect(s.codexPick(MAIN)).toBe('c2');
+  s.noteUsage(MAIN, 'c2', { h5: 5, at: 1 }, 'codex');
+  expect(s.logins(MAIN, 'codex')[1]!.usage).toEqual({ h5: 5, at: 1 });
+  expect(s.twinOf(MAIN, 'c3', { name: 'b@example.com' }, 'codex')?.id).toBe('c2');
+  expect(s.twinOf(MAIN, 'c3', { name: 'b@example.com' })).toBeUndefined();
+  s.removeLogin(MAIN, 'c2', 'codex');
+  expect(s.codexPick(MAIN)).toBe('default');
+  expect(s.logins(MAIN, 'codex')).toEqual([{ id: 'default', name: '' }]);
+  s.setCodexPick(MAIN, 'gone');
+  expect(s.codexPick(MAIN)).toBe('default');
+});
+
+it('a file of before Codex logins reads; a torn Codex field does not', () => {
+  const s = new ProfileStore();
+  fs.writeFileSync(file(), '{"version":2,"profiles":[{"id":"w","name":"W","colour":"#c7457a","logins":[{"id":"default","name":"a@x"}]}],"folders":{}}');
+  expect(s.logins('w', 'codex')).toEqual([{ id: 'default', name: '' }]);
+  expect(s.codexPick('w')).toBe('default');
+  fs.writeFileSync(file(), '{"version":2,"profiles":[{"id":"w","name":"W","colour":"#c7457a","codexLogins":[{"id":"../x","name":""}]}],"folders":{}}');
+  expect(s.profileOf('/tmp/x/a')).toBe('missing');
+  fs.writeFileSync(file(), '{"version":2,"profiles":[{"id":"w","name":"W","colour":"#c7457a","codexPick":7}],"folders":{}}');
+  expect(s.profileOf('/tmp/x/a')).toBe('missing');
+});

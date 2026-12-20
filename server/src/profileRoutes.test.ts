@@ -345,15 +345,19 @@ if (args === 'auth status --json') {
     const profiles = new ProfileStore(base);
     const work = profiles.create({ name: 'Work', colour: PALETTE[1] });
     profiles.addLogin(work.id, { id: 'l2', name: 'b@x' });
+    profiles.addLogin(work.id, { id: 'c2', name: 'b@example.com' }, 'codex');
     const old = new Date(Date.now() - 11 * 60_000);
-    for (const rel of [[work.id, 'l2'], [work.id, 'x'], [work.id, 'y'], ['gone', 'z']]) {
+    const codex = (id: string) => path.join('codex', id);
+    for (const rel of [[work.id, 'l2'], [work.id, 'x'], [work.id, 'y'], ['gone', 'z'], [work.id, codex('default')], [work.id, codex('c2')], [work.id, codex('cx')]]) {
       const dir = path.join(base, 'logins', ...rel);
       fs.mkdirSync(dir, { recursive: true });
       if (rel[1] !== 'y') fs.utimesSync(dir, old, old); // y: a sign-in still under way
     }
+    fs.utimesSync(path.join(base, 'logins', work.id, 'codex'), old, old);
     expect(trashStrayLogins(profiles, base)).toEqual([]);
-    expect(fs.readdirSync(path.join(base, 'logins', work.id)).sort()).toEqual(['l2', 'y']);
-    expect([trashed(path.join(work.id, 'x')), trashed(path.join('gone', 'z'))]).toEqual([true, true]);
+    expect(fs.readdirSync(path.join(base, 'logins', work.id)).sort()).toEqual(['codex', 'l2', 'y']);
+    expect(fs.readdirSync(path.join(base, 'logins', work.id, 'codex')).sort()).toEqual(['c2', 'default']);
+    expect([trashed(path.join(work.id, 'x')), trashed(path.join('gone', 'z')), trashed(path.join(work.id, codex('cx')))]).toEqual([true, true, true]);
   });
 
   it('a bad code leaves no login', async () => {
