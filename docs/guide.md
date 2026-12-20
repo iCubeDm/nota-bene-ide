@@ -791,7 +791,7 @@ Everything is in `~/.nota-bene/` (`NOTA_BENE_HOME` to move it; `npm run dev` use
 | `agent-choice.json` | each folder's last agent |
 | `recent.json`, `recent-hidden.json` | the switcher's Recent folders, and those removed with ✕ |
 | `project-icons/` | project pictures set from the phone |
-| `profiles.json`, `profiles/<id>/`, `profile-icons/` | the [profiles](#profiles) and each folder's profile; a profile's own `claude/`, `codex/`, `omp/` and `usage/`; their pictures |
+| `profiles.json`, `profiles/<id>/`, `profile-icons/`, `logins/` | the [profiles](#profiles) and each folder's profile; a profile's own `claude/`, `codex/`, `omp/` and `usage/`; their pictures; the credentials of their added Claude logins |
 | `update-check.json`, `runtime/` | the newest npm version; [updates](#updates) installed, with state and log |
 | `audit/YYYY-MM-DD.jsonl` | the [audit log](#audit-log) |
 | `usage/` | Usage counts and short labels (64 characters of a prompt, a subagent's description) |
