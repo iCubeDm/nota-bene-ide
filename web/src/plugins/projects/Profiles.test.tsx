@@ -21,6 +21,7 @@ let list: ProjectsList;
 let del: () => Response;
 let canvases: { w: number; h: number }[];
 let puts: Blob[];
+let use: () => Response;
 beforeEach(() => {
   setLang('en');
   calls = [];
@@ -29,6 +30,7 @@ beforeEach(() => {
   del = () => Response.json({ moved: { claude: 0, codex: 0 } });
   canvases = [];
   puts = [];
+  use = () => Response.json({ current: 'c2' });
   URL.createObjectURL = vi.fn(() => 'blob:logo');
   URL.revokeObjectURL = vi.fn();
   vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 1024, height: 512, close() {} })));
@@ -54,6 +56,9 @@ beforeEach(() => {
     if (url === '/system/profiles/logins/add') return Response.json({ login: 'l3', url: 'https://claude.ai/oauth/authorize?x' });
     if (url === '/system/profiles/logins/code') return Response.json({ login: { id: 'l3', name: 'b@example.com' } });
     if (url === '/system/profiles/logins/remove') return Response.json({});
+    if (url === '/system/profiles/codex/add') return Response.json({ login: 'c3', url: 'https://auth.example.com/oauth/authorize?x' });
+    if (url === '/system/profiles/codex/use') return use();
+    if (url === '/system/profiles/codex/remove') return Response.json({});
     return new Response('[]');
   }));
   vi.spyOn(nav, 'go').mockImplementation(() => {});
@@ -219,7 +224,7 @@ it('a card lists its Claude logins; Sign out asks, then removes', async () => {
   const [main, work] = screen.getAllByRole('listitem').map((c) => within(c));
   expect(main!.getByText('me@example.com')).toBeInTheDocument();
   expect(main!.queryByRole('button', { name: t('loginSignOut') })).toBeNull(); // the person's own login
-  expect(work!.getByText(t('loginDefault'))).toBeInTheDocument();
+  expect(within(work!.getByRole('group', { name: 'Claude' })).getByText(t('loginDefault'))).toBeInTheDocument();
   expect(work!.getByText('a@example.com · Org · team')).toBeInTheDocument();
   const reads = calls.filter((c) => c.url === '/system/profiles').length;
   fireEvent.click(work!.getAllByRole('button', { name: t('loginSignOut') })[1]!);
@@ -268,4 +273,56 @@ it('a second login of an account the profile has says which account it was', asy
   fireEvent.change(await work.findByRole('textbox', { name: t('agentSignInCode') }), { target: { value: 'abc' } });
   fireEvent.click(work.getByRole('button', { name: t('agentSignInSend') }));
   expect(await work.findByText(t('loginDuplicate', 'a@example.com'))).toBeInTheDocument();
+});
+
+const CODEX = { current: 'c1', canAdd: true, logins: [{ id: 'default', name: '' }, { id: 'c1', name: 'b@example.com', plan: 'plus' }, { id: 'c2', name: 'c@example.com', org: 'Team', plan: 'pro' }] };
+const MAIN_CODEX = { current: 'default', canAdd: true, logins: [{ id: 'default', name: 'me@example.com', plan: 'plus' }] };
+const chatgpt = (card: number) => within(within(screen.getAllByRole('listitem')[card]!).getByRole('radiogroup', { name: 'ChatGPT' }));
+
+it('a card lists its ChatGPT accounts, the active one marked; a pick switches the profile, or says why it could not', async () => {
+  profiles = [{ ...MAIN, codex: MAIN_CODEX }, { ...WORK, codex: CODEX }];
+  use = () => new Response('busy', { status: 409 });
+  await setup();
+  const chat = chatgpt(1);
+  expect(chat.getByRole('radio', { name: 'b@example.com · plus' })).toBeChecked();
+  expect(chat.getByRole('radio', { name: t('loginDefaultCodex') })).not.toBeChecked();
+  fireEvent.click(chat.getByRole('radio', { name: 'c@example.com · Team · pro' }));
+  await waitFor(() => expect(getToasts().some((x) => x.title === t('switchFail') && x.msg === t('codexBusy'))).toBe(true));
+  use = () => Response.json({ current: 'c2' });
+  const reads = calls.filter((c) => c.url === '/system/profiles').length;
+  fireEvent.click(chat.getByRole('radio', { name: 'c@example.com · Team · pro' }));
+  await waitFor(() => expect(calls.filter((c) => c.url === '/system/profiles').length).toBeGreaterThan(reads));
+  expect(posted('/system/profiles/codex/use')).toEqual([{ id: 'abc123', login: 'c2' }, { id: 'abc123', login: 'c2' }]);
+});
+
+it('Sign out of a ChatGPT account asks first; Personal\'s own has none', async () => {
+  profiles = [{ ...MAIN, codex: MAIN_CODEX }, { ...WORK, codex: CODEX }];
+  await setup();
+  expect(chatgpt(0).queryByRole('button', { name: t('loginSignOut') })).toBeNull();
+  fireEvent.click(chatgpt(1).getAllByRole('button', { name: t('loginSignOut') })[2]!);
+  const dlg = within(await screen.findByRole('dialog'));
+  expect(dlg.getByText(t('loginSignOutAsk', 'c@example.com'))).toBeInTheDocument();
+  fireEvent.click(dlg.getByRole('button', { name: t('loginSignOut') }));
+  await waitFor(() => expect(posted('/system/profiles/codex/remove')).toEqual([{ id: 'abc123', login: 'c2' }]));
+});
+
+it('+ Add account: the link and no code; it ends once the list has the account', async () => {
+  profiles = [{ ...MAIN, codex: MAIN_CODEX }, { ...WORK, codex: CODEX }];
+  await setup();
+  fireEvent.click(chatgpt(1).getByRole('button', { name: t('codexAdd') }));
+  expect(await chatgpt(1).findByRole('link', { name: 'auth.example.com ↗' })).toHaveAttribute('href', 'https://auth.example.com/oauth/authorize?x');
+  expect(posted('/system/profiles/codex/add')).toEqual([{ id: 'abc123' }]);
+  expect(chatgpt(1).queryByRole('textbox')).toBeNull();
+  profiles = [{ ...MAIN, codex: MAIN_CODEX }, { ...WORK, codex: { ...CODEX, logins: [...CODEX.logins, { id: 'c3', name: 'd@example.com' }] } }];
+  fireEvent.focus(window);
+  expect(await chatgpt(1).findByRole('radio', { name: 'd@example.com' })).not.toBeChecked();
+  expect(chatgpt(1).queryByRole('link')).toBeNull();
+});
+
+it('no ChatGPT group without Codex; with Codex keeping its sign-in in the keychain, no + Add account and no switch', async () => {
+  profiles = [{ ...MAIN, codex: { ...CODEX, canAdd: false } }, { ...WORK, codex: null }];
+  await setup();
+  expect(within(screen.getAllByRole('listitem')[1]!).queryByRole('radiogroup', { name: 'ChatGPT' })).toBeNull();
+  expect(chatgpt(0).queryByRole('button', { name: t('codexAdd') })).toBeNull();
+  expect(chatgpt(0).getByRole('radio', { name: 'c@example.com · Team · pro' })).toBeDisabled();
 });

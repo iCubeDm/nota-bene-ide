@@ -2,7 +2,7 @@
 // and the move of this tab to another window.
 import { useEffect, useRef, useState } from 'react';
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
-import type { AgentProvider, InteractionAnswer, LoginRow, ProjectsList, RunningRow } from '@nota-bene/shared';
+import type { AgentProvider, CodexLogins, InteractionAnswer, LoginRow, ProjectsList, RunningRow } from '@nota-bene/shared';
 import { t, defineResource, repository, routes, toast, useResource, remotePage, type RootState, send, prepareImage } from '@/sdk';
 
 export type { LastMessage, OpenAsk, ProfileTag, ProjectsList, ProjectState, RunningRow } from '@nota-bene/shared';
@@ -69,8 +69,11 @@ export const installedResource = defineResource<void, { agents: Provider[]; defa
   },
 });
 
-/** GET /system/profiles: this computer's profiles; `folder` is where a non-main one keeps its Claude settings, `logins` its Claude logins (`default` first). Read when asked, no poll. */
-export type Profile = { id: string; name: string; colour: string; icon?: string; folder: string | null; logins?: LoginRow[] };
+/**
+ * GET /system/profiles: this computer's profiles; `folder` is where a non-main one keeps its Claude settings, `logins` its
+ * Claude logins (`default` first), `codex` its ChatGPT accounts (null without Codex). Read when asked, no poll.
+ */
+export type Profile = { id: string; name: string; colour: string; icon?: string; folder: string | null; logins?: LoginRow[]; codex?: CodexLogins | null };
 export const profilesResource = defineResource<void, Profile[]>({
   key: () => '',
   route: () => routes.systemProfiles(),
@@ -254,14 +257,17 @@ export async function deleteProfile(id: string, projects: 'remove' | 'main'): Pr
   }
 }
 
-/** A login route's answer; a refusal throws its reason (`{ error }` from the CLI, else the text; a second login of an account, in the page's language). */
+/**
+ * A login route's answer; a refusal throws its reason: `{ error }` from the CLI, else the text; in the page's language a
+ * second login of an account, a busy Codex agent of the profile and a Codex keeping its sign-in in the keychain.
+ */
 async function loginAnswer<T>(r: Response): Promise<T> {
   const text = await r.text().catch(() => '');
   if (r.ok) return JSON.parse(text) as T;
-  let why = text.trim();
+  let why = text.trim() === 'busy' ? t('codexBusy') : text.trim();
   try {
     const j = JSON.parse(text) as { error?: string; where?: string };
-    why = j.where === 'login-duplicate' && j.error ? t('loginDuplicate', j.error) : j.error ?? why;
+    why = j.where === 'login-duplicate' && j.error ? t('loginDuplicate', j.error) : j.where === 'codex-keyring' ? t('codexKeyring') : j.error ?? why;
   } catch { /* plain text */ }
   throw new Error(why || String(r.status));
 }
@@ -272,6 +278,12 @@ export const addLogin = async (id: string): Promise<{ login: string; url: string
 export const loginCode = async (id: string, login: string, code: string): Promise<void> => { await loginAnswer(await send(routes.systemProfiles('logins/code'), { id, login, code })); };
 /** Signs a login out and forgets it. */
 export const removeLogin = async (id: string, login: string): Promise<void> => { await loginAnswer(await send(routes.systemProfiles('logins/remove'), { id, login })); };
+/** Starts a sign-in of a new ChatGPT account of profile `id`, which this computer's browser completes: its id and the link. */
+export const addCodex = async (id: string): Promise<{ login: string; url: string }> => loginAnswer(await send(routes.systemProfiles('codex/add'), { id }));
+/** Puts every Codex agent of profile `id` on ChatGPT account `login`. */
+export const pickCodex = async (id: string, login: string): Promise<void> => { await loginAnswer(await send(routes.systemProfiles('codex/use'), { id, login })); };
+/** Signs a ChatGPT account out and forgets it. */
+export const removeCodex = async (id: string, login: string): Promise<void> => { await loginAnswer(await send(routes.systemProfiles('codex/remove'), { id, login })); };
 
 /** Sets a profile's picture (PUT /system/profiles/icon, the file's bytes), or takes it away with none. The refusal's reason, or null. */
 export async function setProfileIcon(id: string, file: Blob | null): Promise<string | null> {
