@@ -187,7 +187,7 @@ function Account({ row }: { row: Row }) {
     : row.inUse ? ['ok', t('accInUse')] : null;
   return (
     <div data-account aria-current={(row.inUse && !l?.signedOut) || undefined}
-      className={`flex flex-wrap items-center gap-x-2.5 gap-y-1 border-l-2 px-2 py-1.5 ${row.inUse && !l?.signedOut ? 'border-primary' : 'border-transparent'}`}>
+      className={`flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-md px-2 py-1.5 ${row.inUse && !l?.signedOut ? 'bg-primary/10 outline-1 outline-primary/40' : 'hover:bg-muted/50'}`}>
       <span aria-hidden className="grid size-[26px] flex-none place-items-center rounded-full bg-muted text-xs font-semibold text-foreground">{[...row.name][0]?.toUpperCase()}</span>
       <div className="min-w-[8rem] flex-1">
         <div className="truncate font-medium text-foreground">{row.name}</div>
@@ -339,7 +339,7 @@ function ProfileItem({ profile: p, on, pick }: { profile: Profile; on: boolean; 
   return (
     <li className="flex-none">
       <button type="button" aria-current={on || undefined} onClick={pick}
-        className={`flex w-full cursor-pointer items-center gap-2 rounded-full border px-2 py-1 text-left @min-[560px]:rounded-none @min-[560px]:border-0 @min-[560px]:border-l-2 @min-[560px]:py-1.5 ${on ? 'border-primary text-foreground' : 'border-border-soft text-muted-foreground hover:text-foreground @min-[560px]:border-transparent'}`}>
+        className={`flex w-full cursor-pointer items-center gap-2 rounded-full border px-2 py-1 text-left @min-[560px]:rounded-md @min-[560px]:border-0 @min-[560px]:py-1.5 ${on ? 'border-primary bg-muted text-foreground' : 'border-border-soft text-muted-foreground hover:bg-muted/50 hover:text-foreground'}`}>
         <ProfileMark tag={tagOf(p)} size={20} />
         <span className="flex min-w-0 flex-col">
           <span className="truncate">{p.name}</span>
