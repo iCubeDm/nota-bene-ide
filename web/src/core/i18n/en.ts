@@ -693,7 +693,7 @@ export const en: Dict = {
   agentSignIn: 'Sign in to Codex',
   agentRetry: 'Retry',
   agentSignInClaude: 'Sign in to Claude',
-  agentSignInTip: 'Claude’s login has expired',
+  agentSignedOut: (who: string) => `Not signed in to ${who}`,
   agentSignInCode: 'Code from claude.ai',
   agentSignInSend: 'Sign in',
   effort_max: 'Max',

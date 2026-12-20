@@ -248,7 +248,7 @@ export function Composer() {
 
   return (
     <div onDragOver={treeOver} onDrop={treeDrop} onBlur={() => dispatch(flushDraft())}>
-      <div className="flex min-h-0 items-center gap-2.5 pt-2 text-xs text-muted-foreground">
+      <div className="flex min-h-0 flex-wrap items-center gap-2.5 pt-2 text-xs text-muted-foreground">
         {busy && (
           <>
             <span className="animate-pulse text-nb-accent">●</span>

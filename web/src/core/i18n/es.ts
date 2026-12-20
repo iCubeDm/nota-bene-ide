@@ -676,7 +676,7 @@ export const es: Dict = {
   agentSignIn: 'Iniciar sesión en Codex',
   agentRetry: 'Reintentar',
   agentSignInClaude: 'Iniciar sesión en Claude',
-  agentSignInTip: 'La sesión de Claude ha caducado',
+  agentSignedOut: (who: string) => `Sin sesión en ${who}`,
   agentSignInCode: 'Código de claude.ai',
   agentSignInSend: 'Entrar',
   effort_max: 'Máximo',

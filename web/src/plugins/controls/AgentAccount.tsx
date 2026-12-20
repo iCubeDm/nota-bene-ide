@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { connection, routes, useT, useAppDispatch, useAppSelector, restartAgent, send } from '@/sdk';
+import { Button } from '@/sdk/ui';
 
 /** Authentication stays in the agent's own process. No credential values reach this page; a sign-in code passes through. */
 export function AgentAccount() {
@@ -7,6 +8,14 @@ export function AgentAccount() {
   const signIn = useAppSelector((s) => s.controls.signIn);
   if (signIn) return <SignIn />;
   return codex ? <CodexAccount /> : null;
+}
+
+/** A strip over the message field: seen before a turn fails on the missing login. */
+function Strip({ children, error }: { children: ReactNode; error: string }) {
+  return <div role="alert" className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-warn/40 bg-warn/10 px-3 py-1.5 text-xs text-foreground">
+    {children}
+    {error && <span className="basis-full text-destructive">{error}</span>}
+  </div>;
 }
 
 /** The agent's login is gone. Its link signs in on this computer by itself, or anywhere with the code its page shows. */
@@ -24,17 +33,18 @@ function SignIn() {
       if (value.url) setUrl(value.url);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
-  return <span className="inline-flex items-center gap-2 text-xs" title={t('agentSignInTip')}>
+  return <Strip error={error}>
+    <span>{t('agentSignedOut', 'Claude')}</span>
+    <span className="grow" />
     {url ? <>
       <a href={url} target="_blank" rel="noreferrer" className="underline">claude.ai ↗</a>
       <form className="inline-flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); if (code.trim()) void post({ code: code.trim() }); }}>
         <input value={code} onChange={(e) => setCode(e.target.value)} placeholder={t('agentSignInCode')} aria-label={t('agentSignInCode')}
-          autoComplete="off" spellCheck={false} className="w-40 rounded border border-border bg-background px-1" />
-        <button type="submit" disabled={!code.trim()}>{t('agentSignInSend')}</button>
+          autoComplete="off" spellCheck={false} className="h-7 w-40 rounded border border-border bg-background px-1.5" />
+        <Button type="submit" size="sm" className="h-7" disabled={!code.trim()}>{t('agentSignInSend')}</Button>
       </form>
-    </> : <button onClick={() => void post()}>{t('agentSignInClaude')}</button>}
-    {error && <span className="text-destructive">{error}</span>}
-  </span>;
+    </> : <Button type="button" size="sm" className="h-7" onClick={() => void post()}>{t('agentSignInClaude')}</Button>}
+  </Strip>;
 }
 
 function CodexAccount() {
@@ -52,11 +62,13 @@ function CodexAccount() {
     try { const r = await send(routes.agentAccount()); const value = await r.json(); if (!r.ok) throw new Error(value.error); setUrl(value.url); }
     catch (e) { setError(String(e)); }
   };
-  return <span className="inline-flex items-center gap-2 text-xs" title={error}>
-    <button onClick={() => void login()}>{t('agentSignIn')}</button>
+  return <Strip error={error}>
+    <span>{t('agentSignedOut', 'Codex')}</span>
+    <span className="grow" />
     {url && <a href={url} target="_blank" rel="noreferrer" className="underline">ChatGPT ↗</a>}
-    <button onClick={() => {
+    <Button type="button" size="sm" className="h-7" onClick={() => void login()}>{t('agentSignIn')}</Button>
+    <Button type="button" size="sm" variant="ghost" className="h-7" onClick={() => {
       void connection.fetch(routes.agentAccount()).then((r) => r.json()).then((r) => { setMissing(!r.signedIn); if (r.signedIn) d(restartAgent()); }).catch((e) => setError(String(e)));
-    }}>{t('agentRetry')}</button>
-  </span>;
+    }}>{t('agentRetry')}</Button>
+  </Strip>;
 }

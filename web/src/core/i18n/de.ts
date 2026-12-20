@@ -676,7 +676,7 @@ export const de: Dict = {
   agentSignIn: 'Bei Codex anmelden',
   agentRetry: 'Erneut versuchen',
   agentSignInClaude: 'Bei Claude anmelden',
-  agentSignInTip: 'Die Anmeldung bei Claude ist abgelaufen',
+  agentSignedOut: (who: string) => `Nicht bei ${who} angemeldet`,
   agentSignInCode: 'Code von claude.ai',
   agentSignInSend: 'Anmelden',
   effort_max: 'Max',

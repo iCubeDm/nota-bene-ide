@@ -690,7 +690,7 @@ export const ru = {
   agentSignIn: 'Войти в Codex',
   agentRetry: 'Повторить',
   agentSignInClaude: 'Войти в Claude',
-  agentSignInTip: 'Вход в Claude истёк',
+  agentSignedOut: (who: string) => `Нет входа в ${who}`,
   agentSignInCode: 'Код с claude.ai',
   agentSignInSend: 'Войти',
   effort_max: 'Максимум',
