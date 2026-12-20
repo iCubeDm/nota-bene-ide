@@ -161,6 +161,8 @@ describe('device channel', () => {
     for (const p of ['/a/claude-abcdef/control/stop', '/a/claude-abcdef/remote/pair', '/a/x/system/projects/open', '/a/x/os/open', '/a/claude-abcdef/REMOTE', '/a/x//evil.example/y', '/a/x/\\y']) expect(goodPath(p), p).toBe(false);
     for (const p of ['/a/claude-abcdef/info', '/a/claude-abcdef/ws?tab=1', '/a/claude-abcdef', '/a/claude-abcdef/file?path=control/a.md']) expect(goodPath(p), p).toBe(true);
     for (const p of ['/system/shortcut/install', '/a/claude-abcdef/system/shortcut/install', '/system/shortcut']) expect(goodPath(p), p).toBe(false);
+    for (const p of ['/system/profiles/save', '/system/profiles/move', '/system/profiles/delete', '/system/profiles/logins/remove', '/system/profiles/codex/remove', '/system/profiles/omp/logout', '/System/Profiles/Delete?x=1', '/a/claude-abcdef/system/profiles/delete']) expect(goodPath(p), p).toBe(false);
+    for (const p of ['/system/profiles', '/system/profiles/codex/use', '/system/profiles/omp', '/system/profiles/logins/add', '/system/profiles/deleted.md']) expect(goodPath(p), p).toBe(true);
   });
 
   it('the computer name loses control and bidi-override characters and is capped at 64', () => {

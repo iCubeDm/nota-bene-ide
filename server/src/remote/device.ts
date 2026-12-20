@@ -37,7 +37,8 @@ const RECENT_LISTED = 10; // as many as the switcher shows
  * remote-access routes (a paired phone would pair another device, revoke phones or turn access off unseen), never the
  * project switcher's (they start windows, create folders and hand out other windows' logins,
  * and `/system/remote` reaches the computers this one is paired with),
- * never `/os/` (Show in Finder and Open act on this computer's desktop).
+ * never `/os/` (Show in Finder and Open act on this computer's desktop), never a profile's edits or sign-outs
+ * (Settings offers them on this computer's page only; a device picks accounts but deletes nothing).
  */
 export const goodPath = (p: unknown): p is string =>
   typeof p === 'string' && p.length <= 8192 && /^\/[\x21-\x7e]*$/.test(p) && !/[\\#]/.test(p) && goodRoute(unprefixed(p));
@@ -47,7 +48,8 @@ export const unprefixed = (p: string): string => agentPrefix(p)?.rest ?? p;
 
 const goodRoute = (p: string): boolean => !p.startsWith('//') && !/^\/(control|remote)(\/|\?|$)/i.test(p)
   && !/^\/system\/(projects|folders|agents|remote)(\/|\?|$)/i.test(p) // `remote` opens proxies to other computers
-  && !/^\/(os|system\/shortcut)(\/|\?|$)/i.test(p); // Show in Finder / Open, and the app icon, act on this computer's desktop
+  && !/^\/(os|system\/shortcut)(\/|\?|$)/i.test(p) // Show in Finder / Open, and the app icon, act on this computer's desktop
+  && !/^\/system\/profiles\/(save|move|delete|(logins|codex)\/remove|omp\/logout)(\/|\?|$)/i.test(p); // profile edits and sign-outs
 
 /** A name to show and save: control and bidi-override characters dropped, at most 64 characters; none when nothing is left. */
 export function cleanName(raw: string): string | undefined {
