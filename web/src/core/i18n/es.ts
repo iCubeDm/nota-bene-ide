@@ -835,6 +835,7 @@ export const es: Dict = {
   accSignedOut: 'Sesión cerrada',
   accLimit: (until) => (until ? `Límite hasta ${until}` : 'Límite'),
   profFolders: (n) => `${n} ${n === 1 ? 'carpeta' : 'carpetas'}`,
+  profAccounts: (n) => `${n} ${n === 1 ? 'cuenta' : 'cuentas'}`,
   profMoveFolder: 'Mover carpeta a perfil',
   profManage: 'Gestionar perfiles y cuentas',
   codexBusy: 'Un agente de Codex de este perfil está trabajando',

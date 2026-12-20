@@ -118,7 +118,7 @@ export const chat = { send: sendChat, interrupt, answer: answerPermission };
 
 // tabs
 export {
-  openFile, openAgent, openTab, openView, openSettingsAt, settingsShown, activate,
+  openFile, openAgent, openTab, openView, openSettingsAt, settingsSectionPicked, settingsProfilePicked, activate,
   setAgentTitle, selectTabs, selectActiveTab, enterRoot, fileTabId, type TabKinds, type ViewTab, type AgentTab, type SavedFile,
 } from '../tabs/slice.ts';
 export { requestJump, clearJump, dropJump, selectJump } from '../tabs/jump.ts';

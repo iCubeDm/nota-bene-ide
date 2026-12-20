@@ -1,56 +1,35 @@
-import { useEffect, useMemo, useRef, useState, type FC, type ReactNode } from 'react';
-import { SettingsContext, openView, selectTabs, settingsShown, useAppDispatch, useAppSelector, useRegistry, useT, t as tNow, type Route, type SettingsHost, type TabView, send } from '@/sdk';
+import { useMemo, useRef, useState, type FC, type KeyboardEvent } from 'react';
+import { SettingsContext, openView, selectTabs, settingsSectionPicked, useAppDispatch, useAppSelector, useRegistry, useT, t as tNow, type Route, type SettingsHost, type TabView, send } from '@/sdk';
 import { ConfirmDialog, DropdownMenuItem, DropdownMenuSeparator, ICONS, MENU_ROW, Svg, ViewPane } from '@/sdk/ui';
 
 type Ask = Parameters<SettingsHost['ask']>[0];
 
-function Section({ title, children, id }: { title: string; children: ReactNode; id: string }) {
-  return (
-    <section id={id} className="nb-card nb-prose px-6 py-5">
-      <h2 className="mb-3 text-[0.9375rem] font-semibold text-foreground">{title}</h2>
-      {children}
-    </section>
-  );
-}
-
 const Part = ({ part: P, active }: { part: FC<{ active: boolean }> | undefined; active: boolean }) => (P ? <P active={active} /> : null);
 
-const sectionEl = (id: string) => document.getElementById(`settings-${id}`);
-
 /**
- * The Settings tab: everything outside a session, in the sections the plugins register:
- * Profiles and accounts, Storage, Dictation, Defaults, Themes, About. The host gives them one POST, one status line and
- * one confirm. A column on the left lists the sections, the one in view marked; a narrow pane has none.
+ * The Settings tab: everything outside a session, in the sections the plugins register, one at a time under a strip of
+ * tabs: Profiles and accounts, Storage, Dictation, Defaults, Themes, About. The section shown stays while the page lives
+ * (the tabs slice), so a reopened tab shows it again. The host gives them one POST, one status line and one confirm.
  */
 export function SettingsView({ active }: { active: boolean }) {
   const t = useT();
-  const { settings } = useRegistry();
-  const sections = settings.filter((s) => !s.in);
-  const [on, setOn] = useState<string | undefined>(sections[0]?.id);
-  const root = useRef<HTMLDivElement>(null);
-  // the section a click went to: at the end of the pane it stays marked, though one below it may be in view too
-  const picked = useRef<string | null>(null);
-  const go = (id: string) => { picked.current = id; sectionEl(id)?.scrollIntoView?.({ block: 'start' }); setOn(id); };
   const d = useAppDispatch();
-  const at = useAppSelector((s) => selectTabs(s).settingsAt);
-  useEffect(() => {
-    if (!active || !at) return;
-    go(at);
-    d(settingsShown());
-  }, [active, at]); // eslint-disable-line react-hooks/exhaustive-deps
-  // the pane (ViewPane) scrolls: the section marked is the last one whose top is in its upper third, or at its end the last
-  useEffect(() => {
-    const pane = root.current?.parentElement;
-    if (!pane) return;
-    const mark = () => {
-      if (pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 2) return setOn(picked.current ?? sections.at(-1)?.id);
-      picked.current = null;
-      const top = pane.getBoundingClientRect().top + pane.clientHeight / 3;
-      setOn(sections.reduce((cur, s) => ((sectionEl(s.id)?.getBoundingClientRect().top ?? Infinity) <= top ? s.id : cur), sections[0]?.id));
-    };
-    pane.addEventListener('scroll', mark, { passive: true });
-    return () => pane.removeEventListener('scroll', mark);
-  }, [settings]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { settings } = useRegistry();
+  const sections = settings.filter((s) => !s.in && s.title);
+  const picked = useAppSelector((s) => selectTabs(s).settings.section);
+  const shown = sections.find((s) => s.id === picked) ?? sections[0];
+  const strip = useRef<HTMLDivElement>(null);
+  const pick = (id: string) => d(settingsSectionPicked(id));
+  // arrows, Home and End move along the strip and show the tab they land on
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const i = sections.findIndex((s) => s.id === shown?.id);
+    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: sections.length - 1 }[e.key];
+    if (to === undefined || !sections.length) return;
+    e.preventDefault();
+    const next = sections[(to + sections.length) % sections.length]!;
+    pick(next.id);
+    strip.current?.querySelector<HTMLElement>(`#settings-tab-${next.id}`)?.focus();
+  };
   const [ask, setAsk] = useState<Ask | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const host = useMemo<SettingsHost>(() => ({
@@ -70,24 +49,27 @@ export function SettingsView({ active }: { active: boolean }) {
 
   return (
     <SettingsContext.Provider value={host}>
-      <div ref={root} className="@container flex items-start pb-8">
-        <nav aria-label={t('settings')} className="sticky top-0 hidden w-44 flex-none flex-col gap-0.5 py-4 pl-3 @min-[640px]:flex">
-          {sections.filter((s) => s.title).map((s) => (
-            <button key={s.id} type="button" aria-current={on === s.id || undefined} onClick={() => go(s.id)}
-              className="cursor-pointer rounded-md px-2.5 py-1 text-left text-[0.8125rem] text-muted-foreground hover:bg-muted hover:text-foreground aria-[current]:bg-muted aria-[current]:text-foreground">
-              {t(s.title!)}
-            </button>
-          ))}
-        </nav>
-        <div className="min-w-0 flex-1">
-          {note && <div role="status" className="nb-prose mx-auto mt-4 rounded-lg border border-border-soft bg-card px-4 py-2 text-xs text-foreground">{note}</div>}
-          {sections.map((s) => (
-            <Section key={s.id} id={`settings-${s.id}`} title={s.title ? t(s.title) : ''}>
-              <Part part={s.render} active={active} />
-              {settings.filter((r) => r.in === s.id).map((r) => <Part key={r.id} part={r.render} active={active} />)}
-            </Section>
-          ))}
+      <div className="pb-8">
+        <div ref={strip} role="tablist" aria-label={t('settings')} onKeyDown={onKey}
+          className="flex overflow-x-auto border-b border-border-soft px-4 whitespace-nowrap">
+          {sections.map((s) => {
+            const on = s.id === shown?.id;
+            return (
+              <button key={s.id} id={`settings-tab-${s.id}`} type="button" role="tab" aria-selected={on} aria-controls={`settings-${s.id}`}
+                tabIndex={on ? 0 : -1} onClick={() => pick(s.id)}
+                className={`-mb-px flex-none cursor-pointer border-b-2 px-3 py-2 text-[0.8125rem] ${on ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+                {t(s.title!)}
+              </button>
+            );
+          })}
         </div>
+        {note && <div role="status" className="nb-prose mx-auto mt-4 border-b border-border-soft pb-2 text-xs text-foreground">{note}</div>}
+        {shown && (
+          <div role="tabpanel" id={`settings-${shown.id}`} aria-labelledby={`settings-tab-${shown.id}`} className="nb-prose mx-auto py-5">
+            <Part part={shown.render} active={active} />
+            {settings.filter((r) => r.in === shown.id).map((r) => <Part key={r.id} part={r.render} active={active} />)}
+          </div>
+        )}
         {ask && (
           <ConfirmDialog title={ask.title} body={ask.body} confirm={ask.confirm}
             onCancel={() => setAsk(null)} onConfirm={() => { const run = ask.run; setAsk(null); void run(); }} />

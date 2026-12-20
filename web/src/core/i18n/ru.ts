@@ -852,6 +852,7 @@ export const ru = {
   accSignedOut: 'Вход не выполнен',
   accLimit: (until: string) => (until ? `Лимит до ${until}` : 'Лимит'),
   profFolders: (n: number) => `${n} ${{ one: 'папка', few: 'папки' }[new Intl.PluralRules('ru').select(n) as 'one' | 'few'] || 'папок'}`,
+  profAccounts: (n: number) => `${n} ${{ one: 'аккаунт', few: 'аккаунта' }[new Intl.PluralRules('ru').select(n) as 'one' | 'few'] || 'аккаунтов'}`,
   profMoveFolder: 'Перенести папку в профиль',
   profManage: 'Управлять профилями и аккаунтами',
   codexBusy: 'Агент Codex этого профиля работает',

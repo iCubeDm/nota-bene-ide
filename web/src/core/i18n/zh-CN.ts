@@ -835,6 +835,7 @@ export const zhCN: Dict = {
   accSignedOut: '已退出登录',
   accLimit: (until) => (until ? `限额至 ${until}` : '限额'),
   profFolders: (n) => `${n} 个文件夹`,
+  profAccounts: (n) => `${n} 个账号`,
   profMoveFolder: '将文件夹移到配置文件',
   profManage: '管理配置文件和账号',
   codexBusy: '此配置文件的 Codex 代理正在工作',

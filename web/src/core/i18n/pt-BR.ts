@@ -835,6 +835,7 @@ export const ptBR: Dict = {
   accSignedOut: 'Desconectada',
   accLimit: (until) => (until ? `Limite até ${until}` : 'Limite'),
   profFolders: (n) => `${n} ${n === 1 ? 'pasta' : 'pastas'}`,
+  profAccounts: (n) => `${n} ${n === 1 ? 'conta' : 'contas'}`,
   profMoveFolder: 'Mover pasta para perfil',
   profManage: 'Gerenciar perfis e contas',
   codexBusy: 'Um agente do Codex deste perfil está trabalhando',

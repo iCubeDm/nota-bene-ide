@@ -39,20 +39,23 @@ beforeEach(() => {
     return new Response('[]');
   }));
 });
-const scrollIntoView = Element.prototype.scrollIntoView;
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); Element.prototype.scrollIntoView = scrollIntoView; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 /** ⚙ is a menu: its last item opens the tab */
 function openTab() {
   fireEvent.keyDown(screen.getByRole('button', { name: 'Settings' }), { key: 'Enter' });
   fireEvent.click(screen.getByRole('menuitem', { name: 'All settings…' }));
 }
-function setup() {
+const VOICE = 'Voice messages (Whisper)';
+/** the Settings tab, on section `tab` when given */
+function setup(tab?: string) {
   const store = makeStore({ url: 'ws://x', connect: () => ({ send: () => true, close() {} }) });
   render(<Provider store={store}><App /></Provider>);
   openTab();
+  if (tab) show(tab);
   return store;
 }
+const show = (tab: string) => fireEvent.click(within(screen.getByRole('tablist', { name: 'Settings' })).getByRole('tab', { name: tab }));
 
 it('⚙ → All settings opens one Settings tab; a second time activates the same one; it closes like a file tab', () => {
   const store = setup();
@@ -65,7 +68,7 @@ it('⚙ → All settings opens one Settings tab; a second time activates the sam
 });
 
 it('Storage: sizes, and the clean asks first, then reports where the files went', async () => {
-  setup();
+  setup('Storage');
   expect(await screen.findByText('Media marks of this project')).toBeInTheDocument();
   expect(screen.getByText('Chat history before compaction')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /Clean unreferenced files · 3/ }));
@@ -82,7 +85,7 @@ it('Defaults: the update check is switched on the server; the variable leaves th
   vi.mocked(fetch).mockImplementation(async (url, init) => (url === '/system/prefs' && !init?.method ? Response.json(prefs) : real(url, init)));
   const seen = vi.fn();
   window.addEventListener('nb-update-recheck', seen);
-  setup();
+  setup('Defaults');
   const box = await screen.findByRole('checkbox', { name: 'Check npm for new versions' });
   expect(box).toBeChecked();
   prefs = { defaultMode: 'auto', updateCheck: false, updateCheckForcedOff: false };
@@ -93,7 +96,7 @@ it('Defaults: the update check is switched on the server; the variable leaves th
   window.removeEventListener('nb-update-recheck', seen);
   cleanup();
   prefs = { defaultMode: 'auto', updateCheck: false, updateCheckForcedOff: true };
-  setup();
+  setup('Defaults');
   expect(await screen.findByRole('checkbox', { name: 'Check npm for new versions' })).toBeDisabled();
   expect(screen.getByText('Off by NOTA_BENE_NO_UPDATE_CHECK')).toBeInTheDocument();
 });
@@ -108,7 +111,7 @@ it('Defaults: Update automatically posts to the server and is off while the upda
     if (url === '/system/update/auto') { posts.push({ url, body: JSON.parse(String(init!.body)) }); auto = (JSON.parse(String(init!.body)) as { on: boolean }).on; return new Response(null, { status: 204 }); }
     return real(url, init);
   });
-  setup();
+  setup('Defaults');
   const box = await screen.findByRole('checkbox', { name: 'Update automatically' });
   await waitFor(() => expect(box).toBeEnabled());
   expect(box).not.toBeChecked();
@@ -118,7 +121,7 @@ it('Defaults: Update automatically posts to the server and is off while the upda
   await waitFor(() => expect(box).toBeChecked());
   cleanup();
   prefs = { defaultMode: 'auto', updateCheck: false, updateCheckForcedOff: false };
-  setup();
+  setup('Defaults');
   expect(await screen.findByRole('checkbox', { name: 'Update automatically' })).toBeDisabled();
 });
 
@@ -126,7 +129,7 @@ it('Defaults: the audit log is on by default, names its folder and is switched o
   let prefs: unknown = { defaultMode: 'auto', audit: true, auditDir: '/home/u/.nota-bene/audit' };
   const real = vi.mocked(fetch).getMockImplementation()!;
   vi.mocked(fetch).mockImplementation(async (url, init) => (url === '/system/prefs' && !init?.method ? Response.json(prefs) : real(url, init)));
-  setup();
+  setup('Defaults');
   const box = await screen.findByRole('checkbox', { name: 'Write an audit log of system events' });
   expect(box).toBeChecked();
   expect(screen.getByText(/To \/home\/u\/\.nota-bene\/audit, one file a day/)).toBeInTheDocument();
@@ -140,7 +143,7 @@ it('Defaults: the sounds show the server\'s choice and save both cues together',
   let prefs: unknown = { defaultMode: 'auto', sounds: { ask: true, done: false } };
   const real = vi.mocked(fetch).getMockImplementation()!;
   vi.mocked(fetch).mockImplementation(async (url, init) => (url === '/system/prefs' && !init?.method ? Response.json(prefs) : real(url, init)));
-  setup();
+  setup('Defaults');
   const ask = await screen.findByRole('checkbox', { name: 'When the agent waits for you (a permission, a plan, a question)' });
   const done = screen.getByRole('checkbox', { name: 'When a turn ends' });
   expect(ask).toBeChecked();
@@ -157,7 +160,7 @@ it('Defaults: the shell of ! commands is a Windows setting; auto names what it t
   let prefs: unknown = { defaultMode: 'auto', shell: 'auto', shells: found };
   const real = vi.mocked(fetch).getMockImplementation()!;
   vi.mocked(fetch).mockImplementation(async (url, init) => (url === '/system/prefs' && !init?.method ? Response.json(prefs) : real(url, init)));
-  setup();
+  setup('Defaults');
   const box = await screen.findByRole('combobox', { name: 'Shell for ! commands' });
   expect(within(box).getAllByRole('option').map((o) => o.textContent)).toEqual(['Auto (PowerShell 7)', 'Git Bash (not installed)', 'PowerShell 7', 'Windows PowerShell', 'cmd']);
   expect(screen.getByText(/^Git Bash if it is installed/)).toBeInTheDocument();
@@ -168,28 +171,30 @@ it('Defaults: the shell of ! commands is a Windows setting; auto names what it t
 });
 
 it('Defaults: no shell setting where the server does not offer it (macOS, Linux: $SHELL)', async () => {
-  setup();
+  setup('Defaults');
   await screen.findByRole('combobox', { name: 'Agent mode for projects without their own' });
   expect(screen.queryByRole('combobox', { name: 'Shell for ! commands' })).toBeNull();
 });
 
 it('Defaults: the mode is saved on the server; About shows the version', async () => {
-  setup();
+  setup('Defaults');
   const mode = await screen.findByRole('combobox', { name: 'Agent mode for projects without their own' });
   fireEvent.change(mode, { target: { value: 'plan' } });
   await waitFor(() => expect(posts).toContainEqual({ url: '/system/prefs', body: { defaultMode: 'plan' } }));
-  expect(await screen.findByText('v0.9-12-gabc')).toBeInTheDocument();
   // a failed save says so (the select snaps back to the stored value)
   prefsReply = () => new Response('no', { status: 500 });
   fireEvent.change(mode, { target: { value: 'default' } });
   expect(await screen.findByText('Could not load: 500')).toBeInTheDocument();
+  show('About');
+  expect(await screen.findByText('v0.9-12-gabc')).toBeInTheDocument();
   expect(screen.getByText(/in the Claude Code task/)).toBeInTheDocument();
+  show('Defaults');
   act(() => void fireEvent.change(screen.getByRole('combobox', { name: 'Interface language' }), { target: { value: 'ru' } }));
-  expect(await screen.findByRole('heading', { name: 'Хранилище' })).toBeInTheDocument();
+  expect(await screen.findByRole('tab', { name: 'Хранилище' })).toBeInTheDocument();
 });
 
 it('About names the agent of the window where a log would be', async () => {
-  const store = setup();
+  const store = setup('About');
   expect(await screen.findByText(/in the Claude Code task/)).toBeInTheDocument();
   act(() => void store.dispatch(serverEvent({ kind: 'hello', protocol: PROTOCOL, capabilities: { ...CLAUDE_CAPABILITIES, provider: 'codex' } })));
   expect(await screen.findByText(/in the Codex task/)).toBeInTheDocument();
@@ -197,56 +202,74 @@ it('About names the agent of the window where a log would be', async () => {
 
 it('the sections and the Defaults rows keep their order, whichever plugin registers them (issue 511)', async () => {
   setup();
-  await screen.findByText('v0.9-12-gabc');
-  expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Profiles and accounts', 'Storage', 'Voice messages (Whisper)', 'Defaults', 'Themes', 'About']);
-  const defaults = screen.getByRole('heading', { name: 'Defaults' }).closest('section')!;
+  const strip = within(screen.getByRole('tablist', { name: 'Settings' }));
+  expect(strip.getAllByRole('tab').map((h) => h.textContent)).toEqual(['Profiles and accounts', 'Storage', VOICE, 'Defaults', 'Themes', 'About']);
+  show('Defaults');
+  const defaults = screen.getByRole('tabpanel', { name: 'Defaults' });
   await within(defaults).findByRole('combobox', { name: 'Agent mode for projects without their own' });
   const labels = [...defaults.querySelectorAll('.w-56')].map((n) => n.textContent);
   expect(labels).toEqual(['Interface language', 'Interface scale', 'Agent mode for projects without their own', 'Check npm for new versions', 'Update automatically', 'Write an audit log of system events', 'Projects rail', 'Sounds']);
-  expect(document.getElementById('settings-dictation')).toHaveTextContent('Voice messages (Whisper)');
+  show(VOICE);
+  expect(screen.getByRole('tabpanel', { name: VOICE })).toHaveAttribute('id', 'settings-dictation');
 });
 
-it('a column lists the sections: a click scrolls to one and marks it', async () => {
-  const scrolled: string[] = [];
-  Element.prototype.scrollIntoView = vi.fn(function (this: Element) { if (this.id.startsWith('settings-')) scrolled.push(this.id); });
+it('the sections are tabs: one shows at a time, the arrows, Home and End move along them', async () => {
   setup();
-  const nav = within(screen.getByRole('navigation', { name: 'Settings' }));
-  expect(nav.getAllByRole('button').map((b) => b.textContent)).toEqual(['Profiles and accounts', 'Storage', 'Voice messages (Whisper)', 'Defaults', 'Themes', 'About']);
-  expect(nav.getByRole('button', { name: 'Profiles and accounts' })).toHaveAttribute('aria-current', 'true');
-  fireEvent.click(nav.getByRole('button', { name: 'Themes' }));
-  expect(scrolled).toEqual(['settings-themes']);
-  expect(nav.getByRole('button', { name: 'Themes' })).toHaveAttribute('aria-current', 'true');
-  expect(nav.getByRole('button', { name: 'Profiles and accounts' })).not.toHaveAttribute('aria-current');
+  const strip = screen.getByRole('tablist', { name: 'Settings' });
+  const tab = (name: string) => within(strip).getByRole('tab', { name });
+  expect(tab('Profiles and accounts')).toHaveAttribute('aria-selected', 'true');
+  expect(tab('Profiles and accounts')).toHaveAttribute('tabindex', '0');
+  expect(tab('Storage')).toHaveAttribute('tabindex', '-1');
+  expect(screen.getAllByRole('tabpanel', { name: /./ }).map((p) => p.id)).toEqual(['settings-profiles']);
+  fireEvent.click(tab('Themes'));
+  expect(tab('Themes')).toHaveAttribute('aria-selected', 'true');
+  expect(tab('Profiles and accounts')).toHaveAttribute('aria-selected', 'false');
+  expect(screen.getByRole('tabpanel', { name: 'Themes' })).toBeInTheDocument();
+  expect(screen.queryByRole('tabpanel', { name: 'Profiles and accounts' })).toBeNull();
+  fireEvent.keyDown(tab('Themes'), { key: 'ArrowRight' });
+  expect(tab('About')).toHaveAttribute('aria-selected', 'true');
+  expect(tab('About')).toHaveFocus();
+  fireEvent.keyDown(tab('About'), { key: 'ArrowRight' });
+  expect(tab('Profiles and accounts')).toHaveAttribute('aria-selected', 'true');
+  fireEvent.keyDown(tab('Profiles and accounts'), { key: 'ArrowLeft' });
+  expect(tab('About')).toHaveAttribute('aria-selected', 'true');
+  fireEvent.keyDown(tab('About'), { key: 'Home' });
+  expect(tab('Profiles and accounts')).toHaveFocus();
+  fireEvent.keyDown(tab('Profiles and accounts'), { key: 'End' });
+  expect(tab('About')).toHaveAttribute('aria-selected', 'true');
 });
 
-it('openSettingsAt opens the tab at a section, and scrolls there again when it is open already', async () => {
-  const scrolled: string[] = [];
-  Element.prototype.scrollIntoView = vi.fn(function (this: Element) { if (this.id.startsWith('settings-')) scrolled.push(this.id); });
+it('the section shown stays when the Settings tab is closed and opened again', () => {
+  setup('Themes');
+  fireEvent.click(within(screen.getByRole('tab', { name: /^Settings/ })).getByRole('button', { name: 'Close' }));
+  openTab();
+  expect(within(screen.getByRole('tablist', { name: 'Settings' })).getByRole('tab', { name: 'Themes' })).toHaveAttribute('aria-selected', 'true');
+});
+
+it('openSettingsAt opens the tab at a section, also when it is open on another one', () => {
   const store = makeStore({ url: 'ws://x', connect: () => ({ send: () => true, close() {} }) });
   render(<Provider store={store}><App /></Provider>);
   act(() => void store.dispatch(openSettingsAt('about')));
   expect(selectTabs(store.getState()).active).toBe('settings');
-  await waitFor(() => expect(scrolled).toEqual(['settings-about']));
-  act(() => void store.dispatch(openSettingsAt('profiles')));
-  await waitFor(() => expect(scrolled).toEqual(['settings-about', 'settings-profiles']));
-  act(() => void store.dispatch(openSettingsAt('profiles')));
-  await waitFor(() => expect(scrolled).toEqual(['settings-about', 'settings-profiles', 'settings-profiles']));
+  expect(screen.getByRole('tabpanel', { name: 'About' })).toBeInTheDocument();
+  act(() => void store.dispatch(openSettingsAt('themes')));
+  expect(screen.getByRole('tabpanel', { name: 'Themes' })).toBeInTheDocument();
+  expect(selectTabs(store.getState()).settings).toEqual({ section: 'themes', profile: null });
+  act(() => void store.dispatch(openSettingsAt('profiles', 'p-w1')));
+  expect(selectTabs(store.getState()).settings).toEqual({ section: 'profiles', profile: 'p-w1' });
 });
 
 it('the language select follows a change made elsewhere (a hello), with no copy of its own', async () => {
-  setup();
+  setup('Defaults');
   const sel = (await screen.findByRole('combobox', { name: 'Interface language' })) as HTMLSelectElement;
   expect(sel.value).toBe('en');
   act(() => setLang('ru')); // what adoptServerLang does when the server's value arrives
   expect(await screen.findByDisplayValue('Русский')).toBeInTheDocument();
 });
 
-it('a Themes section after Defaults: radios with a swatch of the theme\'s own tokens', async () => {
+it('Themes: radios with a swatch of the theme\'s own tokens', async () => {
   theme.choose('darcula');
-  setup();
-  await screen.findByText('v0.9-12-gabc');
-  const heads = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-  expect(heads.slice(-3)).toEqual(['Defaults', 'Themes', 'About']);
+  setup('Themes');
   const group = screen.getByRole('radiogroup', { name: 'Themes' });
   const radios = within(group).getAllByRole('radio');
   expect(radios.map((r) => r.textContent)).toEqual(['Darcula', 'Plannotator', 'Solarized Dark', 'IntelliJ Light', 'GitHub Light', 'Solarized Light']);
@@ -264,7 +287,7 @@ it('a Themes section after Defaults: radios with a swatch of the theme\'s own to
 });
 
 it('Dictation, not installed: Install asks first, naming the size and the folder; the POST follows the confirm only', async () => {
-  setup();
+  setup(VOICE);
   fireEvent.click(await screen.findByRole('button', { name: 'Install Whisper (≈ 430 MB download, 770 MB on disk)' }));
   expect(posts.filter((p) => p.url === '/dictation/install')).toHaveLength(0);
   const dialog = await screen.findByRole('dialog');
@@ -284,7 +307,7 @@ it('Dictation, not installed: Install asks first, naming the size and the folder
 
 it('Dictation installing: a spinner line, polled every 2 s until it is ready', async () => {
   dict = { ...dict, phase: 'installing' };
-  setup();
+  setup(VOICE);
   expect(await screen.findByText('Installing Whisper…')).toBeInTheDocument();
   dict = { ...dict, phase: 'ready' };
   expect(await screen.findByRole('checkbox', { name: "Use Whisper for voice messages and the phone's microphone" }, { timeout: 4000 })).toBeInTheDocument();
@@ -292,7 +315,7 @@ it('Dictation installing: a spinner line, polled every 2 s until it is ready', a
 
 it('Dictation failed: the error line and Retry, which installs again without asking', async () => {
   dict = { ...dict, phase: 'failed' };
-  setup();
+  setup(VOICE);
   expect(await screen.findByText(/Whisper install failed/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   await waitFor(() => expect(posts.filter((p) => p.url === '/dictation/install')).toHaveLength(1));
@@ -300,7 +323,7 @@ it('Dictation failed: the error line and Retry, which installs again without ask
 
 it('Dictation ready: the checkbox posts on; Remove asks first, then posts remove', async () => {
   dict = { ...dict, phase: 'ready' };
-  setup();
+  setup(VOICE);
   const box = await screen.findByRole('checkbox', { name: "Use Whisper for voice messages and the phone's microphone" });
   expect(box).not.toBeChecked();
   fireEvent.click(box);
@@ -316,7 +339,7 @@ it('Dictation ready: the checkbox posts on; Remove asks first, then posts remove
 
 it('Dictation: switching Whisper on or off, or removing it, tells the capabilities the mic reads', async () => {
   dict = { ...dict, phase: 'ready' };
-  const store = setup();
+  const store = setup(VOICE);
   store.dispatch(serverEvent({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }));
   fireEvent.click(await screen.findByRole('checkbox', { name: "Use Whisper for voice messages and the phone's microphone" }));
   await waitFor(() => expect(store.getState().controls.capabilities?.dictation).toBe('whisper'));
@@ -331,7 +354,7 @@ it('Dictation: switching Whisper on or off, or removing it, tells the capabiliti
 
 it('Dictation: the Spoken language select shows the host choice (Auto by default) and posts a change', async () => {
   dict = { ...dict, phase: 'ready' };
-  const store = setup();
+  const store = setup(VOICE);
   store.dispatch(serverEvent({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }));
   const sel = await screen.findByRole('combobox', { name: 'Spoken language' });
   expect(sel).toHaveValue('auto');
@@ -346,7 +369,7 @@ it('Dictation: the Spoken language select shows the host choice (Auto by default
 
 it('Dictation: a language another window chose is picked up by the sends, and one outside the six still has an option', async () => {
   dict = { ...dict, phase: 'ready', dictationLang: 'uk' };
-  const store = setup();
+  const store = setup(VOICE);
   store.dispatch(serverEvent({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }));
   const sel = await screen.findByRole('combobox', { name: 'Spoken language' });
   await waitFor(() => expect(store.getState().controls.dictationLang).toBe('uk'));

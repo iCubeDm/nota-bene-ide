@@ -835,6 +835,7 @@ export const de: Dict = {
   accSignedOut: 'Abgemeldet',
   accLimit: (until) => (until ? `Limit bis ${until}` : 'Limit'),
   profFolders: (n) => `${n} Ordner`,
+  profAccounts: (n) => `${n} ${n === 1 ? 'Konto' : 'Konten'}`,
   profMoveFolder: 'Ordner in Profil verschieben',
   profManage: 'Profile und Konten verwalten',
   codexBusy: 'Ein Codex-Agent dieses Profils arbeitet',

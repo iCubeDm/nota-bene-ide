@@ -154,7 +154,7 @@ function ProfileChip({ tag, root, onMoved }: { tag: ProfileTag; root?: string | 
               </DropdownMenuSubContent>
             </DropdownMenuSub>
           )}
-          <DropdownMenuItem onSelect={() => d(openSettingsAt('profiles'))}>{t('profManage')}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => d(openSettingsAt('profiles', tag.id))}>{t('profManage')}</DropdownMenuItem>
         </>}
       </DropdownMenuContent>
     </DropdownMenu>
