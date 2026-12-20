@@ -28,7 +28,7 @@ type SignOutOf = Parameters<SignOut>;
  * Claude's is the binary its sign-in runs (login.ts), so one installed nowhere else still signs out.
  */
 const cliSignOut: SignOut = async (provider, env) => {
-  if (provider === 'claude') return claudeSignOut(env);
+  if (provider === 'claude') return claudeSignOut(env, claudeBinary);
   const cmd = process.env.NOTA_BENE_CODEX ?? process.env.CODEX_CLI_PATH ?? 'codex';
   if (await agentOutput(cmd, ['logout'], 15_000, { env: { ...process.env, ...env } }) === null) throw new Error(`${cmd} logout failed`);
 };
