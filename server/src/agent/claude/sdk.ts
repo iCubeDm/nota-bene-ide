@@ -8,7 +8,7 @@ import type { AgentBackend, AgentSession, SendImage } from '../types.ts';
 import { SessionNotFoundError, TranscriptTooLargeError } from '../types.ts';
 import { CommandTap, offered, pickCommands, toSlash } from './commands.ts';
 import { gitBashWarning } from './gitBash.ts';
-import { claudeLogin } from './login.ts';
+import { claudeLogin, claudeSignedOut } from './login.ts';
 import { claudeSessions } from './profileSdk.ts';
 import { mapFrames } from './map.ts';
 import { transcriptToEvents } from './transcript.ts';
@@ -240,6 +240,8 @@ export function sdkBackend(o: { env?: Record<string, string> } = {}): AgentBacke
     warning: () => warning,
     login: (done) => login.start(done),
     loginCode: (code) => login.code(code),
+    // a profile's folder starts with no login; main's sign-in is the person's own, asked for when a turn fails on it
+    ...(o.env ? { signedOut: () => claudeSignedOut(o.env!) } : {}),
     start: (s) => new SdkSession(s, projectsDir, o.env),
     listSessions: async () => (await listSessions({ limit: 300 })).map((x) => ({ ...x, cwd: x.cwd || cwd(x.sessionId) })),
     sessionInfo: async (id, dir) => {

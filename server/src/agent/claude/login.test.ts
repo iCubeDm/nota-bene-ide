@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { claudeBinary, claudeLogin } from './login.ts';
+import { claudeBinary, claudeLogin, claudeSignedOut } from './login.ts';
 
 // `claude auth login` as the CLI does it without a terminal (checked against 2.1.310): the link, the prompt, the code on stdin
 const FAKE = `#!/usr/bin/env node
@@ -71,4 +71,41 @@ describe.skipIf(process.platform === 'win32')('issue 769: claude auth login from
 it('issue 769: the binary is the SDK’s own, for this platform; none for an unknown one', () => {
   expect(claudeBinary()).toMatch(/claude-agent-sdk-[\w-]+[\\/]claude(\.exe)?$/);
   expect(claudeBinary('plan9', 'mips')).toBeNull();
+});
+
+describe.skipIf(process.platform === 'win32')('claude auth status of a profile', () => {
+  /** a `claude` whose `auth status --json` prints `o`, signed in for any folder but `dir` when one is given; null: exits 1 */
+  function status(o: object | null, dir?: string): string {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'nb-status-'));
+    dirs.push(d);
+    const f = path.join(d, 'claude');
+    fs.writeFileSync(f, `#!/usr/bin/env node
+if (process.argv.slice(2).join(' ') !== 'auth status --json') process.exit(2);
+${o === null ? 'process.exit(1);' : ''}
+const other = ${JSON.stringify(dir ?? null)} !== null && process.env.CLAUDE_CONFIG_DIR !== ${JSON.stringify(dir ?? null)};
+const s = other ? { loggedIn: true, apiProvider: 'firstParty' } : ${JSON.stringify(o)};
+process.stdout.write(JSON.stringify(s));
+process.exitCode = s.loggedIn ? 0 : 1; // as the CLI does (checked against 2.1.310)
+`, { mode: 0o755 });
+    return f;
+  }
+  const env = { CLAUDE_CONFIG_DIR: '/tmp/nb/profiles/p1/claude' };
+
+  it('signed out only when it says nobody is signed in to Anthropic', async () => {
+    expect(await claudeSignedOut(env, () => status({ loggedIn: false, authMethod: 'none', apiProvider: 'firstParty' }))).toBe(true);
+    expect(await claudeSignedOut(env, () => status({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty' }))).toBe(false);
+    // Bedrock, Vertex: their credentials are not Claude's sign-in
+    expect(await claudeSignedOut(env, () => status({ loggedIn: false, apiProvider: 'bedrock' }))).toBe(false);
+  });
+
+  it('asks about the profile\'s folder', async () => {
+    const f = status({ loggedIn: false, apiProvider: 'firstParty' }, env.CLAUDE_CONFIG_DIR);
+    expect(await claudeSignedOut(env, () => f)).toBe(true);
+    expect(await claudeSignedOut({ CLAUDE_CONFIG_DIR: '/elsewhere' }, () => f)).toBe(false);
+  });
+
+  it('a failing or missing CLI says nothing', async () => {
+    expect(await claudeSignedOut(env, () => status(null))).toBe(false);
+    expect(await claudeSignedOut(env, () => null)).toBe(false);
+  });
 });

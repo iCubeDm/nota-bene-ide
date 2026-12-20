@@ -856,6 +856,15 @@ describe('issue 769: the agent signs in again from any client', () => {
     expect(printed()).toEqual(['[switch] not an existing, readable directory: /proj']);
   });
 
+  it('an agent signed out as it starts asks before any turn', async () => {
+    const backend = { ...fakeBackend([{ text: 'x' }]), signedOut: async () => true };
+    const s = await agentServer({ insecureNoAuth: true, cwd: '/proj', port: 0, backend, webDist: dist });
+    closers.push(s.close);
+    const c = await connect(s.url);
+    await until(() => signIn(c).length === 1);
+    expect(signIn(c)).toEqual([{ kind: 'sign-in', needed: true }]);
+  });
+
   it('an agent with no sign-in of its own has no route for it', async () => {
     const s = await agentServer({ insecureNoAuth: true, cwd: '/proj', port: 0, backend: fakeBackend([{ text: 'x' }]), webDist: dist });
     closers.push(s.close);

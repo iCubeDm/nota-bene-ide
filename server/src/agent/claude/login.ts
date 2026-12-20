@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
@@ -6,6 +6,7 @@ const SDK = '@anthropic-ai/claude-agent-sdk';
 const LINK_MS = 15_000;
 const LOGIN_MS = 10 * 60_000;
 const CODE_MAX = 4096;
+const STATUS_MS = 15_000;
 
 /** The SDK's own `claude`, found as the SDK finds it (its platform package beside it): the binary the agent runs. */
 export function claudeBinary(platform: string = process.platform, arch: string = process.arch): string | null {
@@ -19,6 +20,25 @@ export function claudeBinary(platform: string = process.platform, arch: string =
     } catch { /* not this one */ }
   }
   return null;
+}
+
+/**
+ * `claude auth status` of the folder in `env`: true only when it says nobody is signed in to Anthropic's own API (Bedrock's
+ * and Vertex's credentials are not a sign-in). A CLI that fails or is missing says nothing: false.
+ */
+export async function claudeSignedOut(env: Record<string, string>, bin: () => string | null = claudeBinary): Promise<boolean> {
+  const file = bin();
+  if (!file) return false;
+  // signed out, it exits 1 with its answer on stdout all the same
+  const out = await new Promise<string>((ok) => {
+    execFile(file, ['auth', 'status', '--json'], { timeout: STATUS_MS, windowsHide: true, env: { ...process.env, ...env } }, (_e, stdout) => ok(String(stdout)));
+  });
+  try {
+    const s = JSON.parse(out) as { loggedIn?: unknown; apiProvider?: unknown };
+    return s.loggedIn === false && s.apiProvider === 'firstParty';
+  } catch {
+    return false;
+  }
 }
 
 /**

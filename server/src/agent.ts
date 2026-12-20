@@ -227,6 +227,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       onDropped: (id) => { store.markPending(manager.info().id, id); broadcastComments(); },
     });
     parts.push({ name: 'backend-close', dispose: () => a.backend.close?.() }, { name: 'session', dispose: () => manager.close() });
+    void a.backend.signedOut?.().then((out) => { if (out) setSignIn(true); }, (e) => reportError(hub, 'sign-in', e));
     manager.onSessionId((id, prev) => each((p) => p.onId?.(id, prev)));
     manager.onSwitch((_id, { restart: same }) => each((p) => p.onSwitch?.(same)));
     parts.push({ name: 'turn-marks', onId: () => turnMarks.schedule() }, { name: 'archive', forget: (id) => archive.forget(id) });
