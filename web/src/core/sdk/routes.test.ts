@@ -13,6 +13,7 @@ it('encodes query values and leaves out the ones not given', () => {
   expect(routes.systemProjects('stop-others')).toBe('/system/projects/stop-others');
   expect(routes.systemProfiles()).toBe('/system/profiles');
   expect(routes.systemProfiles('move')).toBe('/system/profiles/move');
+  expect(routes.systemProfiles('logins/add')).toBe('/system/profiles/logins/add');
   expect(routes.systemProfilePropose('/a b')).toBe('/system/profiles/propose?dir=%2Fa%20b');
   expect(routes.systemProfileIcon('p-1', 'v2')).toBe('/system/profiles/icon?id=p-1&v=v2');
 });

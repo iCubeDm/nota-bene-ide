@@ -4,12 +4,12 @@ import http from 'node:http';
 import path from 'node:path';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { isAttachmentAnchor, isSessionId, parseClientMessage, PROTOCOL } from '@nota-bene/shared';
+import { hasRoom, isAttachmentAnchor, isSessionId, parseClientMessage, PROTOCOL } from '@nota-bene/shared';
 import type { ClientMessage, Comment, ServerEvent, Stats } from '@nota-bene/shared';
 import type { ProviderBackend as AgentBackend } from './agent/types.ts';
 import type { AgentProvider } from './agent/provider.ts';
 import type { ServerOptions } from './server.ts';
-import { guard, reportError } from './errors.ts';
+import { guard, NamedError, reportError } from './errors.ts';
 import { HistoryArchive, historyRoutes } from './archive.ts';
 import { subagentRoutes } from './subagent.ts';
 import { taskOutputRoutes } from './taskOutput.ts';
@@ -172,6 +172,15 @@ type Part = {
 };
 
 /** An agent of the server `s`: its session, stores, routes and sockets. */
+/** True once per turn, then again after the next send, turn start or turn end: a turn that never ends must not silence it. */
+export function oncePerTurn(hub: EventHub): () => boolean {
+  let taken = false;
+  hub.tap((ev) => {
+    if ((ev.kind === 'user' && !ev.historic) || (ev.kind === 'agent' && (ev.e.t === 'turn-start' || ev.e.t === 'turn-end'))) taken = false;
+  });
+  return () => !taken && (taken = true);
+}
+
 export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
   const { o, audit, authorize, allowedHosts, allowedOrigins, projectIcons, profileIcons, supervised, codeChanged, repoDir, newer, win, restart, requestRestart, exitWith } = s;
   const agent = a.agent;
@@ -215,7 +224,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       archive,
       backend: a.backend,
       ...(a.onStats ? { onStats: a.onStats } : {}),
-      ...(a.onLimit ? { onLimit: a.onLimit } : {}),
+      ...(a.onLimit || a.backend.logins ? { onLimit: (info: unknown) => { a.onLimit?.(info); limitCard(info); } } : {}),
       onSignedOut: () => setSignIn(true),
       cwd: a.cwd,
       ...(a.resume ? { resume: a.resume } : {}),
@@ -226,6 +235,36 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       // a voice message whose transcript failed never reaches the agent: the comments it carried are pending again
       onDropped: (id) => { store.markPending(manager.info().id, id); broadcastComments(); },
     });
+    // a turn the limit refused offers the next login of the profile with room left, else a new one: one card per turn
+    const limitOnce = oncePerTurn(hub);
+    const limitCard = (info: unknown) => {
+      const { logins } = a.backend;
+      const { status, resetsAt } = (info ?? {}) as { status?: unknown; resetsAt?: unknown };
+      if (!logins || status !== 'rejected' || !limitOnce()) return;
+      const { current, logins: rows } = logins.list();
+      const now = Date.now();
+      const next = rows.find((l) => l.id !== current && hasRoom(l, now)) ?? null;
+      const login = rows.find((l) => l.id === current) ?? { id: current, name: '' };
+      void manager.ask('nb_limit', { login, next, resetsAt: typeof resetsAt === 'number' ? resetsAt * 1000 : null }).then((allow) => {
+        if (!allow) return;
+        if (next) {
+          if (manager.busy()) reportError(hub, 'limit', new Error('the agent is busy: switch the login once it is done'));
+          else switchLogin(next.id);
+        } else {
+          logins.add();
+          setSignIn(true);
+        }
+      }).catch((e: unknown) => reportError(hub, 'limit', e));
+    };
+    // never while the agent works (a restart would cut its turn); the strip then follows the login it runs on
+    const switchLogin = (login: string) => {
+      const logins = a.backend.logins!;
+      const same = logins.list().current === login;
+      logins.use(login);
+      const recheck = () => void a.backend.signedOut?.().then(setSignIn, (e: unknown) => reportError(hub, 'sign-in', e));
+      if (same) recheck();
+      else manager.restart().then(recheck, switchFailed);
+    };
     parts.push({ name: 'backend-close', dispose: () => a.backend.close?.() }, { name: 'session', dispose: () => manager.close() });
     void a.backend.signedOut?.().then((out) => { if (out) setSignIn(true); }, (e) => reportError(hub, 'sign-in', e));
     manager.onSessionId((id, prev) => each((p) => p.onId?.(id, prev)));
@@ -488,11 +527,36 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
             const { account, login, loginCode } = a.backend;
             if (req.method === 'GET' ? !account : typeof code === 'string' ? !loginCode : !login) { res.writeHead(404); res.end(); return; }
             // signed in again: every client hears it, and the agent starts over on the new login
-            const signedIn = () => { setSignIn(false); manager.restart().catch(switchFailed); };
+            const signedIn = (failed?: unknown) => {
+              if (failed) reportError(hub, failed instanceof NamedError ? failed.where : 'sign-in', failed);
+              setSignIn(false);
+              manager.restart().catch(switchFailed);
+            };
             const value = req.method === 'GET' ? await account!() : typeof code === 'string' ? (await loginCode!(code), { signedIn: true }) : await login!(signedIn);
             res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(value));
           };
           void run().catch((e) => { res.writeHead(503, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: e instanceof Error ? e.message : 'Codex unavailable' })); });
+        },
+        // `{ login }`: the folder runs on it, this agent at once on the same session (409 while it works); `{ add: true }`: the
+        // sign-in strip signs a new one in
+        '/agent-logins': (req, res) => {
+          const { logins } = a.backend;
+          if (!logins) { res.writeHead(404); res.end(); return; }
+          const reply = (status: number, body: unknown) => { res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
+          if (req.method === 'GET') return reply(200, logins.list());
+          if (!only('POST', req, res)) return;
+          void readJson(req).then((b) => {
+            const { login, add } = (b ?? {}) as { login?: unknown; add?: unknown };
+            if (add === true) {
+              logins.add();
+              setSignIn(true);
+              return reply(200, {});
+            }
+            if (typeof login !== 'string' || !logins.list().logins.some((l) => l.id === login)) return reply(404, { error: 'no such login' });
+            if (manager.busy()) return reply(409, { error: 'the agent is busy' });
+            switchLogin(login);
+            reply(200, { current: login });
+          }, () => text(res, 400, 'bad request')).catch((e: unknown) => reply(503, { error: e instanceof Error ? e.message : String(e) }));
         },
         '/restart-server': (req, res) => {
           if (!only('POST', req, res)) return;

@@ -2,19 +2,25 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LoginRow } from '@nota-bene/shared';
 import { EventHub } from './hub.ts';
 import { copyMain, mainFolders } from './profileCopy.ts';
-import { profileIconRoute, profileRoutes } from './profileRoutes.ts';
-import { MAIN, PALETTE, ProfileStore, profileDirs } from './profiles.ts';
+import { profileIconRoute, profileRoutes, trashStrayLogins } from './profileRoutes.ts';
+import { claudeAuthEnv, MAIN, PALETTE, ProfileStore, profileDirs } from './profiles.ts';
 import { ProjectIconStore } from './projectIcon.ts';
 import { quiet } from './quiet.ts';
+
+// the SDK's own `claude`, as sign-in finds it (a script here)
+const bundled = vi.hoisted(() => ({ path: '' }));
+vi.mock('./agent/claude/login.ts', async (orig) => ({ ...await orig<typeof import('./agent/claude/login.ts')>(), claudeBinary: () => bundled.path || null }));
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('body-a')]);
 
 let base: string;
 const closers: (() => Promise<void>)[] = [];
-beforeEach(() => { base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nb-profroutes-'))); });
+const signOuts: [string, Record<string, string>][] = [];
+beforeEach(() => { base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nb-profroutes-'))); signOuts.length = 0; });
 afterEach(async () => {
   while (closers.length) await closers.pop()!();
   fs.rmSync(base, { recursive: true, force: true });
@@ -24,14 +30,16 @@ async function serve(copy?: (to: string) => string[], windowRoot = '/tmp/work') 
   const profiles = new ProfileStore(base);
   const icons = new ProjectIconStore({ dir: path.join(base, 'profile-icons'), plain: true });
   const hub = new EventHub();
-  const routes = { ...profileRoutes({ profiles, icons, base, ...(copy ? { copyMain: copy } : {}) })(hub), ...profileIconRoute({ store: icons, profiles, root: () => windowRoot, hub }) };
+  const signOut = async (p: 'claude' | 'codex', env: Record<string, string>) => void signOuts.push([p, env]);
+  const routes = { ...profileRoutes({ profiles, icons, base, signOut, ...(copy ? { copyMain: copy } : {}) })(hub), ...profileIconRoute({ store: icons, profiles, root: () => windowRoot, hub }) };
   const srv = http.createServer((req, res) => (routes[new URL(req.url!, 'http://x').pathname] ?? ((_q, r) => { r.writeHead(404); r.end(); }))(req, res));
   await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
   closers.push(() => new Promise<void>((r) => srv.close(() => r())));
   const url = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
   const save = (body: unknown) => fetch(`${url}/system/profiles/save`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  const list = async () => ((await (await fetch(`${url}/system/profiles`)).json()) as { profiles: { id: string; name: string; colour: string; icon?: string; folder: string | null }[] }).profiles;
-  return { url, save, list, profiles, icons };
+  const list = async () => ((await (await fetch(`${url}/system/profiles`)).json()) as { profiles: { id: string; name: string; colour: string; icon?: string; folder: string | null; logins: LoginRow[] }[] }).profiles;
+  const post = (p: string, body: unknown) => fetch(`${url}${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  return { url, save, list, post, profiles, icons };
 }
 
 it('create, rename and recolour round-trip through the list', async () => {
@@ -229,6 +237,175 @@ it("copyMain leaves out main's credentials kept in its settings: the copy signs 
   put(path.join(from.claude, 'settings.json'), '{ "apiKeyHelper": ');
   copyMain('def567', from, base);
   expect(fs.existsSync(path.join(profileDirs('def567', base)!.claude, 'settings.json'))).toBe(false);
+});
+
+describe.skipIf(process.platform === 'win32')('a profile\'s Claude logins in Settings', () => {
+  // `claude auth login` as the CLI does it without a terminal, then `auth status`: both keep the account in the global config,
+  // `<CLAUDE_CONFIG_DIR or home>/.claude.json`, as the CLI does (a folder of the test's stands in for the home)
+  const fake = (home: string) => `#!/usr/bin/env node
+const fs = require('fs'), path = require('path');
+const args = process.argv.slice(2).join(' ');
+const config = path.join(process.env.CLAUDE_CONFIG_DIR || ${JSON.stringify(home)}, '.claude.json');
+if (args === 'auth status --json') {
+  let a = null;
+  try { a = JSON.parse(fs.readFileSync(config, 'utf8')).oauthAccount; } catch {}
+  process.stdout.write(JSON.stringify(a ? { loggedIn: true, apiProvider: 'firstParty', email: a.emailAddress, orgName: a.organizationName, subscriptionType: 'team' } : { loggedIn: false, apiProvider: 'firstParty' }));
+  process.exit(a ? 0 : 1);
+} else if (args === 'auth login') {
+  process.stdout.write("If the browser didn't open, visit:\\nhttps://claude.ai/oauth/authorize?abc\\nPaste code here if prompted > ");
+  const signIn = () => {
+    fs.mkdirSync(path.dirname(config), { recursive: true });
+    fs.writeFileSync(config, JSON.stringify({ oauthAccount: { emailAddress: 'b@x', organizationName: 'Org' } }));
+    process.exit(0);
+  };
+  if (process.env.FAKE_CALLBACK) setTimeout(signIn, 50); // approved in this computer's browser
+  let input = '';
+  process.stdin.on('data', (d) => {
+    input += d;
+    if (!input.includes('\\n')) return;
+    if (input.trim() === 'good#s') signIn();
+    process.stderr.write("Couldn't log in: That code wasn't accepted.\\n");
+    process.exit(1);
+  });
+} else process.exit(2);
+`;
+  const home = () => path.join(base, 'home');
+  beforeEach(() => {
+    bundled.path = path.join(base, 'claude');
+    fs.writeFileSync(bundled.path, fake(home()), { mode: 0o755 });
+  });
+  afterEach(() => { bundled.path = ''; delete process.env.FAKE_CALLBACK; });
+  const trashed = (rel: string) => {
+    const dir = path.join(base, 'trash', 'logins');
+    return fs.existsSync(dir) && fs.readdirSync(dir).some((stamp) => fs.existsSync(path.join(dir, stamp, rel)));
+  };
+
+  it('add then code records the login by its identity', async () => {
+    const s = await serve();
+    const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+    expect((await s.list())[1]!.logins).toEqual([{ id: 'default', name: '' }]);
+    const added = await s.post('/system/profiles/logins/add', { id: work.id });
+    expect(added.status).toBe(200);
+    const { login, url } = (await added.json()) as { login: string; url: string };
+    expect(url).toBe('https://claude.ai/oauth/authorize?abc');
+    expect((await s.list())[1]!.logins.map((l) => l.id)).toEqual(['default']); // recorded only once signed in
+    const code = await s.post('/system/profiles/logins/code', { id: work.id, login, code: 'good#s' });
+    expect(code.status).toBe(200);
+    expect(await code.json()).toEqual({ login: { id: login, name: 'b@x', org: 'Org', plan: 'team' } });
+    expect((await s.list())[1]!.logins.at(-1)).toEqual({ id: login, name: 'b@x', org: 'Org', plan: 'team' });
+  });
+
+  it("an added login's sign-in and name keep to its own folder: neither the profile's account record nor the person's is rewritten", async () => {
+    const s = await serve();
+    const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+    for (const id of [MAIN, work.id]) {
+      const { login } = (await (await s.post('/system/profiles/logins/add', { id })).json()) as { login: string };
+      expect((await s.post('/system/profiles/logins/code', { id, login, code: 'good#s' })).status).toBe(200);
+      expect(s.profiles.logins(id).at(-1)).toEqual({ id: login, name: 'b@x', org: 'Org', plan: 'team' });
+      expect(fs.existsSync(path.join(base, 'logins', id, login, '.claude.json'))).toBe(true);
+    }
+    expect(fs.existsSync(path.join(home(), '.claude.json'))).toBe(false);
+    expect(fs.existsSync(path.join(profileDirs(work.id, base)!.claude, '.claude.json'))).toBe(false);
+  });
+
+  it('a sign-in approved in this browser ends there: no code is waited for any more', async () => {
+    const s = await serve();
+    const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+    process.env.FAKE_CALLBACK = '1';
+    const { login } = (await (await s.post('/system/profiles/logins/add', { id: work.id })).json()) as { login: string };
+    await expect.poll(() => s.profiles.logins(work.id).map((l) => l.id)).toEqual(['default', login]);
+    expect((await s.post('/system/profiles/logins/code', { id: work.id, login, code: 'good#s' })).status).toBe(404);
+  });
+
+  it('a second login of an account the profile has is refused: signed out, its folder in the trash', async () => {
+    const s = await serve();
+    const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+    s.profiles.addLogin(work.id, { id: 'l2', name: 'b@x', org: 'Org' });
+    const { login } = (await (await s.post('/system/profiles/logins/add', { id: work.id })).json()) as { login: string };
+    const dir = path.join(base, 'logins', work.id, login);
+    const code = await s.post('/system/profiles/logins/code', { id: work.id, login, code: 'good#s' });
+    expect(code.status).toBe(409);
+    expect(await code.json()).toEqual({ where: 'login-duplicate', error: 'b@x' });
+    expect(signOuts).toEqual([['claude', { CLAUDE_CONFIG_DIR: dir, CLAUDE_SECURESTORAGE_CONFIG_DIR: dir }]]);
+    expect(s.profiles.logins(work.id).map((l) => l.id)).toEqual(['default', 'l2']);
+    expect(fs.existsSync(dir)).toBe(false);
+    expect(trashed(path.join(work.id, login, '.claude.json'))).toBe(true);
+  });
+
+  it('deleting a profile ends its sign-in under way first', async () => {
+    const s = await serve();
+    const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+    const { login } = (await (await s.post('/system/profiles/logins/add', { id: work.id })).json()) as { login: string };
+    expect((await s.post('/system/profiles/delete', { id: work.id, projects: 'remove' })).status).toBe(200);
+    expect((await s.post('/system/profiles/logins/code', { id: work.id, login, code: 'good#s' })).status).toBe(404);
+    expect(fs.existsSync(path.join(base, 'logins', work.id))).toBe(false);
+  });
+
+  it('login folders no profile records, older than a sign-in can wait, go to the trash', async () => {
+    const profiles = new ProfileStore(base);
+    const work = profiles.create({ name: 'Work', colour: PALETTE[1] });
+    profiles.addLogin(work.id, { id: 'l2', name: 'b@x' });
+    const old = new Date(Date.now() - 11 * 60_000);
+    for (const rel of [[work.id, 'l2'], [work.id, 'x'], [work.id, 'y'], ['gone', 'z']]) {
+      const dir = path.join(base, 'logins', ...rel);
+      fs.mkdirSync(dir, { recursive: true });
+      if (rel[1] !== 'y') fs.utimesSync(dir, old, old); // y: a sign-in still under way
+    }
+    expect(trashStrayLogins(profiles, base)).toEqual([]);
+    expect(fs.readdirSync(path.join(base, 'logins', work.id)).sort()).toEqual(['l2', 'y']);
+    expect([trashed(path.join(work.id, 'x')), trashed(path.join('gone', 'z'))]).toEqual([true, true]);
+  });
+
+  it('a bad code leaves no login', async () => {
+    const s = await serve();
+    const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+    const { login } = (await (await s.post('/system/profiles/logins/add', { id: work.id })).json()) as { login: string };
+    const code = await s.post('/system/profiles/logins/code', { id: work.id, login, code: 'bad#s' });
+    expect(code.status).toBe(503);
+    expect(await code.json()).toEqual({ error: "Couldn't log in: That code wasn't accepted." });
+    expect(s.profiles.logins(work.id)).toEqual([{ id: 'default', name: '' }]);
+    expect((await s.post('/system/profiles/logins/code', { id: work.id, login, code: 'good#s' })).status).toBe(404); // that sign-in is over
+  });
+
+  it("remove signs out with that login's storage and trashes its folder", async () => {
+    const s = await serve();
+    const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+    s.profiles.addLogin(work.id, { id: 'l2', name: 'b@x' });
+    const env = claudeAuthEnv(work.id, 'l2', base);
+    fs.writeFileSync(path.join(env.CLAUDE_SECURESTORAGE_CONFIG_DIR!, '.credentials.json'), 'secret');
+    expect((await s.post('/system/profiles/logins/remove', { id: work.id, login: 'l2' })).status).toBe(200);
+    expect(signOuts).toEqual([['claude', env]]);
+    expect(fs.existsSync(env.CLAUDE_SECURESTORAGE_CONFIG_DIR!)).toBe(false);
+    expect(trashed(path.join(work.id, 'l2', '.credentials.json'))).toBe(true);
+    expect(s.profiles.logins(work.id)).toEqual([{ id: 'default', name: '' }]);
+    expect((await s.post('/system/profiles/logins/remove', { id: work.id, login: 'l2' })).status).toBe(404);
+  });
+
+  it("removing default signs out the profile's own storage and keeps the row unnamed", async () => {
+    const s = await serve();
+    const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+    s.profiles.addLogin(work.id, { id: 'default', name: 'a@x' });
+    expect((await s.post('/system/profiles/logins/remove', { id: work.id, login: 'default' })).status).toBe(200);
+    expect(signOuts).toEqual([['claude', { CLAUDE_CONFIG_DIR: profileDirs(work.id, base)!.claude }]]);
+    expect(s.profiles.logins(work.id)).toEqual([{ id: 'default', name: '', signedOut: true }]);
+    expect(fs.existsSync(path.join(base, 'trash'))).toBe(false);
+    // main's own login is the person's: Settings never signs it out
+    expect((await s.post('/system/profiles/logins/remove', { id: MAIN, login: 'default' })).status).toBe(400);
+    expect(signOuts).toHaveLength(1);
+  });
+
+  it('deleting a profile signs out its extra logins too', async () => {
+    const s = await serve();
+    const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+    s.profiles.addLogin(work.id, { id: 'l2', name: 'b@x' });
+    s.profiles.addLogin(work.id, { id: 'l3', name: 'c@x' });
+    expect((await s.post('/system/profiles/delete', { id: work.id, projects: 'remove' })).status).toBe(200);
+    const dirs = profileDirs(work.id, base)!;
+    const login = (l: string) => ({ CLAUDE_CONFIG_DIR: path.join(base, 'logins', work.id, l), CLAUDE_SECURESTORAGE_CONFIG_DIR: path.join(base, 'logins', work.id, l) });
+    expect(signOuts).toEqual([['claude', { CLAUDE_CONFIG_DIR: dirs.claude }], ['claude', login('l2')], ['claude', login('l3')], ['codex', { CODEX_HOME: dirs.codex }]]);
+    expect(fs.existsSync(path.join(base, 'logins', work.id))).toBe(false);
+    expect(trashed(path.join(work.id, 'l2'))).toBe(true);
+  });
 });
 
 it('the main folders: CLAUDE_CONFIG_DIR holds its own .claude.json, else it sits beside ~/.claude', () => {

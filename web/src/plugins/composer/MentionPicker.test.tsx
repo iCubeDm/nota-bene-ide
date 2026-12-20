@@ -15,7 +15,7 @@ beforeEach(() => {
   setLang('en');
   vi.useFakeTimers();
   calls = [];
-  vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => new Promise((resolve, reject) => {
+  vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => String(url) === '/agent-logins' ? Promise.resolve(new Response(null, { status: 404 })) : new Promise((resolve, reject) => {
     const q = decodeURIComponent(String(url).split('q=')[1]);
     calls.push({ q, signal: init?.signal, resolve: (v) => resolve({ ok: true, json: async () => v }) });
     init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));

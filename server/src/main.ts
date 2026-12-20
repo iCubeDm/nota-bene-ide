@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { LoginUsage, Stats } from '@nota-bene/shared';
 import { SecretError, isNonce } from './auth.ts';
 import { fakeFromScript } from './agent/fake.ts';
 import { codexBackend } from './agent/codex/backend.ts';
@@ -15,8 +16,11 @@ import { hitRecorder, limitRecorder } from './usage/routes.ts';
 import { usageDir, UsageStore } from './usage/store.ts';
 import { launchTarget } from './sessions.ts';
 import { migratePrefs } from './prefsMigration.ts';
-import { AGENT_ID, agentContext, serverStateDir, stateBaseDir } from './state.ts';
-import { ProfileStore, agentEnv, type ProfileId } from './profiles.ts';
+import { AGENT_ID, agentContext, randomId, serverStateDir, stateBaseDir } from './state.ts';
+import { ProfileStore, agentEnv, claudeAuthEnv, claudeEnv, type ProfileId } from './profiles.ts';
+import { dropLogin, trashStrayLogins } from './profileRoutes.ts';
+import { NamedError } from './errors.ts';
+import { claudeIdentity, claudeSignOut } from './agent/claude/login.ts';
 import { parseProvider, type AgentProvider } from './agent/provider.ts';
 import { pidAlive, realpathNative, samePath } from './platform.ts';
 
@@ -129,12 +133,58 @@ export function takePluginVersion(env: NodeJS.ProcessEnv): string | undefined {
  */
 export function backendFactory(store: ProfileStore, base: string = stateBaseDir()): (p: AgentProvider, cwd: string) => AgentBackend {
   return (p, cwd) => {
-    const env = agentEnv(store.resolve(cwd), p, base);
+    const id = store.resolve(cwd);
     switch (p) {
-      case 'claude': return sdkBackend({ env });
-      case 'codex': return codexBackend({ stateDir: agentContext(p).stateDir, env });
-      case 'omp': return ompBackend(env);
+      case 'claude': return claudeBackend(store, id, cwd, base);
+      case 'codex': return codexBackend({ stateDir: agentContext(p).stateDir, env: agentEnv(id, p, base) });
+      case 'omp': return ompBackend(agentEnv(id, p, base));
     }
+  };
+}
+
+/** A Claude agent on its folder's login, read at every start: a switch is a restart. */
+function claudeBackend(store: ProfileStore, id: ProfileId, cwd: string, base: string): AgentBackend {
+  // `pending`: the login + Add login signs into, recorded and picked once signed in; `used`: the login of the agent's last start
+  let pending: string | null = null;
+  let used: string | null = null;
+  const signingInto = () => pending ?? store.pick(cwd);
+  const backend: AgentBackend = sdkBackend({
+    env: () => claudeEnv(id, store.pick(cwd), base),
+    authEnv: () => claudeAuthEnv(id, store.pick(cwd), base),
+    loginEnv: () => claudeAuthEnv(id, signingInto(), base),
+  });
+  const signedIn = async (at: string) => {
+    const env = claudeAuthEnv(id, at, base);
+    const who = await claudeIdentity(env);
+    const twin = who && store.twinOf(id, at, who);
+    if (pending === at && !twin) store.setPick(cwd, at);
+    if (pending === at) pending = null;
+    if (twin) {
+      const errors = await dropLogin(base, id, at, claudeSignOut);
+      if (errors.length) console.error('[logins] a second login of the same account was left:', errors.join(', '));
+      throw new NamedError('login-duplicate', twin.name);
+    }
+    store.addLogin(id, { id: at, name: '', ...(who ?? {}) });
+  };
+  return {
+    ...backend,
+    start: (s) => {
+      used = store.pick(cwd);
+      return backend.start(s);
+    },
+    // the login is the one the sign-in starts for, whatever is picked by the time it ends
+    login: (done) => {
+      const at = signingInto();
+      return backend.login!(() => void signedIn(at).then(() => done(), done));
+    },
+    logins: {
+      list: () => ({ current: used ?? store.pick(cwd), logins: store.logins(id) }),
+      use: (l) => {
+        pending = null;
+        store.setPick(cwd, l);
+      },
+      add: () => (pending = randomId()),
+    },
   };
 }
 
@@ -145,7 +195,8 @@ export function backendFactory(store: ProfileStore, base: string = stateBaseDir(
 export function claudeUsage(store: ProfileStore) {
   type Pair = { onStats: ReturnType<typeof limitRecorder>; onLimit: ReturnType<typeof hitRecorder> };
   const pairs = new Map<ProfileId, Pair>();
-  return (cwd: string): Partial<Pair> => {
+  // `backend`: the agent's, whose last start names the login the readings are of
+  return (cwd: string, backend?: AgentBackend): Partial<Pair> => {
     let id: ProfileId;
     try { id = store.resolve(cwd); } catch { return {}; } // its agent has not started either
     let pair = pairs.get(id);
@@ -153,8 +204,45 @@ export function claudeUsage(store: ProfileStore) {
       const usage = () => new UsageStore('claude', usageDir(id));
       pairs.set(id, pair = { onStats: limitRecorder(usage()), onLimit: hitRecorder(usage()) });
     }
-    return pair;
+    const { onStats, onLimit } = pair;
+    const login = () => backend?.logins?.list().current ?? store.pick(cwd);
+    return {
+      onStats: (s) => (onStats(s), noteLogin(store, id, login, s)),
+      onLimit: (info) => (onLimit(info), blockLogin(store, id, login, info)),
+    };
   };
+}
+
+/** The shortest window: how long a refusal that names no reset keeps its login without room. */
+const H5_MS = 5 * 3_600_000;
+const READING = ['h5', 'h5Reset', 'week', 'weekReset'] as const;
+
+/** Keeps the reading, with each window's reset, as the last of the agent's login, for the limit card's choice of the next one; an unchanged one is not written again. */
+function noteLogin(store: ProfileStore, id: ProfileId, login: () => string, s: Stats): void {
+  const five = s.limits?.five_hour, seven = s.limits?.seven_day;
+  if (!five && !seven) return;
+  try {
+    const at = login(), now = Date.now();
+    const last = store.logins(id).find((l) => l.id === at)?.usage;
+    const u: LoginUsage = { at: now };
+    const set = (k: (typeof READING)[number], v: number | undefined) => { if (v !== undefined && !Number.isNaN(v)) u[k] = v; };
+    const reset = (l: typeof five) => (l?.resets_at ? Date.parse(l.resets_at) : undefined);
+    set('h5', five?.utilization); set('h5Reset', reset(five)); set('week', seven?.utilization); set('weekReset', reset(seven));
+    if (last && READING.every((k) => last[k] === u[k])) return;
+    if (last?.blocked !== undefined && last.blocked > now) u.blocked = last.blocked;
+    store.noteUsage(id, at, u);
+  } catch { /* the meters go on without it */ }
+}
+
+/** A refused turn leaves its login without room until the refusal's reset, whatever its last reading said. */
+function blockLogin(store: ProfileStore, id: ProfileId, login: () => string, info: unknown): void {
+  const { status, resetsAt } = (info ?? {}) as { status?: unknown; resetsAt?: unknown };
+  if (status !== 'rejected') return;
+  try {
+    const at = login(), now = Date.now();
+    const last = store.logins(id).find((l) => l.id === at)?.usage;
+    store.noteUsage(id, at, { at: now, ...last, blocked: typeof resetsAt === 'number' ? resetsAt * 1000 : now + H5_MS });
+  } catch { /* the card still asks */ }
 }
 
 async function main(): Promise<void> {
@@ -179,6 +267,12 @@ async function main(): Promise<void> {
   } catch (e) {
     console.error('[profiles] could not bring in the projects opened before:', e);
   }
+  try {
+    const left = trashStrayLogins(profiles, stateBaseDir());
+    if (left.length) console.error('[logins] not moved to the trash:', left.join(', '));
+  } catch (e) {
+    console.error('[logins] could not clear the folders of unfinished sign-ins:', e);
+  }
   // --fake (the launcher's tests): every agent plays the same script
   const script = args.fake ? JSON.parse(fs.readFileSync(args.fake, 'utf8')) : undefined;
   const backends = script ? (p: AgentProvider) => fakeFromScript(script, args.dir, p) : backendFactory(profiles);
@@ -202,7 +296,7 @@ async function main(): Promise<void> {
       profiles,
       webDist,
       allowedOrigins: args.allowOrigins,
-      ...(args.fake ? {} : { usage: (provider, cwd) => (provider === 'claude' ? usageOf(cwd) : {}) }),
+      ...(args.fake ? {} : { usage: (provider, cwd, backend) => (provider === 'claude' ? usageOf(cwd, backend) : {}) }),
       ...(nonce ? { nonce } : {}),
       ...(pluginVersion ? { pluginVersion } : {}),
       audit: {},

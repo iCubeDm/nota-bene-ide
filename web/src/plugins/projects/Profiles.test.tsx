@@ -10,6 +10,7 @@ import { Profiles } from './Profiles.tsx';
 
 const MAIN = { id: 'main', name: 'Personal', colour: PALETTE[0]!, folder: null };
 const WORK = { id: 'abc123', name: 'Work', colour: PALETTE[1]!, folder: '/tmp/nb/profiles/abc123/claude' };
+const LOGINS = { main: [{ id: 'default', name: 'me@example.com' }], abc123: [{ id: 'default', name: '' }, { id: 'l2', name: 'a@example.com', org: 'Org', plan: 'team' }] };
 const tag = (p: Profile) => ({ id: p.id, name: p.name, colour: p.colour, icon: null });
 const row = (root: string, p: Profile, current = false) =>
   ({ provider: 'claude' as const, port: 4791, root, title: null, session: null, state: 'idle' as const, current, clients: 0, unseen: 0, last: null, profile: tag(p) });
@@ -50,6 +51,9 @@ beforeEach(() => {
     }
     if (url.startsWith('/system/profiles/icon')) return Response.json({ icon: 'v1' });
     if (url === '/system/profiles/delete') return del();
+    if (url === '/system/profiles/logins/add') return Response.json({ login: 'l3', url: 'https://claude.ai/oauth/authorize?x' });
+    if (url === '/system/profiles/logins/code') return Response.json({ login: { id: 'l3', name: 'b@example.com' } });
+    if (url === '/system/profiles/logins/remove') return Response.json({});
     return new Response('[]');
   }));
   vi.spyOn(nav, 'go').mockImplementation(() => {});
@@ -207,4 +211,61 @@ it('a new profile\'s icon goes to the id the save answers, not to a name found i
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(calls.filter((c) => c.method === 'PUT').map((c) => c.url)).toEqual(['/system/profiles/icon?id=new002']);
   expect(getToasts().some((x) => x.title === t('profIconFailed'))).toBe(false);
+});
+
+it('a card lists its Claude logins; Sign out asks, then removes', async () => {
+  profiles = [{ ...MAIN, logins: LOGINS.main }, { ...WORK, logins: LOGINS.abc123 }];
+  await setup();
+  const [main, work] = screen.getAllByRole('listitem').map((c) => within(c));
+  expect(main!.getByText('me@example.com')).toBeInTheDocument();
+  expect(main!.queryByRole('button', { name: t('loginSignOut') })).toBeNull(); // the person's own login
+  expect(work!.getByText(t('loginDefault'))).toBeInTheDocument();
+  expect(work!.getByText('a@example.com · Org · team')).toBeInTheDocument();
+  const reads = calls.filter((c) => c.url === '/system/profiles').length;
+  fireEvent.click(work!.getAllByRole('button', { name: t('loginSignOut') })[1]!);
+  const dlg = within(await screen.findByRole('dialog'));
+  expect(dlg.getByText(t('loginSignOutAsk', 'a@example.com'))).toBeInTheDocument();
+  fireEvent.click(dlg.getByRole('button', { name: t('loginSignOut') }));
+  await waitFor(() => expect(posted('/system/profiles/logins/remove')).toEqual([{ id: 'abc123', login: 'l2' }]));
+  await waitFor(() => expect(calls.filter((c) => c.url === '/system/profiles').length).toBeGreaterThan(reads));
+});
+
+it('+ Add login: the link, then the code; the list reloads', async () => {
+  profiles = [{ ...MAIN, logins: LOGINS.main }, { ...WORK, logins: LOGINS.abc123 }];
+  await setup();
+  const work = within(screen.getAllByRole('listitem')[1]!);
+  fireEvent.click(work.getByRole('button', { name: t('loginAdd') }));
+  expect(await work.findByRole('link', { name: 'claude.ai ↗' })).toHaveAttribute('href', 'https://claude.ai/oauth/authorize?x');
+  expect(posted('/system/profiles/logins/add')).toEqual([{ id: 'abc123' }]);
+  const reads = calls.filter((c) => c.url === '/system/profiles').length;
+  fireEvent.change(work.getByRole('textbox', { name: t('agentSignInCode') }), { target: { value: ' abc ' } });
+  fireEvent.click(work.getByRole('button', { name: t('agentSignInSend') }));
+  await waitFor(() => expect(posted('/system/profiles/logins/code')).toEqual([{ id: 'abc123', login: 'l3', code: 'abc' }]));
+  await waitFor(() => expect(calls.filter((c) => c.url === '/system/profiles').length).toBeGreaterThan(reads));
+});
+
+it('a sign-in approved in this browser ends the flow once the list has the login', async () => {
+  profiles = [{ ...MAIN, logins: LOGINS.main }, { ...WORK, logins: LOGINS.abc123 }];
+  await setup();
+  const work = () => within(screen.getAllByRole('listitem')[1]!);
+  fireEvent.click(work().getByRole('button', { name: t('loginAdd') }));
+  expect(await work().findByRole('link', { name: 'claude.ai ↗' })).toBeInTheDocument();
+  profiles = [{ ...MAIN, logins: LOGINS.main }, { ...WORK, logins: [...LOGINS.abc123, { id: 'l3', name: 'b@example.com' }] }];
+  fireEvent.focus(window);
+  expect(await work().findByText('b@example.com')).toBeInTheDocument();
+  expect(work().queryByRole('link', { name: 'claude.ai ↗' })).toBeNull();
+  expect(work().getByRole('button', { name: t('loginAdd') })).toBeInTheDocument();
+});
+
+it('a second login of an account the profile has says which account it was', async () => {
+  profiles = [{ ...MAIN, logins: LOGINS.main }, { ...WORK, logins: LOGINS.abc123 }];
+  await setup();
+  const real = fetch;
+  vi.stubGlobal('fetch', vi.fn(async (u: string, init?: RequestInit) =>
+    String(u) === '/system/profiles/logins/code' ? Response.json({ where: 'login-duplicate', error: 'a@example.com' }, { status: 409 }) : real(u, init)));
+  const work = within(screen.getAllByRole('listitem')[1]!);
+  fireEvent.click(work.getByRole('button', { name: t('loginAdd') }));
+  fireEvent.change(await work.findByRole('textbox', { name: t('agentSignInCode') }), { target: { value: 'abc' } });
+  fireEvent.click(work.getByRole('button', { name: t('agentSignInSend') }));
+  expect(await work.findByText(t('loginDuplicate', 'a@example.com'))).toBeInTheDocument();
 });

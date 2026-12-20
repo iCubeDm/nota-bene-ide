@@ -1,4 +1,4 @@
-import type { AgentEvent, AgentMode, AgentEffort, Interaction, InteractionAnswer, AgentCapabilities, EffortLevel, ImageType, Mode, ModelOption, ServerEvent, SlashCommand, Stats, SubagentView } from '@nota-bene/shared';
+import type { AgentEvent, AgentMode, AgentEffort, Interaction, InteractionAnswer, AgentCapabilities, EffortLevel, ImageType, LoginRow, Mode, ModelOption, ServerEvent, SlashCommand, Stats, SubagentView } from '@nota-bene/shared';
 import type { AttachmentStore } from '../attachments.ts';
 
 export type SendImage = { mediaType: ImageType; data: string /* base64 */; label: string };
@@ -69,15 +69,24 @@ export interface AgentBackend<M = Mode, E = EffortLevel> {
   readonly capabilities: AgentCapabilities;
   /** The agent keeps its sessions itself: the storage clean-up, which judges an archive by Claude's transcripts, leaves its archives alone. */
   nativeSessions?: boolean;
-  /** What the agent runs with on top of the server's environment: its profile's folder variable; none for main. */
-  env?: Record<string, string>;
+  /** What the agent runs with on top of the server's environment (its profile's folder variable), as of now: read at each start. */
+  env?(): Record<string, string>;
+  /** The Claude logins of the agent's profile; `current`: the one the agent last started on (its folder's pick before that). */
+  logins?: {
+    list(): { current: string; logins: LoginRow[] };
+    /** The folder's agents run on `login` from their next start. */
+    use(login: string): void;
+    /** A new login, pending: the sign-ins use its storage until one succeeds, which records and picks it, or a login is picked. */
+    add(): string;
+  };
   close?(): Promise<void>;
   account?(): Promise<{ signedIn: boolean; required: boolean }>;
   /** A problem of this machine the agent works on with reduced powers (Claude Code on Windows without Git Bash); the
    *  session reports it once, as a server-error with this `where`, when the user first sends. null: nothing to say. */
   warning?(): { where: string; message: string } | null;
-  /** Starts a sign-in: the link to open. `done` runs once the agent is signed in (by the link's page or a code). */
-  login?(done: () => void): Promise<{ url: string }>;
+  /** Starts a sign-in: the link to open. `done` runs once the agent is signed in (by the link's page or a code), with what
+   *  then went wrong in recording it, if anything. */
+  login?(done: (failed?: unknown) => void): Promise<{ url: string }>;
   /** The code the sign-in page showed; rejects with the agent's reason when it is not taken. */
   loginCode?(code: string): Promise<void>;
   /** Nobody is signed in as the agent starts: the window asks for the sign-in before the first turn fails on it. */

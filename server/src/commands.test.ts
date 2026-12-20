@@ -276,7 +276,7 @@ describe('idle compaction', () => {
 
 it.skipIf(process.platform === 'win32')("issue 776: a `! cmd` runs with the agent's profile folder on top of the server's environment", async () => {
   const config = path.join(home, 'profiles', 'w', 'claude');
-  const s = await agentServer({ insecureNoAuth: true, cwd: home, port: 0, backend: { ...fakeBackend([]), env: { CLAUDE_CONFIG_DIR: config } }, webDist: dist });
+  const s = await agentServer({ insecureNoAuth: true, cwd: home, port: 0, backend: { ...fakeBackend([]), env: () => ({ CLAUDE_CONFIG_DIR: config }) }, webDist: dist });
   closers.push(s.close);
   const a = await connect(s.url);
   a.send({ type: 'shell-run', id: 's1', cmd: 'echo "dir=$CLAUDE_CONFIG_DIR"; command -v sh >/dev/null && echo path-ok' });

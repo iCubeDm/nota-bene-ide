@@ -4,15 +4,16 @@ import fs from 'node:fs';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import path from 'node:path';
 import { agentOutput } from './agent/bin.ts';
-import { claudeBinary } from './agent/claude/login.ts';
-import { reportError } from './errors.ts';
+import type { LoginRow } from '@nota-bene/shared';
+import { claudeBinary, claudeIdentity, claudeLogin, claudeSignOut, LOGIN_MS } from './agent/claude/login.ts';
+import { NamedError, reportError } from './errors.ts';
 import type { EventHub } from './hub.ts';
 import { json, NO_STORE, only, text } from './http.ts';
 import { copyMain as copyMainFolders, type MainFolders } from './profileCopy.ts';
 import { forgetProject, moveBlockers, moveSessions, sessionsOf } from './profileMove.ts';
-import { MAIN, PALETTE, profileDirs, type ProfileId, type ProfileStore } from './profiles.ts';
+import { claudeAuthEnv, DEFAULT_LOGIN, MAIN, PALETTE, profileDirs, type ProfileId, type ProfileStore } from './profiles.ts';
 import { projectIconRoutes, type ProjectIconStore } from './projectIcon.ts';
-import { stateBaseDir } from './state.ts';
+import { randomId, stateBaseDir } from './state.ts';
 import { moveToTrash, readJson } from './system.ts';
 import { forgetUsage } from './usage/routes.ts';
 
@@ -20,19 +21,44 @@ import { forgetUsage } from './usage/routes.ts';
  *  back on their sessions under the folder's profile of then (`again`), or lets them go. */
 export type FolderAgents = { working(root: string): boolean; stop(root: string): Promise<(again: boolean) => Promise<void>> };
 type SignOut = (provider: 'claude' | 'codex', env: Record<string, string>) => Promise<void>;
+type SignOutOf = Parameters<SignOut>;
 
 /**
  * The CLI's own sign-out, run with the profile's folder: Claude keeps its sign-in outside the folder (the keychain).
  * Claude's is the binary its sign-in runs (login.ts), so one installed nowhere else still signs out.
  */
-const SIGN_OUT: Record<Parameters<SignOut>[0], () => [string, string[]]> = {
-  claude: () => [claudeBinary() ?? 'claude', ['auth', 'logout']],
-  codex: () => [process.env.NOTA_BENE_CODEX ?? process.env.CODEX_CLI_PATH ?? 'codex', ['logout']],
-};
 const cliSignOut: SignOut = async (provider, env) => {
-  const [cmd, args] = SIGN_OUT[provider]();
-  if (await agentOutput(cmd, args, 15_000, { env: { ...process.env, ...env } }) === null) throw new Error(`${cmd} ${args.join(' ')} failed`);
+  if (provider === 'claude') return claudeSignOut(env, claudeBinary);
+  const cmd = process.env.NOTA_BENE_CODEX ?? process.env.CODEX_CLI_PATH ?? 'codex';
+  if (await agentOutput(cmd, ['logout'], 15_000, { env: { ...process.env, ...env } }) === null) throw new Error(`${cmd} logout failed`);
 };
+
+/** Signs `login` of profile `id` out with its own folders and moves its folder to the trash: what could not be moved. */
+export async function dropLogin(base: string, id: ProfileId, login: string, signOut: (env: Record<string, string>) => Promise<void>): Promise<string[]> {
+  const errors: string[] = [];
+  try { await signOut(claudeAuthEnv(id, login, base)); } catch (e) { errors.push(e instanceof Error ? e.message : String(e)); }
+  if (login !== DEFAULT_LOGIN && fs.existsSync(path.join(base, 'logins', id, login))) errors.push(...moveToTrash(base, 'logins', [path.join(id, login)], Date.now()).errors);
+  return errors;
+}
+/**
+ * Moves to the trash the login folders no profile records (a sign-in never finished, a deleted profile's): only those
+ * untouched for longer than a sign-in waits, so none under way in another window is taken. What could not be moved.
+ */
+export function trashStrayLogins(profiles: ProfileStore, base: string, now = Date.now()): string[] {
+  const root = path.join(base, 'logins');
+  const stray: string[] = [];
+  const list = (dir: string) => { try { return fs.readdirSync(dir); } catch { return []; } };
+  for (const id of list(root)) {
+    const known = new Set(profiles.get(id) ? profiles.logins(id).map((l) => l.id) : []);
+    for (const login of list(path.join(root, id))) {
+      if (known.has(login)) continue;
+      try { if (now - fs.statSync(path.join(root, id, login)).mtimeMs < LOGIN_MS) continue; } catch { continue; }
+      stray.push(path.join(id, login));
+    }
+  }
+  return stray.length ? moveToTrash(base, 'logins', stray, now).errors : [];
+}
+
 const NONE = { claude: 0, codex: 0 };
 /** A profile name's longest, in UTF-16 units as the page's input counts them. */
 const NAME_MAX = 64;
@@ -86,15 +112,37 @@ export function profileRoutes(o: {
     const id = new URL(req.url ?? '/', 'http://x').searchParams.get('id');
     return id !== null && o.profiles.get(id) ? id : null;
   };
+  const base = o.base ?? stateBaseDir();
+  // Settings' sign-in of a new login, one per profile: a new + Add login replaces it
+  const signIns = new Map<ProfileId, { login: string; run: ReturnType<typeof claudeLogin>; recorded: Promise<LoginRow> }>();
+  const endSignIn = (id: ProfileId) => {
+    signIns.get(id)?.run.stop();
+    signIns.delete(id);
+  };
+  // named from the login's own account record; a second login of an account the profile has is not kept
+  const record = async (id: ProfileId, login: string, env: Record<string, string>): Promise<LoginRow> => {
+    const who = await claudeIdentity(env, claudeBinary);
+    const twin = who && o.profiles.twinOf(id, login, who);
+    if (twin) {
+      const errors = await dropLogin(base, id, login, (e) => signOut('claude', e));
+      if (errors.length) console.error('[logins] a second login of the same account was left:', errors.join(', '));
+      throw new NamedError('login-duplicate', twin.name);
+    }
+    const row = { id: login, name: '', ...(who ?? {}) };
+    o.profiles.addLogin(id, row);
+    return row;
+  };
 
   return (hub) => {
     const fail = (res: ServerResponse, where: string, e: unknown) => {
       reportError(hub, where, e);
       if (!res.headersSent) text(res, 500, 'internal error', NO_STORE);
     };
-    const post = (route: string, fn: (b: Record<string, unknown>, res: ServerResponse) => unknown | Promise<unknown>): RequestListener => (req, res) => {
+    // `queued: false`: a sign-in, which may wait minutes on the person, holds up no move or delete
+    const post = (route: string, fn: (b: Record<string, unknown>, res: ServerResponse) => unknown | Promise<unknown>, queued = true): RequestListener => (req, res) => {
       if (!only('POST', req, res)) return;
       void readJson(req).then((b) => {
+        if (!queued) return fn(b as Record<string, unknown>, res);
         const run = queue.then(() => fn(b as Record<string, unknown>, res));
         queue = run.catch(() => {});
         return run;
@@ -104,7 +152,7 @@ export function profileRoutes(o: {
       '/system/profiles': (req, res) => {
         if (!only('GET', req, res)) return;
         try {
-          json(res, 200, { profiles: o.profiles.list().map((p) => ({ ...p, folder: profileDirs(p.id, o.base)?.claude ?? null })) });
+          json(res, 200, { profiles: o.profiles.list().map((p) => ({ ...p, logins: o.profiles.logins(p.id), folder: profileDirs(p.id, o.base)?.claude ?? null })) });
         } catch (e) {
           fail(res, '/system/profiles', e);
         }
@@ -126,7 +174,6 @@ export function profileRoutes(o: {
         } catch (e) {
           console.error('[/system/profiles/save]', e);
           o.profiles.remove(created.id);
-          const base = o.base ?? stateBaseDir();
           if (fs.existsSync(path.join(base, 'profiles', created.id))) moveToTrash(base, 'profiles', [created.id], Date.now());
           return text(res, 500, 'copy failed', NO_STORE);
         }
@@ -174,12 +221,12 @@ export function profileRoutes(o: {
         if (codexKept) return json(res, 409, { codexKept });
         const blocked = toMain ? folders.flatMap((f) => moveBlockers(f, id, MAIN, where)) : [];
         if (blocked.length) return json(res, 409, { kept: blocked });
+        endSignIn(id); // approved later, it would sign in to a folder in the trash
         const backs: ((again: boolean) => Promise<void>)[] = [];
         const moved = { ...NONE };
         let done = false;
         try {
           for (const f of folders) backs.push(await agents.stop(f)); // a stop that fails brings back the ones before it
-          const base = o.base ?? stateBaseDir();
           const errors: string[] = [];
           const kept: string[] = [];
           for (const f of folders) {
@@ -194,11 +241,13 @@ export function profileRoutes(o: {
           }
           if (kept.length) return json(res, 409, { kept, moved });
           const dirs = profileDirs(id, o.base)!;
-          for (const [provider, env] of [['claude', { CLAUDE_CONFIG_DIR: dirs.claude }], ['codex', { CODEX_HOME: dirs.codex }]] as const) {
+          const added = o.profiles.logins(id).filter((l) => l.id !== DEFAULT_LOGIN).map((l): SignOutOf => ['claude', claudeAuthEnv(id, l.id, base)]);
+          for (const [provider, env] of [['claude', { CLAUDE_CONFIG_DIR: dirs.claude }], ...added, ['codex', { CODEX_HOME: dirs.codex }]] satisfies SignOutOf[]) {
             try { await signOut(provider, env); } catch (e) { reportError(hub, '/system/profiles/delete', e); }
           }
           const now = Date.now();
           if (fs.existsSync(path.join(base, 'profiles', id))) errors.push(...moveToTrash(base, 'profiles', [id], now).errors);
+          if (fs.existsSync(path.join(base, 'logins', id))) errors.push(...moveToTrash(base, 'logins', [id], now).errors);
           errors.push(...moveToTrash(base, 'profile-icons', o.icons.files(id), now).errors);
           if (errors.length) reportError(hub, '/system/profiles/delete', new Error(`not moved to the trash: ${errors.join(', ')}`));
           // forgotten folders lose their record only with the profile's end, in one write: a step that failed before leaves
@@ -210,6 +259,60 @@ export function profileRoutes(o: {
           for (const back of backs) await back(toMain || !done); // a delete that failed part-way leaves the profile: they come back
         }
         json(res, 200, { moved });
+      }),
+
+      // a new Claude login of profile `id`: its link; the login is recorded once signed in (by its code or this computer's browser)
+      '/system/profiles/logins/add': post('/system/profiles/logins/add', async (b, res) => {
+        if (typeof b.id !== 'string') return text(res, 400, 'bad request', NO_STORE);
+        const id = b.id;
+        if (!o.profiles.get(id)) return text(res, 404, 'no such profile', NO_STORE);
+        const login = randomId();
+        const env = claudeAuthEnv(id, login, base);
+        const run = claudeLogin(claudeBinary, () => env);
+        let signedIn!: (row: Promise<LoginRow>) => void;
+        const recorded = new Promise<LoginRow>((ok) => { signedIn = ok; });
+        // signed in by the browser, no code awaits it
+        recorded.catch((e: unknown) => reportError(hub, e instanceof NamedError ? e.where : '/system/profiles/logins/add', e));
+        endSignIn(id);
+        const entry = { login, run, recorded };
+        signIns.set(id, entry);
+        try {
+          const { url } = await run.start(() => {
+            if (signIns.get(id) === entry) signIns.delete(id);
+            signedIn(record(id, login, env));
+          });
+          json(res, 200, { login, url });
+        } catch (e) {
+          json(res, 503, { error: e instanceof Error ? e.message : String(e) });
+        }
+      }, false),
+
+      '/system/profiles/logins/code': post('/system/profiles/logins/code', async (b, res) => {
+        if (typeof b.id !== 'string' || typeof b.login !== 'string' || typeof b.code !== 'string') return text(res, 400, 'bad request', NO_STORE);
+        const s = signIns.get(b.id);
+        if (!s || s.login !== b.login) return text(res, 404, 'no sign-in under way', NO_STORE);
+        try {
+          await s.run.code(b.code);
+          json(res, 200, { login: await s.recorded });
+        } catch (e) {
+          if (e instanceof NamedError) json(res, 409, { where: e.where, error: e.message });
+          else json(res, 503, { error: e instanceof Error ? e.message : String(e) });
+        } finally {
+          if (signIns.get(b.id) === s) signIns.delete(b.id);
+        }
+      }, false),
+
+      // signs a login out with its own storage and forgets it; an added one's folder goes to the trash. Main's own login is
+      // the person's: never signed out here
+      '/system/profiles/logins/remove': post('/system/profiles/logins/remove', async (b, res) => {
+        if (typeof b.id !== 'string' || typeof b.login !== 'string') return text(res, 400, 'bad request', NO_STORE);
+        const id = b.id, login = b.login;
+        if (!o.profiles.get(id) || !o.profiles.logins(id).some((l) => l.id === login)) return text(res, 404, 'no such login', NO_STORE);
+        if (id === MAIN && login === DEFAULT_LOGIN) return text(res, 400, "main's own login is signed out in Claude Code", NO_STORE);
+        const errors = await dropLogin(base, id, login, (env) => signOut('claude', env));
+        if (errors.length) reportError(hub, '/system/profiles/logins/remove', new Error(errors.join(', ')));
+        o.profiles.removeLogin(id, login);
+        json(res, 200, {});
       }),
 
       ...projectIconRoutes({

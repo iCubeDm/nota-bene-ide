@@ -95,7 +95,7 @@ export async function createSessionManager(o: SessionOptions): Promise<SessionMa
     phase: () => phase.kind,
   });
   // `! cmd` runs: outside the agent and the turn ledger; the root is read per run, a switch moves it
-  const shell = new ShellRunner({ emit: (ev, opt) => hub.emit(ev, opt), root: () => who.root, report, ...(backend.env ? { agentEnv: backend.env } : {}), ...(o.shell ?? {}) });
+  const shell = new ShellRunner({ emit: (ev, opt) => hub.emit(ev, opt), root: () => who.root, report, ...(backend.env ? { agentEnv: () => backend.env!() } : {}), ...(o.shell ?? {}) });
   const queue = new SendQueue({ gen: () => slot.gen, agent: () => slot.ensure(), running: (id) => turns.running(id), isCurrent: (a) => slot.agent === a, interruptMs: o.interruptTimeoutMs ?? INTERRUPT_TIMEOUT_MS, report, fail: (e, id) => failTurn(e, id), drop: (id) => dropSend(id) });
   /** A send not yet answered, a waiting permission, or a switch in progress; `closed` is not part of it. */
   const busy = () => phase.switching || activity(turns, permissions) !== 'idle';

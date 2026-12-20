@@ -34,6 +34,7 @@ export const toastMiddleware: Middleware = () => (next) => (action) => {
     else if (action.payload.where === 'history-too-large') toast(t('historyTooLargeTitle'), t('historyTooLarge'));
     // another client answered this ask first; this answer did not count
     else if (action.payload.where === 'permission') toast(t('alreadyAnswered'), '');
+    else if (action.payload.where === 'login-duplicate') toast(t('loginDuplicate', action.payload.message), '');
     else toast(t('serverError', action.payload.where), action.payload.message);
   }
   // the page's connection sends such a server nothing

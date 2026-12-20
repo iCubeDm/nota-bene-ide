@@ -4,7 +4,7 @@
 // project opened has a record, main's too, so a folder without one is new and its profile still to be chosen.
 import fs from 'node:fs';
 import path from 'node:path';
-import { PALETTE, type ProfileTag } from '@nota-bene/shared';
+import { type LoginRow, type LoginUsage, PALETTE, type ProfileTag } from '@nota-bene/shared';
 import type { AgentProvider } from './agent/provider.ts';
 import { updateJson } from './atomicFile.ts';
 import { realpathNative } from './platform.ts';
@@ -13,8 +13,8 @@ import { ensureStateDir, randomId, stateBaseDir } from './state.ts';
 
 /** `main` or 6 base32 characters. */
 export type ProfileId = string;
-/** `icon`: the version of the profile's picture. */
-export type Profile = { id: ProfileId; name: string; colour: string; icon?: string };
+/** `icon`: the version of the profile's picture. `logins`: Claude's; absent, only `default`. */
+export type Profile = { id: ProfileId; name: string; colour: string; icon?: string; logins?: LoginRow[] };
 
 export const MAIN: ProfileId = 'main';
 export { PALETTE };
@@ -22,26 +22,53 @@ export { PALETTE };
 export const OMP_DIR_VAR = 'PI_CODING_AGENT_DIR';
 
 const FILE = 'profiles.json';
+const PLAIN_ID = /^[\w-]+$/;
+/** The profile's own storage: no CLAUDE_SECURESTORAGE_CONFIG_DIR. */
+export const DEFAULT_LOGIN = 'default';
 const MAIN_DEFAULT: Profile = { id: MAIN, name: 'Personal', colour: PALETTE[0] };
 
 /** 2: the projects opened before profiles (Recent) are main's by record */
 const VERSION = 2;
-type Data = { version?: number; profiles: Profile[]; folders: Record<string, ProfileId> };
+/** `picks`: the login each folder's Claude runs on, by folder key; none, `default`. */
+type Data = { version?: number; profiles: Profile[]; folders: Record<string, ProfileId>; picks?: Record<string, string> };
 const isStr = (v: unknown): v is string => typeof v === 'string';
+const maybe = (v: unknown, is: (v: unknown) => boolean) => v === undefined || is(v);
+const isNum = (v: unknown) => typeof v === 'number';
+const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const isLogin = (l: unknown) => isMap(l) && isStr(l.id) && PLAIN_ID.test(l.id) && isStr(l.name) && maybe(l.org, isStr) && maybe(l.plan, isStr)
+  && maybe(l.signedOut, (v) => v === true)
+  && maybe(l.usage, (u) => isMap(u) && isNum(u.at) && ['h5', 'week', 'h5Reset', 'weekReset', 'blocked'].every((k) => maybe(u[k], isNum)));
 
 /** `data` as the file's shape, or null when it is anything else. */
 function parse(data: unknown): Data | null {
   if (!data || typeof data !== 'object') return null;
-  const { version, profiles, folders } = data as Record<string, unknown>;
-  if (!Array.isArray(profiles) || !folders || typeof folders !== 'object' || Array.isArray(folders)) return null;
-  const ok = profiles.every((p) => p && isStr(p.id) && isStr(p.name) && isStr(p.colour) && (p.icon === undefined || isStr(p.icon)));
-  if (!ok || !Object.values(folders).every(isStr)) return null;
-  return { ...(typeof version === 'number' ? { version } : {}), profiles, folders: folders as Record<string, ProfileId> };
+  const { version, profiles, folders, picks } = data as Record<string, unknown>;
+  if (!Array.isArray(profiles) || !isMap(folders)) return null;
+  const ok = profiles.every((p) => p && isStr(p.id) && isStr(p.name) && isStr(p.colour) && maybe(p.icon, isStr)
+    && maybe(p.logins, (ls) => Array.isArray(ls) && ls.every(isLogin)));
+  if (!ok || !Object.values(folders).every(isStr) || !maybe(picks, (m) => isMap(m) && Object.values(m).every(isStr))) return null;
+  return {
+    ...(typeof version === 'number' ? { version } : {}), profiles, folders: folders as Record<string, ProfileId>,
+    ...(picks ? { picks: picks as Record<string, string> } : {}),
+  };
 }
 
 /** main first (its stored name and colour, else the defaults), then the others in creation order. */
 const listOf = (d: Data): Profile[] => [d.profiles.find((p) => p.id === MAIN) ?? MAIN_DEFAULT, ...d.profiles.filter((p) => p.id !== MAIN)];
 const has = (d: Data, id: ProfileId) => id === MAIN || d.profiles.some((p) => p.id === id);
+
+/** The index of `id`'s record in `d`, main's added (it is stored once it differs from the defaults); throws for a profile that is not there. */
+function storedAt(d: Data, id: ProfileId): number {
+  const i = d.profiles.findIndex((p) => p.id === id);
+  if (i >= 0) return i;
+  if (id !== MAIN) throw new Error(`no profile ${id}`);
+  return d.profiles.push({ ...MAIN_DEFAULT }) - 1;
+}
+
+function loginsOf(p: Profile | null | undefined): LoginRow[] {
+  const rows = p?.logins ?? [];
+  return [rows.find((l) => l.id === DEFAULT_LOGIN) ?? { id: DEFAULT_LOGIN, name: '' }, ...rows.filter((l) => l.id !== DEFAULT_LOGIN)];
+}
 
 /** `main` when it has no record (a folder not opened yet); `'missing'` when its profile is gone or the folder cannot be resolved. */
 function idOf(d: Data, root: string): ProfileId | 'missing' {
@@ -141,12 +168,71 @@ export class ProfileStore {
 
   update(id: ProfileId, patch: Partial<Omit<Profile, 'id'>>): Profile {
     return this.change((d) => {
-      let i = d.profiles.findIndex((p) => p.id === id);
-      if (i < 0 && id !== MAIN) throw new Error(`no profile ${id}`);
-      if (i < 0) i = d.profiles.push({ ...MAIN_DEFAULT }) - 1; // main is stored once it differs from the defaults
+      const i = storedAt(d, id);
       const next = { ...d.profiles[i], ...patch, id };
       if (next.icon === undefined) delete next.icon;
       return (d.profiles[i] = next);
+    });
+  }
+
+  /** Profile `id`'s Claude logins, `default` first (unnamed until a sign-in names it). */
+  logins(id: ProfileId): LoginRow[] {
+    return loginsOf(this.get(id));
+  }
+
+  /** Records `row`, in place of a row with its id. */
+  addLogin(id: ProfileId, row: LoginRow): void {
+    this.change((d) => {
+      const p = d.profiles[storedAt(d, id)];
+      const rows = loginsOf(p);
+      const i = rows.findIndex((l) => l.id === row.id);
+      if (i < 0) rows.push(row); else rows[i] = row;
+      p.logins = rows;
+    });
+  }
+
+  /** The recorded login of profile `id` that is `who`'s account already (its name and organisation), when `login` is a new one. */
+  twinOf(id: ProfileId, login: string, who: { name: string; org?: string }): LoginRow | undefined {
+    const rows = this.logins(id);
+    if (rows.some((l) => l.id === login)) return undefined;
+    return rows.find((l) => l.name !== '' && l.name === who.name && (l.org ?? '') === (who.org ?? ''));
+  }
+
+  /** Drops `login` and the picks of it; `default` stays, unnamed and signed out. */
+  removeLogin(id: ProfileId, login: string): void {
+    this.change((d) => {
+      const p = d.profiles[storedAt(d, id)];
+      const rest = loginsOf(p).filter((l) => l.id !== login);
+      p.logins = login === DEFAULT_LOGIN ? [{ id: DEFAULT_LOGIN, name: '', signedOut: true }, ...rest] : rest;
+      for (const [key, l] of Object.entries(d.picks ?? {})) if (l === login && (d.folders[key] ?? MAIN) === id) delete d.picks![key];
+    });
+  }
+
+  /** Keeps `u` as `login`'s last reading; a login not recorded is left alone. */
+  noteUsage(id: ProfileId, login: string, u: LoginUsage): void {
+    this.change((d) => {
+      const p = d.profiles[storedAt(d, id)];
+      const rows = loginsOf(p);
+      const row = rows.find((l) => l.id === login);
+      if (!row) return;
+      row.usage = u;
+      p.logins = rows;
+    });
+  }
+
+  /** The login `root`'s Claude runs on: `default` when none is picked or the picked one is gone. */
+  pick(root: string): string {
+    const d = this.read();
+    if (!d) return DEFAULT_LOGIN;
+    const id = idOf(d, root);
+    const login = id === 'missing' ? undefined : d.picks?.[keyOf(root)];
+    return login && loginsOf(listOf(d).find((p) => p.id === id)).some((l) => l.id === login) ? login : DEFAULT_LOGIN;
+  }
+
+  setPick(root: string, login: string): void {
+    this.change((d) => {
+      const picks = (d.picks ??= {});
+      if (login === DEFAULT_LOGIN) delete picks[keyOf(root)]; else picks[keyOf(root)] = login;
     });
   }
 
@@ -238,8 +324,6 @@ function tagIn(list: Profile[], id: ProfileId): ProfileTag | undefined {
   return p ? { id: p.id, name: p.name, colour: p.colour, icon: p.icon ?? null } : undefined;
 }
 
-const PLAIN_ID = /^[\w-]+$/;
-
 /** A non-main profile's folders under `<base>/profiles/<id>/` (not created); null for main. */
 export function profileDirs(id: ProfileId, base: string = stateBaseDir()): { claude: string; codex: string; omp: string; usage: string } | null {
   if (id === MAIN) return null;
@@ -277,4 +361,26 @@ export function envProfile(env: NodeJS.ProcessEnv, base: string = stateBaseDir()
 export function agentEnv(id: ProfileId, provider: AgentProvider, base: string = stateBaseDir()): Record<string, string> {
   const dirs = profileDirs(id, base);
   return dirs ? { [ENV_VAR[provider]]: ensureStateDir(dirs[provider]) } : {};
+}
+
+/** Where `login` of profile `id` keeps its credentials, created (700); null for `default`, the profile's own storage. */
+export function loginDir(id: ProfileId, login: string, base: string = stateBaseDir()): string | null {
+  if (login === DEFAULT_LOGIN) return null;
+  if (!PLAIN_ID.test(id) || !PLAIN_ID.test(login)) throw new Error(`not a login: ${id}/${login}`);
+  return ensureStateDir(path.join(base, 'logins', id, login));
+}
+
+/** What Claude is started with on `login` of profile `id`: main's `default` gets `{}`, so it stays the person's own login. */
+export function claudeEnv(id: ProfileId, login: string, base: string = stateBaseDir()): Record<string, string> {
+  const dir = loginDir(id, login, base);
+  return { ...agentEnv(id, 'claude', base), ...(dir ? { CLAUDE_SECURESTORAGE_CONFIG_DIR: dir } : {}) };
+}
+
+/**
+ * What `claude auth` runs with on `login`: the CLI keeps the account's record (`oauthAccount`) in `CLAUDE_CONFIG_DIR`'s
+ * `.claude.json`, so an added login keeps its own there and rewrites neither the profile's nor the person's `~/.claude.json`.
+ */
+export function claudeAuthEnv(id: ProfileId, login: string, base: string = stateBaseDir()): Record<string, string> {
+  const dir = loginDir(id, login, base);
+  return dir ? { CLAUDE_CONFIG_DIR: dir, CLAUDE_SECURESTORAGE_CONFIG_DIR: dir } : agentEnv(id, 'claude', base);
 }

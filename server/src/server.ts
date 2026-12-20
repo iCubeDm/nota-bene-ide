@@ -70,7 +70,7 @@ export type ServerOptions = {
   idleOffInSettings?: () => boolean;
   /** what records an agent's stats updates and limit hits, by its provider and its folder's
    *  profile (its account's); main.ts gives Claude's, tests leave the real store alone */
-  usage?: (provider: AgentProvider, cwd: string) => { onStats?: (s: Stats) => void; onLimit?: (info: unknown) => void };
+  usage?: (provider: AgentProvider, cwd: string, backend: AgentBackend) => { onStats?: (s: Stats) => void; onLimit?: (info: unknown) => void };
   /** the `! cmd` runner's timing and environment (tests shorten the timeout and the kill delay) */
   shell?: { timeoutMs?: number; killMs?: number; env?: () => NodeJS.ProcessEnv };
   /**
@@ -300,7 +300,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       // a held session is not opened behind the person's back: the agent starts a new conversation, its feed asks first
       const held = x.provider === 'claude' && x.resume ? heldIn(x.cwd, x.resume) : null;
       const target = x.resume && !held ? { resume: x.resume, ...(x.fork ? { fork: true } : {}) } : {};
-      const added = await startAgent(s, { agent: agentContext(x.provider), id, cwd: x.cwd, backend: x.backend, ...target, ...o.usage?.(x.provider, x.cwd) });
+      const added = await startAgent(s, { agent: agentContext(x.provider), id, cwd: x.cwd, backend: x.backend, ...target, ...o.usage?.(x.provider, x.cwd, x.backend) });
       if (closing || exiting) {
         await added.close(); // the close has already gone through the map: this one would outlive it
         throw new Error('the server is stopping');
