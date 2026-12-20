@@ -251,7 +251,7 @@ it('+ Add login: the link, then the code; the list reloads', async () => {
   expect(await work.findByRole('link', { name: 'claude.ai ↗' })).toHaveAttribute('href', 'https://claude.ai/oauth/authorize?x');
   expect(posted('/system/profiles/logins/add')).toEqual([{ id: 'abc123' }]);
   const reads = calls.filter((c) => c.url === '/system/profiles').length;
-  fireEvent.change(work.getByRole('textbox', { name: t('agentSignInCode', 'claude.ai') }), { target: { value: ' abc ' } });
+  fireEvent.change(work.getByRole('textbox', { name: t('signInCode', 'claude.ai') }), { target: { value: ' abc ' } });
   fireEvent.click(work.getByRole('button', { name: t('agentSignInSend') }));
   await waitFor(() => expect(posted('/system/profiles/logins/code')).toEqual([{ id: 'abc123', login: 'l3', code: 'abc' }]));
   await waitFor(() => expect(calls.filter((c) => c.url === '/system/profiles').length).toBeGreaterThan(reads));
@@ -278,7 +278,7 @@ it('a second login of an account the profile has says which account it was', asy
     String(u) === '/system/profiles/logins/code' ? Response.json({ where: 'login-duplicate', error: 'a@example.com' }, { status: 409 }) : real(u, init)));
   const work = within(screen.getAllByRole('listitem')[1]!);
   fireEvent.click(work.getByRole('button', { name: t('loginAdd') }));
-  fireEvent.change(await work.findByRole('textbox', { name: t('agentSignInCode', 'claude.ai') }), { target: { value: 'abc' } });
+  fireEvent.change(await work.findByRole('textbox', { name: t('signInCode', 'claude.ai') }), { target: { value: 'abc' } });
   fireEvent.click(work.getByRole('button', { name: t('agentSignInSend') }));
   expect(await work.findByText(t('loginDuplicate', 'a@example.com'))).toBeInTheDocument();
 });
@@ -378,7 +378,7 @@ it('+ Sign in to a provider: the pick opens its link, with a field for a code it
   expect(await ompOf(1).findByRole('link', { name: 'login.example.com ↗' })).toHaveAttribute('href', 'https://login.example.com/authorize?x');
   expect(posted('/system/profiles/omp/login')).toEqual([{ id: 'abc123', provider: 'openrouter' }]);
   let reads = ompReads();
-  fireEvent.change(ompOf(1).getByRole('textbox', { name: t('agentSignInCode', 'login.example.com') }), { target: { value: 'xyz' } });
+  fireEvent.change(ompOf(1).getByRole('textbox', { name: t('signInCode', 'login.example.com') }), { target: { value: 'xyz' } });
   fireEvent.click(ompOf(1).getByRole('button', { name: t('agentSignInSend') }));
   await waitFor(() => expect(posted('/system/profiles/omp/code')).toEqual([{ id: 'abc123', code: 'xyz' }]));
   await waitFor(() => expect(ompReads()).toBeGreaterThan(reads));

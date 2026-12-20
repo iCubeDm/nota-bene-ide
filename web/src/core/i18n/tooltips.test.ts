@@ -66,7 +66,7 @@ const SAMPLES: Record<string, (lang: string) => unknown[][]> = {
   profMenuFor: () => [['my-project']],
   profCopy: () => [['Personal']],
   profMoveTo: () => [['Personal']],
-  agentSignInCode: () => [['claude.ai'], ['auth.openrouter.ai']],
+  signInCode: () => [['claude.ai'], ['auth.openrouter.ai']],
   vcsAgainst: () => [['feature/login']],
   vcsSwitchTip: () => [['feature/login']],
   vcsOpenTreeTip: () => [['feature/login']],

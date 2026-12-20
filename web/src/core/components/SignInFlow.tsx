@@ -28,7 +28,7 @@ export function SignInFlow({ label, start, code, done = false, choices }: {
     {url ? <>
       <a href={url} target="_blank" rel="noreferrer" className="underline">{hostOf(url)} ↗</a>
       {code && <form className="inline-flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); if (value.trim()) void send(value.trim()); }}>
-        <input value={value} onChange={(e) => setValue(e.target.value)} placeholder={t('agentSignInCode', hostOf(url))} aria-label={t('agentSignInCode', hostOf(url))}
+        <input value={value} onChange={(e) => setValue(e.target.value)} placeholder={t('signInCode', hostOf(url))} aria-label={t('signInCode', hostOf(url))}
           autoComplete="off" spellCheck={false} className="w-40 rounded border border-border bg-background px-1" />
         <button type="submit" disabled={!value.trim()}>{t('agentSignInSend')}</button>
       </form>}
