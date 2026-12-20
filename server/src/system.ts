@@ -169,17 +169,17 @@ export function cleanStaleArchives(stateDir: string, projectsDir: string | null 
   return moveToTrash(stateDir, 'history', staleArchives(stateDir, projectsDir, now).files, now);
 }
 
-/** Moves `files` (names under `<stateDir>/<kind>/`) to `<stateDir>/trash/<kind>/<stamp>/`: Nota Bene never erases. */
-export function moveToTrash(stateDir: string, kind: 'attachments' | 'profiles' | 'profile-icons' | SessionFolder, files: string[], now: number): { moved: number; bytes: number; trash: string; errors: string[] } {
+/** Moves `files` (paths under `<stateDir>/<kind>/`) to `<stateDir>/trash/<kind>/<stamp>/`: Nota Bene never erases. */
+export function moveToTrash(stateDir: string, kind: 'attachments' | 'profiles' | 'profile-icons' | 'logins' | SessionFolder, files: string[], now: number): { moved: number; bytes: number; trash: string; errors: string[] } {
   const src = path.join(stateDir, kind);
   const trash = path.join(stateDir, 'trash', kind, new Date(now).toISOString().replace(/[:.]/g, '-'));
   let moved = 0;
   let bytes = 0;
   const errors: string[] = [];
-  if (files.length) fs.mkdirSync(trash, { recursive: true });
   for (const n of files) {
     try {
       const size = fs.lstatSync(path.join(src, n)).size;
+      fs.mkdirSync(path.dirname(path.join(trash, n)), { recursive: true });
       renameRetry(path.join(src, n), path.join(trash, n));
       moved++;
       bytes += size;

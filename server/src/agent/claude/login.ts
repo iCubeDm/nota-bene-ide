@@ -55,11 +55,14 @@ async function authStatus(env: Record<string, string>, bin: () => string | null)
   }
 }
 
+/** The sign-in under way into each credential store (its folder; '' for the default one): how to end it. */
+const signingIn = new Map<string, () => void>();
+
 /**
  * `claude auth login` without a terminal: it opens this computer's browser, whose page calls back on
- * localhost, and prints a link for anywhere else, whose page shows a code it reads from stdin. One sign-in at a time; a
- * new one ends the old. `done` runs once it is signed in, either way. `env`: the folders of the login to sign in, read at
- * each start, so the sign-in is its own.
+ * localhost, and prints a link for anywhere else, whose page shows a code it reads from stdin. One sign-in at a time, and
+ * one per credential store whoever starts it (a window, Settings): a new one ends the old. `done` runs once it is signed
+ * in, either way. `env`: the folders of the login to sign in, read at each start, so the sign-in is its own.
  */
 export function claudeLogin(bin: () => string | null = claudeBinary, env?: () => Record<string, string>) {
   let run: { code: (code: string) => Promise<void>; stop: () => void } | null = null;
@@ -68,7 +71,11 @@ export function claudeLogin(bin: () => string | null = claudeBinary, env?: () =>
       run?.stop();
       const file = bin();
       if (!file) return Promise.reject(new Error('Claude Code is not installed with Nota Bene'));
-      const child = spawn(file, ['auth', 'login'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, ...(env ? { env: { ...process.env, ...env() } } : {}) });
+      const e = env?.();
+      const store = e?.CLAUDE_SECURESTORAGE_CONFIG_DIR ?? e?.CLAUDE_CONFIG_DIR ?? '';
+      signingIn.get(store)?.();
+      const child = spawn(file, ['auth', 'login'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, ...(e ? { env: { ...process.env, ...e } } : {}) });
+      child.stdin.on('error', () => {}); // a code for a sign-in another ended: EPIPE; its exit gives the reason
       let out = '';
       const end = new Promise<string | null>((ok) => {
         child.on('error', (e) => ok(e.message));
@@ -76,8 +83,10 @@ export function claudeLogin(bin: () => string | null = claudeBinary, env?: () =>
         child.on('exit', (c) => ok(c === 0 ? null : out.trim().split('\n').pop()?.replace(/^.*?>\s*/, '') || `claude auth login: exit ${c}`));
       });
       const timer = setTimeout(() => child.kill(), LOGIN_MS);
+      const stop = () => child.kill();
+      signingIn.set(store, stop);
       const self = {
-        stop: () => child.kill(),
+        stop,
         async code(code: string) {
           const c = code.trim();
           if (!c || c.length > CODE_MAX || /[\r\n]/.test(c)) throw new Error('not a sign-in code');
@@ -90,6 +99,7 @@ export function claudeLogin(bin: () => string | null = claudeBinary, env?: () =>
       void end.then((why) => {
         clearTimeout(timer);
         if (run === self) run = null;
+        if (signingIn.get(store) === stop) signingIn.delete(store);
         if (why === null) done();
       });
       return new Promise((ok, no) => {
@@ -106,6 +116,9 @@ export function claudeLogin(bin: () => string | null = claudeBinary, env?: () =>
     },
     code(code: string): Promise<void> {
       return run ? run.code(code) : Promise.reject(new Error('no sign-in under way'));
+    },
+    stop(): void {
+      run?.stop();
     },
   };
 }

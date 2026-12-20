@@ -23,7 +23,8 @@ export const OMP_DIR_VAR = 'PI_CODING_AGENT_DIR';
 
 const FILE = 'profiles.json';
 const PLAIN_ID = /^[\w-]+$/;
-const DEFAULT = 'default';
+/** The profile's own storage: no CLAUDE_SECURESTORAGE_CONFIG_DIR. */
+export const DEFAULT_LOGIN = 'default';
 const MAIN_DEFAULT: Profile = { id: MAIN, name: 'Personal', colour: PALETTE[0] };
 
 /** 2: the projects opened before profiles (Recent) are main's by record */
@@ -65,7 +66,7 @@ function storedAt(d: Data, id: ProfileId): number {
 
 function loginsOf(p: Profile | null | undefined): LoginRow[] {
   const rows = p?.logins ?? [];
-  return [rows.find((l) => l.id === DEFAULT) ?? { id: DEFAULT, name: '' }, ...rows.filter((l) => l.id !== DEFAULT)];
+  return [rows.find((l) => l.id === DEFAULT_LOGIN) ?? { id: DEFAULT_LOGIN, name: '' }, ...rows.filter((l) => l.id !== DEFAULT_LOGIN)];
 }
 
 /** `main` when it has no record (a folder not opened yet); `'missing'` when its profile is gone or the folder cannot be resolved. */
@@ -194,7 +195,7 @@ export class ProfileStore {
     this.change((d) => {
       const p = d.profiles[storedAt(d, id)];
       const rest = loginsOf(p).filter((l) => l.id !== login);
-      p.logins = login === DEFAULT ? [{ id: DEFAULT, name: '' }, ...rest] : rest;
+      p.logins = login === DEFAULT_LOGIN ? [{ id: DEFAULT_LOGIN, name: '' }, ...rest] : rest;
       for (const [key, l] of Object.entries(d.picks ?? {})) if (l === login && (d.folders[key] ?? MAIN) === id) delete d.picks![key];
     });
   }
@@ -214,16 +215,16 @@ export class ProfileStore {
   /** The login `root`'s Claude runs on: `default` when none is picked or the picked one is gone. */
   pick(root: string): string {
     const d = this.read();
-    if (!d) return DEFAULT;
+    if (!d) return DEFAULT_LOGIN;
     const id = idOf(d, root);
     const login = id === 'missing' ? undefined : d.picks?.[keyOf(root)];
-    return login && loginsOf(listOf(d).find((p) => p.id === id)).some((l) => l.id === login) ? login : DEFAULT;
+    return login && loginsOf(listOf(d).find((p) => p.id === id)).some((l) => l.id === login) ? login : DEFAULT_LOGIN;
   }
 
   setPick(root: string, login: string): void {
     this.change((d) => {
       const picks = (d.picks ??= {});
-      if (login === DEFAULT) delete picks[keyOf(root)]; else picks[keyOf(root)] = login;
+      if (login === DEFAULT_LOGIN) delete picks[keyOf(root)]; else picks[keyOf(root)] = login;
     });
   }
 
@@ -356,7 +357,7 @@ export function agentEnv(id: ProfileId, provider: AgentProvider, base: string = 
 
 /** Where `login` of profile `id` keeps its credentials, created (700); null for `default`, the profile's own storage. */
 export function loginDir(id: ProfileId, login: string, base: string = stateBaseDir()): string | null {
-  if (login === DEFAULT) return null;
+  if (login === DEFAULT_LOGIN) return null;
   if (!PLAIN_ID.test(id) || !PLAIN_ID.test(login)) throw new Error(`not a login: ${id}/${login}`);
   return ensureStateDir(path.join(base, 'logins', id, login));
 }

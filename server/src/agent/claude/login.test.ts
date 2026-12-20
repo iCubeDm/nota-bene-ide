@@ -60,6 +60,17 @@ describe.skipIf(process.platform === 'win32')('issue 769: claude auth login from
     await expect.poll(() => done).toBe(1);
   });
 
+  it('two sign-ins into one credential store: the second ends the first; another store’s goes on', async () => {
+    const store = (dir: string) => () => ({ CLAUDE_SECURESTORAGE_CONFIG_DIR: dir });
+    const [window, settings, other] = [claudeLogin(fake, store('/s/l2')), claudeLogin(fake, store('/s/l2')), claudeLogin(fake, store('/s/l3'))];
+    await window.start(() => {});
+    await other.start(() => {});
+    await settings.start(() => {});
+    await expect(window.code('good#state')).rejects.toThrow();
+    await settings.code('good#state');
+    await other.code('good#state');
+  });
+
   it('a code is one line', async () => {
     const login = claudeLogin(fake);
     await login.start(() => {});
