@@ -101,7 +101,7 @@ export class CodexLogins {
     let was: Buffer | null = null;
     try { was = fs.readFileSync(live); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
     if (was) writeAtomic(path.join(this.dir(id, current), AUTH), was, 0o600);
-    ensureStateDir(path.dirname(live));
+    fs.mkdirSync(path.dirname(live), { recursive: true, mode: 0o700 }); // Personal's is the person's own: its mode stays
     writeAtomic(live, next, 0o600);
     try {
       this.store.setCodexPick(id, login);
