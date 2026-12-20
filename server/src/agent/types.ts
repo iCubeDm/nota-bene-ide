@@ -80,6 +80,8 @@ export interface AgentBackend<M = Mode, E = EffortLevel> {
   login?(done: () => void): Promise<{ url: string }>;
   /** The code the sign-in page showed; rejects with the agent's reason when it is not taken. */
   loginCode?(code: string): Promise<void>;
+  /** Nobody is signed in as the agent starts: the window asks for the sign-in before the first turn fails on it. */
+  signedOut?(): Promise<boolean>;
 
   /** The agent's own settings turn idle compaction off; none: it has no such setting. */
   idleCompactOff?(): boolean;
