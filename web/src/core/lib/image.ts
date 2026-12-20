@@ -22,14 +22,14 @@ export async function encodeImage(c: OffscreenCanvas | HTMLCanvasElement, type: 
 }
 
 /**
- * Downscale to IMG_EDGE and re-encode when too big or in a format the API
+ * Downscale to `edge` and re-encode when too big or in a format the API
  * does not take (heic, tiff…); small gif/webp/png/jpeg stay as they are. Png first (screenshots stay sharp), jpeg 0.9 when png is heavy.
  */
-export async function prepareImage(file: Blob): Promise<Blob> {
+export async function prepareImage(file: Blob, { edge = IMG_EDGE, bytes = IMG_BYTES }: { edge?: number; bytes?: number } = {}): Promise<Blob> {
   const bmp = await createImageBitmap(file);
   try {
-    const scale = Math.min(1, IMG_EDGE / Math.max(bmp.width, bmp.height));
-    if (scale === 1 && file.size <= IMG_BYTES && IMG_OK.includes(file.type)) return file;
+    const scale = Math.min(1, edge / Math.max(bmp.width, bmp.height));
+    if (scale === 1 && file.size <= bytes && IMG_OK.includes(file.type)) return file;
     const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
     let c: OffscreenCanvas | HTMLCanvasElement;
     if (typeof OffscreenCanvas !== 'undefined') c = new OffscreenCanvas(w, h);
@@ -42,7 +42,7 @@ export async function prepareImage(file: Blob): Promise<Blob> {
     if (!ctx) throw new Error('no 2d canvas');
     ctx.drawImage(bmp, 0, 0, w, h);
     let blob = await encodeImage(c, 'image/png');
-    if (blob.size > IMG_BYTES) blob = await encodeImage(c, 'image/jpeg', 0.9);
+    if (blob.size > bytes) blob = await encodeImage(c, 'image/jpeg', 0.9);
     return blob;
   } finally {
     bmp.close();
