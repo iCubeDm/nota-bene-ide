@@ -41,8 +41,9 @@ export function latestKnown(o: { file?: string } = {}): string | null {
  * The newer version than `current`, or null: also in a source checkout (its version is `git describe`), with the
  * check off (read per call, so Settings apply at once), and when npm cannot be reached. npm is asked at most once a
  * minute per machine: the time and the answer live in `file`, shared by every window, and a broken file counts as stale.
+ * `fresh` (Check for updates) asks npm whatever the file's age.
  */
-export function updateCheck(o: { fetch?: typeof fetch; now?: () => number; off?: () => boolean; file?: string } = {}): (current: string) => Promise<string | null> {
+export function updateCheck(o: { fetch?: typeof fetch; now?: () => number; off?: () => boolean; file?: string } = {}): (current: string, fresh?: boolean) => Promise<string | null> {
   const get = o.fetch ?? fetch;
   const now = o.now ?? Date.now;
   const off = o.off ?? (() => updateCheckForcedOff() || readPrefs().updateCheck === false);
@@ -60,11 +61,11 @@ export function updateCheck(o: { fetch?: typeof fetch; now?: () => number; off?:
     } catch { /* an unwritable folder only means the next ask is not spared */ }
     running = null;
   };
-  return async (current) => {
+  return async (current, fresh = false) => {
     if (off() || !RELEASE.test(current)) return null;
     const file = o.file ?? checkFile();
     const c = readCached(file);
-    if (!c || now() - c.at >= CHECK_EVERY_MS || c.at > now()) await (running ??= ask(file));
+    if (fresh || !c || now() - c.at >= CHECK_EVERY_MS || c.at > now()) await (running ??= ask(file));
     const known = latestKnown({ file });
     return known && isNewer(known, current) ? known : null;
   };

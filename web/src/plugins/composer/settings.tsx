@@ -31,4 +31,4 @@ function ShellRow({ active }: { active: boolean }) {
   );
 }
 
-export const composerSettings: SettingsSection[] = [{ id: 'shell', in: 'defaults', order: 90, render: ShellRow }];
+export const composerSettings: SettingsSection[] = [{ id: 'shell', in: 'defaults', group: 'agent', order: 90, render: ShellRow }];

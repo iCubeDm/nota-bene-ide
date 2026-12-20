@@ -71,6 +71,14 @@ describe('updateCheck', () => {
     expect(f).toHaveBeenCalledTimes(2);
   });
 
+  it('a fresh check asks npm within the minute too', async () => {
+    const f = npm('1.3.0');
+    const check = updateCheck({ ...on, fetch: f, now: () => 0 });
+    await check('1.2.0');
+    expect(await check('1.2.0', true)).toBe('1.3.0');
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
   it('two checkers on one file ask npm once a minute', async () => {
     const f = npm('1.7.0');
     let t = 0;

@@ -206,6 +206,19 @@ describe('storage', () => {
     const r = await post(`${s.url}/system/storage/clean`, {}, { origin: s.origin });
     expect(await r.json()).toMatchObject({ moved: 1, bytes: 20 });
   });
+
+  it('GET /system/storage counts what clean would move by category; POST clean takes only the categories named', async () => {
+    attachment(`${id('b')}.png`, 20, CLEAN_MIN_AGE_MS + 60_000);
+    const s = await boot();
+    const st = await (await fetch(`${s.url}/system/storage`)).json() as { cleanable: Record<string, { bytes: number; files: number }> };
+    expect(st.cleanable).toEqual({ attachments: { bytes: 20, files: 1 }, history: { bytes: 0, files: 0 } });
+    const clean = (body: unknown) => post(`${s.url}/system/storage/clean`, body, { origin: s.origin });
+    for (const bad of [{ categories: ['comments'] }, { categories: 'attachments' }]) expect((await clean(bad)).status).toBe(400);
+    expect(await (await clean({ categories: ['history'] })).json()).toMatchObject({ moved: 0 });
+    expect(fs.readdirSync(path.join(home, 'attachments'))).toEqual([`${id('b')}.png`]);
+    expect(await (await clean({ categories: ['attachments'] })).json()).toMatchObject({ moved: 1, bytes: 20 });
+    expect(fs.readdirSync(path.join(home, 'attachments'))).toEqual([]);
+  });
 });
 
 describe('defaults and about', () => {
@@ -436,7 +449,7 @@ describe('update routes', () => {
   async function serve(stub: Partial<Updater> & { can?: boolean; restartIs?: 'ok' | 'busy' | 'not-ready' }, changes?: (current: string, latest: string) => Promise<string | null>) {
     const calls: string[] = [];
     const updater: Updater = {
-      status: async () => ({ ...status, canUpdate: stub.can ?? true }),
+      status: async (fresh) => { if (fresh) calls.push('fresh'); return { ...status, canUpdate: stub.can ?? true }; },
       install: async () => { calls.push('install'); return { ...status, phase: 'installing' }; },
       restart: () => { calls.push('restart'); return stub.restartIs ?? 'ok'; },
       replied: () => void calls.push('replied'),
@@ -457,6 +470,15 @@ describe('update routes', () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual(status);
     expect((await send(s.url)).status).toBe(405);
+  });
+
+  it('check answers the status after asking npm now', async () => {
+    const s = await serve({});
+    expect(s.calls).toEqual([]);
+    const r = await send(`${s.url}/check`);
+    expect([r.status, await r.json()]).toEqual([200, status]);
+    expect(s.calls).toEqual(['fresh']);
+    expect((await fetch(`${s.url}/check`)).status).toBe(405);
   });
 
   it('install answers the status, and 409 where the window cannot update', async () => {

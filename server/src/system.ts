@@ -169,6 +169,10 @@ export function cleanStaleArchives(stateDir: string, projectsDir: string | null 
   return moveToTrash(stateDir, 'history', staleArchives(stateDir, projectsDir, now).files, now);
 }
 
+/** What POST /system/storage/clean can move to the trash, by category. */
+const CLEANABLE = ['attachments', 'history'] as const;
+type Cleanable = (typeof CLEANABLE)[number];
+
 /** Moves `files` (paths under `<stateDir>/<kind>/`) to `<stateDir>/trash/<kind>/<stamp>/`: Nota Bene never erases. */
 export function moveToTrash(stateDir: string, kind: 'attachments' | 'profiles' | 'profile-icons' | 'logins' | SessionFolder, files: string[], now: number): { moved: number; bytes: number; trash: string; errors: string[] } {
   const src = path.join(stateDir, kind);
@@ -259,6 +263,11 @@ export function systemRoutes(o: {
     '/system/update': (req, res) => {
       if (!only('GET', req, res)) return;
       void o.updater.status().then((s) => json(res, 200, s)).catch((e: unknown) => fail(res, '/system/update', e));
+    },
+    // Check for updates: the status after asking npm now
+    '/system/update/check': (req, res) => {
+      if (!only('POST', req, res)) return;
+      void o.updater.status(true).then((s) => json(res, 200, s)).catch((e: unknown) => fail(res, '/system/update/check', e));
     },
     // installs the newest release the machine has seen (never a version the page names); 409 where this window cannot update
     '/system/update/install': (req, res) => {
@@ -372,24 +381,28 @@ export function systemRoutes(o: {
           history: dirSize(path.join(sd, 'history')),
           trash: dirSize(path.join(sd, 'trash')),
           marks: { ...dirSize(path.join(o.root(), '.nota-bene', 'marks')), root: o.root() },
-          // what "clean" moves: unreferenced pasted images and the archives of deleted sessions
+          // what "clean" moves: unreferenced pasted images and the archives of deleted sessions, in all and by category
           unreferenced: { files: c.files.length + h.files.length, bytes: c.bytes + h.bytes },
+          cleanable: { attachments: { files: c.files.length, bytes: c.bytes }, history: { files: h.files.length, bytes: h.bytes } },
         });
       } catch (e) {
         fail(res, '/system/storage', e);
       }
     },
 
+    // `categories`: the ones to clean; none, all of them
     '/system/storage/clean': (req, res) => {
       if (!only('POST', req, res)) return;
-      try {
-        const a = cleanAttachments(o.stateDir);
-        const h = cleanStaleArchives(o.stateDir, o.nativeSessions ? null : undefined);
-        const trash = a.moved && h.moved ? path.join(o.stateDir, 'trash') : h.moved ? h.trash : a.trash;
+      void readJson(req).then((b) => {
+        const { categories = CLEANABLE } = b as { categories?: unknown };
+        if (!Array.isArray(categories) || !categories.every((c) => CLEANABLE.includes(c))) return text(res, 400, 'bad categories');
+        const on = (c: Cleanable) => categories.includes(c);
+        const none = { moved: 0, bytes: 0, trash: '', errors: [] };
+        const a = on('attachments') ? cleanAttachments(o.stateDir) : none;
+        const h = on('history') ? cleanStaleArchives(o.stateDir, o.nativeSessions ? null : undefined) : none;
+        const trash = a.moved && h.moved ? path.join(o.stateDir, 'trash') : h.moved ? h.trash : a.trash || h.trash;
         json(res, 200, { moved: a.moved + h.moved, bytes: a.bytes + h.bytes, trash, errors: [...a.errors, ...h.errors] });
-      } catch (e) {
-        fail(res, '/system/storage/clean', e);
-      }
+      }).catch((e: unknown) => (e instanceof SyntaxError || (e instanceof Error && e.message === 'body too large') ? text(res, 400, 'bad request') : fail(res, '/system/storage/clean', e)));
     },
 
     '/control/': controlRoute({ hub: o.hub, control: o.control }),

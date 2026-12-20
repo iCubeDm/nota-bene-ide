@@ -4,16 +4,20 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { setLang } from '@/core/i18n/index.ts';
 import { serverEvent } from '@/core/store/store.ts';
 import { makeStore } from '@/core/testing';
-import { PROTOCOL, CLAUDE_CAPABILITIES } from '@nota-bene/shared';
+import { PROTOCOL, CLAUDE_CAPABILITIES, type UpdateStatus } from '@nota-bene/shared';
 import { App } from '@/App.tsx';
 import { openSettingsAt, selectTabs } from '@/core/tabs/slice.ts';
 import { theme } from '@/core/shell/theme.ts';
+import { PLUGINS } from '@/plugins.ts';
 
 let posts: { url: string; body: unknown }[];
 let actionReply: () => Response;
 let prefsReply: () => Response;
 let dict: { on: boolean; phase: string; downloadMb: number; diskMb: number; dir: string; model: string; dictationLang?: string };
 let storage: { unreferenced: { files: number; bytes: number } };
+let update: UpdateStatus;
+let updateCheck: boolean;
+let checkReply: () => Response;
 beforeEach(() => {
   localStorage.clear();
   setLang('en');
@@ -22,10 +26,14 @@ beforeEach(() => {
   prefsReply = () => Response.json({ defaultMode: 'plan' });
   dict = { on: false, phase: 'none', downloadMb: 430, diskMb: 770, dir: '/srv/nb/whisper', model: 'whisper-small' };
   storage = { unreferenced: { files: 3, bytes: 3_000_000 } };
+  update = { current: 'v0.9-12-gabc', latest: null, phase: 'none', canUpdate: false, auto: false, busy: false, log: '/tmp/update.log' };
+  updateCheck = true;
+  checkReply = () => Response.json(update);
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === 'POST') {
-      posts.push({ url, body: JSON.parse(String(init.body)) });
+      posts.push({ url, body: init.body === undefined ? undefined : JSON.parse(String(init.body)) });
       if (url === '/system/storage/clean') return Response.json({ moved: 3, bytes: 3_000_000, trash: '/Users/me/.nota-bene/trash/attachments/x' });
+      if (url === '/system/update/check') return checkReply();
       if (url === '/system/prefs') return prefsReply();
       if (url === '/dictation/install') { dict = { ...dict, phase: 'installing' }; return Response.json({ ok: true }, { status: 202 }); }
       if (url === '/dictation/lang') dict = { ...dict, dictationLang: JSON.parse(String(init.body)).lang };
@@ -35,7 +43,8 @@ beforeEach(() => {
     if (url === '/dictation') return Response.json(dict);
     if (url === '/system/storage') return Response.json({ attachments: { bytes: 5e6, files: 9 }, comments: { bytes: 2e4, files: 3 }, history: { bytes: 4096, files: 2 }, trash: { bytes: 0, files: 0 }, marks: { bytes: 1e6, files: 4, root: '/Users/me/a' }, ...storage });
     if (url === '/system/about') return Response.json({ version: 'v0.9-12-gabc', stateDir: '/Users/me/.nota-bene', logs: [], node: 'v23.6.0', pid: 42 });
-    if (url === '/system/prefs') return Response.json({ defaultMode: 'auto' });
+    if (url === '/system/prefs') return Response.json({ defaultMode: 'auto', updateCheck });
+    if (url === '/system/update') return Response.json(update);
     return new Response('[]');
   }));
 });
@@ -208,9 +217,83 @@ it('the sections and the Defaults rows keep their order, whichever plugin regist
   const defaults = screen.getByRole('tabpanel', { name: 'Defaults' });
   await within(defaults).findByRole('combobox', { name: 'Agent mode for projects without their own' });
   const labels = [...defaults.querySelectorAll('.w-56')].map((n) => n.textContent);
-  expect(labels).toEqual(['Interface language', 'Interface scale', 'Agent mode for projects without their own', 'Check npm for new versions', 'Update automatically', 'Write an audit log of system events', 'Projects rail', 'Sounds']);
+  expect(labels).toEqual(['Interface language', 'Interface scale', 'Projects rail', 'Agent mode for projects without their own', 'Sounds', 'Check npm for new versions', 'Update automatically', 'Write an audit log of system events']);
   show(VOICE);
   expect(screen.getByRole('tabpanel', { name: VOICE })).toHaveAttribute('id', 'settings-dictation');
+});
+
+it('Defaults: the rows sit under their headings in the fixed order; a row of no group comes after them, under none', async () => {
+  const late = { id: 'late', settings: [{ id: 'late', in: 'defaults', order: 1, render: () => <div className="w-56">Late row</div> }] };
+  const store = makeStore({ url: 'ws://x', connect: () => ({ send: () => true, close() {} }), plugins: [...PLUGINS, late] });
+  render(<Provider store={store}><App /></Provider>);
+  openTab();
+  show('Defaults');
+  const defaults = screen.getByRole('tabpanel', { name: 'Defaults' });
+  await within(defaults).findByRole('combobox', { name: 'Agent mode for projects without their own' });
+  expect(within(defaults).getAllByRole('heading').map((h) => h.textContent)).toEqual(['Interface', 'Agent', 'Notifications', 'Updates', 'Logs']);
+  expect(within(screen.getByRole('region', { name: 'Interface' })).getByRole('combobox', { name: 'Interface scale' })).toBeInTheDocument();
+  expect(within(screen.getByRole('region', { name: 'Updates' })).getByRole('checkbox', { name: 'Update automatically' })).toBeInTheDocument();
+  expect([...defaults.querySelectorAll('.w-56')].at(-1)).toHaveTextContent('Late row');
+  expect(screen.getByText('Late row').closest('section')).toBeNull();
+});
+
+it('About: the version, Check for updates and its state', async () => {
+  update = { ...update, current: '2.4.1' };
+  setup('About');
+  expect(await screen.findByText('2.4.1')).toBeInTheDocument();
+  const row = screen.getByText('2.4.1').parentElement!;
+  expect(await within(row).findByRole('status')).toHaveTextContent('Up to date');
+  update = { ...update, latest: '2.5.0', phase: 'available' };
+  fireEvent.click(within(row).getByRole('button', { name: 'Check for updates' }));
+  expect(within(row).getByRole('status')).toHaveTextContent('Checking…');
+  await waitFor(() => expect(within(row).getByRole('status')).toHaveTextContent('Newer version 2.5.0'));
+  expect(posts.map((p) => p.url)).toEqual(['/system/update/check']);
+  checkReply = () => new Response('no', { status: 500 });
+  fireEvent.click(within(row).getByRole('button', { name: 'Check for updates' }));
+  await waitFor(() => expect(within(row).getByRole('status')).toHaveTextContent('Check failed'));
+});
+
+it.each([['a source checkout', 'v0.9-12-gabc', true], ['the update check off', '2.4.1', false]])('About: no check for %s', async (_, current, on) => {
+  update = { ...update, current };
+  updateCheck = on;
+  setup('About');
+  expect(await screen.findByText(current)).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Check for updates' })).toBeDisabled());
+  expect(screen.queryByText('Up to date')).toBeNull();
+});
+
+it('About: the links open the guide, the changelog and the issues in a new tab; the paths copy', async () => {
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  setup('About');
+  const links = await screen.findAllByRole('link');
+  expect(links.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('target')])).toEqual([
+    ['Guide', 'https://github.com/iCubeDm/nota-bene-ide/blob/main/docs/guide.md', '_blank'],
+    ['Changelog', 'https://github.com/iCubeDm/nota-bene-ide/blob/main/CHANGELOG.md', '_blank'],
+    ['Issues', 'https://github.com/iCubeDm/nota-bene-ide/issues', '_blank'],
+  ]);
+  fireEvent.click(await screen.findByRole('button', { name: 'Copy path: ~/.nota-bene' }));
+  expect(writeText).toHaveBeenCalledWith('/Users/me/.nota-bene');
+  expect(await screen.findByText('Copied')).toBeInTheDocument();
+  Reflect.deleteProperty(navigator, 'clipboard');
+});
+
+it('Storage: each category shows its share of the total; a cleanable one has its own Clean, which asks first', async () => {
+  storage = { ...storage, cleanable: { attachments: { files: 2, bytes: 2_000_000 }, history: { files: 0, bytes: 0 } } } as typeof storage;
+  setup('Storage');
+  const share = async (name: string) => Number((await screen.findByRole('meter', { name })).getAttribute('aria-valuenow'));
+  // 5 MB + 20 KB + 4 KB + 1 MB + 0 of 6,024,096 bytes
+  expect([await share('Pasted images'), await share('Comments'), await share('Chat history before compaction'), await share('Media marks of this project'), await share('Trash')]).toEqual([83, 0, 0, 17, 0]);
+  const attachments = screen.getByRole('meter', { name: 'Pasted images' }).parentElement!;
+  expect(within(screen.getByRole('meter', { name: 'Chat history before compaction' }).parentElement!).queryByRole('button')).toBeNull();
+  fireEvent.click(within(attachments).getByRole('button', { name: 'Clean · 2' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(dialog).toHaveTextContent('Move 2 files (2 MB) to the trash: pasted images');
+  expect(posts).toEqual([]);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Clean' }));
+  await waitFor(() => expect(posts).toEqual([{ url: '/system/storage/clean', body: { categories: ['attachments'] } }]));
+  // the clean of everything stays
+  expect(screen.getByRole('button', { name: /Clean unreferenced files · 3/ })).toBeInTheDocument();
 });
 
 it('the sections are tabs: one shows at a time, the arrows, Home and End move along them', async () => {
