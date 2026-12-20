@@ -34,6 +34,7 @@ beforeEach(() => {
     return recorder;
   });
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+    if (url === '/agent-logins') return new Response(null, { status: 404 }); // the login menu's read, no upload
     uploads.push({ url, init });
     return uploadOk ? Response.json(VOICE) : new Response('no', { status: 500 });
   }));

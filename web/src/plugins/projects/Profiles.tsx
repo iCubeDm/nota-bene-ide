@@ -1,11 +1,11 @@
-// Settings → Profiles: a card per profile (its picture, name and Claude folder, ✎ and Delete…), New profile, and
-// the dialogs of both. Signing in stays in the agent's window. Every change reads the list again, so the menu, the chip and
-// the Open folder field follow without a reload.
+// Settings → Profiles: a card per profile (its picture, name, Claude folder and Claude logins, ✎ and Delete…), New profile,
+// and the dialogs of both. Every change reads the list again, so the menu, the chip and the Open folder field follow
+// without a reload.
 import { useEffect, useRef, useState } from 'react';
-import { PALETTE } from '@nota-bene/shared';
+import { PALETTE, type LoginRow } from '@nota-bene/shared';
 import { repository, shortHome, t, toast, useT } from '@/sdk';
-import { Button, ConfirmDialog, Dialog, DialogContent, DialogTitle, ProfileMark } from '@/sdk/ui';
-import { deleteProfile, nav, profilesResource, projectsResource, reasonText, saveProfile, setProfileIcon, useProfiles, type Profile } from './api.ts';
+import { Button, ConfirmDialog, Dialog, DialogContent, DialogTitle, ProfileMark, SignInFlow } from '@/sdk/ui';
+import { addLogin, deleteProfile, loginCode, nav, profilesResource, projectsResource, reasonText, removeLogin, saveProfile, setProfileIcon, useProfiles, type Profile } from './api.ts';
 import { folderOf } from './Tile.tsx';
 
 const MAIN = 'main';
@@ -139,12 +139,43 @@ function DeleteDialog({ d, main, onClose }: { d: Deleting; main: string; onClose
   );
 }
 
+/** A profile's Claude logins: each signs out on its own; main's first one is the person's own and stays. */
+function Logins({ profile }: { profile: Profile }) {
+  const t = useT();
+  const [leaving, setLeaving] = useState<LoginRow | null>(null);
+  const adding = useRef('');
+  const name = (l: LoginRow) => l.name || t('loginDefault');
+  const signOut = async (l: LoginRow) => {
+    setLeaving(null);
+    try { await removeLogin(profile.id, l.id); } catch (e) { toast(reasonText(e instanceof Error ? e.message : String(e)), name(l)); }
+    await reload();
+  };
+  return (
+    <div className="mt-2 flex flex-col gap-1 text-xs">
+      <span className="text-muted-foreground">{t('loginsTitle')}</span>
+      {profile.logins?.map((l) => (
+        <div key={l.id} className="flex items-center gap-2">
+          <span className="flex-1 break-all">{[name(l), l.org, l.plan].filter(Boolean).join(' · ')}</span>
+          {!(profile.id === MAIN && l.id === 'default') && <Button type="button" variant="ghost" size="xs" onClick={() => setLeaving(l)}>{t('loginSignOut')}</Button>}
+        </div>
+      ))}
+      <SignInFlow label={t('loginAdd')}
+        start={async () => { const r = await addLogin(profile.id); adding.current = r.login; return r; }}
+        code={async (c) => { await loginCode(profile.id, adding.current, c); await reload(); }} />
+      {leaving && <ConfirmDialog title={t('loginSignOutAsk', name(leaving))} body="" confirm={t('loginSignOut')} danger
+        onConfirm={() => void signOut(leaving)} onCancel={() => setLeaving(null)} />}
+    </div>
+  );
+}
+
 export function Profiles() {
   const t = useT();
   const profiles = useProfiles();
   const [editing, setEditing] = useState<Profile | 'new' | null>(null);
   const [deleting, setDeleting] = useState<Deleting | null>(null);
   const main = profiles.find((p) => p.id === MAIN)?.name ?? '';
+  // a login signed in by this computer's browser is recorded there, with no code typed here
+  useEffect(() => { window.addEventListener('focus', reload); return () => window.removeEventListener('focus', reload); }, []);
   const askDelete = async (profile: Profile) => {
     const list = await repository.load(projectsResource, undefined);
     const mine = [...(list?.running.filter((r) => !r.remote) ?? []), ...(list?.recent ?? [])].filter((r) => r.profile?.id === profile.id);
@@ -165,6 +196,7 @@ export function Profiles() {
               {p.id !== MAIN && <Button type="button" variant="outline" size="sm" onClick={() => void askDelete(p)}>{t('profDelete')}</Button>}
             </div>
             {p.folder && <div className="mt-1 font-mono text-xs break-all text-muted-foreground">{p.folder}</div>}
+            {p.logins && <Logins profile={p} />}
           </li>
         ))}
       </ul>

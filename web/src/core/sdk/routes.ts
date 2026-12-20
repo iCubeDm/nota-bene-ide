@@ -61,6 +61,8 @@ export const routes = {
   stop: () => '/stop',
   restartServer: (what?: 'pause' | 'cancel') => (what ? `/restart-server/${what}` : '/restart-server'),
   agentAccount: () => '/agent-account',
+  /** GET: the logins this agent may run on; POST switches to one or adds one */
+  agentLogins: () => '/agent-logins',
   subagent: (session: string, tool: string) => q('/subagent', { session, tool }),
   taskOutput: (session: string, task: string) => q('/task-output', { session, task }),
   /** `profile`: left out, the window's own */
@@ -89,7 +91,7 @@ export const routes = {
   /** the switcher's list; with an action a POST */
   systemProjects: (action?: 'enter' | 'open' | 'create' | 'stop' | 'stop-others' | 'forget' | 'sessions') => (action ? `/system/projects/${action}` : '/system/projects'),
   /** the profiles: the list; with an action a POST */
-  systemProfiles: (action?: 'save' | 'move' | 'delete') => (action ? `/system/profiles/${action}` : '/system/profiles'),
+  systemProfiles: (action?: 'save' | 'move' | 'delete' | 'logins/add' | 'logins/code' | 'logins/remove') => (action ? `/system/profiles/${action}` : '/system/profiles'),
   /** GET: what Open folder proposes for `dir` (its siblings' profile) */
   systemProfilePropose: (dir: string) => q('/system/profiles/propose', { dir }),
   /** a profile's picture, for an img (PUT and DELETE change it); `v`: its version, which makes the URL cacheable */

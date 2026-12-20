@@ -10,6 +10,8 @@ import { controlsSettings } from './settings.tsx';
 import { ModePill } from './ModePill.tsx';
 import { AgentAccount } from './AgentAccount.tsx';
 import { CompactClear } from './CompactClear.tsx';
+import { LoginMenu } from './LoginMenu.tsx';
+import { limitAsk } from './limitAsk.ts';
 
 export const controlsPlugin = definePlugin({
   id: 'controls',
@@ -24,10 +26,12 @@ export const controlsPlugin = definePlugin({
     { slot: 'header.end', order: 50, render: ModelPill },
     { slot: 'header.end', order: 80, render: StopButton },
     { slot: 'overlay', order: 60, render: Activity },
-    // the composer's tools row: the mode after the keys help; the account and compaction around the meters (20)
+    // the composer's tools row: the mode after the keys help; the account, the login and compaction around the meters (20)
     { slot: 'composer.tools', order: 10, render: ModePill },
     { slot: 'composer.end', order: 10, render: AgentAccount },
+    { slot: 'composer.end', order: 25, render: LoginMenu },
     { slot: 'composer.end', order: 30, render: CompactClear },
   ],
+  asks: [limitAsk],
   settings: controlsSettings,
 });
