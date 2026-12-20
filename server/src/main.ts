@@ -17,7 +17,7 @@ import { usageDir, UsageStore } from './usage/store.ts';
 import { launchTarget } from './sessions.ts';
 import { migratePrefs } from './prefsMigration.ts';
 import { AGENT_ID, agentContext, randomId, serverStateDir, stateBaseDir } from './state.ts';
-import { ProfileStore, agentEnv, claudeAuthEnv, claudeEnv, type ProfileId } from './profiles.ts';
+import { DEFAULT_LOGIN, ProfileStore, agentEnv, claudeAuthEnv, claudeEnv, type ProfileId } from './profiles.ts';
 import { dropLogin, trashStrayLogins } from './profileRoutes.ts';
 import { NamedError } from './errors.ts';
 import { claudeIdentity, claudeSignOut } from './agent/claude/login.ts';
@@ -166,10 +166,21 @@ function claudeBackend(store: ProfileStore, id: ProfileId, cwd: string, base: st
     }
     store.addLogin(id, { id: at, name: '', ...(who ?? {}) });
   };
+  // the profile's own login can be signed into another account outside Nota Bene (Personal's by `claude` in a terminal)
+  const renameOwn = async () => {
+    const who = await claudeIdentity(claudeAuthEnv(id, DEFAULT_LOGIN, base));
+    const rows = store.logins(id), own = rows[0]!;
+    // a run on an added login writes its account into the shared record that names this one
+    if (!who || rows.some((l) => l.id !== DEFAULT_LOGIN && l.name === who.name && (l.org ?? '') === (who.org ?? ''))) return;
+    const same = own.name === who.name && own.org === who.org;
+    if (same && own.plan === who.plan && !own.signedOut) return;
+    store.addLogin(id, { id: DEFAULT_LOGIN, ...who, ...(same && own.usage ? { usage: own.usage } : {}) });
+  };
   return {
     ...backend,
     start: (s) => {
       used = store.pick(cwd);
+      if (used === DEFAULT_LOGIN) void renameOwn().catch((e) => console.error('[logins] naming the own login:', e));
       return backend.start(s);
     },
     // the login is the one the sign-in starts for, whatever is picked by the time it ends
