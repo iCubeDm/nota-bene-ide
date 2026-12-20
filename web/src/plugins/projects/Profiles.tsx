@@ -3,7 +3,7 @@
 // change reads the list again, so the chip, the menus and the Open folder field follow without a reload.
 import { useEffect, useRef, useState } from 'react';
 import { hasRoom, PALETTE, readingAt, type LoginRow, type LoginUsage, type OmpAccount } from '@nota-bene/shared';
-import { getLang, percent, repository, selectTabs, settingsProfilePicked, shortHome, t, toast, useAppDispatch, useAppSelector, useResource, useT } from '@/sdk';
+import { getLang, isLocalPage, percent, repository, selectTabs, settingsProfilePicked, shortHome, t, toast, useAppDispatch, useAppSelector, useResource, useT } from '@/sdk';
 import { AgentIcon, Button, ConfirmDialog, Dialog, DialogContent, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, ProfileMark, SignInFlow, Svg } from '@/sdk/ui';
 import { addCodex, addLogin, cancelSignIn, deleteProfile, loginCode, nav, ompCode, ompLogin, ompLogout, ompResource, pickCodex, profilesResource, projectsResource, PROVIDER_LABEL, reasonText, removeCodex, removeLogin, saveProfile, setProfileIcon, useProfiles, windowProfileResource, type Profile, type Provider } from './api.ts';
 import { folderOf } from './Tile.tsx';
@@ -202,7 +202,8 @@ function Account({ row }: { row: Row }) {
         {l?.usage && !l.signedOut && <Meters usage={l.usage} />}
         {status && <span className={`inline-flex items-center gap-1 text-[0.6875rem] whitespace-nowrap ${STATUS[status[0]]}`}><span aria-hidden className="size-[7px] rounded-full bg-current" />{status[1]}</span>}
         {row.use && <Button type="button" variant="outline" size="xs" onClick={row.use}>{t('accUse')}</Button>}
-        {row.leave ? (
+        {/* edits and sign-outs are this computer's own: a device is refused them (server/src/remote/device.ts goodPath) */}
+        {row.leave && isLocalPage() ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button type="button" aria-label={t('accMore')} title={t('accMore')} className="grid size-6 flex-none cursor-pointer place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground">⋯</button>
@@ -373,18 +374,19 @@ export function Profiles() {
     setDeleting({ profile, projects: [...new Set(mine.map((r) => folderOf(r.root)))].sort((a, b) => a.localeCompare(b)), here });
   };
   const pick = (id: string) => d(settingsProfilePicked(id));
+  const local = isLocalPage();
   return (
     <div className="@container text-[0.8125rem]">
       <div className="flex flex-col gap-4 @min-[560px]:flex-row">
         <ul aria-label={t('setProfiles')}
           className="flex flex-none gap-1.5 overflow-x-auto pb-1 @min-[560px]:w-[200px] @min-[560px]:flex-col @min-[560px]:gap-0.5 @min-[560px]:overflow-visible @min-[560px]:border-r @min-[560px]:border-border-soft @min-[560px]:pr-3 @min-[560px]:pb-0">
           {profiles.map((x) => <ProfileItem key={x.id} profile={x} on={x.id === p?.id} pick={() => pick(x.id)} />)}
-          <li className="flex-none">
+          {local && <li className="flex-none">
             <button type="button" onClick={() => setEditing('new')}
               className="cursor-pointer rounded-full border border-dashed border-border-soft px-2.5 py-1 text-left text-link @min-[560px]:mt-1 @min-[560px]:rounded-none @min-[560px]:border-0 @min-[560px]:px-2.5">
               {t('profAdd')}
             </button>
-          </li>
+          </li>}
         </ul>
         {p && (
           <section aria-label={p.name} className="min-w-0 flex-1">
@@ -394,8 +396,8 @@ export function Profiles() {
                 <b className="block truncate text-sm text-foreground">{p.name}</b>
                 {p.folders !== undefined && <span className="text-[0.6875rem] text-muted-foreground">{t('profFolders', p.folders)}</span>}
               </div>
-              <button type="button" aria-label={t('profEdit')} title={t('profEdit')} onClick={() => setEditing(p)} className={iconBtn}>✎</button>
-              {p.id !== MAIN && (
+              {local && <button type="button" aria-label={t('profEdit')} title={t('profEdit')} onClick={() => setEditing(p)} className={iconBtn}>✎</button>}
+              {local && p.id !== MAIN && (
                 <button type="button" aria-label={t('profDelete')} title={t('profDelete')} onClick={() => void askDelete(p)} className={`${iconBtn} hover:text-destructive`}>
                   <Svg size={14}><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /></Svg>
                 </button>

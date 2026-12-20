@@ -196,6 +196,8 @@ prefixes (case-insensitive):
   (a recent folder opens through the `open` stream instead).
 - `/system/remote`: reaches the computers this one is paired with as a device.
 - `/os`, `/system/shortcut`: Show in Finder, Open and the app's desktop shortcut act on this computer's desktop.
+- `/system/profiles/save`, `move`, `delete`, `logins/remove`, `codex/remove`, `omp/logout`: a profile's
+  edits and sign-outs stay on the computer (a device lists profiles and picks accounts).
 
 A `ws` path must also be `/ws` (with an optional query).
 

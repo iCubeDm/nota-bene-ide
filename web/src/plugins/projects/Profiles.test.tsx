@@ -4,6 +4,7 @@ import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PALETTE } from '@nota-bene/shared';
 import { setLang, t } from '@/core/i18n/index.ts';
+import { page } from '@/core/net/local.ts';
 import { getToasts } from '@/core/shell/toast.ts';
 import { makeStore } from '@/core/testing';
 import { openSettingsAt, selectTabs } from '@/core/tabs/slice.ts';
@@ -412,6 +413,22 @@ it('a card lists its ChatGPT accounts, the active one in use; Use switches the p
   fireEvent.click(c2());
   await waitFor(() => expect(calls.filter((c) => c.url === '/system/profiles').length).toBeGreaterThan(reads));
   expect(posted('/system/profiles/codex/use')).toEqual(Array(4).fill({ id: 'abc123', login: 'c2' }));
+});
+
+it('another computer\'s page lists profiles and picks an account, with no new profile, ✎, delete or ⋯', async () => {
+  profiles = [{ ...MAIN, logins: LOGINS.main }, { ...WORK, logins: LOGINS.abc123, codex: CODEX }];
+  page.remote = { host: 'h1', name: 'Mac' };
+  try {
+    await setup();
+    expect(plist().queryByRole('button', { name: t('profAdd') })).toBeNull();
+    const work = card(1);
+    expect(work.queryByRole('button', { name: t('profEdit') })).toBeNull();
+    expect(work.queryByRole('button', { name: t('profDelete') })).toBeNull();
+    expect(work.queryByRole('button', { name: t('accMore') })).toBeNull();
+    expect(account(1, 'c@example.com').getByRole('button', { name: t('accUse') })).toBeInTheDocument();
+  } finally {
+    page.remote = null;
+  }
 });
 
 it('a signed-out ChatGPT account says so and has no Use', async () => {
