@@ -229,6 +229,29 @@ describe('a Claude agent runs on its folder\'s login', () => {
     expect(store.logins(work).map((l) => l.usage?.week)).toEqual([undefined, 40]);
   });
 
+  it("a profile's own login is named again at each start: another account drops its reading; another login's name is not taken", async () => {
+    const { base, project, store, work } = setup('renamed');
+    store.addLogin(work, { id: 'default', name: 'a@x', org: 'Org', usage: { week: 90, at: 1 } });
+    store.addLogin(work, { id: 'l2', name: 'b@x', org: 'Org' });
+    const backend = backendFactory(store, base)('claude', project);
+    auth.named.length = 0;
+    auth.who = { name: 'a@x', org: 'Org', plan: 'max' };
+    backend.start({} as never);
+    await expect.poll(() => store.logins(work)[0]).toEqual({ id: 'default', name: 'a@x', org: 'Org', plan: 'max', usage: { week: 90, at: 1 } });
+    expect(auth.named).toEqual([claudeAuthEnv(work, 'default', base)]);
+    auth.who = { name: 'b@x', org: 'Org' }; // a run on l2 rewrote the profile's account record
+    backend.start({} as never);
+    await expect.poll(() => auth.named.length).toBe(2);
+    expect(store.logins(work)[0]!.name).toBe('a@x');
+    auth.who = { name: 'c@x', org: 'Other' }; // signed in elsewhere as another account
+    backend.start({} as never);
+    await expect.poll(() => store.logins(work)[0]).toEqual({ id: 'default', name: 'c@x', org: 'Other' });
+    store.setPick(project, 'l2');
+    backend.start({} as never);
+    expect(auth.named.length).toBe(3); // an added login keeps the name of its own sign-in
+    auth.who = { name: 'b@x', org: 'Org', plan: 'team' };
+  });
+
   it("each limit reading is noted on the folder's login", () => {
     const { project, store, work } = setup('usage');
     store.addLogin(work, { id: 'l2', name: 'b@x' });
