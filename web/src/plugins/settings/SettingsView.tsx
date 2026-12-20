@@ -51,7 +51,7 @@ export function SettingsView({ active }: { active: boolean }) {
     <SettingsContext.Provider value={host}>
       <div className="pb-8">
         <div ref={strip} role="tablist" aria-label={t('settings')} onKeyDown={onKey}
-          className="nb-card nb-prose nb-no-scrollbar sticky top-3 z-10 mx-auto mt-4 flex overflow-x-auto overflow-y-hidden px-3 whitespace-nowrap">
+          className="nb-card nb-prose sticky top-3 z-10 mx-auto mt-4 flex flex-wrap px-3">
           {sections.map((s) => {
             const on = s.id === shown?.id;
             return (
