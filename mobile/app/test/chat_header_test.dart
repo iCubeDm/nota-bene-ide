@@ -89,15 +89,30 @@ void main() {
       win: mine,
       events: [session(title: 'Spec work')],
     );
-    // one profile in sight: no chip
-    expect(find.byKey(const ValueKey('profile-chip')), findsNothing);
-    // a second one: the window's own, by name
+    final chip = find.byKey(const ValueKey('profile-chip'));
+    Color border() =>
+        ((t
+                        .widget<Material>(
+                          find.descendant(
+                            of: chip,
+                            matching: find.byType(Material),
+                          ),
+                        )
+                        .shape
+                    as StadiumBorder)
+                .side)
+            .color;
+    final c = Theme.of(t.element(chip)).extension<NbColors>()!;
+    // one profile in sight: the chip all the same, in the neutral border
+    expect(find.descendant(of: chip, matching: find.text('Work')), findsOne);
+    expect(border(), c.border);
+    // a second one: the window's own, by name, in its colour
     rig.ch.push([mine, window(4792, '/home/u/site', profile: personal)]);
     await t.pumpAndSettle();
-    final chip = find.byKey(const ValueKey('profile-chip'));
     expect(chip, findsOneWidget);
     expect(find.descendant(of: chip, matching: find.text('Work')), findsOne);
     expect(find.text('Personal'), findsNothing);
+    expect(border(), isNot(c.border));
     // an older host sends no profile: no chip
     rig.ch.push([window(4791, '/home/u/notes'), window(4792, '/home/u/site')]);
     await t.pumpAndSettle();

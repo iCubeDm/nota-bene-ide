@@ -723,7 +723,8 @@ Run the Mobile workflow by hand (Actions → Mobile → Run workflow), download 
 - **Voice** (Whisper on at the computer): hold to record, slide left to cancel, slide up to lock (*Stop* → *Delete* or *Send*), release to send; up to 10 minutes, transcribed on the computer, the same for comment clips, in the **Automatic** or a pinned language.
 - **Tasks**: the count in the chat header (`⚙ N` while some run, `✓ N` when only finished ones are left) opens the running subagents, swarms, shell tasks and monitors with **Stop**, **Stop all** and **To background**; a subagent opens its conversation read-only, a shell task its output.
 - **Project icons**: long-press a session or open the window sheet for *Set icon* (camera or gallery, a 256 px square) or *Remove icon*; kept by Nota Bene on the computer, never in the project, and shown on every phone.
-- **Settings**: the six themes, language, text size (85–150 %), interface size (90–130 %), voice language, notifications and paired hosts, all kept on the phone.
+- **Profile**: the chat header shows the window's profile, also with one; a tap opens its sheet: in a Claude window the window's login with its readings and a pick of the others, then the profile's Claude, ChatGPT and omp accounts with their state (**Signed out**, **Limit until**, **In use**) and **Use** for a ChatGPT account. Adding and signing out stay on the computer.
+- **Settings**: the six themes, language, text size (85–150 %), interface size (90–130 %), voice language, notifications and paired hosts, all kept on the phone, and the app's version with its build number (`dev` for a local build).
 
 </details>
 

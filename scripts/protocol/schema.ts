@@ -6,7 +6,7 @@ import type { JSONSchema7Definition } from 'json-schema';
 import { createGenerator } from 'ts-json-schema-generator';
 
 /** the HTTP answers the phone reads, and the `open` stream's, so it parses them with generated classes */
-export const ANSWERS = ['VcsDiff', 'VcsPatch', 'VcsLog', 'VcsCommitDetail', 'GitSwitchAnswer', 'TreeEntry', 'CompleteAnswer', 'ProjectIconAnswer', 'HostOpenAnswer'] as const;
+export const ANSWERS = ['VcsDiff', 'VcsPatch', 'VcsLog', 'VcsCommitDetail', 'GitSwitchAnswer', 'TreeEntry', 'CompleteAnswer', 'ProjectIconAnswer', 'HostOpenAnswer', 'LoginRow', 'CodexLogins'] as const;
 export const ROOTS = ['ClientMessage', 'ServerEvent', 'UsageReport', 'HostStreamMessage', ...ANSWERS] as const;
 export const SCHEMA_PATH = 'shared/schema/protocol.schema.json';
 

@@ -809,6 +809,31 @@ final class ClientMessageTaskStop extends ClientMessage {
   }
 }
 
+final class CodexLogins implements _Json {
+  const CodexLogins({
+    required this.current,
+    required this.logins,
+    required this.canAdd,
+  });
+
+  factory CodexLogins.fromJson(Map<String, Object?> json) {
+    return CodexLogins(
+      current: json['current'] as String,
+      logins: _list(json['logins'], _obj(LoginRow.fromJson)),
+      canAdd: json['canAdd'] as bool,
+    );
+  }
+
+  final String current;
+  final List<LoginRow> logins;
+  final bool canAdd;
+
+  @override
+  Map<String, Object?> toJson() {
+    return {'current': current, 'logins': _jsonList(logins), 'canAdd': canAdd};
+  }
+}
+
 final class Comment implements _Json {
   const Comment({
     required this.id,
@@ -1655,6 +1680,88 @@ final class Limit implements _Json {
   @override
   Map<String, Object?> toJson() {
     return {'utilization': utilization, 'resets_at': resetsAt};
+  }
+}
+
+final class LoginRow implements _Json {
+  const LoginRow({
+    required this.id,
+    required this.name,
+    this.org,
+    this.plan,
+    this.usage,
+    this.signedOut,
+  });
+
+  factory LoginRow.fromJson(Map<String, Object?> json) {
+    return LoginRow(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      org: json['org'] as String?,
+      plan: json['plan'] as String?,
+      usage: _opt(json['usage'], _obj(LoginUsage.fromJson)),
+      signedOut: json['signedOut'] as bool?,
+    );
+  }
+
+  final String id;
+  final String name;
+  final String? org;
+  final String? plan;
+  final LoginUsage? usage;
+  final bool? signedOut;
+
+  @override
+  Map<String, Object?> toJson() {
+    return {
+      'id': id,
+      'name': name,
+      if (org != null) 'org': org,
+      if (plan != null) 'plan': plan,
+      if (usage != null) 'usage': usage!.toJson(),
+      if (signedOut != null) 'signedOut': signedOut,
+    };
+  }
+}
+
+final class LoginUsage implements _Json {
+  const LoginUsage({
+    this.h5,
+    this.week,
+    required this.at,
+    this.h5Reset,
+    this.weekReset,
+    this.blocked,
+  });
+
+  factory LoginUsage.fromJson(Map<String, Object?> json) {
+    return LoginUsage(
+      h5: json['h5'] as num?,
+      week: json['week'] as num?,
+      at: json['at'] as num,
+      h5Reset: json['h5Reset'] as num?,
+      weekReset: json['weekReset'] as num?,
+      blocked: json['blocked'] as num?,
+    );
+  }
+
+  final num? h5;
+  final num? week;
+  final num at;
+  final num? h5Reset;
+  final num? weekReset;
+  final num? blocked;
+
+  @override
+  Map<String, Object?> toJson() {
+    return {
+      if (h5 != null) 'h5': h5,
+      if (week != null) 'week': week,
+      'at': at,
+      if (h5Reset != null) 'h5Reset': h5Reset,
+      if (weekReset != null) 'weekReset': weekReset,
+      if (blocked != null) 'blocked': blocked,
+    };
   }
 }
 

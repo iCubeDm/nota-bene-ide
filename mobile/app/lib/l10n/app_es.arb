@@ -304,5 +304,7 @@
   "notifyServiceWaiting": "Un agente te espera",
   "notifyWaitingText": "El agente te espera",
   "notifyReplyPublic": "Nueva respuesta en {project}",
-  "notifyWaitingPublic": "{project}: el agente te espera"
+  "notifyWaitingPublic": "{project}: el agente te espera",
+  "profileThisWindow": "Esta ventana",
+  "profileAccounts": "Cuentas"
 }

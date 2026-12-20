@@ -3,9 +3,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import 'package:nb_protocol/nb_protocol.dart' show AgentProvider;
 
+import '../comments/strings.g.dart';
 import '../l10n/app_localizations.dart';
 import '../theme.dart';
 import '../ui/nb_icon.dart';
@@ -13,6 +15,7 @@ import '../hosts/profiles.dart';
 import '../hosts/project_icon.dart';
 import '../tasks/tasks_sheet.dart';
 import 'context_sheet.dart' show contextColor;
+import 'profile_sheet.dart';
 import 'session_state.dart';
 import 'window_tab.dart';
 
@@ -61,37 +64,74 @@ class ChatHeader extends StatelessWidget {
     builder: (context, _) => _pill(context),
   );
 
-  /// The window's profile: its mark and name, only where the phone sees two or more profiles.
-  Widget _chip(NbColors c) => ListenableBuilder(
+  /// The window's profile, whenever it has one: its mark and name in a border that is the profile's colour where the
+  /// phone sees two or more profiles, the neutral one otherwise (as the desktop's chip). A tap opens the profile sheet.
+  Widget _chip(BuildContext context, NbColors c) => ListenableBuilder(
     listenable: tab.links ?? tab.connection.link,
     builder: (_, _) {
       final p = tab.connection.window?.profile;
+      if (p == null) return const SizedBox.shrink();
       final links = tab.links?.all ?? [tab.connection.link];
-      if (p == null || profileCount(links) < 2) return const SizedBox.shrink();
+      final border = profileCount(links) >= 2
+          ? profileColour(p.colour, c.border).withValues(alpha: 0.45)
+          : c.border;
+      final shape = StadiumBorder(side: BorderSide(color: border));
+      void open() => showProfileSheet(context, tab, p);
       return Padding(
         key: const ValueKey('profile-chip'),
         padding: const EdgeInsets.only(left: 8),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ProfileMark(
-              tag: p,
-              size: 16,
-              icons: tab.stores.icons,
-              link: tab.connection.link,
-              address: tab.connection.address,
-            ),
-            const SizedBox(width: 5),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 90),
-              child: Text(
-                p.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: c.mutedFg),
+        child: Tooltip(
+          message: webString(
+            WebKey.profMenu,
+            Localizations.localeOf(context).languageCode,
+          ),
+          // the pill's whole height takes the tap (the header's slop adds the rest of 48 dp); the chip keeps its look
+          child: GestureDetector(
+            key: const ValueKey('profile-chip-target'),
+            behavior: HitTestBehavior.opaque,
+            onTap: open,
+            child: SizedBox(
+              height: _size,
+              child: Center(
+                child: Material(
+                  type: MaterialType.transparency,
+                  shape: shape,
+                  child: InkWell(
+                    customBorder: shape,
+                    onTap: open,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 3,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ProfileMark(
+                            tag: p,
+                            size: 16,
+                            icons: tab.stores.icons,
+                            link: tab.connection.link,
+                            address: tab.connection.address,
+                          ),
+                          const SizedBox(width: 5),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 90),
+                            child: Text(
+                              p.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 12, color: c.mutedFg),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
-          ],
+          ),
         ),
       );
     },
@@ -200,76 +240,109 @@ class ChatHeader extends StatelessWidget {
               ],
             ),
           ),
-          _chip(c),
+          _chip(context, c),
           const SizedBox(width: 12),
         ],
       ),
     );
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-      child: SizedBox(
-        height: _size,
-        child: Row(
-          children: [
-            Material(
-              color: fill,
-              shape: const CircleBorder(),
-              child: Tooltip(
-                message: MaterialLocalizations.of(context).backButtonTooltip,
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () => Navigator.of(context).maybePop(),
-                  child: Container(
-                    width: _size,
-                    height: _size,
-                    alignment: Alignment.center,
-                    decoration: ShapeDecoration(
-                      shape: CircleBorder(side: BorderSide(color: c.border)),
-                    ),
-                    child: NbIcon(NbGlyph.back, color: c.foreground),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Material(
-                color: fill,
-                shape: shape,
-                clipBehavior: Clip.antiAlias,
-                child: onTapTitle == null
-                    ? content
-                    : InkWell(onTap: onTapTitle, child: content),
-              ),
-            ),
-            TasksIndicator(tab: tab, fill: fill),
-            if (tab.windowState.capabilities != null || ctx != null) ...[
-              const SizedBox(width: 8),
-              ContextRing(
-                pct: ctx?.pct,
-                dimmed: !live,
-                onTap: onTapRing,
-                fill: fill,
-              ),
-            ],
-            if (actions.isNotEmpty) ...[
-              const SizedBox(width: 8),
+      child: _VerticalSlop(
+        slop: (48 - _size) / 2,
+        child: SizedBox(
+          height: _size,
+          child: Row(
+            children: [
               Material(
                 color: fill,
-                shape: shape,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: _size),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: actions,
+                shape: const CircleBorder(),
+                child: Tooltip(
+                  message: MaterialLocalizations.of(context).backButtonTooltip,
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => Navigator.of(context).maybePop(),
+                    child: Container(
+                      width: _size,
+                      height: _size,
+                      alignment: Alignment.center,
+                      decoration: ShapeDecoration(
+                        shape: CircleBorder(side: BorderSide(color: c.border)),
+                      ),
+                      child: NbIcon(NbGlyph.back, color: c.foreground),
+                    ),
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Material(
+                  color: fill,
+                  shape: shape,
+                  clipBehavior: Clip.antiAlias,
+                  child: onTapTitle == null
+                      ? content
+                      : InkWell(onTap: onTapTitle, child: content),
+                ),
+              ),
+              TasksIndicator(tab: tab, fill: fill),
+              if (tab.windowState.capabilities != null || ctx != null) ...[
+                const SizedBox(width: 8),
+                ContextRing(
+                  pct: ctx?.pct,
+                  dimmed: !live,
+                  onTap: onTapRing,
+                  fill: fill,
+                ),
+              ],
+              if (actions.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Material(
+                  color: fill,
+                  shape: shape,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: _size),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: actions,
+                    ),
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
+    );
+  }
+}
+
+/// Takes a touch up to [slop] above or below its child as one at the child's nearest edge: the header's controls take
+/// taps 48 dp tall without growing.
+class _VerticalSlop extends SingleChildRenderObjectWidget {
+  const _VerticalSlop({required this.slop, super.child});
+  final double slop;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderVerticalSlop(slop);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderVerticalSlop r) =>
+      r.slop = slop;
+}
+
+class _RenderVerticalSlop extends RenderProxyBox {
+  _RenderVerticalSlop(this.slop);
+  double slop;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    final y = position.dy;
+    if (y < -slop || y >= size.height + slop) return false;
+    return super.hitTest(
+      result,
+      position: Offset(position.dx, y.clamp(0, size.height - 0.5)),
     );
   }
 }

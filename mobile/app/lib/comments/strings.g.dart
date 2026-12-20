@@ -77,9 +77,11 @@ enum BatchKey {
   profAskFrom,
   profMoveTo,
   profAskCopy,
+  accLimit,
   srcToolBare,
   srcAgentReplyBare,
   srcAgentToolBare,
+  accLimitBare,
 }
 
 /// The web's own strings the app shows as they are ([webString]).
@@ -176,6 +178,21 @@ enum WebKey {
   voiceOff,
   voiceEmpty,
   voiceFailed,
+  aboutVersion,
+  profMenu,
+  loginDefault,
+  loginDefaultCodex,
+  h5,
+  week,
+  accUse,
+  accInUse,
+  accSignedOut,
+  switchFail,
+  vcsSwitchBusy,
+  codexBusy,
+  codexKeyring,
+  codexSignedOut,
+  serverLogDetail,
 }
 
 /// The web's counted strings ([webCount]).
@@ -1845,6 +1862,126 @@ const _json = r'''
    "es": "No se pudo transcribir",
    "pt": "Não foi possível transcrever",
    "de": "Transkription fehlgeschlagen"
+  },
+  "aboutVersion": {
+   "en": "Version",
+   "ru": "Версия",
+   "zh": "版本",
+   "es": "Versión",
+   "pt": "Versão",
+   "de": "Version"
+  },
+  "profMenu": {
+   "en": "Profile",
+   "ru": "Профиль",
+   "zh": "配置文件",
+   "es": "Perfil",
+   "pt": "Perfil",
+   "de": "Profil"
+  },
+  "loginDefault": {
+   "en": "Claude",
+   "ru": "Claude",
+   "zh": "Claude",
+   "es": "Claude",
+   "pt": "Claude",
+   "de": "Claude"
+  },
+  "loginDefaultCodex": {
+   "en": "ChatGPT",
+   "ru": "ChatGPT",
+   "zh": "ChatGPT",
+   "es": "ChatGPT",
+   "pt": "ChatGPT",
+   "de": "ChatGPT"
+  },
+  "h5": {
+   "en": "5h",
+   "ru": "5ч",
+   "zh": "5h",
+   "es": "5h",
+   "pt": "5h",
+   "de": "5 h"
+  },
+  "week": {
+   "en": "week",
+   "ru": "неделя",
+   "zh": "周",
+   "es": "semana",
+   "pt": "semana",
+   "de": "Woche"
+  },
+  "accUse": {
+   "en": "Use",
+   "ru": "Использовать",
+   "zh": "使用",
+   "es": "Usar",
+   "pt": "Usar",
+   "de": "Verwenden"
+  },
+  "accInUse": {
+   "en": "In use",
+   "ru": "В работе",
+   "zh": "使用中",
+   "es": "En uso",
+   "pt": "Em uso",
+   "de": "In Gebrauch"
+  },
+  "accSignedOut": {
+   "en": "Signed out",
+   "ru": "Вход не выполнен",
+   "zh": "已退出登录",
+   "es": "Sesión cerrada",
+   "pt": "Desconectada",
+   "de": "Abgemeldet"
+  },
+  "switchFail": {
+   "en": "Could not switch: ",
+   "ru": "Не удалось переключить: ",
+   "zh": "无法切换：",
+   "es": "No se pudo cambiar: ",
+   "pt": "Não foi possível trocar: ",
+   "de": "Wechsel fehlgeschlagen: "
+  },
+  "vcsSwitchBusy": {
+   "en": "An agent is at work in this folder: switch when its turn ends.",
+   "ru": "В этой папке работает агент: переключи, когда он закончит ход.",
+   "zh": "有代理正在此文件夹中工作：等它的回合结束后再切换。",
+   "es": "Un agente está trabajando en esta carpeta: cambia cuando termine su turno.",
+   "pt": "Um agente está trabalhando nesta pasta: troque quando o turno dele terminar.",
+   "de": "In diesem Ordner arbeitet ein Agent: wechsle, wenn sein Zug endet."
+  },
+  "codexBusy": {
+   "en": "A Codex agent of this profile is working",
+   "ru": "Агент Codex этого профиля работает",
+   "zh": "此配置文件的 Codex 代理正在工作",
+   "es": "Un agente de Codex de este perfil está trabajando",
+   "pt": "Um agente do Codex deste perfil está trabalhando",
+   "de": "Ein Codex-Agent dieses Profils arbeitet"
+  },
+  "codexKeyring": {
+   "en": "This profile’s Codex keeps its sign-in in the keychain",
+   "ru": "Codex этого профиля хранит вход в связке ключей",
+   "zh": "此配置文件的 Codex 将登录信息保存在钥匙串中",
+   "es": "El Codex de este perfil guarda el inicio de sesión en el llavero",
+   "pt": "O Codex deste perfil guarda o login no chaveiro",
+   "de": "Codex dieses Profils speichert die Anmeldung im Schlüsselbund"
+  },
+  "codexSignedOut": {
+   "en": "This account is signed out",
+   "ru": "Вход в этот аккаунт не выполнен",
+   "zh": "此账户已退出登录",
+   "es": "Esta cuenta tiene la sesión cerrada",
+   "pt": "Esta conta está desconectada",
+   "de": "Dieses Konto ist abgemeldet"
+  },
+  "serverLogDetail": {
+   "en": "The details are in the server log",
+   "ru": "Подробности — в журнале сервера",
+   "zh": "详情见服务器日志",
+   "es": "Los detalles están en el registro del servidor",
+   "pt": "Os detalhes estão no log do servidor",
+   "de": "Details stehen im Serverprotokoll"
   }
  },
  "counted": {
@@ -2370,6 +2507,14 @@ const _json = r'''
    "pt": "Copiar para “{0}”",
    "de": "Nach „{0}“ kopieren"
   },
+  "accLimit": {
+   "en": "Limit until {0}",
+   "ru": "Лимит до {0}",
+   "zh": "限额至 {0}",
+   "es": "Límite hasta {0}",
+   "pt": "Limite até {0}",
+   "de": "Limit bis {0}"
+  },
   "srcToolBare": {
    "en": "{0} command",
    "ru": "команда {0}",
@@ -2393,6 +2538,14 @@ const _json = r'''
    "es": "{0} · subagente",
    "pt": "{0} · subagente",
    "de": "{0} · Subagent"
+  },
+  "accLimitBare": {
+   "en": "Limit",
+   "ru": "Лимит",
+   "zh": "限额",
+   "es": "Límite",
+   "pt": "Limite",
+   "de": "Limit"
   }
  }
 }

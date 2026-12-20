@@ -51,6 +51,8 @@ void main() {
       'TreeEntry': TreeEntry.fromJson,
       'ProjectIconAnswer': ProjectIconAnswer.fromJson,
       'HostOpenAnswer': HostOpenAnswer.fromJson,
+      'LoginRow': LoginRow.fromJson,
+      'CodexLogins': CodexLogins.fromJson,
     };
     for (final MapEntry(:key, :value) in asMap(answers).entries) {
       for (final item in value as List) {
