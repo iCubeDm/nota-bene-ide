@@ -2,7 +2,7 @@
 // and the move of this tab to another window.
 import { useEffect, useRef, useState } from 'react';
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
-import type { AgentProvider, CodexLogins, InteractionAnswer, LoginRow, ProjectsList, RunningRow } from '@nota-bene/shared';
+import type { AgentProvider, CodexLogins, InteractionAnswer, LoginRow, OmpInventory, ProjectsList, RunningRow } from '@nota-bene/shared';
 import { t, defineResource, repository, routes, toast, useResource, remotePage, type RootState, send, prepareImage } from '@/sdk';
 
 export type { LastMessage, OpenAsk, ProfileTag, ProjectsList, ProjectState, RunningRow } from '@nota-bene/shared';
@@ -79,6 +79,15 @@ export const profilesResource = defineResource<void, Profile[]>({
   route: () => routes.systemProfiles(),
   // a malformed answer is no profiles
   parse: (text) => { const j = JSON.parse(text) as { profiles?: unknown }; return Array.isArray(j?.profiles) ? (j.profiles as Profile[]) : []; },
+});
+/** GET /system/profiles/omp: the omp providers and accounts of a profile; null without omp. omp is spawned for it, so it is a read of its own. */
+export const ompResource = defineResource<string, OmpInventory | null>({
+  key: (id) => id,
+  route: (id) => routes.systemProfileOmp(id),
+  parse: (text) => {
+    const j = JSON.parse(text) as Partial<OmpInventory> | null;
+    return j && Array.isArray(j.providers) && Array.isArray(j.accounts) ? (j as OmpInventory) : null;
+  },
 });
 /** This computer's profiles; none until they are read. Fewer than two: nothing of profiles shows. */
 export const useProfiles = (): Profile[] => useResource(profilesResource, undefined).data ?? NO_PROFILES;
@@ -282,6 +291,14 @@ export const removeLogin = async (id: string, login: string): Promise<void> => {
 export const addCodex = async (id: string): Promise<{ login: string; url: string }> => loginAnswer(await send(routes.systemProfiles('codex/add'), { id }));
 /** Puts every Codex agent of profile `id` on ChatGPT account `login`. */
 export const pickCodex = async (id: string, login: string): Promise<void> => { await loginAnswer(await send(routes.systemProfiles('codex/use'), { id, login })); };
+/** Signs profile `id` into an omp provider: omp's link, or null when it signed in without one. omp keeps the account. */
+export const ompLogin = async (id: string, provider: string): Promise<{ url: string | null }> => loginAnswer(await send(routes.systemProfiles('omp/login'), { id, provider }));
+/** The code an omp sign-in's page showed. */
+export const ompCode = async (id: string, code: string): Promise<void> => { await loginAnswer(await send(routes.systemProfiles('omp/code'), { id, code })); };
+/** Signs an omp account out (`credential`: as omp listed it). */
+export const ompLogout = async (id: string, provider: string, credential: string | number): Promise<void> => {
+  await loginAnswer(await send(routes.systemProfiles('omp/logout'), { id, provider, credential }));
+};
 /** Signs a ChatGPT account out and forgets it. */
 export const removeCodex = async (id: string, login: string): Promise<void> => { await loginAnswer(await send(routes.systemProfiles('codex/remove'), { id, login })); };
 

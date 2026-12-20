@@ -2,10 +2,10 @@
 // and the dialogs of both. Every change reads the list again, so the menu, the chip and the Open folder field follow
 // without a reload.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { PALETTE, type LoginRow } from '@nota-bene/shared';
-import { repository, shortHome, t, toast, useT } from '@/sdk';
+import { PALETTE, type LoginRow, type OmpAccount } from '@nota-bene/shared';
+import { repository, shortHome, t, toast, useResource, useT } from '@/sdk';
 import { Button, ConfirmDialog, Dialog, DialogContent, DialogTitle, ProfileMark, SignInFlow } from '@/sdk/ui';
-import { addCodex, addLogin, deleteProfile, loginCode, nav, pickCodex, profilesResource, projectsResource, PROVIDER_LABEL, reasonText, removeCodex, removeLogin, saveProfile, setProfileIcon, useProfiles, type Profile } from './api.ts';
+import { addCodex, addLogin, deleteProfile, loginCode, nav, ompCode, ompLogin, ompLogout, ompResource, pickCodex, profilesResource, projectsResource, PROVIDER_LABEL, reasonText, removeCodex, removeLogin, saveProfile, setProfileIcon, useProfiles, type Profile } from './api.ts';
 import { folderOf } from './Tile.tsx';
 
 const MAIN = 'main';
@@ -166,6 +166,36 @@ function Line({ children, leave }: { children: ReactNode; leave?: (() => void) |
 
 const words = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' · ');
 
+/** omp's providers and the accounts it keeps, read on their own (omp is spawned for them); none without omp or when it failed. */
+function OmpGroup({ profile, leave }: { profile: Profile; leave: (l: Leaving) => void }) {
+  const t = useT();
+  const { data, refresh } = useResource(ompResource, profile.id);
+  // the accounts before a sign-in: a new one ends it
+  const [before, setBefore] = useState<Set<string> | null>(null);
+  useEffect(() => { window.addEventListener('focus', refresh); return () => window.removeEventListener('focus', refresh); }, [refresh]);
+  if (!data) return null;
+  const key = (a: OmpAccount) => `${a.providerId}\0${a.credentialId}`;
+  const name = (a: OmpAccount) => words(data.providers.find((p) => p.id === a.providerId)?.name ?? a.providerId, a.label, a.detail);
+  const out = async (a: OmpAccount) => { try { await ompLogout(profile.id, a.providerId, a.credentialId); } finally { refresh(); } };
+  return (
+    <Group label={PROVIDER_LABEL.omp}>
+      {data.accounts.map((a) => (
+        <Line key={key(a)} leave={() => leave({ name: name(a), out: () => out(a) })}>
+          <span aria-current={a.active || undefined}>{name(a)}{a.active && <span aria-hidden> ✓</span>}</span>
+        </Line>
+      ))}
+      <SignInFlow label={t('ompAdd')} choices={data.providers} done={!!before && data.accounts.some((a) => !before.has(key(a)))}
+        start={async (provider) => {
+          setBefore(new Set(data.accounts.map(key)));
+          const r = await ompLogin(profile.id, provider!);
+          if (!r.url) refresh();
+          return r;
+        }}
+        code={async (c) => { await ompCode(profile.id, c); refresh(); }} />
+    </Group>
+  );
+}
+
 /** A profile's accounts, a group per agent: each signs out on its own; Personal's own Claude login and ChatGPT account stay. */
 function Accounts({ profile }: { profile: Profile }) {
   const t = useT();
@@ -216,6 +246,7 @@ function Accounts({ profile }: { profile: Profile }) {
           )}
         </Group>
       )}
+      <OmpGroup profile={profile} leave={setLeaving} />
       {leaving && <ConfirmDialog title={t('loginSignOutAsk', leaving.name)} body="" confirm={t('loginSignOut')} danger
         onConfirm={() => void signOut(leaving)} onCancel={() => setLeaving(null)} />}
     </div>
