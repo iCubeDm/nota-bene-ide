@@ -100,7 +100,7 @@ export const routes = {
   /** a profile's picture, for an img (PUT and DELETE change it); `v`: its version, which makes the URL cacheable */
   systemProfileIcon: (id: string, v?: string) => q('/system/profiles/icon', { id, v }),
   /** the update's status; with an action a POST */
-  systemUpdate: (action?: 'install' | 'restart' | 'auto') => (action ? `/system/update/${action}` : '/system/update'),
+  systemUpdate: (action?: 'install' | 'restart' | 'auto' | 'check') => (action ? `/system/update/${action}` : '/system/update'),
   systemUpdateChanges: (from?: string) => q('/system/update/changes', { from }),
   systemRemotePage: () => '/system/remote/page',
   systemRemoteOpen: () => '/system/remote/open',

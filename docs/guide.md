@@ -524,10 +524,10 @@ The model pill in the header sets model and effort (**Auto**, Low … Max, as th
 
 The gear: language, theme, interface scale (− +; Alt+=, Alt+−, Alt+0 anywhere), **Usage**, **Remote access**, **All settings…**:
 
-- **Storage**: disk use; **Clean unreferenced files** moves unused images and recordings over a day old, and history of deleted sessions, to `trash/` (nothing is deleted).
+- **Storage**: disk use, each category with a bar of its share; **Clean unreferenced files** moves unused images and recordings over a day old, and history of deleted sessions, to `trash/` (nothing is deleted). **Clean** on a row does it for that category alone.
 - **Voice messages (Whisper)**: **Install Whisper** downloads the `whisper-small` model and its runtime from npm and Hugging Face (about 430 MB, 770 MB on disk) into the state folder after a confirmation naming the path; then no network is needed. A checkbox turns it on for every window of this agent, and their phones. **Spoken language**: detect automatically or pin one, also per agent. **Remove Whisper** keeps the recordings.
-- **Defaults**: language, scale (90–150 %), the start mode for new projects, **Sounds** (a tab you are not looking at needs you: on; a turn ended: off; **▶** previews), the update check, the audit log, the projects rail, and on Windows the `!` shell.
-- **Themes**, and **About** (version, state folder, logs, Node).
+- **Defaults**, under headings: **Interface** (language, scale 90–150 %, the projects rail), **Agent** (the start mode for new projects, on Windows the `!` shell), **Notifications** (**Sounds**: a tab you are not looking at needs you: on; a turn ended: off; **▶** previews), **Updates** (the update check, **Update automatically**), **Logs** (the audit log).
+- **Themes**, and **About**: the version with **Check for updates** and what it found, links to this guide, the changelog and the issues, the state folder and logs (each with a copy button), Node.
 
 Icon buttons name themselves and their key in a tooltip.
 

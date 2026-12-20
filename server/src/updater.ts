@@ -13,7 +13,8 @@ const READY_EVERY_MS = 30_000;
 export const RETRY_FAILED_MS = 60 * 60_000;
 
 export type Updater = {
-  status(): Promise<UpdateStatus>;
+  /** `fresh`: npm is asked now, not the answer kept for the minute */
+  status(fresh?: boolean): Promise<UpdateStatus>;
   install(): Promise<UpdateStatus>;
   /** accepts a restart in a pause; the exit itself waits for replied() */
   restart(): 'ok' | 'busy' | 'not-ready';
@@ -38,7 +39,7 @@ export function updater(o: {
   busy: () => boolean;
   tabs: () => number;
   exit: (code: number) => void;
-  newer: (current: string) => Promise<string | null>;
+  newer: (current: string, fresh?: boolean) => Promise<string | null>;
   install?: typeof installRelease;
   everyMs?: number;
   fromRuntime?: boolean;
@@ -66,10 +67,10 @@ export function updater(o: {
     return !!o.fromRuntime && rb === v && named !== null && RELEASE.test(named) && isNewer(v, named);
   }
 
-  async function status(): Promise<UpdateStatus> {
+  async function status(fresh = false): Promise<UpdateStatus> {
     const v = await version();
     const ok = allowed(v);
-    const latest = await o.newer(v);
+    const latest = await o.newer(v, fresh);
     const st = readUpdateState();
     let phase: UpdatePhase = latest ? 'available' : 'none';
     if (ok) {

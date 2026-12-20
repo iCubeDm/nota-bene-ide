@@ -19,6 +19,6 @@ function RailRow() {
 }
 
 export const projectsSettings: SettingsSection[] = [
-  { id: 'rail', in: 'defaults', order: 70, render: RailRow },
+  { id: 'rail', in: 'defaults', group: 'interface', order: 70, render: RailRow },
   { id: 'profiles', order: 5, title: 'setProfiles', render: Profiles },
 ];

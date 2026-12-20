@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { UpdatePhase, UpdateStatus } from '@nota-bene/shared';
-import { useT, routes, storage, string, defineResource, useResource, usePagePause, connection, send } from '@/sdk';
+import { useT, routes, storage, string, defineResource, useResource, usePagePause, connection, send, REPO_URL } from '@/sdk';
 import { reloadPage } from './reloadPage.ts';
 import { Popover, PopoverContent, PopoverTrigger, Markdown } from '@/sdk/ui';
 
@@ -9,7 +9,7 @@ const SEEN = storage.local<string | null>('nb.updateSeen', string, null);
 /** a notice dismissed once per key: any stored value counts */
 const dismissed = (key: string) => storage.local(key, { read: () => true, write: () => '1', is: (v): v is boolean => v === true }, false);
 /** a plain release version (server/src/update.ts RELEASE) */
-const RELEASE = /^\d+\.\d+\.\d+$/;
+export const RELEASE = /^\d+\.\d+\.\d+$/;
 const RECHECK = 'nb-update-recheck';
 /** how often the page asks: at rest, while the install runs, while it waits for a pause */
 const ASK_MS = 60_000;
@@ -274,7 +274,7 @@ export function UpdateNotice() {
           )}
           <span className="flex items-center justify-between pt-1">
             <a
-              href={`https://github.com/iCubeDm/nota-bene-ide/releases/tag/v${latest}`}
+              href={`${REPO_URL}/releases/tag/v${latest}`}
               target="_blank"
               rel="noreferrer"
               className="text-link hover:underline"

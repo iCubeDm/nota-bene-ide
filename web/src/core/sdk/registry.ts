@@ -334,9 +334,15 @@ export interface SendPart {
   take(s: RootState, d: AppDispatch, o: TakeCtx): Taken | SendResult | null;
 }
 
+/** The headings a section's rows sit under, in this order; rows without one come last, under none. */
+export const SETTINGS_GROUPS = {
+  interface: 'setGroupInterface', agent: 'setGroupAgent', notifications: 'setGroupNotifications', updates: 'setGroupUpdates', logs: 'setGroupLogs',
+} as const satisfies Record<string, I18nKey>;
+export type SettingsGroup = keyof typeof SETTINGS_GROUPS;
+
 /**
  * A part of the Settings tab: a section under its heading, or, with `in`, a row of the section of that id.
- * Sections by ascending order; a section's rows by ascending order after its own body.
+ * Sections by ascending order; a section's rows after its own body, by group, then by ascending order.
  */
 export interface SettingsSection {
   id: string;
@@ -345,6 +351,8 @@ export interface SettingsSection {
   title?: I18nKey;
   /** the section this row sits in */
   in?: string;
+  /** the heading this row sits under */
+  group?: SettingsGroup;
   /** `active`: the tab is shown, so a part reads its data now; none: a section of rows only */
   render?: FC<{ active: boolean }>;
 }

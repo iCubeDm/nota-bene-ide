@@ -37,7 +37,7 @@ export { anchorLine, batchQuote, mediaTime, cutWhere, cutLine } from '../anchors
 export { connection, type Route } from './connections.ts';
 export { routes } from './routes.ts';
 export { defineResource, send, useResource, repository, pageVisible } from './repository.ts';
-export { SettingsContext, useSettings, systemPrefs, type SettingsHost } from './settings.ts';
+export { SettingsContext, useSettings, systemPrefs, REPO_URL, type SettingsHost } from './settings.ts';
 
 // where the project's files are: their kinds and URLs, the sources they are read from, the temp images, a media tab's start
 export { HTML, kindOf, fileUrl, projectFileUrl, headVersion, type FileKind } from '../refs/kinds.ts';
@@ -122,4 +122,4 @@ export {
   setAgentTitle, selectTabs, selectActiveTab, enterRoot, fileTabId, type TabKinds, type ViewTab, type AgentTab, type SavedFile,
 } from '../tabs/slice.ts';
 export { requestJump, clearJump, dropJump, selectJump } from '../tabs/jump.ts';
-export { feedRenderer, anchorView, type Registry, type AnchorView, type TabView, type Slot, type SlotName, type Command, type Mods, type AnyFeedRenderer, type AskView, type Held, type ToolRenderer, type UserPart, type FileView, type SettingsSection, type SendPart, type Taken, type TextFileView, type MediaFileView, type FileBar, type PendingComment, type ImageEntry, type MediaComment, type MediaAnchorPatch, type PictureRegion, type Services, type CodeBlock, type TreeAction } from './registry.ts';
+export { feedRenderer, anchorView, type Registry, type AnchorView, type TabView, type Slot, type SlotName, type Command, type Mods, type AnyFeedRenderer, type AskView, type Held, type ToolRenderer, type UserPart, type FileView, type SettingsSection, type SettingsGroup, SETTINGS_GROUPS, type SendPart, type Taken, type TextFileView, type MediaFileView, type FileBar, type PendingComment, type ImageEntry, type MediaComment, type MediaAnchorPatch, type PictureRegion, type Services, type CodeBlock, type TreeAction } from './registry.ts';
