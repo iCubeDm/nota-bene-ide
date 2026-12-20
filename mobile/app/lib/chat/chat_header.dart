@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import 'package:nb_protocol/nb_protocol.dart' show AgentProvider;
 
+import '../comments/strings.g.dart';
 import '../l10n/app_localizations.dart';
 import '../theme.dart';
 import '../ui/nb_icon.dart';
@@ -13,6 +14,7 @@ import '../hosts/profiles.dart';
 import '../hosts/project_icon.dart';
 import '../tasks/tasks_sheet.dart';
 import 'context_sheet.dart' show contextColor;
+import 'profile_sheet.dart';
 import 'session_state.dart';
 import 'window_tab.dart';
 
@@ -61,37 +63,59 @@ class ChatHeader extends StatelessWidget {
     builder: (context, _) => _pill(context),
   );
 
-  /// The window's profile: its mark and name, only where the phone sees two or more profiles.
-  Widget _chip(NbColors c) => ListenableBuilder(
+  /// The window's profile, whenever it has one: its mark and name in a border that is the profile's colour where the
+  /// phone sees two or more profiles, the neutral one otherwise (as the desktop's chip). A tap opens the profile sheet.
+  Widget _chip(BuildContext context, NbColors c) => ListenableBuilder(
     listenable: tab.links ?? tab.connection.link,
     builder: (_, _) {
       final p = tab.connection.window?.profile;
+      if (p == null) return const SizedBox.shrink();
       final links = tab.links?.all ?? [tab.connection.link];
-      if (p == null || profileCount(links) < 2) return const SizedBox.shrink();
+      final border = profileCount(links) >= 2
+          ? profileColour(p.colour, c.border).withValues(alpha: 0.45)
+          : c.border;
+      final shape = StadiumBorder(side: BorderSide(color: border));
       return Padding(
         key: const ValueKey('profile-chip'),
         padding: const EdgeInsets.only(left: 8),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ProfileMark(
-              tag: p,
-              size: 16,
-              icons: tab.stores.icons,
-              link: tab.connection.link,
-              address: tab.connection.address,
-            ),
-            const SizedBox(width: 5),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 90),
-              child: Text(
-                p.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: c.mutedFg),
+        child: Tooltip(
+          message: webString(
+            WebKey.profMenu,
+            Localizations.localeOf(context).languageCode,
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            shape: shape,
+            child: InkWell(
+              customBorder: shape,
+              onTap: () => showProfileSheet(context, tab, p),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ProfileMark(
+                      tag: p,
+                      size: 16,
+                      icons: tab.stores.icons,
+                      link: tab.connection.link,
+                      address: tab.connection.address,
+                    ),
+                    const SizedBox(width: 5),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 90),
+                      child: Text(
+                        p.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: c.mutedFg),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ],
+          ),
         ),
       );
     },
@@ -200,7 +224,7 @@ class ChatHeader extends StatelessWidget {
               ],
             ),
           ),
-          _chip(c),
+          _chip(context, c),
           const SizedBox(width: 12),
         ],
       ),

@@ -574,5 +574,7 @@
         "type": "String"
       }
     }
-  }
+  },
+  "profileThisWindow": "This window",
+  "profileAccounts": "Accounts"
 }

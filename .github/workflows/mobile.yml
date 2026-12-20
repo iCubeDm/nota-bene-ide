@@ -62,14 +62,16 @@ jobs:
         env:
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        # each run its own build number (a newer APK installs over an older one), shown in the app's settings
         run: |
+          build="--build-name=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml) --build-number=${{ github.run_number }} --dart-define=NB_BUILD=${{ github.run_number }}"
           if [ -n "$ANDROID_KEYSTORE_B64" ]; then
             export NB_KEYSTORE_FILE="$RUNNER_TEMP/nb-release.p12"
             printf '%s' "$ANDROID_KEYSTORE_B64" | base64 -d > "$NB_KEYSTORE_FILE"
-            flutter build apk --release
+            flutter build apk --release $build
             rm -f "$NB_KEYSTORE_FILE"
           else
-            flutter build apk --debug
+            flutter build apk --debug $build
           fi
       - if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4

@@ -1,6 +1,7 @@
 // The paired hosts (forget one here; the host side drops this phone with `nota-bene remote revoke`), the language,
-// the colour theme and this phone's fingerprint, as the host lists it.
+// the colour theme, this phone's fingerprint, as the host lists it, and the app's version.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show appBuildName;
 
 import 'hosts/rename_host.dart';
 import 'l10n/app_localizations.dart';
@@ -14,6 +15,12 @@ import 'store/theme_choice.dart';
 import 'store/voice_lang.dart';
 import 'theme.dart';
 import 'ui/paper.dart';
+
+/// The app's version and CI build, `0.1.0 (123)`; a local build, which no CI run numbers, is `dev`.
+String appVersion({
+  String? name = appBuildName,
+  String build = const String.fromEnvironment('NB_BUILD'),
+}) => '${name ?? ''} (${build.isEmpty ? 'dev' : build})'.trim();
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
@@ -266,6 +273,12 @@ class SettingsScreen extends StatelessWidget {
                     onTap: () => themes.choose(th),
                   ),
               ],
+              const Divider(),
+              ListTile(
+                key: const ValueKey('version'),
+                title: Text(webString(WebKey.aboutVersion, t.localeName)),
+                subtitle: SelectableText(appVersion()),
+              ),
             ],
           ),
         ),

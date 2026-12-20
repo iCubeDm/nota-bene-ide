@@ -568,6 +568,29 @@
         }
       ]
     },
+    "CodexLogins": {
+      "description": "A profile's ChatGPT accounts for Codex (`org`: the workspace). `current`: the one in its CODEX_HOME, which every Codex agent of the profile runs on. `canAdd`: false while its Codex keeps the sign-in in the keychain, where no switch reaches.",
+      "properties": {
+        "canAdd": {
+          "type": "boolean"
+        },
+        "current": {
+          "type": "string"
+        },
+        "logins": {
+          "items": {
+            "$ref": "#/definitions/LoginRow"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "current",
+        "logins",
+        "canAdd"
+      ],
+      "type": "object"
+    },
     "Comment": {
       "properties": {
         "anchor": {
@@ -1221,6 +1244,62 @@
       "required": [
         "utilization",
         "resets_at"
+      ],
+      "type": "object"
+    },
+    "LoginRow": {
+      "description": "`name`: the account's email, '' until known; `default` is the profile's own storage. `signedOut`: signed out in Settings, until a sign-in names it again.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "org": {
+          "type": "string"
+        },
+        "plan": {
+          "type": "string"
+        },
+        "signedOut": {
+          "const": true,
+          "type": "boolean"
+        },
+        "usage": {
+          "$ref": "#/definitions/LoginUsage"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "LoginUsage": {
+      "description": "A login's last limit reading, percent used; each window's reset and the end of a refusal (`blocked`), epoch ms.",
+      "properties": {
+        "at": {
+          "type": "number"
+        },
+        "blocked": {
+          "type": "number"
+        },
+        "h5": {
+          "type": "number"
+        },
+        "h5Reset": {
+          "type": "number"
+        },
+        "week": {
+          "type": "number"
+        },
+        "weekReset": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "at"
       ],
       "type": "object"
     },

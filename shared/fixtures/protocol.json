@@ -1709,6 +1709,50 @@
         "port": 4781,
         "agent": "claude-abcdef"
       }
+    ],
+    "LoginRow": [
+      {
+        "id": "default",
+        "name": ""
+      },
+      {
+        "id": "k3j9x2ab",
+        "name": "ann@example.com",
+        "org": "Example Org",
+        "plan": "max",
+        "usage": {
+          "h5": 12,
+          "week": 40,
+          "at": 1767225600000,
+          "h5Reset": 1767243600000,
+          "weekReset": 1767830400000,
+          "blocked": 1767229200000
+        },
+        "signedOut": true
+      }
+    ],
+    "CodexLogins": [
+      {
+        "current": "codex",
+        "logins": [
+          {
+            "id": "codex",
+            "name": "ann@example.com",
+            "plan": "plus"
+          },
+          {
+            "id": "q8w7e6",
+            "name": "bob@example.com",
+            "signedOut": true
+          }
+        ],
+        "canAdd": true
+      },
+      {
+        "current": "",
+        "logins": [],
+        "canAdd": false
+      }
     ]
   }
 }
