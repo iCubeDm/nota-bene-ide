@@ -27,6 +27,12 @@ it('downsizes a 4000x1000 image to 1568 on the long edge and re-encodes as png',
   expect(out.type).toBe('image/png');
 });
 
+it('a smaller edge and byte cap: a profile picture fits in 256', async () => {
+  const made = stubCanvas({ width: 1024, height: 512 });
+  await prepareImage(new File([new Uint8Array(100)], 'a.png', { type: 'image/png' }), { edge: 256, bytes: 256 * 1024 });
+  expect(made[0]).toMatchObject({ w: 256, h: 128 });
+});
+
 it('a heic file is re-encoded', async () => {
   const made = stubCanvas({ width: 800, height: 600 });
   const out = await prepareImage(new File([new Uint8Array(100)], 'a.heic', { type: 'image/heic' }));

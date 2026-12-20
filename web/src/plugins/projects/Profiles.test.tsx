@@ -18,14 +18,27 @@ let calls: { url: string; method: string; body: Record<string, unknown> | undefi
 let profiles: Profile[];
 let list: ProjectsList;
 let del: () => Response;
+let canvases: { w: number; h: number }[];
+let puts: Blob[];
 beforeEach(() => {
   setLang('en');
   calls = [];
   profiles = [MAIN, WORK];
   list = { running: [row('/tmp/work-api', WORK), row('/tmp/blog', MAIN, true)], recent: [{ root: '/tmp/billing', provider: 'claude', at: 1, running: false, profile: tag(WORK) }], hidden: [] };
   del = () => Response.json({ moved: { claude: 0, codex: 0 } });
+  canvases = [];
+  puts = [];
+  URL.createObjectURL = vi.fn(() => 'blob:logo');
+  URL.revokeObjectURL = vi.fn();
+  vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 1024, height: 512, close() {} })));
+  vi.stubGlobal('OffscreenCanvas', class {
+    constructor(w: number, h: number) { canvases.push({ w, h }); }
+    getContext() { return { drawImage() {} }; }
+    async convertToBlob({ type }: { type: string }) { return new Blob(['resized'], { type }); }
+  });
   vi.stubGlobal('fetch', vi.fn(async (u: string, init?: RequestInit) => {
     const url = String(u);
+    if (init?.method === 'PUT' && init.body instanceof Blob) puts.push(init.body);
     const body = init?.body && typeof init.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
     calls.push({ url, method: init?.method ?? 'GET', body });
     if (url === '/system/profiles') return Response.json({ profiles });
@@ -126,8 +139,13 @@ it('a picked icon is sent once the profile is saved', async () => {
   fireEvent.change(dlg.getByLabelText(t('profName')), { target: { value: 'Studio' } });
   fireEvent.change(dlg.getByLabelText(t('profIcon'), { selector: 'input[type=file]' }), { target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] } });
   expect(dlg.getByText('logo.png')).toBeInTheDocument();
+  // the picked file shows in the mark before the save
+  await waitFor(() => expect(screen.getByRole('dialog').querySelector('[data-mark] img')?.getAttribute('src')).toBe('blob:logo'));
   fireEvent.click(dlg.getByRole('button', { name: t('profCreate') }));
   await waitFor(() => expect(calls.some((c) => c.url === '/system/profiles/icon?id=new001' && c.method === 'PUT')).toBe(true));
+  // resized under the server's 256 KB cap first
+  expect(canvases).toEqual([{ w: 256, h: 128 }]);
+  expect(puts[0]).toMatchObject({ type: 'image/png', size: 7 });
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
 
