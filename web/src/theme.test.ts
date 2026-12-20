@@ -96,10 +96,10 @@ it('a theme is light exactly when its id ends in -light', () => {
   for (const id of THEMES) expect(THEME_KIND[id] === 'light', id).toBe(id.endsWith('-light'));
 });
 
-it('dark: variants only apply to dark themes', () => {
+it('dark: variants only apply to dark themes, also inside an element with a light data-theme', () => {
   const variant = /@custom-variant dark\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
   expect(variant).toContain('prefers-color-scheme: dark');
-  expect(variant).toContain(':not([data-theme$="-light"])');
+  expect(variant).toContain(':not(:where([data-theme$="-light"], [data-theme$="-light"] *))');
   expect(variant).toContain('@slot');
 });
 

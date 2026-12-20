@@ -1,9 +1,10 @@
 @import 'tailwindcss';
 
-/* shadcn's dark: classes follow the OS, as Tailwind's default does, but never inside a light theme */
+/* shadcn's dark: classes follow the OS, as Tailwind's default does, but never inside a light theme, the page's or an
+   element's (the theme preview in Settings) */
 @custom-variant dark {
   @media (prefers-color-scheme: dark) {
-    &:where(:root:not([data-theme$="-light"]), :root:not([data-theme$="-light"]) *) { @slot; }
+    &:not(:where([data-theme$="-light"], [data-theme$="-light"] *)) { @slot; }
   }
 }
 

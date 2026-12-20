@@ -539,7 +539,7 @@ Whisper runs in one background process shared by every window, loading at the fi
 
 ### Themes
 
-**Darcula** (default), **Plannotator**, **Solarized Dark**; **IntelliJ Light**, **GitHub Light**, **Solarized Light**. Set in the gear menu or Settings → Themes, for all windows of this agent (`prefs.json`); a light theme stays light in a dark OS. Code, Mermaid and the logo follow it. Inline colour codes (`#ff8980`, `oklch(0.7 0.2 60)`) show a swatch.
+**Darcula** (default), **Plannotator**, **Solarized Dark**; **IntelliJ Light**, **GitHub Light**, **Solarized Light**. Set in the gear menu or Settings → Themes, for all windows of this agent (`prefs.json`); a light theme stays light in a dark OS. Settings → Themes lists them beside a small window drawn in the theme under the pointer or focus, else the current one. Code, Mermaid and the logo follow it. Inline colour codes (`#ff8980`, `oklch(0.7 0.2 60)`) show a swatch.
 
 ### Languages
 

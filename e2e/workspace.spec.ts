@@ -221,6 +221,7 @@ test('themes: the gear menu and Settings pick one, a reload keeps it, nothing ke
     await page.keyboard.press('Escape');
     await page.locator('#settingsBtn').click();
     await page.locator('#allSettings').click();
+    await page.getByRole('tablist', { name: 'Settings' }).getByRole('tab', { name: 'Themes' }).click();
     await page.getByRole('radiogroup', { name: 'Themes' }).getByRole('radio', { name: 'Darcula' }).click();
   }
   await expect.poll(attr).toBe('darcula');
@@ -291,6 +292,7 @@ test('a light theme on a dark OS keeps light colours @chat', async ({ page }) =>
     await page.keyboard.press('Escape');
     await page.locator('#settingsBtn').click();
     await page.locator('#allSettings').click();
+    await page.getByRole('tablist', { name: 'Settings' }).getByRole('tab', { name: 'Themes' }).click();
     await page.getByRole('radiogroup', { name: 'Themes' }).getByRole('radio', { name: 'Darcula' }).click();
   }
   await expect.poll(attr).toBe('darcula');
