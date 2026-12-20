@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Phone: computers first, their profiles inside.** The list keeps a card per computer with its state; a computer with two or more profiles groups its rows by profile inside its card. Profiles of different computers no longer merge by name, and rows no longer repeat the computer (#921).
 - **Profiles: edits and sign-outs stay on the computer.** A paired phone or another computer's page lists profiles and picks accounts, but no longer creates, edits, deletes or moves to a profile, or signs out of an account; Settings hides those controls there. The server needs a restart (#917).
 - **Phone: an offline computer no longer shakes the list.** Each retry flipped it to *Connecting* and back and showed placeholder rows for a moment, so the list moved every few seconds; it now reads offline until it answers (#918).
 - **Phone: the window's profile and its accounts.** The chat header shows the window's profile with one profile too; a tap opens a sheet with the window's Claude login and a pick of its others, and the profile's accounts with their state and **Use** for a ChatGPT account. Settings shows the app's version and build, and each CI build has its own build number (#911).

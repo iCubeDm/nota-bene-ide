@@ -31,7 +31,7 @@ String rowTime(DateTime at, DateTime now, String locale) {
   return DateFormat('d.MM', locale).format(at);
 }
 
-/// One group per paired host, its windows as rows; with two or more profiles one per profile instead.
+/// One card per paired host, its windows as rows; a host with two or more profiles groups them by profile inside its card.
 class HostsList extends StatelessWidget {
   const HostsList({
     super.key,
@@ -93,14 +93,12 @@ class HostsList extends StatelessWidget {
     HostLink l,
     HostWindow w, {
     bool nested = false,
-    String? computer,
     bool strips = false,
   }) => _SessionRow(
     icons: icons,
     link: l,
     window: w,
     nested: nested,
-    computer: computer,
     strip: strips ? w.profile?.colour : null,
     online: l.state == LinkState.online,
     unread: unread.of(l.host.id, w),
@@ -113,16 +111,10 @@ class HostsList extends StatelessWidget {
     onMarkRead: () => onMarkRead(l, w),
   );
 
-  Widget _recent(
-    HostLink l,
-    HostRecent r, {
-    String? computer,
-    bool strips = false,
-  }) => _RecentRow(
+  Widget _recent(HostLink l, HostRecent r, {bool strips = false}) => _RecentRow(
     icons: icons,
     link: l,
     recent: r,
-    computer: computer,
     strip: strips ? r.profile?.colour : null,
     online: l.state == LinkState.online && onOpenRecent != null,
     starting: l.starting(r),
@@ -134,15 +126,7 @@ class HostsList extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final c = Theme.of(context).extension<NbColors>()!;
-    final all = links.toList();
-    // with two or more profiles the groups are the profiles', across computers; else one card per computer
-    final byProfile = profileCount(all) >= 2;
-    final rows = <Widget>[
-      if (byProfile)
-        ..._profileGroups(context, t, c, all)
-      else
-        for (final l in all) _hostCard(t, c, l),
-    ];
+    final rows = [for (final l in links) _hostCard(t, c, l)];
     final list = ListView(
       // an empty or short list can still be pulled
       physics: const AlwaysScrollableScrollPhysics(),
@@ -178,11 +162,38 @@ class HostsList extends StatelessWidget {
     );
     if (l.state != LinkState.unpaired) {
       group.addAll(_noWindows(t, c, l));
-      for (final e in groupWindows(l.windows)) {
-        group.add(_session(l, e.window, nested: e.nested));
-      }
-      for (final r in l.recent) {
-        group.add(_recent(l, r));
+      final entries = <_Entry>[
+        for (final e in groupWindows(l.windows))
+          (link: l, window: e.window, recent: null, nested: e.nested),
+        for (final r in l.recent)
+          (link: l, window: null, recent: r, nested: false),
+      ];
+      // profiles are per computer: they group inside its card, and only when it has two or more
+      final byProfile = profileCount([l]) >= 2;
+      for (final g
+          in byProfile
+              ? groupByProfile(
+                  entries,
+                  (e) => e.window?.profile ?? e.recent?.profile,
+                )
+              : [(profile: null, rows: entries)]) {
+        group.add(
+          Column(
+            key: byProfile
+                ? ValueKey(
+                    'profile-group-${l.host.id}-${g.profile?.name.toLowerCase() ?? ''}',
+                  )
+                : null,
+            children: [
+              if (g.profile case final p?) _groupHead(c, p, g.rows),
+              for (final e in g.rows)
+                if (e.window case final w?)
+                  _session(l, w, nested: e.nested, strips: byProfile)
+                else
+                  _recent(l, e.recent!, strips: byProfile),
+            ],
+          ),
+        );
       }
     }
     return PaperCard(
@@ -192,13 +203,8 @@ class HostsList extends StatelessWidget {
   }
 
   /// What stands for a computer's windows while it has none: two skeleton rows while it connects, "No open windows" once
-  /// online, naming the [computer] where the list names computers.
-  List<Widget> _noWindows(
-    AppLocalizations t,
-    NbColors c,
-    HostLink l, {
-    String? computer,
-  }) => [
+  /// online.
+  List<Widget> _noWindows(AppLocalizations t, NbColors c, HostLink l) => [
     if (l.windows.isEmpty && l.state == LinkState.connecting) ...const [
       _SkeletonRow(),
       _SkeletonRow(),
@@ -206,113 +212,9 @@ class HostsList extends StatelessWidget {
     if (l.windows.isEmpty && l.state == LinkState.online)
       Padding(
         padding: const EdgeInsets.fromLTRB(56, 0, 16, 12),
-        child: Text(
-          computer == null ? t.noWindows : '${t.noWindows} · $computer',
-          style: TextStyle(color: c.mutedFg),
-        ),
+        child: Text(t.noWindows, style: TextStyle(color: c.mutedFg)),
       ),
   ];
-
-  /// A slim line of the computers' states above the groups, where the groups no longer say them: only with two or more
-  /// computers, or one that is not online (a lone computer online has nothing to say).
-  Widget? _computersLine(AppLocalizations t, NbColors c, List<HostLink> all) {
-    if (all.length < 2 && all.every((l) => l.state == LinkState.online)) {
-      return null;
-    }
-    return Padding(
-      key: const ValueKey('computers-line'),
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      child: Wrap(
-        spacing: 16,
-        runSpacing: 2,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          for (final l in all)
-            InkWell(
-              onLongPress: onRename == null ? null : () => onRename!(l),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.circle, size: 8, color: _state(t, c, l).$1),
-                  const SizedBox(width: 6),
-                  Text(l.host.label, style: const TextStyle(fontSize: 13)),
-                  if (_state(t, c, l).$2 case final s?) ...[
-                    const SizedBox(width: 6),
-                    Text(s, style: TextStyle(fontSize: 13, color: c.mutedFg)),
-                  ],
-                  if (l.state == LinkState.unpaired)
-                    TextButton(
-                      onPressed: () => onForget(l),
-                      child: Text(webString(WebKey.remoteForget, t.localeName)),
-                    ),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  List<Widget> _profileGroups(
-    BuildContext context,
-    AppLocalizations t,
-    NbColors c,
-    List<HostLink> all,
-  ) {
-    final entries = <_Entry>[
-      for (final l in all)
-        if (l.state != LinkState.unpaired) ...[
-          for (final e in groupWindows(l.windows))
-            (link: l, window: e.window, recent: null, nested: e.nested),
-          for (final r in l.recent)
-            (link: l, window: null, recent: r, nested: false),
-        ],
-    ];
-    final many = all.length >= 2;
-    final line = _computersLine(t, c, all);
-    return [
-      ?line,
-      // a computer with no windows has no rows in the groups: its placeholder stands above them, as in its own card
-      for (final l in all)
-        if (_noWindows(t, c, l, computer: many ? l.host.label : null)
-            case final none when none.isNotEmpty)
-          PaperCard(
-            key: ValueKey('host-empty-${l.host.id}'),
-            child: Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Column(children: none),
-            ),
-          ),
-      for (final g in groupByProfile(
-        entries,
-        (e) => e.window?.profile ?? e.recent?.profile,
-      ))
-        PaperCard(
-          key: ValueKey('profile-group-${g.profile?.name.toLowerCase() ?? ''}'),
-          child: Column(
-            children: [
-              if (g.profile case final p?) _groupHead(c, p, g.rows),
-              for (final e in g.rows)
-                if (e.window case final w?)
-                  _session(
-                    e.link,
-                    w,
-                    nested: e.nested,
-                    computer: many ? e.link.host.label : null,
-                    strips: true,
-                  )
-                else
-                  _recent(
-                    e.link,
-                    e.recent!,
-                    computer: many ? e.link.host.label : null,
-                    strips: true,
-                  ),
-            ],
-          ),
-        ),
-    ];
-  }
 
   /// A group's head: the profile's mark (its picture from the first window that has one) and name.
   Widget _groupHead(NbColors c, ProfileTag p, List<_Entry> rows) {
@@ -459,7 +361,6 @@ class _RecentRow extends StatelessWidget {
     required this.starting,
     required this.now,
     required this.onOpen,
-    this.computer,
     this.strip,
   });
 
@@ -467,9 +368,8 @@ class _RecentRow extends StatelessWidget {
   final ProjectIcons icons;
   final HostRecent recent;
 
-  /// The computer's name, where the list names it (two or more computers), and the profile colour of the strip
-  /// (two or more profiles).
-  final String? computer, strip;
+  /// The profile colour of the strip (two or more profiles on the computer).
+  final String? strip;
   final bool online, starting;
   final DateTime now;
   final VoidCallback onOpen;
@@ -504,9 +404,7 @@ class _RecentRow extends StatelessWidget {
                         children: [
                           Expanded(
                             child: Text(
-                              computer == null
-                                  ? folderOf(r.root)
-                                  : '${folderOf(r.root)} · $computer',
+                              folderOf(r.root),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -569,15 +467,13 @@ class _SessionRow extends StatelessWidget {
     required this.onOpen,
     required this.onMarkRead,
     this.nested = false,
-    this.computer,
     this.strip,
     this.onSetIcon,
     this.onRemoveIcon,
   });
 
-  /// The computer's name, where the list names it (two or more computers), and the profile colour of the strip
-  /// (two or more profiles).
-  final String? computer, strip;
+  /// The profile colour of the strip (two or more profiles on the computer).
+  final String? strip;
   final HostLink link;
   final ProjectIcons icons;
   final HostWindow window;
@@ -642,9 +538,7 @@ class _SessionRow extends StatelessWidget {
     final lang = Localizations.localeOf(context).languageCode;
     final w = window;
     final last = w.last;
-    final folder = computer == null
-        ? folderOf(w.root)
-        : '${folderOf(w.root)} · $computer';
+    final folder = folderOf(w.root);
     return Opacity(
       key: ValueKey('dim-${w.port}'),
       opacity: online ? 1 : 0.5,
