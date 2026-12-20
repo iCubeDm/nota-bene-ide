@@ -74,6 +74,7 @@ const SAMPLES: Record<string, (lang: string) => unknown[][]> = {
   updatedTo: () => [['2.10.1']],
   ctxNudge: () => [[85]],
   ctxTip: () => [['123.4k', '200k']],
+  spendTip: () => [['$123.45', '$500.00']],
   usageTotalsTip: (l) => [l === 'ru' ? ['9.9 млрд', '9.9 млн'] : ['9.9B', '9.9M']],
   usageModelTip: (l) => [l === 'ru' ? ['1234', '9.9 млн', '9.9 млн', '9.9 млрд'] : ['1234', '9.9M', '9.9M', '9.9B']],
   voiceLangDetected: () => [['Português']],
