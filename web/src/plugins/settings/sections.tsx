@@ -1,6 +1,8 @@
-import { UI_SCALES, type AgentProvider, type UiScale } from '@nota-bene/shared';
+import { useState } from 'react';
+import { UI_SCALES, type AgentProvider, type ThemeId, type UiScale } from '@nota-bene/shared';
 import { defineResource, routes, useResource, useSettings, storage, systemPrefs, byteSize, percent, getLang, chooseLang, LANGS, useT, type Lang, shortWinHome, selectCapabilitiesKnown, useAppSelector, theme, THEME_GROUPS, THEME_NAMES, useTheme, uiScale, useUiScale, playCue, type Sounds, type SettingsSection } from '@/sdk';
 import { Button, SettingsFail, SettingsRow as Row } from '@/sdk/ui';
+import { ThemePreview } from './ThemePreview.tsx';
 
 type Size = { bytes: number; files: number };
 /** `history`: the archive before compactions; absent from an older server */
@@ -131,25 +133,34 @@ function SoundsRow({ active }: { active: boolean }) {
 function Themes() {
   const t = useT();
   const themeId = useTheme();
+  const [hovered, setHovered] = useState<ThemeId | null>(null);
+  const [focused, setFocused] = useState<ThemeId | null>(null);
   return (
-    <div role="radiogroup" aria-label={t('setThemes')} className="flex flex-col gap-3">
-      {THEME_GROUPS.map((g) => (
-        <div key={g.kind} role="presentation" className="flex w-full flex-col gap-2">
-          <h3 data-theme-heading className="text-xs font-semibold text-muted-foreground">{t(g.head)}</h3>
-          <div role="presentation" className="flex flex-wrap gap-3">
-            {g.ids.map((id) => (
-              <button key={id} type="button" role="radio" aria-checked={themeId === id} onClick={() => theme.choose(id)}
-                className={`flex cursor-pointer items-center gap-2.5 rounded-md border px-3 py-2 text-[0.8125rem] text-foreground hover:bg-muted ${themeId === id ? 'border-primary' : 'border-border-soft'}`}>
-                {/* data-theme re-scopes the tokens: the swatch shows this theme's colours, not the current one's */}
-                <span data-theme={id} className="flex overflow-hidden rounded border border-border-soft" aria-hidden>
-                  {['--background', '--card', '--primary'].map((v) => <span key={v} data-swatch={v} className="size-4" style={{ backgroundColor: `var(${v})` }} />)}
-                </span>
-                {THEME_NAMES[id]}
-              </button>
-            ))}
-          </div>
+    <div className="@container">
+      <div className="flex flex-col-reverse gap-4 @min-[560px]:flex-row">
+        <div role="radiogroup" aria-label={t('setThemes')}
+          className="flex flex-none flex-col gap-3 @min-[560px]:w-[200px] @min-[560px]:border-r @min-[560px]:border-border-soft @min-[560px]:pr-3">
+          {THEME_GROUPS.map((g) => (
+            <div key={g.kind} role="presentation" className="flex flex-col gap-1.5">
+              <h3 data-theme-heading className="text-xs font-semibold text-muted-foreground">{t(g.head)}</h3>
+              <div role="presentation" className="flex flex-wrap gap-1.5 @min-[560px]:flex-col @min-[560px]:gap-0.5">
+                {g.ids.map((id) => (
+                  <button key={id} type="button" role="radio" aria-checked={themeId === id} onClick={() => theme.choose(id)}
+                    onMouseEnter={() => setHovered(id)} onMouseLeave={() => setHovered(null)} onFocus={() => setFocused(id)} onBlur={() => setFocused(null)}
+                    className={`flex cursor-pointer items-center gap-2.5 rounded-md border px-2.5 py-1.5 text-left text-[0.8125rem] ${themeId === id ? 'border-primary bg-muted text-foreground' : 'border-border-soft text-muted-foreground hover:bg-muted/50 hover:text-foreground @min-[560px]:border-transparent'}`}>
+                    {/* data-theme re-scopes the tokens: the swatch shows this theme's colours, not the current one's */}
+                    <span data-theme={id} className="flex flex-none overflow-hidden rounded border border-border-soft" aria-hidden>
+                      {['--background', '--card', '--primary'].map((v) => <span key={v} data-swatch={v} className="size-4" style={{ backgroundColor: `var(${v})` }} />)}
+                    </span>
+                    {THEME_NAMES[id]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
-      ))}
+        <div className="min-w-0 flex-1"><ThemePreview id={hovered ?? focused ?? themeId} /></div>
+      </div>
     </div>
   );
 }

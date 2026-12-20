@@ -286,6 +286,32 @@ it('Themes: radios with a swatch of the theme\'s own tokens', async () => {
   theme.choose('darcula');
 });
 
+it('Themes: the preview wears the hovered or focused theme, else the current one', () => {
+  theme.choose('darcula');
+  setup('Themes');
+  const preview = () => document.querySelector('[data-theme-preview]')!;
+  const radio = (name: string) => within(screen.getByRole('radiogroup', { name: 'Themes' })).getByRole('radio', { name });
+  expect(preview()).toHaveAttribute('data-theme', 'darcula');
+  expect(preview()).toHaveAttribute('aria-hidden', 'true');
+  fireEvent.mouseEnter(radio('GitHub Light'));
+  expect(preview()).toHaveAttribute('data-theme', 'github-light');
+  fireEvent.mouseLeave(radio('GitHub Light'));
+  expect(preview()).toHaveAttribute('data-theme', 'darcula');
+  fireEvent.focus(radio('Solarized Dark'));
+  expect(preview()).toHaveAttribute('data-theme', 'solarized-dark');
+  fireEvent.mouseEnter(radio('IntelliJ Light')); // the pointer wins over the focus while it is there
+  expect(preview()).toHaveAttribute('data-theme', 'intellij-light');
+  fireEvent.mouseLeave(radio('IntelliJ Light'));
+  expect(preview()).toHaveAttribute('data-theme', 'solarized-dark');
+  fireEvent.blur(radio('Solarized Dark'));
+  expect(preview()).toHaveAttribute('data-theme', 'darcula');
+  // a pick moves the fallback
+  fireEvent.click(radio('Solarized Light'));
+  fireEvent.blur(radio('Solarized Light'));
+  expect(preview()).toHaveAttribute('data-theme', 'solarized-light');
+  theme.choose('darcula');
+});
+
 it('Dictation, not installed: Install asks first, naming the size and the folder; the POST follows the confirm only', async () => {
   setup(VOICE);
   fireEvent.click(await screen.findByRole('button', { name: 'Install Whisper (≈ 430 MB download, 770 MB on disk)' }));
