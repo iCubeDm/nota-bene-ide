@@ -780,7 +780,7 @@ void main() {
     });
   });
 
-  // the same groups as the desktop's list; ids are per computer, so a group is the profile's name
+  // profiles are per computer: they group inside its card, by name
   group('issue 776: profiles', () {
     const personal = ProfileTag(
       id: 'main',
@@ -812,65 +812,54 @@ void main() {
     double top(WidgetTester t, String text) => t.getTopLeft(find.text(text)).dy;
 
     testWidgets(
-      'two profiles: groups by profile across hosts, same name merged',
+      'a computer with two profiles groups them inside its card, the main profile first; another computer is not grouped',
       (t) async {
         final links = await pumpTwo(t);
-        // one head per name (case-insensitive), the main profile first, the untagged computer's windows last
-        expect(find.byKey(const ValueKey('profile-group-personal')), findsOne);
-        expect(find.byKey(const ValueKey('profile-group-work')), findsOne);
-        expect(find.byKey(const ValueKey('profile-group-')), findsOne);
-        expect(find.byKey(ValueKey('host-card-$a')), findsNothing);
-        expect(top(t, 'Personal'), lessThan(top(t, 'Work')));
-        // the two Work windows, one of each computer, lie in the one group
-        final inWork = find.descendant(
-          of: find.byKey(const ValueKey('profile-group-work')),
-          matching: find.textContaining('Web'),
+        final laptop = find.byKey(ValueKey('host-card-$a'));
+        final desktop = find.byKey(ValueKey('host-card-$b'));
+        expect(laptop, findsOne);
+        expect(desktop, findsOne);
+        Finder group(String name) => find.descendant(
+          of: laptop,
+          matching: find.byKey(ValueKey('profile-group-$a-$name')),
         );
-        expect(inWork, findsOne);
+        expect(group('personal'), findsOne);
+        expect(group('work'), findsOne);
         expect(
           find.descendant(
-            of: find.byKey(const ValueKey('profile-group-work')),
+            of: group('work'),
             matching: find.textContaining('Api'),
           ),
           findsOne,
         );
+        expect(top(t, 'Personal'), lessThan(top(t, 'Work')));
         expect(top(t, 'Notes'), lessThan(top(t, 'Api')));
+        // the other computer's one profile (and an untagged window) shows no head and no strip; the same name stays apart
+        expect(find.text('work'), findsNothing);
+        expect(
+          find.descendant(of: desktop, matching: find.textContaining('Web')),
+          findsOne,
+        );
         expect(top(t, 'Web'), lessThan(top(t, 'Old')));
-        // a colour strip on each tagged row
-        expect(find.byKey(const ValueKey('profile-strip')), findsNWidgets(3));
+        expect(find.byKey(const ValueKey('profile-strip')), findsNWidgets(2));
         links.dispose();
       },
     );
 
-    testWidgets('a row names its computer with two hosts', (t) async {
+    testWidgets('a row never names its computer; its card does', (t) async {
       final links = await pumpTwo(t);
       final api = find.byKey(const ValueKey('dim-4791'));
       expect(
         find.descendant(of: api, matching: find.textContaining('laptop')),
-        findsOne,
+        findsNothing,
       );
-      // the slim line above the groups holds each computer's state: its name once more, not a card
       expect(find.text('laptop'), findsOne);
       expect(find.text('desktop'), findsOne);
       links.dispose();
     });
 
-    testWidgets('two profiles on one host: no computer in a row', (t) async {
-      await hosts.add(paired(a, 'laptop'));
-      f.results.add(
-        FakeChannel([
-          window(4791, '/home/u/api', title: 'Api', profile: work),
-          window(4792, '/home/u/notes', title: 'Notes', profile: personal),
-        ]),
-      );
-      final links = await pump(t);
-      expect(find.byKey(const ValueKey('profile-group-work')), findsOne);
-      expect(find.textContaining('laptop'), findsNothing);
-      links.dispose();
-    });
-
     testWidgets(
-      'two profiles: a computer still connecting shows two skeleton rows, one with no windows says so',
+      'two profiles: a computer still connecting shows two skeleton rows, one with no windows says so, each in its card',
       (t) async {
         final c = b64u(List.filled(32, 3));
         await hosts.add(paired(a, 'laptop'));
@@ -886,9 +875,21 @@ void main() {
           ..add(FakeChannel())
           ..add(Completer<Channel>().future);
         final links = await pump(t);
-        expect(find.byKey(const ValueKey('profile-group-work')), findsOne);
-        expect(find.byKey(const ValueKey('skeleton-row')), findsNWidgets(2));
-        expect(find.text('No open windows · desktop'), findsOne);
+        expect(find.byKey(ValueKey('profile-group-$a-work')), findsOne);
+        expect(
+          find.descendant(
+            of: find.byKey(ValueKey('host-card-$c')),
+            matching: find.byKey(const ValueKey('skeleton-row')),
+          ),
+          findsNWidgets(2),
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(ValueKey('host-card-$b')),
+            matching: find.text('No open windows'),
+          ),
+          findsOne,
+        );
         links.dispose();
       },
     );
