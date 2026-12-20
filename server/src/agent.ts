@@ -250,7 +250,7 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       const next = rows.find((l) => l.id !== current && hasRoom(l, now)) ?? null;
       if ((!next && !logins.add) || !limitOnce()) return;
       const login = rows.find((l) => l.id === current) ?? { id: current, name: '' };
-      void manager.ask('nb_limit', { login, next, resetsAt: typeof resetsAt === 'number' ? resetsAt * 1000 : null }).then(async (allow) => {
+      void manager.ask('nb_limit', { provider: agent.provider, login, next, resetsAt: typeof resetsAt === 'number' ? resetsAt * 1000 : null }).then(async (allow) => {
         if (!allow) return;
         if (next) {
           if (busy()) reportError(hub, 'limit', new Error('the agent is busy: switch the login once it is done'));

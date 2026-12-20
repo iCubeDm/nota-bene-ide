@@ -956,7 +956,7 @@ describe('issue 769: the agent signs in again from any client', () => {
       it('a rejected limit asks to continue on the next login with room', async () => {
         const logged = [{ id: 'default', name: 'a@x', usage: at(100) }, { id: 'l2', name: 'b@x', usage: at(40) }];
         const { c, l, backend } = await limited(logged);
-        expect(card(c)[0]!.input).toEqual({ login: logged[0], next: logged[1], resetsAt: 1767000000_000 });
+        expect(card(c)[0]!.input).toEqual({ provider: 'claude', login: logged[0], next: logged[1], resetsAt: 1767000000_000 });
         await until(() => c.events.some(isResult));
         c.ws.send(JSON.stringify({ type: 'permission', id: card(c)[0]!.id, allow: true }));
         await until(() => backend.starts.length === 2);
@@ -1071,7 +1071,7 @@ describe('issue 769: the agent signs in again from any client', () => {
       let c = await connect(t.s.url);
       c.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'hi' }));
       await until(() => card(c).length === 1);
-      expect(card(c)[0]!.input).toMatchObject({ next: { id: 'c2' }, resetsAt: 1767000000_000 });
+      expect(card(c)[0]!.input).toMatchObject({ provider: 'codex', next: { id: 'c2' }, resetsAt: 1767000000_000 });
       await until(() => c.events.some(isResult));
       c.ws.send(JSON.stringify({ type: 'permission', id: card(c)[0]!.id, allow: true }));
       await until(() => t.again.length === 2 && t.again.every((b) => b.starts.length === 1));

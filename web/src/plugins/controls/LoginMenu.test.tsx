@@ -2,27 +2,32 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { CLAUDE_CAPABILITIES, PROTOCOL, type LoginRow, type ServerEvent } from '@nota-bene/shared';
+import { CLAUDE_CAPABILITIES, PROTOCOL, type AgentCapabilities, type LoginRow, type ServerEvent } from '@nota-bene/shared';
 import { setLang } from '@/core/i18n/index.ts';
+import { getToasts } from '@/core/shell/toast.ts';
 import { makeStore } from '@/core/testing';
 import { LoginMenu } from './LoginMenu.tsx';
 
 beforeEach(() => setLang('en'));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-function setup(logins: LoginRow[]) {
+const CODEX: AgentCapabilities = { ...CLAUDE_CAPABILITIES, provider: 'codex' };
+
+function setup(logins: LoginRow[], capabilities = CLAUDE_CAPABILITIES, answer: () => Response | Promise<Response> = () => Response.json({})) {
   const posts: unknown[] = [];
+  const now = { current: 'default' };
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     expect(url).toBe('/agent-logins');
-    if (init?.method !== 'POST') return Response.json({ current: 'default', logins });
+    if (init?.method !== 'POST') return Response.json({ current: now.current, logins });
     posts.push(JSON.parse(String(init.body)));
-    return Response.json({});
+    return answer();
   }));
   let ev!: (e: ServerEvent) => void;
-  const store = makeStore({ url: 'ws://x', connect: ((_u: unknown, e: typeof ev, st: (s: 'open') => void) => { ev = e; st('open'); return { send: () => true, close() {} }; }) as never });
+  let state!: (s: 'open' | 'closed') => void;
+  const store = makeStore({ url: 'ws://x', connect: ((_u: unknown, e: typeof ev, st: typeof state) => { ev = e; state = st; st('open'); return { send: () => true, close() {} }; }) as never });
   render(<Provider store={store}><LoginMenu /></Provider>);
-  act(() => ev({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }));
-  return { posts, ev };
+  act(() => ev({ kind: 'hello', protocol: PROTOCOL, capabilities }));
+  return { posts, ev, now, reconnect: () => { state('open'); ev({ kind: 'hello', protocol: PROTOCOL, capabilities }); }, drop: () => state('closed') };
 }
 
 it('no menu with one login', async () => {
@@ -73,4 +78,32 @@ it('a reading whose reset has passed shows as empty; a signed-out login is not o
   await userEvent.click(await screen.findByRole('button', { name: /me@example\.com/ }));
   expect(screen.getByRole('menuitemradio', { name: 'team@example.com week 40% · 5h 0%' })).toBeInTheDocument();
   expect(screen.getAllByRole('menuitemradio')).toHaveLength(2);
+});
+
+it('in a Codex window: the profile\'s ChatGPT accounts with their readings, an unnamed one as ChatGPT, and no + Add', async () => {
+  const { posts } = setup([{ id: 'default', name: '' }, { id: 'c2', name: 'team@example.com', plan: 'pro', usage: { week: 40, h5: 10, at: 1 } }], CODEX);
+  await userEvent.click(await screen.findByRole('button', { name: /^ChatGPT/ }));
+  await userEvent.click(screen.getByRole('menuitemradio', { name: 'team@example.com week 40% · 5h 10%' }));
+  await waitFor(() => expect(posts).toEqual([{ login: 'c2' }]));
+  await userEvent.click(screen.getByRole('button', { name: /^ChatGPT/ }));
+  expect(screen.queryByRole('menuitem', { name: '+ Add login' })).toBeNull();
+});
+
+it('a switch under way holds the menu, its socket dropping meanwhile; a refusal says the server\'s reason', async () => {
+  const held = Promise.withResolvers<Response>();
+  let answer = (): Response | Promise<Response> => held.promise;
+  const { now, drop, reconnect } = setup([{ id: 'default', name: 'me@example.com' }, { id: 'c2', name: 'team@example.com' }], CODEX, () => answer());
+  await userEvent.click(await screen.findByRole('button', { name: /me@example\.com/ }));
+  await userEvent.click(screen.getByRole('menuitemradio', { name: 'team@example.com' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: /me@example\.com/ })).toBeDisabled());
+  act(drop);
+  now.current = 'c2';
+  held.resolve(Response.json({ current: 'c2' }));
+  act(reconnect);
+  const menu = await screen.findByRole('button', { name: /team@example\.com/ });
+  expect(menu).toBeEnabled();
+  answer = () => Response.json({ error: 'the agent is busy' }, { status: 409 });
+  await userEvent.click(menu);
+  await userEvent.click(screen.getByRole('menuitemradio', { name: 'me@example.com' }));
+  await waitFor(() => expect(getToasts().some((x) => x.msg === 'the agent is busy')).toBe(true));
 });

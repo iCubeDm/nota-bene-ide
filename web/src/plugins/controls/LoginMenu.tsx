@@ -1,6 +1,6 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { readingAt, type LoginRow } from '@nota-bene/shared';
-import { defineResource, percent, routes, send, toast, useAppSelector, useResource, useT, selectBusy, selectCapabilities, selectSwitching } from '@/sdk';
+import { defineResource, percent, routes, send, t, toast, useAppSelector, useResource, useT, selectBusy, selectCapabilities, selectSwitching } from '@/sdk';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/sdk/ui';
 import { loginName } from './limitAsk.ts';
 
@@ -15,24 +15,41 @@ const loginsResource = defineResource<void, Logins>({
   },
 });
 
-/** The Claude login this window runs on, beside the meters: a pick switches the folder to it and restarts the agent on the same session. */
+/** A refused switch's reason: `{ error }`, a Codex keeping its sign-in in the keychain in words, else the text. */
+async function reason(r: Response): Promise<string> {
+  const text = await r.text().catch(() => '');
+  try {
+    const j = JSON.parse(text) as { error?: string; where?: string };
+    return j.where === 'codex-keyring' ? t('codexKeyring') : j.error || String(r.status);
+  } catch { return text || String(r.status); }
+}
+
+/**
+ * The login this window runs on, beside the meters. Claude: a pick switches the folder to it and restarts the agent on the
+ * same session. Codex: a pick puts every Codex agent of the profile on that ChatGPT account, this window's socket dropping
+ * while they restart; ChatGPT accounts are added in Settings.
+ */
 export function LoginMenu() {
   const t = useT();
   const caps = useAppSelector(selectCapabilities);
+  const provider = caps?.provider;
+  const [posting, setPosting] = useState(false);
   const signIn = useAppSelector((s) => s.controls.signIn);
   const switching = useAppSelector(selectSwitching);
   const busy = useAppSelector(selectBusy); // a switch restarts the agent: never mid-turn
   // a restart brings new capabilities, a finished sign-in a new login: either reads the list again
   const changed = useMemo(() => ({ caps, signIn }), [caps, signIn]);
-  const { data, refresh } = useResource(loginsResource, caps?.provider === 'claude' ? undefined : null, { refreshOn: changed });
+  const { data, refresh } = useResource(loginsResource, provider === 'claude' || provider === 'codex' ? undefined : null, { refreshOn: changed });
   // a login signed out in Settings is no choice until a sign-in names it again
   const choices = data?.logins.filter((l) => !l.signedOut || l.id === data.current) ?? [];
   if (!data || choices.length < 2) return null;
   const post = async (body: { login: string } | { add: true }) => {
+    setPosting(true);
     try {
       const r = await send(routes.agentLogins(), body);
-      if (!r.ok) toast(t('switchFail'), (await r.text().catch(() => '')) || String(r.status));
+      if (!r.ok) toast(t('switchFail'), await reason(r));
     } catch (e) { toast(t('switchFail'), e instanceof Error ? e.message : String(e)); }
+    setPosting(false);
     refresh();
   };
   const reading = (usage: LoginRow['usage']) => {
@@ -43,8 +60,8 @@ export function LoginMenu() {
   return (
     <DropdownMenu onOpenChange={(open) => { if (open) refresh(); }}>
       <DropdownMenuTrigger asChild>
-        <button type="button" disabled={switching} className="inline-flex cursor-pointer items-center gap-1 text-[0.6875rem] text-meter-fg hover:text-foreground disabled:cursor-default disabled:opacity-50">
-          {loginName(current)} ▴
+        <button type="button" disabled={switching || posting} className="inline-flex cursor-pointer items-center gap-1 text-[0.6875rem] text-meter-fg hover:text-foreground disabled:cursor-default disabled:opacity-50">
+          {loginName(current, provider)} ▴
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" side="top">
@@ -52,13 +69,15 @@ export function LoginMenu() {
         <DropdownMenuRadioGroup value={data.current}>
           {choices.map((l) => (
             <DropdownMenuRadioItem key={l.id} value={l.id} disabled={busy} onSelect={() => void post({ login: l.id })}>
-              {loginName(l)}
+              {loginName(l, provider)}
               {reading(l.usage) && <> <span className="ml-auto pl-3 font-mono text-muted-foreground">{reading(l.usage)}</span></>}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => void post({ add: true })}>{t('loginAdd')}</DropdownMenuItem>
+        {provider === 'claude' && <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => void post({ add: true })}>{t('loginAdd')}</DropdownMenuItem>
+        </>}
       </DropdownMenuContent>
     </DropdownMenu>
   );
