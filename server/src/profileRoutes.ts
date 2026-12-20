@@ -367,8 +367,8 @@ export function profileRoutes(o: {
         const id = b.id, codex = o.codex;
         if (!codex || !o.profiles.get(id)) return text(res, 404, 'no such profile', NO_STORE);
         const first = (login: string) => {
-          if (codex.live(id)) return;
-          const run = queue.then(() => useCodex(codex, id, login)).catch((e: unknown) =>
+          // in the queue: a switch or another first account queued before may have signed the profile in meanwhile
+          const run = queue.then(() => (codex.live(id) ? undefined : useCodex(codex, id, login))).catch((e: unknown) =>
             reportError(hub, '/system/profiles/codex/add', new Error(`not switched to ${login}: ${e instanceof NamedError ? e.where : e instanceof Error ? e.message : String(e)}`)));
           queue = run;
         };
@@ -381,6 +381,15 @@ export function profileRoutes(o: {
         } catch (e) {
           codexRefused(res, e);
         }
+      }, false),
+
+      // ends the sign-in under way of profile `id`, whichever agent's: a page that cancels it adds nothing later
+      '/system/profiles/cancel': post('/system/profiles/cancel', (b, res) => {
+        if (typeof b.id !== 'string') return text(res, 400, 'bad request', NO_STORE);
+        endSignIn(b.id);
+        o.codex?.cancel(b.id);
+        o.omp?.cancel(b.id);
+        json(res, 200, {});
       }, false),
 
       // every Codex agent of the profile goes on the account: refused while one works; they stop, their processes gone (none

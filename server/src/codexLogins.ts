@@ -56,7 +56,7 @@ export class CodexLogins {
   private readonly probe: () => Promise<boolean>;
   private found: { at: number; yes: Promise<boolean> } | null = null;
   /** the sign-in under way: Codex takes its browser callback on a fixed port, so one at a time in the process */
-  private signIn: { stop(): void } | null = null;
+  private signIn: { id: ProfileId; stop(): void } | null = null;
 
   /** `command`, `args`: what runs app-server (`<command> <args> app-server`); `installed`: whether Codex is there (tests) */
   constructor(o: { store: ProfileStore; base?: string; home?: (id: ProfileId) => string; command?: string; args?: string[]; installed?: () => Promise<boolean> }) {
@@ -192,7 +192,7 @@ export class CodexLogins {
       if (!keep) moveToTrash(this.base, 'logins', [path.join(id, 'codex', login)], Date.now());
       if (say) ended(e);
     };
-    const entry = { stop: () => void finish(undefined, false, false) };
+    const entry = { id, stop: () => void finish(undefined, false, false) };
     this.signIn = entry;
     let loginId: string | null = null;
     const signedIn = async () => {
@@ -225,6 +225,11 @@ export class CodexLogins {
       await finish(e, false, false);
       throw e;
     }
+  }
+
+  /** Ends profile `id`'s sign-in under way, if it has one; it says nothing. */
+  cancel(id: ProfileId): void {
+    if (this.signIn?.id === id) this.signIn.stop();
   }
 
   /**
