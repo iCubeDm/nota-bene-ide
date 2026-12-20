@@ -22,4 +22,4 @@ function ModeRow({ active }: { active: boolean }) {
   );
 }
 
-export const controlsSettings: SettingsSection[] = [{ id: 'mode', in: 'defaults', order: 30, render: ModeRow }];
+export const controlsSettings: SettingsSection[] = [{ id: 'mode', in: 'defaults', group: 'agent', order: 30, render: ModeRow }];

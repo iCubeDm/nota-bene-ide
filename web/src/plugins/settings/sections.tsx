@@ -1,26 +1,44 @@
 import { useState } from 'react';
 import { UI_SCALES, type AgentProvider, type ThemeId, type UiScale } from '@nota-bene/shared';
-import { defineResource, routes, useResource, useSettings, storage, systemPrefs, byteSize, percent, getLang, chooseLang, LANGS, useT, type Lang, shortWinHome, selectCapabilitiesKnown, useAppSelector, theme, THEME_GROUPS, THEME_NAMES, useTheme, uiScale, useUiScale, playCue, type Sounds, type SettingsSection } from '@/sdk';
-import { Button, SettingsFail, SettingsRow as Row } from '@/sdk/ui';
+import { defineResource, routes, useResource, useSettings, storage, systemPrefs, toast, REPO_URL, byteSize, percent, getLang, chooseLang, LANGS, useT, type Lang, shortWinHome, selectCapabilitiesKnown, useAppSelector, theme, THEME_GROUPS, THEME_NAMES, useTheme, uiScale, useUiScale, playCue, type Sounds, type SettingsSection } from '@/sdk';
+import { Button, ICONS, SettingsFail, SettingsRow as Row, Svg } from '@/sdk/ui';
 import { ThemePreview } from './ThemePreview.tsx';
 
 type Size = { bytes: number; files: number };
-/** `history`: the archive before compactions; absent from an older server */
-type Storage = { attachments: Size; comments: Size; history?: Size; trash: Size; marks: Size & { root: string }; unreferenced: Size };
-type About = { version: string; stateDir: string; logs: string[]; node: string; pid: number };
+/** what Clean moves to the trash, by category */
+type Cleanable = 'attachments' | 'history';
+/** `history`: the archive before compactions; absent from an older server, as `cleanable` is */
+type Storage = { attachments: Size; comments: Size; history?: Size; trash: Size; marks: Size & { root: string }; unreferenced: Size; cleanable?: Record<Cleanable, Size> };
+type About = { stateDir: string; logs: string[]; node: string; pid: number };
 
 const storageResource = defineResource<void, Storage>({ key: () => '', route: () => routes.systemStorage() });
 const aboutResource = defineResource<void, About>({ key: () => '', route: () => routes.systemAbout() });
 
 // macOS and Linux home folders, and Windows' C:/Users/<name>
 const short = (d: string) => shortWinHome(d).replace(/^\/(Users|home)\/[^/]+/, '~');
-/** Sizes; moving unreferenced pasted images to the trash. */
+
+const CATEGORIES = [['attachments', 'stAttachments'], ['comments', 'stComments'], ['history', 'stHistory'], ['marks', 'stMarks'], ['trash', 'stTrash']] as const;
+const CLEAN_Q = { attachments: 'stCleanAttQ', history: 'stCleanHistQ' } as const;
+const cleanable = (k: string): k is Cleanable => k in CLEAN_Q;
+
+/** A category's share of the storage shown, as a thin bar. */
+function Share({ label, part, total }: { label: string; part: number; total: number }) {
+  const share = total ? part / total : 0;
+  return (
+    <span role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)}
+      className="h-1 w-32 flex-none overflow-hidden rounded-full bg-muted">
+      <span className="block h-full rounded-full bg-primary" style={{ width: `${share * 100}%` }} />
+    </span>
+  );
+}
+
+/** Sizes, each with its share; moving unreferenced pasted images and stale archives to the trash, by category or all. */
 function StorageSection({ active }: { active: boolean }) {
   const t = useT();
   const { post, note, ask } = useSettings();
   const storage = useResource(storageResource, undefined, { on: active });
-  const clean = async () => {
-    const r = await post(routes.systemStorageClean());
+  const clean = async (categories?: Cleanable[]) => {
+    const r = await post(routes.systemStorageClean(), categories ? { categories } : {});
     try {
       if (r) {
         const j = (await r.json()) as { moved: number; bytes: number; trash: string; errors?: string[] };
@@ -32,20 +50,35 @@ function StorageSection({ active }: { active: boolean }) {
     storage.refresh();
   };
   const d = storage.data;
+  const total = d ? CATEGORIES.reduce((n, [k]) => n + (d[k]?.bytes ?? 0), 0) : 0;
   return (
     <>
       <SettingsFail error={storage.failed ? storage.error : null} />
       {d && (
         <>
-          <Row label={t('stAttachments')}>{byteSize(d.attachments.bytes)} · {t('stFiles', d.attachments.files)}</Row>
-          <Row label={t('stComments')}>{byteSize(d.comments.bytes)} · {t('stFiles', d.comments.files)}</Row>
-          {d.history && <Row label={t('stHistory')}>{byteSize(d.history.bytes)} · {t('stFiles', d.history.files)}</Row>}
-          <Row label={t('stMarks')}>{byteSize(d.marks.bytes)} · {t('stFiles', d.marks.files)}</Row>
-          <Row label={t('stTrash')}>{byteSize(d.trash.bytes)} · {t('stFiles', d.trash.files)}</Row>
+          {CATEGORIES.map(([k, label]) => {
+            const size = d[k];
+            const ck = cleanable(k) ? k : null;
+            const c = ck && d.cleanable?.[ck];
+            return size && (
+              <Row key={k} label={t(label)}>
+                <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="w-36 flex-none">{byteSize(size.bytes)} · {t('stFiles', size.files)}</span>
+                  <Share label={t(label)} part={size.bytes} total={total} />
+                  {ck && c?.files ? (
+                    <Button type="button" variant="outline" size="xs"
+                      onClick={() => ask({ title: t(label), body: t(CLEAN_Q[ck], c.files, byteSize(c.bytes)), confirm: t('stCleanOne'), run: () => clean([ck]) })}>
+                      {t('stCleanOne')} · {c.files}
+                    </Button>
+                  ) : null}
+                </span>
+              </Row>
+            );
+          })}
           <div className="mt-3">
             {d.unreferenced.files ? (
               <Button type="button" variant="outline" size="sm"
-                onClick={() => ask({ title: t('stClean'), body: t('stCleanQ', d.unreferenced.files, byteSize(d.unreferenced.bytes)), confirm: t('stClean'), run: clean })}>
+                onClick={() => ask({ title: t('stClean'), body: t('stCleanQ', d.unreferenced.files, byteSize(d.unreferenced.bytes)), confirm: t('stClean'), run: () => clean() })}>
                 {t('stClean')} · {d.unreferenced.files}
               </Button>
             ) : <span className="text-xs text-muted-foreground">{t('stNothing')}</span>}
@@ -166,8 +199,35 @@ function Themes() {
 }
 
 const NO_LOGS = { claude: 'aboutNoLogs', codex: 'aboutNoLogsCodex', omp: 'aboutNoLogsOmp' } as const satisfies Record<AgentProvider, string>;
+const LINKS = [['aboutGuide', `${REPO_URL}/blob/main/docs/guide.md`], ['aboutChangelog', `${REPO_URL}/blob/main/CHANGELOG.md`], ['aboutIssues', `${REPO_URL}/issues`]] as const;
 
-function AboutSection({ active }: { active: boolean }) {
+function Copy({ path }: { path: string }) {
+  const t = useT();
+  return (
+    <button type="button" title={t('copyPath')} aria-label={`${t('copyPath')}: ${short(path)}`}
+      onClick={() => void navigator.clipboard?.writeText(path).then(() => toast(t('codeCopied'), short(path)), () => toast(t('codeCopyFail'), short(path)))}
+      className="grid size-5 flex-none cursor-pointer place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground">
+      <Svg size={12}>{ICONS.copy}</Svg>
+    </button>
+  );
+}
+
+const Path = ({ path }: { path: string }) => (
+  <span className="flex items-center gap-1"><span className="min-w-0 break-all font-mono text-xs">{short(path)}</span><Copy path={path} /></span>
+);
+
+function AboutLinks() {
+  const t = useT();
+  return (
+    <Row label={t('aboutLinks')}>
+      <span className="flex flex-wrap gap-4">
+        {LINKS.map(([k, href]) => <a key={k} href={href} target="_blank" rel="noreferrer" className="text-link hover:underline">{t(k)}</a>)}
+      </span>
+    </Row>
+  );
+}
+
+function AboutPaths({ active }: { active: boolean }) {
   const t = useT();
   const capabilities = useAppSelector(selectCapabilitiesKnown);
   const about = useResource(aboutResource, undefined, { on: active });
@@ -177,9 +237,8 @@ function AboutSection({ active }: { active: boolean }) {
       <SettingsFail error={about.failed ? about.error : null} />
       {d && (
         <>
-          <Row label={t('aboutVersion')}><span className="font-mono text-xs">{d.version}</span></Row>
-          <Row label={t('aboutState')}><span className="font-mono text-xs">{short(d.stateDir)}</span></Row>
-          <Row label={t('aboutLogs')}>{d.logs.length ? <span className="font-mono text-xs">{d.logs.map(short).join(', ')}</span> : <span className="text-xs text-muted-foreground">{t(NO_LOGS[capabilities?.provider ?? 'claude'])}</span>}</Row>
+          <Row label={t('aboutState')}><Path path={d.stateDir} /></Row>
+          <Row label={t('aboutLogs')}>{d.logs.length ? d.logs.map((l) => <Path key={l} path={l} />) : <span className="text-xs text-muted-foreground">{t(NO_LOGS[capabilities?.provider ?? 'claude'])}</span>}</Row>
           <Row label={t('aboutNode')}><span className="font-mono text-xs">{d.node} · pid {d.pid}</span></Row>
         </>
       )}
@@ -189,15 +248,18 @@ function AboutSection({ active }: { active: boolean }) {
 
 /**
  * The Settings tab's own parts. Dictation (30) is the voice plugin's; the Defaults rows interleave with the controls'
- * mode (30), the update's two (40, 50), the projects' rail (70) and the composer's shell of `! cmd` (90).
+ * mode (30), the update's two (40, 50), the projects' rail (70) and the composer's shell of `! cmd` (90); About's rows
+ * follow the update's version (10).
  */
 export const SETTINGS: SettingsSection[] = [
   { id: 'storage', order: 20, title: 'setStorage', render: StorageSection },
   { id: 'defaults', order: 40, title: 'setDefaults' },
-  { id: 'lang', in: 'defaults', order: 10, render: LangRow },
-  { id: 'scale', in: 'defaults', order: 20, render: ScaleRow },
-  { id: 'audit', in: 'defaults', order: 60, render: AuditRow },
-  { id: 'sounds', in: 'defaults', order: 80, render: SoundsRow },
+  { id: 'lang', in: 'defaults', group: 'interface', order: 10, render: LangRow },
+  { id: 'scale', in: 'defaults', group: 'interface', order: 20, render: ScaleRow },
+  { id: 'audit', in: 'defaults', group: 'logs', order: 60, render: AuditRow },
+  { id: 'sounds', in: 'defaults', group: 'notifications', order: 80, render: SoundsRow },
   { id: 'themes', order: 50, title: 'setThemes', render: Themes },
-  { id: 'about', order: 60, title: 'setAbout', render: AboutSection },
+  { id: 'about', order: 60, title: 'setAbout' },
+  { id: 'aboutLinks', in: 'about', order: 20, render: AboutLinks },
+  { id: 'aboutPaths', in: 'about', order: 30, render: AboutPaths },
 ];

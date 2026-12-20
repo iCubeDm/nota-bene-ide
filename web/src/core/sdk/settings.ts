@@ -15,6 +15,9 @@ export interface SettingsHost {
   ask(a: { title: string; body: string; confirm: string; run: () => unknown }): void;
 }
 
+/** The project's GitHub repository: its guide, changelog, issues and releases. */
+export const REPO_URL = 'https://github.com/iCubeDm/nota-bene-ide';
+
 export const SettingsContext = createContext<SettingsHost | null>(null);
 export const useSettings = (): SettingsHost => {
   const host = useContext(SettingsContext);

@@ -1,10 +1,28 @@
-import { useMemo, useRef, useState, type FC, type KeyboardEvent } from 'react';
-import { SettingsContext, openView, selectTabs, settingsSectionPicked, useAppDispatch, useAppSelector, useRegistry, useT, t as tNow, type Route, type SettingsHost, type TabView, send } from '@/sdk';
+import { Fragment, useMemo, useRef, useState, type FC, type KeyboardEvent } from 'react';
+import { SettingsContext, openView, selectTabs, settingsSectionPicked, useAppDispatch, useAppSelector, useRegistry, useT, t as tNow, type Route, type SettingsHost, type SettingsSection, type SettingsGroup, SETTINGS_GROUPS, type TabView, send } from '@/sdk';
 import { ConfirmDialog, DropdownMenuItem, DropdownMenuSeparator, ICONS, MENU_ROW, Svg, ViewPane } from '@/sdk/ui';
 
 type Ask = Parameters<SettingsHost['ask']>[0];
 
 const Part = ({ part: P, active }: { part: FC<{ active: boolean }> | undefined; active: boolean }) => (P ? <P active={active} /> : null);
+
+const GROUPS = [...(Object.keys(SETTINGS_GROUPS) as SettingsGroup[]), undefined];
+
+/** A section's rows, each group under its heading in the fixed order of the groups; the rows of none after them. */
+function Rows({ rows, active }: { rows: SettingsSection[]; active: boolean }) {
+  const t = useT();
+  return GROUPS.map((g) => {
+    const of = rows.filter((r) => r.group === g).map((r) => <Part key={r.id} part={r.render} active={active} />);
+    if (!of.length) return null;
+    if (!g) return <Fragment key="">{of}</Fragment>;
+    return (
+      <section key={g} aria-labelledby={`settings-group-${g}`} className="mt-5 first:mt-0">
+        <h3 id={`settings-group-${g}`} className="mb-1 text-xs font-semibold text-muted-foreground">{t(SETTINGS_GROUPS[g])}</h3>
+        {of}
+      </section>
+    );
+  });
+}
 
 /**
  * The Settings tab: everything outside a session, in the sections the plugins register, one at a time under a strip of
@@ -67,7 +85,7 @@ export function SettingsView({ active }: { active: boolean }) {
         {shown && (
           <div role="tabpanel" id={`settings-${shown.id}`} aria-labelledby={`settings-tab-${shown.id}`} className="nb-card nb-prose mx-auto mt-3 px-6 py-5">
             <Part part={shown.render} active={active} />
-            {settings.filter((r) => r.in === shown.id).map((r) => <Part key={r.id} part={r.render} active={active} />)}
+            <Rows rows={settings.filter((r) => r.in === shown.id)} active={active} />
           </div>
         )}
         {ask && (
