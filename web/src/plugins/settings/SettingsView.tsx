@@ -51,21 +51,21 @@ export function SettingsView({ active }: { active: boolean }) {
     <SettingsContext.Provider value={host}>
       <div className="pb-8">
         <div ref={strip} role="tablist" aria-label={t('settings')} onKeyDown={onKey}
-          className="flex overflow-x-auto border-b border-border-soft px-4 whitespace-nowrap">
+          className="nb-card nb-prose nb-no-scrollbar sticky top-3 z-10 mx-auto mt-4 flex overflow-x-auto overflow-y-hidden px-3 whitespace-nowrap">
           {sections.map((s) => {
             const on = s.id === shown?.id;
             return (
               <button key={s.id} id={`settings-tab-${s.id}`} type="button" role="tab" aria-selected={on} aria-controls={`settings-${s.id}`}
                 tabIndex={on ? 0 : -1} onClick={() => pick(s.id)}
-                className={`-mb-px flex-none cursor-pointer border-b-2 px-3 py-2 text-[0.8125rem] ${on ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+                className={`flex-none cursor-pointer border-b-2 px-3 py-2.5 text-[0.8125rem] ${on ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
                 {t(s.title!)}
               </button>
             );
           })}
         </div>
-        {note && <div role="status" className="nb-prose mx-auto mt-4 border-b border-border-soft pb-2 text-xs text-foreground">{note}</div>}
+        {note && <div role="status" className="nb-prose mx-auto mt-3 rounded-lg border border-border-soft bg-card px-4 py-2 text-xs text-foreground">{note}</div>}
         {shown && (
-          <div role="tabpanel" id={`settings-${shown.id}`} aria-labelledby={`settings-tab-${shown.id}`} className="nb-prose mx-auto py-5">
+          <div role="tabpanel" id={`settings-${shown.id}`} aria-labelledby={`settings-tab-${shown.id}`} className="nb-card nb-prose mx-auto mt-3 px-6 py-5">
             <Part part={shown.render} active={active} />
             {settings.filter((r) => r.in === shown.id).map((r) => <Part key={r.id} part={r.render} active={active} />)}
           </div>
