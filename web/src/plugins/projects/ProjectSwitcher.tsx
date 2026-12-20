@@ -3,11 +3,15 @@
 // sessions (ProjectSessions); choosing another project moves this tab to its newest window, logged in (api.ts enterProject).
 // Another project's windows are stopped from its row (⏻, after a confirm); this one's from the header's Stop Nota Bene.
 // Recent folders come from the launcher's list and from this window's session history; one opens in a window of its agent,
-// ✕ removes one from both (the server keeps it out until it is launched again).
+// ✕ removes one from both (the server keeps it out until it is launched again). The window's profile chip sits beside it.
 import { useEffect, useState, type DragEvent } from 'react';
-import { useT, shortHome, folderName, useResource, sessionsResource, toast, withKey, selectSession, useAppDispatch, useAppSelector, remotePage, useRegistry, ago } from '@/sdk';
-import { Popover, PopoverContent, PopoverTrigger, ConfirmDialog, DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, ICONS, ProfileMark, Svg, colourOf } from '@/sdk/ui';
-import { enterProject, forgetRecent, moveProject, onPageRestore, openFolder, reasonText, openStarter, PROVIDER_LABEL, selectProjectsMenu, setProjectsMenu, stopProject, useProfiles, useProjects, type Profile, type ProfileTag, type Provider, type RunningRow } from './api.ts';
+import { useT, shortHome, folderName, useResource, sessionsResource, toast, withKey, selectSession, useAppDispatch, useAppSelector, remotePage, isLocalPage, useRegistry, ago, openSettingsAt, repository } from '@/sdk';
+import {
+  Popover, PopoverContent, PopoverTrigger, ConfirmDialog, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup,
+  DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger, AgentIcon, ICONS,
+  ProfileMark, Slots, Svg, colourOf,
+} from '@/sdk/ui';
+import { enterProject, forgetRecent, moveProject, onPageRestore, openFolder, pickCodex, profilesResource, windowProfileResource, reasonText, openStarter, PROVIDER_LABEL, selectProjectsMenu, setProjectsMenu, stopProject, useProfiles, useProjects, type Profile, type ProfileTag, type Provider, type RunningRow } from './api.ts';
 import { ProjectSessions } from './ProjectSessions.tsx';
 import { badgeOf, foldRows, groupByProfile, rowKey, rowTitle, titlePrefix, type ProjectRow } from './rows.ts';
 import { BadgeView, folderOf, LIVE, rowBadge, STATE_KEY, Tile } from './Tile.tsx';
@@ -30,10 +34,18 @@ type RecentItem = { root: string; provider: Provider; at: number; profile?: Prof
 /** A folder whose profile cannot be resolved (a gone one): the menu still moves it into one. */
 const UNKNOWN: ProfileTag = { id: '', name: '?', colour: '', icon: null };
 
-/**
- * The row's Profile menu: the profile marks the row, a click lists this computer's, the current one checked;
- * choosing another moves the folder with its conversations (a refusal is a toast, api.ts moveProject).
- */
+/** This computer's profiles, `current` checked; choosing another moves the folder with its conversations (api.ts moveProject). */
+function ProfileChoices({ current, profiles, onMove }: { current: string; profiles: Profile[]; onMove: (id: string) => void }) {
+  return (
+    <DropdownMenuRadioGroup value={current} onValueChange={(id) => { if (id !== current) onMove(id); }}>
+      {profiles.map((p) => (
+        <DropdownMenuRadioItem key={p.id} value={p.id}><ProfileMark tag={{ ...p, icon: p.icon ?? null }} size={14} />{p.name}</DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
+  );
+}
+
+/** The row's Profile menu: the profile marks the row, a click lists this computer's (a refusal of a move is a toast). */
 function ProfileMenu({ tag, folder, profiles, onMove, hover }: { tag: ProfileTag | undefined; folder: string; profiles: Profile[]; onMove: (id: string) => void; hover: string }) {
   const t = useT();
   return (
@@ -45,11 +57,105 @@ function ProfileMenu({ tag, folder, profiles, onMove, hover }: { tag: ProfileTag
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuRadioGroup value={tag?.id ?? ''} onValueChange={(id) => { if (id !== tag?.id) onMove(id); }}>
-          {profiles.map((p) => (
-            <DropdownMenuRadioItem key={p.id} value={p.id}><ProfileMark tag={{ ...p, icon: p.icon ?? null }} size={14} />{p.name}</DropdownMenuRadioItem>
-          ))}
+        <ProfileChoices current={tag?.id ?? ''} profiles={profiles} onMove={onMove} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+const reloadProfiles = () => void repository.load(profilesResource, undefined);
+const words = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' · ');
+
+/** An account as a row of the chip's menu: its agent's mark, its name and what it is. */
+function AccountHead({ provider, name, detail }: { provider: Provider; name: string; detail: string }) {
+  return (
+    <>
+      <AgentIcon provider={provider} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate">{name}</span>
+        {detail && <span className="truncate text-[0.6875rem] text-muted-foreground">{detail}</span>}
+      </span>
+    </>
+  );
+}
+
+/** The profile's ChatGPT account, which every Codex agent of it runs on, and the others to put them on. */
+function ChatGptRow({ profile }: { profile: Profile }) {
+  const t = useT();
+  const codex = profile.codex;
+  if (!codex?.logins.length) return null;
+  const current = codex.logins.find((l) => l.id === codex.current);
+  const name = (l: { name: string } | undefined) => l?.name || t('loginDefaultCodex');
+  const head = <AccountHead provider="codex" name={name(current)} detail={words(current?.org, current?.plan)} />;
+  const choices = codex.canAdd ? codex.logins.filter((l) => !l.signedOut || l.id === codex.current) : [];
+  // one account: an item all the same, so the menu's keys and a screen reader reach it; it does nothing
+  if (choices.length < 2) return <DropdownMenuItem onSelect={(e) => e.preventDefault()}>{head}</DropdownMenuItem>;
+  const pick = async (login: string) => {
+    try { await pickCodex(profile.id, login); } catch (e) { toast(t('switchFail'), e instanceof Error ? e.message : String(e)); }
+    reloadProfiles();
+  };
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>{head}</DropdownMenuSubTrigger>
+      <DropdownMenuSubContent>
+        <DropdownMenuRadioGroup value={codex.current} onValueChange={(id) => { if (id !== codex.current) void pick(id); }}>
+          {choices.map((l) => <DropdownMenuRadioItem key={l.id} value={l.id}>{words(name(l), l.org, l.plan)}</DropdownMenuRadioItem>)}
         </DropdownMenuRadioGroup>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  );
+}
+
+/**
+ * The window's profile, right of the switcher; with one profile its border is the neutral one. Its menu: the profile and
+ * its folder count, this window's login (other plugins' `profile.menu` rows), the profile's ChatGPT account and, on this
+ * computer's own page (`root`), the move of this folder to another profile and Settings at Profiles and accounts.
+ */
+function ProfileChip({ tag, root, onMoved }: { tag: ProfileTag; root?: string | undefined; onMoved: () => void }) {
+  const t = useT();
+  const d = useAppDispatch();
+  const profiles = useProfiles();
+  const profile = profiles.find((p) => p.id === tag.id);
+  const many = profiles.length >= 2;
+  const move = async (id: string) => {
+    if (!root) return;
+    await moveProject(root, id);
+    onMoved();
+    reloadProfiles();
+  };
+  return (
+    <DropdownMenu onOpenChange={(o) => { if (o) reloadProfiles(); }}>
+      <DropdownMenuTrigger asChild>
+        <button type="button" data-chip title={t('profMenu')}
+          className="ml-5 inline-flex flex-none cursor-pointer items-center gap-1 rounded-full border border-border px-1.5 text-[0.6875rem] leading-4 text-muted-foreground hover:bg-muted hover:text-foreground"
+          style={many ? { borderColor: `color-mix(in srgb, ${colourOf(tag.colour)} 45%, transparent)` } : undefined}>
+          <ProfileMark tag={tag} size={12} />{tag.name}<span aria-hidden className="text-[0.5625rem]">▾</span>
+        </button>
+      </DropdownMenuTrigger>
+      {/* a row of another plugin may render nothing: a separator next to another, or last, is not drawn */}
+      <DropdownMenuContent align="start" className="w-[300px] [&>[role=separator]+[role=separator]]:hidden [&>[role=separator]:last-child]:hidden">
+        <DropdownMenuLabel className="flex items-center gap-2 py-1.5">
+          <ProfileMark tag={tag} size={28} />
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate text-[0.8125rem] font-semibold text-foreground">{tag.name}</span>
+            {profile?.folders !== undefined && <span>{t('profFolders', profile.folders)}</span>}
+          </span>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <Slots at="profile.menu" />
+        {profile && <ChatGptRow profile={profile} />}
+        {root && <>
+          <DropdownMenuSeparator />
+          {many && (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>{t('profMoveFolder')}</DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <ProfileChoices current={tag.id} profiles={profiles} onMove={(id) => void move(id)} />
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          )}
+          <DropdownMenuItem onSelect={() => d(openSettingsAt('profiles'))}>{t('profManage')}</DropdownMenuItem>
+        </>}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -68,41 +174,43 @@ export function ProjectSwitcher({ project, windowTitle }: { project: string; win
   const d = useAppDispatch();
   const open = useAppSelector(selectProjectsMenu);
   const close = () => void d(setProjectsMenu(false));
-  const { data } = useProjects(open);
-  const profiles = useProfiles();
-  // this window's profile, where there are two or more
-  const mine = profiles.length >= 2 ? data?.running.find((r) => r.current)?.profile : undefined;
+  const { data, reload } = useProjects(open);
+  const own = data?.running.find((r) => r.current);
+  // the window's profile; a page whose list has no row of it (the phone's) asks the window itself
+  const asked = useResource(windowProfileResource, data && !own?.profile ? undefined : null).data;
+  const tag = own?.profile ?? asked ?? undefined;
+  // the folder moves and Settings opens only from this computer's own page
+  const local = isLocalPage();
   const badge = badgeOf(data?.running ?? []);
   useEffect(() => { document.title = titlePrefix(badge) + windowTitle; }, [badge, windowTitle]);
   // a page brought back by Back after a move from the menu (Recent) comes with it still open
   useEffect(() => onPageRestore(() => d(setProjectsMenu(false))), [d]);
   return (
-    <Popover open={open} onOpenChange={(o) => void d(setProjectsMenu(o))}>
-      <PopoverTrigger asChild>
-        <button type="button" title={withKey(commands, t('projSwitchTip'), 'hk_projects')}
-          className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-md px-1 hover:bg-muted">
-          <b id="proj" className="truncate text-[0.9375rem] font-semibold leading-5 tracking-[-0.01em] text-foreground">{project}</b>
-          {mine && (
-            <span data-chip className="inline-flex flex-none items-center gap-1 rounded-full border px-1.5 text-[0.6875rem] leading-4 text-muted-foreground" style={{ borderColor: `color-mix(in srgb, ${colourOf(mine.colour)} 45%, transparent)` }}>
-              <ProfileMark tag={mine} size={12} />{mine.name}
+    <div className="flex min-w-0 max-w-full items-center">
+      <Popover open={open} onOpenChange={(o) => void d(setProjectsMenu(o))}>
+        <PopoverTrigger asChild>
+          <button type="button" title={withKey(commands, t('projSwitchTip'), 'hk_projects')}
+            className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-md px-1 hover:bg-muted">
+            <b id="proj" className="truncate text-[0.9375rem] font-semibold leading-5 tracking-[-0.01em] text-foreground">{project}</b>
+            {/* the badge sits right of the ▾ on the same line, out of the flow: nothing moves when it comes, goes or grows */}
+            <span className="relative flex flex-none items-center">
+              <span aria-hidden className="text-[0.625rem] text-muted-foreground">▾</span>
+              {badge !== null && (
+                <span data-badge-over title={badge === '!' ? t('projWaitTip') : t('projUnseenTip', badge)} className="absolute top-1/2 left-full ml-1 flex -translate-y-1/2">
+                  <BadgeView b={badge} />
+                </span>
+              )}
             </span>
-          )}
-          {/* the badge sits right of the ▾ on the same line, out of the flow: nothing moves when it comes, goes or grows */}
-          <span className="relative flex flex-none items-center">
-            <span aria-hidden className="text-[0.625rem] text-muted-foreground">▾</span>
-            {badge !== null && (
-              <span data-badge-over title={badge === '!' ? t('projWaitTip') : t('projUnseenTip', badge)} className="absolute top-1/2 left-full ml-1 flex -translate-y-1/2">
-                <BadgeView b={badge} />
-              </span>
-            )}
-          </span>
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="flex max-h-[min(75vh,640px)] w-[460px] flex-col"
-        onOpenAutoFocus={(e) => { e.preventDefault(); (document.getElementById('projSearch') as HTMLInputElement | null)?.focus(); }}>
-        <ProjectsList onDone={close} />
-      </PopoverContent>
-    </Popover>
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="flex max-h-[min(75vh,640px)] w-[460px] flex-col"
+          onOpenAutoFocus={(e) => { e.preventDefault(); (document.getElementById('projSearch') as HTMLInputElement | null)?.focus(); }}>
+          <ProjectsList onDone={close} />
+        </PopoverContent>
+      </Popover>
+      {/* ml-5 on the chip: the badge's room right of the ▾ */}
+      {tag && <ProfileChip tag={tag} root={local ? own?.root : undefined} onMoved={reload} />}
+    </div>
   );
 }
 

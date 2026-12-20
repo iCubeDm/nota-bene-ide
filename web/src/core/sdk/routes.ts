@@ -92,7 +92,7 @@ export const routes = {
   systemProjects: (action?: 'enter' | 'open' | 'create' | 'stop' | 'stop-others' | 'forget' | 'sessions') => (action ? `/system/projects/${action}` : '/system/projects'),
   /** the profiles: the list; with an action a POST */
   systemProfiles: (action?: 'save' | 'move' | 'delete' | 'logins/add' | 'logins/code' | 'logins/remove' | 'codex/add' | 'codex/use' | 'codex/remove'
-    | 'omp/login' | 'omp/code' | 'omp/logout') => (action ? `/system/profiles/${action}` : '/system/profiles'),
+    | 'omp/login' | 'omp/code' | 'omp/logout' | 'cancel') => (action ? `/system/profiles/${action}` : '/system/profiles'),
   /** GET: the omp providers and accounts of profile `id` (null without omp) */
   systemProfileOmp: (id: string) => q('/system/profiles/omp', { id }),
   /** GET: what Open folder proposes for `dir` (its siblings' profile) */

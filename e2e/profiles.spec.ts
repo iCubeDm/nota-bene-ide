@@ -13,7 +13,7 @@ test('an agent page creates a profile; its chip and the Profile menu show with t
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page.getByText('Work', { exact: true }).first()).toBeVisible();
   // the window's own profile in the header, then a Profile menu on its row in the project list
-  await expect(page.locator('[data-chip]')).toHaveText(/Personal$/);
+  await expect(page.locator('[data-chip]')).toHaveText(/Personal/);
   await page.locator('#proj').click();
   await page.getByRole('button', { name: /^Profile of / }).first().click();
   await expect(page.getByRole('menuitemradio', { name: /Work$/ })).toBeVisible();

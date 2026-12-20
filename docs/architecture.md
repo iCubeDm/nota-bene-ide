@@ -407,7 +407,7 @@ ascending `order` among the frame's own parts:
 
 ```
 App
-├── Header: header.title · header.center · header.end · header.menu (⚙) · header.badge
+├── Header: header.title (the profile chip's menu: profile.menu) · header.center · header.end · header.menu (⚙) · header.badge
 ├── panel.left (ProjectRail, LeftStrip, the tree, Changes) │ TabStrip + TabsMenu │ panel.right (comments, RightStrip)
 │        Panes: chat (the chat slot: Feed, HighlightLayer) | each tab's TabView pane; the panes slot (TasksDrawer)
 │        Footer: the footer slot (TasksIndicator, Composer)

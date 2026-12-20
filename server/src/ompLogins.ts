@@ -243,6 +243,11 @@ export class OmpLogins {
     return first;
   }
 
+  /** Ends profile `id`'s sign-in under way, if it has one; it says nothing. */
+  cancel(id: ProfileId): void {
+    if (this.signIn?.id === id) this.signIn.stop();
+  }
+
   /** Whether a sign-in of profile `id` is under way. */
   signingIn(id: ProfileId): boolean {
     return this.signIn?.id === id;

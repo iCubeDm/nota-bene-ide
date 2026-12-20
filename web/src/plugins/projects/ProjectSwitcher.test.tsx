@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { ServerEvent } from '@nota-bene/shared';
+import { CLAUDE_CAPABILITIES, PROTOCOL, type AgentCapabilities, type ServerEvent } from '@nota-bene/shared';
+import { selectTabs } from '@/core/tabs/slice.ts';
 import { setLang, t } from '@/core/i18n/index.ts';
 import { getToasts } from '@/core/shell/toast.ts';
 import { makeStore } from '@/core/testing';
@@ -552,9 +553,13 @@ it('with fewer than two profiles the list has no heads and no Profile menu', asy
   expect(screen.queryByRole('button', { name: t('profMenuFor', 'site') })).toBeNull();
 });
 
-function title(root: string) {
+function title(root: string, capabilities?: AgentCapabilities) {
   const store = mk({ url: 'ws://x', connect: (_u, onEvent, onState) => {
-    queueMicrotask(() => { (onState as (s: string) => void)('open'); onEvent({ kind: 'session', id: S1, root, title: 'Weekly notes', model: null } as ServerEvent); });
+    queueMicrotask(() => {
+      (onState as (s: string) => void)('open');
+      if (capabilities) onEvent({ kind: 'hello', protocol: PROTOCOL, capabilities } as ServerEvent);
+      onEvent({ kind: 'session', id: S1, root, title: 'Weekly notes', model: null } as ServerEvent);
+    });
     return { send: () => true, close() {} };
   } });
   render(<Provider store={store}><ProjectTitle /></Provider>);
@@ -573,13 +578,100 @@ it('the chip with a colour the page does not take: a valid border and a mark dra
   expect([mark.style.backgroundColor, mark.style.borderColor, mark.classList.contains('text-muted-foreground')]).toEqual(['', 'var(--muted-fg)', true]);
 });
 
-it('the chip shows the window\'s profile only with two profiles', async () => {
+it('the chip is a button of its own beside the switcher\'s, also with one profile, its border then the neutral one', async () => {
+  profiles = [{ ...TWO[0]!, folders: 2 } as never];
+  list = { ...LIST, running: LIST.running.map((r) => ({ ...r, profile: PERSONAL })) };
+  title('/w/notes');
+  const chip = await screen.findByRole('button', { name: /Personal/ });
+  expect(chip).toHaveAttribute('data-chip');
+  expect(chip.closest('[title]')).toBe(chip);
+  expect(chip.style.borderColor).toBe('');
+  expect(document.getElementById('proj')!.closest('button')).not.toContainElement(chip);
+});
+
+const chipMenu = async () => {
+  await userEvent.click(await screen.findByRole('button', { name: 'Personal' }));
+  return screen.findByRole('menu');
+};
+
+it('the chip\'s menu: the profile and its folders, Move folder to profile, Manage profiles and accounts', async () => {
   twoProfiles();
+  profiles = [{ ...TWO[0]!, folders: 3 } as never, TWO[1]!];
   title('/w/notes');
-  expect(await screen.findByText('Personal')).toBeInTheDocument();
-  cleanup();
+  const menu = within(await chipMenu());
+  expect(menu.getByText('3 folders')).toBeInTheDocument();
+  await userEvent.click(menu.getByRole('menuitem', { name: t('profMoveFolder') }));
+  expect(await screen.findByRole('menuitemradio', { name: 'Personal' })).toBeChecked();
+  await userEvent.click(screen.getByRole('menuitemradio', { name: 'Work' }));
+  await waitFor(() => expect(calls.filter((c) => c.url === '/system/profiles/move').map((c) => c.body)).toEqual([{ root: '/w/notes', id: 'p-w1' }]));
+  await userEvent.click(await screen.findByRole('button', { name: 'Personal' }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: t('profManage') }));
+  expect(selectTabs(current.getState()).active).toBe('settings');
+});
+
+it('with one profile the chip\'s menu moves nothing', async () => {
   profiles = [TWO[0]!];
+  list = { ...LIST, running: LIST.running.map((r) => ({ ...r, profile: PERSONAL })) };
   title('/w/notes');
-  await waitFor(() => expect(calls.filter((c) => c.url === '/system/profiles').length).toBeGreaterThan(1));
-  expect(screen.queryByText('Personal')).toBeNull();
+  const menu = within(await chipMenu());
+  expect(menu.queryByRole('menuitem', { name: t('profMoveFolder') })).toBeNull();
+  expect(menu.getByRole('menuitem', { name: t('profManage') })).toBeInTheDocument();
+});
+
+const CHATGPT = { current: 'c1', canAdd: true, logins: [{ id: 'c1', name: 'b@example.com', plan: 'plus' }, { id: 'c2', name: 'c@example.com', plan: 'pro' }] };
+
+it('a Codex window\'s chip shows the profile\'s ChatGPT account once, a pick switching it, and no Claude login', async () => {
+  profiles = [{ ...TWO[0]!, codex: CHATGPT } as never];
+  list = { ...LIST, running: LIST.running.map((r) => ({ ...r, profile: PERSONAL })) };
+  title('/w/notes', { ...CLAUDE_CAPABILITIES, provider: 'codex' });
+  const menu = within(await chipMenu());
+  expect(menu.getAllByText('b@example.com')).toHaveLength(1);
+  expect(menu.queryByRole('menuitem', { name: t('loginAdd') })).toBeNull();
+  await userEvent.click(menu.getByRole('menuitem', { name: /b@example\.com/ }));
+  await userEvent.click(await screen.findByRole('menuitemradio', { name: 'c@example.com · pro' }));
+  await waitFor(() => expect(calls.filter((c) => c.url === '/system/profiles/codex/use').map((c) => c.body)).toEqual([{ id: 'main', login: 'c2' }]));
+});
+
+it('a Claude window\'s chip with one login shows it and + Add login, with no submenu; the ChatGPT account after it', async () => {
+  profiles = [{ ...TWO[0]!, codex: { ...CHATGPT, logins: [CHATGPT.logins[0]!] } } as never];
+  list = { ...LIST, running: LIST.running.map((r) => ({ ...r, profile: PERSONAL })) };
+  const real = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (u, init) => String(u) === '/agent-logins' ? Response.json({ current: 'default', logins: [{ id: 'default', name: 'me@example.com' }] }) : real(u, init));
+  title('/w/notes', CLAUDE_CAPABILITIES);
+  const el = await chipMenu();
+  const menu = within(el);
+  expect(await menu.findByText('me@example.com')).toBeInTheDocument();
+  // both accounts are items, which arrow keys and a screen reader reach
+  expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['me@example.com', t('loginAdd'), 'b@example.complus', t('profManage')]);
+  const text = el.textContent!;
+  expect(text.indexOf('me@example.com')).toBeLessThan(text.indexOf('b@example.com'));
+});
+
+it('on another computer\'s page the chip\'s menu holds the window\'s login and the ChatGPT switch, no move and no Settings', async () => {
+  page.remote = STUDIO;
+  profiles = [{ ...TWO[0]!, codex: CHATGPT } as never];
+  list = { ...LIST, running: LIST.running.map((r) => ({ ...r, profile: PERSONAL })) };
+  const real = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (u, init) => String(u) === '/agent-logins'
+    ? Response.json({ current: 'default', logins: [{ id: 'default', name: 'me@example.com' }, { id: 'l2', name: 'team@example.com' }] }) : real(u, init));
+  title('/w/notes', CLAUDE_CAPABILITIES);
+  const menu = within(await chipMenu());
+  expect(document.getElementById('proj')!.closest('button')).not.toContainElement(document.querySelector('[data-chip]'));
+  expect(await menu.findByRole('menuitem', { name: /me@example\.com/ })).toBeInTheDocument();
+  expect(menu.getByRole('menuitem', { name: t('loginAdd') })).toBeInTheDocument();
+  expect(menu.queryByRole('menuitem', { name: t('profMoveFolder') })).toBeNull();
+  expect(menu.queryByRole('menuitem', { name: t('profManage') })).toBeNull();
+  await userEvent.click(menu.getByRole('menuitem', { name: /b@example\.com/ }));
+  await userEvent.click(await screen.findByRole('menuitemradio', { name: 'c@example.com · pro' }));
+  await waitFor(() => expect(calls.filter((c) => c.url === '/system/profiles/codex/use').map((c) => c.body)).toEqual([{ id: 'main', login: 'c2' }]));
+});
+
+it('a page whose projects list has no row of its window (the phone\'s) names the profile from the window itself', async () => {
+  page.remote = STUDIO;
+  profiles = [TWO[0]!];
+  list = { ...LIST, running: LIST.running.map((r) => ({ ...r, current: false })) };
+  const real = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (u, init) => String(u) === '/info' ? Response.json({ profile: PERSONAL }) : real(u, init));
+  title('/w/notes');
+  expect(await screen.findByRole('button', { name: 'Personal' })).toHaveAttribute('data-chip');
 });

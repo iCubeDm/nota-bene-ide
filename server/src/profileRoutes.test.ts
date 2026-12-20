@@ -61,6 +61,18 @@ it('create, rename and recolour round-trip through the list', async () => {
   expect((await s.save({ id: 'nope00', name: 'X', colour: PALETTE[0] })).status).toBe(404);
 });
 
+it("the list counts each profile's folders and names the Claude logins they run on", async () => {
+  const s = await serve();
+  const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+  s.profiles.addLogin(work.id, { id: 'l2', name: 'b@example.com' });
+  const [a, b, c] = ['a', 'b', 'c'].map((f) => path.join(base, 'projects', f));
+  for (const f of [a, b, c]) s.profiles.assign(f!, work.id);
+  s.profiles.setPick(a!, 'l2');
+  s.profiles.setPick(b!, 'l2');
+  const rows = (await (await fetch(`${s.url}/system/profiles`)).json()) as { profiles: { folders: number; claudeInUse: string[] }[] };
+  expect(rows.profiles.map((p) => [p.folders, [...p.claudeInUse].sort()])).toEqual([[0, []], [3, ['default', 'l2']]]);
+});
+
 it('an empty or duplicate name, or a colour outside the palette, is 400', async () => {
   const s = await serve();
   const made = (await (await s.save({ name: 'Work', colour: PALETTE[1] })).json()) as { id: string };
@@ -363,6 +375,15 @@ if (args === 'auth status --json') {
     expect([trashed(path.join(work.id, 'x')), trashed(path.join('gone', 'z')), trashed(path.join(work.id, codex('cx')))]).toEqual([true, true, true]);
   });
 
+  it('cancel ends a Claude sign-in under way: its code is no longer taken', async () => {
+    const s = await serve();
+    const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+    const { login } = (await (await s.post('/system/profiles/logins/add', { id: work.id })).json()) as { login: string };
+    expect((await s.post('/system/profiles/cancel', { id: work.id })).status).toBe(200);
+    expect((await s.post('/system/profiles/logins/code', { id: work.id, login, code: 'good#s' })).status).toBe(404);
+    expect(s.profiles.logins(work.id).map((l) => l.id)).toEqual(['default']);
+  });
+
   it('a bad code leaves no login', async () => {
     const s = await serve();
     const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
@@ -429,6 +450,8 @@ describe.skipIf(process.platform === 'win32')("a profile's ChatGPT accounts in S
     const home = (id: string) => path.join(base, 'homes', id);
     const codex = new CodexLogins({ store: profiles, base, home, command: process.execPath, args: [fixture], installed: async () => installed });
     const busy = new Set<string>();
+    // a stop that waits for `gate.hold`: a change held mid-way, the queue behind it
+    const gate: { hold: Promise<void> | null } = { hold: null };
     // the profile's Codex agents: each stop ends late, its process writing refreshed tokens back to auth.json as it exits
     const restarts: string[] = [];
     const agents = {
@@ -439,6 +462,7 @@ describe.skipIf(process.platform === 'win32')("a profile's ChatGPT accounts in S
         let stopped = false;
         const stop = async () => {
           if (busy.has(`${id}/${provider}`)) throw new NamedError('busy', '');
+          await gate.hold;
           restarts.push(`stop ${id}/${provider}`);
           stopped = true;
           await new Promise((r) => setTimeout(r, 40));
@@ -458,7 +482,7 @@ describe.skipIf(process.platform === 'win32')("a profile's ChatGPT accounts in S
     const list = async () => ((await (await fetch(`${url}/system/profiles`)).json()) as { profiles: { id: string; codex: CodexGroup | null; codexLogins?: unknown; codexPick?: unknown }[] }).profiles;
     const put = (file: string, email: string) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify({ email })); };
     const copy = (id: string, login: string) => path.join(base, 'logins', id, 'codex', login, 'auth.json');
-    return { profiles, post, list, put, copy, home, busy, restarts, errors };
+    return { profiles, post, list, put, copy, home, busy, restarts, errors, gate };
   }
 
   it('the list shows each profile\'s ChatGPT accounts, or none without Codex', async () => {
@@ -475,7 +499,7 @@ describe.skipIf(process.platform === 'win32')("a profile's ChatGPT accounts in S
     expect((await s.list()).map((p) => p.codex)).toEqual([null, null]);
   });
 
-  it('+ Add answers the link and records the account once signed in, not switched to', async () => {
+  it('+ Add answers the link and records the account once signed in; the first of a profile signed in to none is switched to', async () => {
     const s = await serveCodex();
     const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
     process.env.FAKE_CODEX_EMAIL = 'new@example.com';
@@ -483,9 +507,63 @@ describe.skipIf(process.platform === 'win32')("a profile's ChatGPT accounts in S
     expect(r.status).toBe(200);
     const { login, url } = (await r.json()) as { login: string; url: string };
     expect(url).toBe('https://auth.example.com/oauth');
-    await expect.poll(async () => (await s.list())[1]!.codex!.logins.map((l) => l.id)).toEqual([login]);
-    expect((await s.list())[1]!.codex!.current).toBe('default');
+    await expect.poll(async () => (await s.list())[1]!.codex!.current).toBe(login);
+    expect((await s.list())[1]!.codex!.logins.map((l) => l.id)).toEqual([login]);
+    expect(fs.readFileSync(path.join(s.home(work.id), 'auth.json'), 'utf8')).toBe('{"email":"new@example.com"}');
+    expect(s.restarts).toEqual([`stop ${work.id}/codex`, `start ${work.id}/codex`]);
+    // signed in now: the next one is recorded, not switched to
+    process.env.FAKE_CODEX_EMAIL = 'next@example.com';
+    const next = (await (await s.post('/system/profiles/codex/add', { id: work.id })).json()) as { login: string };
+    await expect.poll(async () => (await s.list())[1]!.codex!.logins.map((l) => l.id)).toEqual([login, next.login]);
+    expect((await s.list())[1]!.codex!.current).toBe(login);
+    expect(s.errors).toEqual([]);
     expect((await s.post('/system/profiles/codex/add', { id: 'nope00' })).status).toBe(404);
+  });
+
+  it('a first account queued behind a switch is not switched to once that switch signed the profile in', async () => {
+    const s = await serveCodex();
+    const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+    s.profiles.addLogin(work.id, { id: 'c2', name: 'b@example.com' }, 'codex');
+    s.put(s.copy(work.id, 'c2'), 'b@example.com');
+    const release = Promise.withResolvers<void>();
+    s.gate.hold = release.promise;
+    const use = s.post('/system/profiles/codex/use', { id: work.id, login: 'c2' });
+    const { login } = (await (await s.post('/system/profiles/codex/add', { id: work.id })).json()) as { login: string };
+    await expect.poll(() => s.profiles.logins(work.id, 'codex').some((l) => l.id === login)).toBe(true);
+    await new Promise((r) => setTimeout(r, 300)); // its end is queued behind the held switch
+    release.resolve();
+    expect((await use).status).toBe(200);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(s.profiles.codexPick(work.id)).toBe('c2');
+    expect(s.restarts).toEqual([`stop ${work.id}/codex`, `start ${work.id}/codex`]);
+    expect(s.errors).toEqual([]);
+  });
+
+  it('cancel ends a ChatGPT sign-in under way: its folder goes, and nothing is added', async () => {
+    const s = await serveCodex();
+    const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+    process.env.FAKE_CODEX_LOGIN = 'wait';
+    const { login } = (await (await s.post('/system/profiles/codex/add', { id: work.id })).json()) as { login: string };
+    expect(fs.existsSync(path.dirname(s.copy(work.id, login)))).toBe(true);
+    expect((await s.post('/system/profiles/cancel', { id: MAIN })).status).toBe(200); // another profile's: nothing ends
+    expect(fs.existsSync(path.dirname(s.copy(work.id, login)))).toBe(true);
+    expect((await s.post('/system/profiles/cancel', { id: work.id })).status).toBe(200);
+    await expect.poll(() => fs.existsSync(path.dirname(s.copy(work.id, login)))).toBe(false);
+    expect(s.profiles.logins(work.id, 'codex').map((l) => l.id)).toEqual(['default']);
+  });
+
+  it('the first account is left unpicked while a Codex agent of the profile works: the refusal is logged', async () => {
+    const s = await serveCodex();
+    const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+    s.busy.add(`${work.id}/codex`);
+    const printed = quiet();
+    const { login } = (await (await s.post('/system/profiles/codex/add', { id: work.id })).json()) as { login: string };
+    await expect.poll(() => s.errors.length).toBe(1);
+    expect(s.errors[0]).toMatch(/^\/system\/profiles\/codex\/add: .*busy/);
+    expect(printed()).toHaveLength(1);
+    const codex = (await s.list())[1]!.codex!;
+    expect([codex.current, codex.logins.map((l) => l.id)]).toEqual(['default', [login]]);
+    expect(fs.existsSync(path.join(s.home(work.id), 'auth.json'))).toBe(false);
   });
 
   it('a Codex that keeps its sign-in in the keychain refuses + Add and a switch', async () => {
@@ -607,6 +685,15 @@ describe.skipIf(process.platform === 'win32')("a profile's omp accounts in Setti
     expect(((await (await s.list(work.id)).json()) as OmpInventory).accounts).toEqual([]);
     r = await s.post('/system/profiles/omp/logout', { id: work.id, provider: 'anthropic', credential: 7 });
     expect([r.status, await r.json()]).toEqual([503, { error: 'no such credential' }]);
+  });
+
+  it('cancel ends an omp sign-in under way', async () => {
+    const s = await serveOmp();
+    const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+    process.env.FAKE_OMP_LOGIN = 'code';
+    expect((await s.post('/system/profiles/omp/login', { id: work.id, provider: 'anthropic' })).status).toBe(200);
+    expect((await s.post('/system/profiles/cancel', { id: work.id })).status).toBe(200);
+    expect((await s.post('/system/profiles/omp/code', { id: work.id, code: 'good' })).status).toBe(404);
   });
 
   it('a secret prompt fails naming omp login; no omp lists nothing; a hung one is an error, not a wait', async () => {

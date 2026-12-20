@@ -46,11 +46,11 @@ export type AnyTabView = { [K in keyof TabKinds]: TabView<K> }[keyof TabKinds];
  * chat pane; over the panes; the footer; the overlays after the frame. The composer's: its status line, its
  * tools row after the keys help and at its right end, and the pickers of a message field, which the comment popup shares
  * (a picker reads its field with `useComposerField()`). `tabs.chat`: inside the chat's tab, at its end (this page's
- * agent's ✕).
+ * agent's ✕). `profile.menu`: rows of the header's profile chip menu, after its head (a menu's items).
  */
 export type SlotName = 'header.title' | 'header.center' | 'header.end' | 'header.menu' | 'header.badge' | 'strip.left' | 'strip.right' | 'tabs.chat'
   | 'panel.left' | 'panel.right' | 'chat' | 'panes' | 'footer' | 'overlay' | 'home'
-  | 'composer.status' | 'composer.tools' | 'composer.end' | 'composer.pickers';
+  | 'composer.status' | 'composer.tools' | 'composer.end' | 'composer.pickers' | 'profile.menu';
 
 /** A plugin's part of the frame: rendered at `slot` by ascending `order`, with the frame's own parts (see `Slots`). */
 export interface Slot {
