@@ -3,7 +3,8 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CodexLogins as CodexGroup, LoginRow } from '@nota-bene/shared';
+import type { CodexLogins as CodexGroup, LoginRow, OmpInventory } from '@nota-bene/shared';
+import { OmpLogins } from './ompLogins.ts';
 import { CodexLogins } from './codexLogins.ts';
 import { EventHub } from './hub.ts';
 import { copyMain, mainFolders } from './profileCopy.ts';
@@ -528,6 +529,61 @@ describe.skipIf(process.platform === 'win32')("a profile's ChatGPT accounts in S
     s.put(s.copy(work.id, 'c2'), 'b@example.com');
     expect((await s.post('/system/profiles/delete', { id: work.id, projects: 'remove' })).status).toBe(200);
     expect(signOuts.filter(([p]) => p === 'codex')).toEqual([['codex', { CODEX_HOME: profileDirs(work.id, base)!.codex }], ['codex', { CODEX_HOME: path.dirname(s.copy(work.id, 'c2')) }]]);
+  });
+});
+
+describe.skipIf(process.platform === 'win32')("a profile's omp accounts in Settings", () => {
+  const fixture = path.join(import.meta.dirname, '..', 'test', 'fixtures', 'omp-rpc.mjs');
+  const env = { ...process.env };
+  afterEach(() => { for (const k of ['FAKE_OMP', 'FAKE_OMP_LOGIN']) if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; });
+
+  async function serveOmp(command: string = process.execPath) {
+    const profiles = new ProfileStore(base);
+    const icons = new ProjectIconStore({ dir: path.join(base, 'profile-icons'), plain: true });
+    const hub = new EventHub();
+    const dir = (id: string) => path.join(base, 'omp', id);
+    const omp = new OmpLogins({ env: (id) => { fs.mkdirSync(dir(id), { recursive: true }); return { PI_CODING_AGENT_DIR: dir(id) }; }, command, args: command === process.execPath ? [fixture] : [], timeoutMs: 300 });
+    const routes = profileRoutes({ profiles, icons, base, omp })(hub);
+    const srv = http.createServer((req, res) => (routes[new URL(req.url!, 'http://x').pathname] ?? ((_q, r) => { r.writeHead(404); r.end(); }))(req, res));
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+    closers.push(() => new Promise<void>((r) => srv.close(() => r())));
+    const url = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
+    const post = (p: string, body: unknown) => fetch(`${url}${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const list = (id: string) => fetch(`${url}/system/profiles/omp?id=${id}`);
+    return { profiles, post, list, dir };
+  }
+
+  it('lists, signs in with a code and signs out an account of the profile', async () => {
+    const s = await serveOmp();
+    const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
+    let r = await s.list(work.id);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ providers: [{ id: 'anthropic', name: 'Anthropic' }, { id: 'github-copilot', name: 'GitHub Copilot' }], accounts: [] });
+    expect((await s.list('nope00')).status).toBe(404);
+    process.env.FAKE_OMP_LOGIN = 'code';
+    r = await s.post('/system/profiles/omp/login', { id: work.id, provider: 'anthropic' });
+    expect(await r.json()).toEqual({ url: 'http://localhost:54545/go' });
+    expect((await s.post('/system/profiles/omp/code', { id: MAIN, code: 'good' })).status).toBe(404);
+    expect((await s.post('/system/profiles/omp/code', { id: work.id, code: 'good' })).status).toBe(200);
+    const { accounts } = (await (await s.list(work.id)).json()) as OmpInventory;
+    expect(accounts).toEqual([{ providerId: 'anthropic', credentialId: 7, label: 'new@example.com', type: 'oauth', active: true }]);
+    expect((await s.post('/system/profiles/omp/logout', { id: work.id, provider: 'anthropic', credential: 7 })).status).toBe(200);
+    expect(((await (await s.list(work.id)).json()) as OmpInventory).accounts).toEqual([]);
+    r = await s.post('/system/profiles/omp/logout', { id: work.id, provider: 'anthropic', credential: 7 });
+    expect([r.status, await r.json()]).toEqual([503, { error: 'no such credential' }]);
+  });
+
+  it('a secret prompt fails naming omp login; no omp lists nothing; a hung one is an error, not a wait', async () => {
+    let s = await serveOmp();
+    process.env.FAKE_OMP_LOGIN = 'secret';
+    const r = await s.post('/system/profiles/omp/login', { id: MAIN, provider: 'anthropic' });
+    expect(r.status).toBe(503);
+    expect(((await r.json()) as { error: string }).error).toContain('omp login anthropic');
+    process.env.FAKE_OMP = 'hang';
+    expect((await s.list(MAIN)).status).toBe(503);
+    s = await serveOmp(path.join(base, 'no-such-omp'));
+    const none = await s.list(MAIN);
+    expect([none.status, await none.json()]).toEqual([200, null]);
   });
 });
 

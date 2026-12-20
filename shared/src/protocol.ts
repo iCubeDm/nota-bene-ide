@@ -797,7 +797,7 @@ export { HOST_WINDOW_INFO, PALETTE, type HostOpenAnswer, type HostRecent, type H
 export { FINISHED_CAP, orderedTasks, reduceTasks, shortModel, taskKind, type Task, type TaskKind, type TasksState, type TaskStatus } from './tasks.ts';
 export { BATCH_HEAD, BATCH_HEADS, DEFAULT_THEME, isThemeId, isUiLang, isUiScale, THEME_KIND, THEMES, UI_LANGS, UI_SCALES, type ThemeId, type UiLang, type UiScale } from './lang.ts';
 export type { GitSwitchAnswer, GitSwitched, GitSwitchError, GitSwitchRefusal, VcsBaseHow, VcsBranch, VcsCommit, VcsCommitDetail, VcsDiff, VcsFile, VcsLog, VcsNoRepo, VcsPatch, VcsRepoDiff } from './vcs.ts';
-export { hasRoom, readingAt, type CodexLogins, type LoginRow, type LoginUsage } from './logins.ts';
+export { hasRoom, readingAt, type CodexLogins, type LoginRow, type LoginUsage, type OmpAccount, type OmpInventory, type OmpProvider } from './logins.ts';
 export type { OpenAsk, ProjectsList, ProjectState, RecentRow, RunningRow } from './projects.ts';
 export type { UpdatePhase, UpdateStatus } from './update.ts';
 export { USAGE_PERIODS, type TokenCounts, type UsageAgentRow, type UsageCallRow, type UsageExtra, type UsageHit, type UsagePeriod, type UsageProvider, type UsageReport, type UsageRow, type UsageTank, type UsageTaskRow } from './usage.ts';

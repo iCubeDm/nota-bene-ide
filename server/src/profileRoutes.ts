@@ -7,6 +7,7 @@ import { agentOutput } from './agent/bin.ts';
 import type { LoginRow } from '@nota-bene/shared';
 import type { AgentProvider } from './agent/provider.ts';
 import type { CodexLogins } from './codexLogins.ts';
+import type { OmpLogins } from './ompLogins.ts';
 import { claudeBinary, claudeIdentity, claudeLogin, claudeSignOut, LOGIN_MS } from './agent/claude/login.ts';
 import { NamedError, reportError } from './errors.ts';
 import type { EventHub } from './hub.ts';
@@ -112,6 +113,8 @@ export function profileRoutes(o: {
   signOut?: SignOut;
   /** the profiles' ChatGPT accounts; none: Settings shows none */
   codex?: CodexLogins;
+  /** the profiles' omp accounts; none: Settings shows none */
+  omp?: OmpLogins;
 }): (hub: EventHub) => Record<string, RequestListener> {
   const copy = o.copyMain ?? ((to: ProfileId) => copyMainFolders(to, undefined, o.base));
   const agents: Required<FolderAgents> = { working: () => false, stop: async () => async () => {}, profileWorking: () => false, profileRestart: async () => {}, ...o.agents };
@@ -377,6 +380,49 @@ export function profileRoutes(o: {
         if (errors.length) reportError(hub, '/system/profiles/codex/remove', new Error(errors.join(', ')));
         if (active) await agents.profileRestart(id, 'codex');
         json(res, 200, {});
+      }),
+
+      // omp's providers and the accounts it keeps for profile `id`: null when omp is not installed
+      '/system/profiles/omp': (req, res) => {
+        if (!only('GET', req, res)) return;
+        const id = idOf(req);
+        if (id === null) return text(res, 404, 'no such profile', NO_STORE);
+        if (!o.omp) return json(res, 200, null);
+        o.omp.inventory(id).then((inv) => json(res, 200, inv), (e: unknown) => json(res, 503, { error: e instanceof Error ? e.message : String(e) }));
+      },
+
+      // signs profile `id` into an omp provider: omp's link (null: signed in without one); omp keeps the account
+      '/system/profiles/omp/login': post('/system/profiles/omp/login', async (b, res) => {
+        if (typeof b.id !== 'string' || typeof b.provider !== 'string') return text(res, 400, 'bad request', NO_STORE);
+        if (!o.omp || !o.profiles.get(b.id)) return text(res, 404, 'no such profile', NO_STORE);
+        try {
+          json(res, 200, await o.omp.login(b.id, b.provider, (e) => { if (e) reportError(hub, '/system/profiles/omp/login', e); }));
+        } catch (e) {
+          json(res, 503, { error: e instanceof Error ? e.message : String(e) });
+        }
+      }, false),
+
+      '/system/profiles/omp/code': post('/system/profiles/omp/code', async (b, res) => {
+        if (typeof b.id !== 'string' || typeof b.code !== 'string') return text(res, 400, 'bad request', NO_STORE);
+        if (!o.omp?.signingIn(b.id)) return text(res, 404, 'no sign-in under way', NO_STORE);
+        try {
+          await o.omp.code(b.id, b.code);
+          json(res, 200, {});
+        } catch (e) {
+          json(res, 503, { error: e instanceof Error ? e.message : String(e) });
+        }
+      }, false),
+
+      '/system/profiles/omp/logout': post('/system/profiles/omp/logout', async (b, res) => {
+        const { id, provider, credential } = b;
+        if (typeof id !== 'string' || typeof provider !== 'string' || (typeof credential !== 'string' && typeof credential !== 'number')) return text(res, 400, 'bad request', NO_STORE);
+        if (!o.omp || !o.profiles.get(id)) return text(res, 404, 'no such profile', NO_STORE);
+        try {
+          await o.omp.logout(id, provider, credential);
+          json(res, 200, {});
+        } catch (e) {
+          json(res, 503, { error: e instanceof Error ? e.message : String(e) });
+        }
       }),
 
       ...projectIconRoutes({

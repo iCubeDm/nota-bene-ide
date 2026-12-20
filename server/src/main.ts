@@ -19,6 +19,7 @@ import { migratePrefs } from './prefsMigration.ts';
 import { AGENT_ID, agentContext, randomId, serverStateDir, stateBaseDir } from './state.ts';
 import { DEFAULT_LOGIN, ProfileStore, agentEnv, claudeAuthEnv, claudeEnv, type LoginAgent, type ProfileId } from './profiles.ts';
 import { CodexLogins } from './codexLogins.ts';
+import { OmpLogins } from './ompLogins.ts';
 import { dropLogin, trashStrayLogins } from './profileRoutes.ts';
 import { NamedError } from './errors.ts';
 import { claudeIdentity, claudeSignOut } from './agent/claude/login.ts';
@@ -360,7 +361,7 @@ async function main(): Promise<void> {
       profiles,
       webDist,
       allowedOrigins: args.allowOrigins,
-      ...(args.fake ? {} : { usage: (provider, cwd, backend) => (provider === 'claude' ? usageOf(cwd, backend) : provider === 'codex' ? codexUsageOf(cwd) : {}), codex }),
+      ...(args.fake ? {} : { usage: (provider, cwd, backend) => (provider === 'claude' ? usageOf(cwd, backend) : provider === 'codex' ? codexUsageOf(cwd) : {}), codex, omp: new OmpLogins({ env: (id) => agentEnv(id, 'omp') }) }),
       ...(nonce ? { nonce } : {}),
       ...(pluginVersion ? { pluginVersion } : {}),
       audit: {},

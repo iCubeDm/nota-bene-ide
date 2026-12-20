@@ -17,6 +17,7 @@ import { ProfileMissingError, ProfileStore, type ProfileId } from './profiles.ts
 import { behind, copySession, countMoving, moveBlockers, moveCounted, sessionProfile } from './profileMove.ts';
 import { profileRoutes, type FolderAgents } from './profileRoutes.ts';
 import type { CodexLogins } from './codexLogins.ts';
+import type { OmpLogins } from './ompLogins.ts';
 import { codeChecker } from './codeStamp.ts';
 import { AGENT_ID, agentContext, agentPath, envAgentContext, newAgentId, stateBaseDir, type AgentContext } from './state.ts';
 import { AuditLog } from './audit.ts';
@@ -100,6 +101,8 @@ export type ServerOptions = {
   profiles?: ProfileStore;
   /** the profiles' ChatGPT accounts (main.ts; the one its Codex agents switch through); none: Settings shows none */
   codex?: CodexLogins;
+  /** the profiles' omp accounts (main.ts); none: Settings shows none */
+  omp?: OmpLogins;
   /**
    * The launcher's server (main.ts): its agents are kept beside its registry entry (`<port>.agents.json`), and a
    * relaunch of the same launch (this launcher pid: a crash; this nonce: a restart or an update) reopens them under their ids
@@ -385,7 +388,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
       },
     };
     // Settings → Profiles: one set for the home page and every agent's, so one queue of changes
-    s.profileRoutes = profileRoutes({ profiles, icons: profileIcons, agents: folderAgents, ...(o.codex ? { codex: o.codex } : {}) });
+    s.profileRoutes = profileRoutes({ profiles, icons: profileIcons, agents: folderAgents, ...(o.codex ? { codex: o.codex } : {}), ...(o.omp ? { omp: o.omp } : {}) });
     if (!same && !o.home) await launchAgent();
     // what has no agent prefix is the server's own: the app shell, the login, its folder and agents, /control/*
     const homeHub = new EventHub();
