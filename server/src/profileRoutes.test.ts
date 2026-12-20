@@ -578,7 +578,7 @@ describe.skipIf(process.platform === 'win32')("a profile's omp accounts in Setti
     expect((await s.list('nope00')).status).toBe(404);
     process.env.FAKE_OMP_LOGIN = 'code';
     r = await s.post('/system/profiles/omp/login', { id: work.id, provider: 'anthropic' });
-    expect(await r.json()).toEqual({ url: 'http://localhost:54545/go' });
+    expect(await r.json()).toEqual({ url: 'http://localhost:54545/go', page: 'https://auth.example.com/omp' });
     expect((await s.post('/system/profiles/omp/code', { id: MAIN, code: 'good' })).status).toBe(404);
     expect((await s.post('/system/profiles/omp/code', { id: work.id, code: 'good' })).status).toBe(200);
     const { accounts } = (await (await s.list(work.id)).json()) as OmpInventory;

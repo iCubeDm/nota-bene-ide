@@ -679,6 +679,7 @@ export const zhCN: Dict = {
   agentSignInTip: 'Claude 的登录已过期',
   agentSignInCode: 'claude.ai 上的代码',
   signInCode: (host: string) => `${host} 上的代码`,
+  signInCodeAny: '登录页面上的代码',
   agentSignInSend: '登录',
   effort_max: '最大',
   effort_auto: '自动',

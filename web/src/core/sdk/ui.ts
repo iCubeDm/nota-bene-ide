@@ -15,7 +15,7 @@ export {
 export { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '../components/ui/context-menu.tsx';
 export { Dialog, DialogContent, DialogTitle } from '../components/ui/dialog.tsx';
 export { ConfirmDialog } from '../components/ConfirmDialog.tsx';
-export { SignInFlow } from '../components/SignInFlow.tsx';
+export { SignInFlow, type SignInLink } from '../components/SignInFlow.tsx';
 export { PermissionCard } from '../components/PermissionCard.tsx';
 export { ViewPane } from '../components/ViewPane.tsx';
 export { ToolButton } from '../components/ToolButton.tsx';

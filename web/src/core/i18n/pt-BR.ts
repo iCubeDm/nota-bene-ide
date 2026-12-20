@@ -679,6 +679,7 @@ export const ptBR: Dict = {
   agentSignInTip: 'O login do Claude expirou',
   agentSignInCode: 'Código do claude.ai',
   signInCode: (host: string) => `Código do ${host}`,
+  signInCodeAny: 'Código da página de login',
   agentSignInSend: 'Entrar',
   effort_max: 'Máximo',
   effort_auto: 'Automático',

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -391,4 +391,45 @@ it('+ Sign in to a provider: the pick opens its link, with a field for a code it
   ompLogin = () => Response.json({ error: 'a secret prompt: run omp login anthropic' }, { status: 503 });
   await add('Anthropic');
   expect(await ompOf(1).findByText('a secret prompt: run omp login anthropic')).toBeInTheDocument();
+});
+
+it('a sign-in finished in the browser shows while the page keeps the focus', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    profiles = [{ ...MAIN, codex: MAIN_CODEX }, { ...WORK, codex: CODEX }];
+    await setup();
+    fireEvent.click(chatgpt(1).getByRole('button', { name: t('codexAdd') }));
+    await chatgpt(1).findByRole('link', { name: 'auth.example.com ↗' });
+    profiles = [{ ...MAIN, codex: MAIN_CODEX }, { ...WORK, codex: { ...CODEX, logins: [...CODEX.logins, { id: 'c3', name: 'd@example.com' }] } }];
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(await chatgpt(1).findByRole('radio', { name: 'd@example.com' })).toBeInTheDocument();
+    expect(chatgpt(1).queryByRole('link')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("omp's code field names the provider's page, not its loopback launcher; a device code omp words is shown", async () => {
+  omp = (id) => Response.json(id === 'abc123' ? OMP : null);
+  await setup();
+  await within(screen.getAllByRole('listitem')[1]!).findByRole('group', { name: 'omp' });
+  const add = async (provider: string) => {
+    await userEvent.click(ompOf(1).getByRole('button', { name: t('ompAdd') }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: provider }));
+  };
+  ompLogin = () => Response.json({ url: 'http://localhost:54545/go', page: 'https://auth.example.com/omp' });
+  await add('Anthropic');
+  expect(await ompOf(1).findByRole('textbox', { name: t('signInCode', 'auth.example.com') })).toBeInTheDocument();
+  cleanup();
+  ompLogin = () => Response.json({ url: 'http://127.0.0.1:54545/go' });
+  await setup();
+  await within(screen.getAllByRole('listitem')[1]!).findByRole('group', { name: 'omp' });
+  await add('Anthropic');
+  expect(await ompOf(1).findByRole('textbox', { name: t('signInCodeAny') })).toBeInTheDocument();
+  cleanup();
+  ompLogin = () => Response.json({ url: 'https://auth.example.com/device', instructions: 'Enter code ABCD-1234' });
+  await setup();
+  await within(screen.getAllByRole('listitem')[1]!).findByRole('group', { name: 'omp' });
+  await add('OpenRouter');
+  expect(await ompOf(1).findByText('Enter code ABCD-1234')).toBeInTheDocument();
 });

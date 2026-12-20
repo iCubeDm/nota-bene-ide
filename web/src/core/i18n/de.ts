@@ -679,6 +679,7 @@ export const de: Dict = {
   agentSignInTip: 'Die Anmeldung bei Claude ist abgelaufen',
   agentSignInCode: 'Code von claude.ai',
   signInCode: (host: string) => `Code von ${host}`,
+  signInCodeAny: 'Code von der Anmeldeseite',
   agentSignInSend: 'Anmelden',
   effort_max: 'Max',
   effort_auto: 'Auto',

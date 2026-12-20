@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { AgentProvider, CodexLogins, InteractionAnswer, LoginRow, OmpInventory, ProjectsList, RunningRow } from '@nota-bene/shared';
 import { t, defineResource, repository, routes, toast, useResource, remotePage, type RootState, send, prepareImage } from '@/sdk';
+import type { SignInLink } from '@/sdk/ui';
 
 export type { LastMessage, OpenAsk, ProfileTag, ProjectsList, ProjectState, RunningRow } from '@nota-bene/shared';
 export type Provider = AgentProvider;
@@ -292,7 +293,7 @@ export const addCodex = async (id: string): Promise<{ login: string; url: string
 /** Puts every Codex agent of profile `id` on ChatGPT account `login`. */
 export const pickCodex = async (id: string, login: string): Promise<void> => { await loginAnswer(await send(routes.systemProfiles('codex/use'), { id, login })); };
 /** Signs profile `id` into an omp provider: omp's link, or null when it signed in without one. omp keeps the account. */
-export const ompLogin = async (id: string, provider: string): Promise<{ url: string | null }> => loginAnswer(await send(routes.systemProfiles('omp/login'), { id, provider }));
+export const ompLogin = async (id: string, provider: string): Promise<SignInLink> => loginAnswer(await send(routes.systemProfiles('omp/login'), { id, provider }));
 /** The code an omp sign-in's page showed. */
 export const ompCode = async (id: string, code: string): Promise<void> => { await loginAnswer(await send(routes.systemProfiles('omp/code'), { id, code })); };
 /** Signs an omp account out (`credential`: as omp listed it). */

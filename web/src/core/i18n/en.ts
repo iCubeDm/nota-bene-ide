@@ -696,6 +696,7 @@ export const en: Dict = {
   agentSignInTip: 'Claude’s login has expired',
   agentSignInCode: 'Code from claude.ai',
   signInCode: (host: string) => `Code from ${host}`,
+  signInCodeAny: 'Code from the sign-in page',
   agentSignInSend: 'Sign in',
   effort_max: 'Max',
   effort_auto: 'Auto',

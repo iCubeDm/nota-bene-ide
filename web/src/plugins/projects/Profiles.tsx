@@ -184,7 +184,7 @@ function OmpGroup({ profile, leave }: { profile: Profile; leave: (l: Leaving) =>
           <span aria-current={a.active || undefined}>{name(a)}{a.active && <span aria-hidden> ✓</span>}</span>
         </Line>
       ))}
-      <SignInFlow label={t('ompAdd')} choices={data.providers} done={!!before && data.accounts.some((a) => !before.has(key(a)))}
+      <SignInFlow label={t('ompAdd')} choices={data.providers} done={!!before && data.accounts.some((a) => !before.has(key(a)))} poll={refresh}
         start={async (provider) => {
           setBefore(new Set(data.accounts.map(key)));
           const r = await ompLogin(profile.id, provider!);
@@ -224,7 +224,7 @@ function Accounts({ profile }: { profile: Profile }) {
               {words(claudeName(l), l.org, l.plan)}
             </Line>
           ))}
-          <SignInFlow label={t('loginAdd')} done={!!adding && logins.some((l) => l.id === adding)}
+          <SignInFlow label={t('loginAdd')} done={!!adding && logins.some((l) => l.id === adding)} poll={reload}
             start={async () => { const r = await addLogin(profile.id); setAdding(r.login); return r; }}
             code={async (c) => { await loginCode(profile.id, adding, c); await reload(); }} />
         </Group>
@@ -241,7 +241,7 @@ function Accounts({ profile }: { profile: Profile }) {
             </Line>
           ))}
           {codex.canAdd && (
-            <SignInFlow label={t('codexAdd')} done={!!addingCodex && codex.logins.some((l) => l.id === addingCodex)}
+            <SignInFlow label={t('codexAdd')} done={!!addingCodex && codex.logins.some((l) => l.id === addingCodex)} poll={reload}
               start={async () => { const r = await addCodex(profile.id); setAddingCodex(r.login); return r; }} />
           )}
         </Group>

@@ -679,6 +679,7 @@ export const es: Dict = {
   agentSignInTip: 'La sesión de Claude ha caducado',
   agentSignInCode: 'Código de claude.ai',
   signInCode: (host: string) => `Código de ${host}`,
+  signInCodeAny: 'Código de la página de inicio de sesión',
   agentSignInSend: 'Entrar',
   effort_max: 'Máximo',
   effort_auto: 'Automático',

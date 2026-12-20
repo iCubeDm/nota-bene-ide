@@ -693,6 +693,7 @@ export const ru = {
   agentSignInTip: 'Вход в Claude истёк',
   agentSignInCode: 'Код с claude.ai',
   signInCode: (host: string) => `Код с ${host}`,
+  signInCodeAny: 'Код со страницы входа',
   agentSignInSend: 'Войти',
   effort_max: 'Максимум',
   effort_auto: 'Авто',
