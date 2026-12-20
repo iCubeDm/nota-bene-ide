@@ -15,6 +15,7 @@ import '../comments/strings.g.dart';
 import '../files/repository.dart';
 import '../theme.dart';
 import 'poll.dart';
+import '../ui/insets.dart';
 import '../ui/paper.dart';
 
 const agentPoll = Duration(milliseconds: 1500);
@@ -175,7 +176,7 @@ class _AgentScreenState extends State<AgentScreen> {
                     : note(webString(WebKey.agentLoading, lang)))
               : ListView.builder(
                   key: const ValueKey('agent-feed'),
-                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  padding: EdgeInsets.fromLTRB(0, 8, 0, bottomRoom(context, 8)),
                   itemCount: rows.length + (_error != null ? 1 : 0),
                   itemBuilder: (context, i) {
                     if (i == rows.length) {

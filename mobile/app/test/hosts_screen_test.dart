@@ -79,6 +79,18 @@ void main() {
     return links;
   }
 
+  testWidgets('the last row keeps clear of the navigation bar', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.padding = const FakeViewPadding(bottom: 48);
+    addTearDown(t.view.reset);
+    await hosts.add(paired(a, 'laptop'));
+    f.results.add(FakeChannel([window(4791, '/home/u/notes')]));
+    final links = await pump(t);
+    final list = t.widget<ListView>(find.byType(ListView).first);
+    expect(list.padding, const EdgeInsets.only(bottom: 56));
+    links.dispose();
+  });
+
   testWidgets('no hosts: an empty state with Pair a host', (t) async {
     final links = await pump(t);
     expect(find.text('Pair a host'), findsWidgets);
