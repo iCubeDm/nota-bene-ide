@@ -3,7 +3,7 @@
 // sessions (ProjectSessions); choosing another project moves this tab to its newest window, logged in (api.ts enterProject).
 // Another project's windows are stopped from its row (⏻, after a confirm); this one's from the header's Stop Nota Bene.
 // Recent folders come from the launcher's list and from this window's session history; one opens in a window of its agent,
-// ✕ removes one from both (the server keeps it out until it is launched again).
+// ✕ removes one from both (the server keeps it out until it is launched again). The window's profile chip sits beside it.
 import { useEffect, useState, type DragEvent } from 'react';
 import { useT, shortHome, folderName, useResource, sessionsResource, toast, withKey, selectSession, useAppDispatch, useAppSelector, remotePage, isLocalPage, useRegistry, ago, openSettingsAt, repository } from '@/sdk';
 import {

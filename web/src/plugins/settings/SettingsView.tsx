@@ -19,7 +19,7 @@ const sectionEl = (id: string) => document.getElementById(`settings-${id}`);
 
 /**
  * The Settings tab: everything outside a session, in the sections the plugins register:
- * Profiles and accounts, Dictation, Defaults, Themes, Storage, About. The host gives them one POST, one status line and
+ * Profiles and accounts, Storage, Dictation, Defaults, Themes, About. The host gives them one POST, one status line and
  * one confirm. A column on the left lists the sections, the one in view marked; a narrow pane has none.
  */
 export function SettingsView({ active }: { active: boolean }) {
