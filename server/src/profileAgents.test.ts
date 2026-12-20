@@ -239,6 +239,21 @@ describe('a Claude agent runs on its folder\'s login', () => {
     expect(store.logins(work)[0]!.usage).toBeUndefined();
   });
 
+  it('a reading keeps each window\'s reset; a refusal leaves the login without room until its reset', () => {
+    const { project, store, work } = setup('resets');
+    store.addLogin(work, { id: 'l2', name: 'b@x' });
+    store.setPick(project, 'l2');
+    const recorder = claudeUsage(store)(project);
+    const h5Reset = '2030-01-01T05:00:00.000Z', weekReset = '2030-01-07T00:00:00.000Z';
+    recorder.onStats!({ context: null, cost: null, limits: { five_hour: { utilization: 97, resets_at: h5Reset }, seven_day: { utilization: 40, resets_at: weekReset } } });
+    expect(store.logins(work)[1]!.usage).toEqual({ h5: 97, h5Reset: Date.parse(h5Reset), week: 40, weekReset: Date.parse(weekReset), at: expect.any(Number) });
+    recorder.onLimit!({ status: 'rejected', rateLimitType: 'five_hour', resetsAt: 1893474000 });
+    expect(store.logins(work)[1]!.usage).toMatchObject({ h5: 97, blocked: 1893474000_000 });
+    // a later reading keeps the refusal while it lasts
+    recorder.onStats!({ context: null, cost: null, limits: { five_hour: { utilization: 98, resets_at: h5Reset }, seven_day: null } });
+    expect(store.logins(work)[1]!.usage).toMatchObject({ h5: 98, blocked: 1893474000_000 });
+  });
+
   it('use() picks a recorded login for the folder', () => {
     const { base, project, store, work } = setup('use');
     const backend = backendFactory(store, base)('claude', project);

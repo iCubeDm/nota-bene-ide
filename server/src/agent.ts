@@ -4,7 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { isAttachmentAnchor, isSessionId, parseClientMessage, PROTOCOL } from '@nota-bene/shared';
+import { hasRoom, isAttachmentAnchor, isSessionId, parseClientMessage, PROTOCOL } from '@nota-bene/shared';
 import type { ClientMessage, Comment, ServerEvent, Stats } from '@nota-bene/shared';
 import type { ProviderBackend as AgentBackend } from './agent/types.ts';
 import type { AgentProvider } from './agent/provider.ts';
@@ -172,6 +172,15 @@ type Part = {
 };
 
 /** An agent of the server `s`: its session, stores, routes and sockets. */
+/** True once per turn, then again after the next send, turn start or turn end: a turn that never ends must not silence it. */
+export function oncePerTurn(hub: EventHub): () => boolean {
+  let taken = false;
+  hub.tap((ev) => {
+    if ((ev.kind === 'user' && !ev.historic) || (ev.kind === 'agent' && (ev.e.t === 'turn-start' || ev.e.t === 'turn-end'))) taken = false;
+  });
+  return () => !taken && (taken = true);
+}
+
 export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
   const { o, audit, authorize, allowedHosts, allowedOrigins, projectIcons, profileIcons, supervised, codeChanged, repoDir, newer, win, restart, requestRestart, exitWith } = s;
   const agent = a.agent;
@@ -227,16 +236,14 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       onDropped: (id) => { store.markPending(manager.info().id, id); broadcastComments(); },
     });
     // a turn the limit refused offers the next login of the profile with room left, else a new one: one card per turn
-    let limitAsked = false;
-    hub.tap((ev) => { if (ev.kind === 'agent' && ev.e.t === 'turn-end') limitAsked = false; });
+    const limitOnce = oncePerTurn(hub);
     const limitCard = (info: unknown) => {
       const { logins } = a.backend;
       const { status, resetsAt } = (info ?? {}) as { status?: unknown; resetsAt?: unknown };
-      if (!logins || status !== 'rejected' || limitAsked) return;
-      limitAsked = true;
+      if (!logins || status !== 'rejected' || !limitOnce()) return;
       const { current, logins: rows } = logins.list();
-      const room = (pct: number | undefined) => pct === undefined || pct < 100;
-      const next = rows.find((l) => l.id !== current && room(l.usage?.h5) && room(l.usage?.week)) ?? null;
+      const now = Date.now();
+      const next = rows.find((l) => l.id !== current && hasRoom(l, now)) ?? null;
       const login = rows.find((l) => l.id === current) ?? { id: current, name: '' };
       void manager.ask('nb_limit', { login, next, resetsAt: typeof resetsAt === 'number' ? resetsAt * 1000 : null }).then((allow) => {
         if (!allow) return;

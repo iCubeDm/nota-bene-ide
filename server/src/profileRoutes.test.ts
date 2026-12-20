@@ -387,7 +387,7 @@ if (args === 'auth status --json') {
     s.profiles.addLogin(work.id, { id: 'default', name: 'a@x' });
     expect((await s.post('/system/profiles/logins/remove', { id: work.id, login: 'default' })).status).toBe(200);
     expect(signOuts).toEqual([['claude', { CLAUDE_CONFIG_DIR: profileDirs(work.id, base)!.claude }]]);
-    expect(s.profiles.logins(work.id)).toEqual([{ id: 'default', name: '' }]);
+    expect(s.profiles.logins(work.id)).toEqual([{ id: 'default', name: '', signedOut: true }]);
     expect(fs.existsSync(path.join(base, 'trash'))).toBe(false);
     // main's own login is the person's: Settings never signs it out
     expect((await s.post('/system/profiles/logins/remove', { id: MAIN, login: 'default' })).status).toBe(400);

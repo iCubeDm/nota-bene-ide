@@ -255,14 +255,16 @@ it('a pick of a removed login is default', () => {
   expect(s.pick('/tmp/q')).toBe('default');
 });
 
-it('removing default keeps it, unnamed', () => {
+it('removing default keeps it, unnamed and signed out until a sign-in names it again', () => {
   const s = new ProfileStore();
   s.addLogin(MAIN, { id: 'default', name: 'a@x' });
   s.addLogin(MAIN, { id: 'l2', name: 'b@x' });
   expect(s.logins(MAIN).map((l) => l.name)).toEqual(['a@x', 'b@x']);
   s.removeLogin(MAIN, 'default');
-  expect(s.logins(MAIN)[0]).toEqual({ id: 'default', name: '' });
+  expect(s.logins(MAIN)[0]).toEqual({ id: 'default', name: '', signedOut: true });
   expect(s.logins(MAIN)).toHaveLength(2);
+  s.addLogin(MAIN, { id: 'default', name: 'c@x' });
+  expect(s.logins(MAIN)[0]).toEqual({ id: 'default', name: 'c@x' });
 });
 
 it('noteUsage keeps the last reading', () => {

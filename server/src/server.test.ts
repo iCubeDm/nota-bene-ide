@@ -6,8 +6,9 @@ import WebSocket from 'ws';
 import { CLAUDE_CAPABILITIES, PROTOCOL, type Capabilities, type LoginRow, type ServerEvent } from '@nota-bene/shared';
 import { fakeBackend, type FakeTurn } from './agent/fake.ts';
 import { HistoryArchive } from './archive.ts';
-import { PAGE_SIZE } from './hub.ts';
 import { agentServer } from './testing.ts';
+import { oncePerTurn } from './agent.ts';
+import { EventHub, PAGE_SIZE } from './hub.ts';
 import { tmpDirNames } from './tmpImage.ts';
 import { whisperDir } from './dictation/install.ts';
 import { WHISPER_MODEL, WHISPER_REVISION, WHISPER_VERSION } from './dictation/whisper.ts';
@@ -970,6 +971,18 @@ describe('issue 769: the agent signs in again from any client', () => {
         expect(l.added).toBe(1);
       });
 
+      it('the next login with room: a refused one waits for its reset, a full window that has reset counts as empty, a signed-out one is skipped', async () => {
+        const future = Date.now() + 3_600_000, past = Date.now() - 1;
+        const logged: LoginRow[] = [
+          { id: 'default', name: 'a@x', usage: at(100) },
+          { id: 'l2', name: '', signedOut: true },
+          { id: 'l3', name: 'c@x', usage: { h5: 97, blocked: future, at: 1 } },
+          { id: 'l4', name: 'd@x', usage: { week: 100, weekReset: past, at: 1 } },
+        ];
+        const { c } = await limited(logged);
+        expect(card(c)[0]!.input.next).toEqual(logged[3]);
+      });
+
       it('two rejected events in one turn ask once', async () => {
         const { c, l } = await limited([{ id: 'default', name: 'a@x' }, { id: 'l2', name: 'b@x' }], [rejected, rejected]);
         await until(() => c.events.some(isResult));
@@ -978,6 +991,18 @@ describe('issue 769: the agent signs in again from any client', () => {
         await new Promise((r) => setTimeout(r, 50));
         expect([l.used, l.added]).toEqual([[], 0]);
       });
+    });
+
+    it('the limit card is once per turn: a send or a turn start allows it again, so a turn that never ended does not silence it', () => {
+      const hub = new EventHub();
+      const take = oncePerTurn(hub);
+      expect([take(), take()]).toEqual([true, false]);
+      hub.emit({ kind: 'user', id: 'u2', text: 'again' });
+      expect([take(), take()]).toEqual([true, false]);
+      hub.emit({ kind: 'agent', e: { t: 'turn-start' } });
+      expect(take()).toBe(true);
+      hub.emit({ kind: 'agent', e: { t: 'turn-end', stop: 'done', secs: 1, answers: 'all', queued: 0 } });
+      expect(take()).toBe(true);
     });
 
     it('an agent with one login of its own has no route for them', async () => {

@@ -36,7 +36,8 @@ const maybe = (v: unknown, is: (v: unknown) => boolean) => v === undefined || is
 const isNum = (v: unknown) => typeof v === 'number';
 const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const isLogin = (l: unknown) => isMap(l) && isStr(l.id) && PLAIN_ID.test(l.id) && isStr(l.name) && maybe(l.org, isStr) && maybe(l.plan, isStr)
-  && maybe(l.usage, (u) => isMap(u) && isNum(u.at) && maybe(u.h5, isNum) && maybe(u.week, isNum));
+  && maybe(l.signedOut, (v) => v === true)
+  && maybe(l.usage, (u) => isMap(u) && isNum(u.at) && ['h5', 'week', 'h5Reset', 'weekReset', 'blocked'].every((k) => maybe(u[k], isNum)));
 
 /** `data` as the file's shape, or null when it is anything else. */
 function parse(data: unknown): Data | null {
@@ -197,12 +198,12 @@ export class ProfileStore {
     return rows.find((l) => l.name !== '' && l.name === who.name && (l.org ?? '') === (who.org ?? ''));
   }
 
-  /** Drops `login` and the picks of it; `default` stays, unnamed. */
+  /** Drops `login` and the picks of it; `default` stays, unnamed and signed out. */
   removeLogin(id: ProfileId, login: string): void {
     this.change((d) => {
       const p = d.profiles[storedAt(d, id)];
       const rest = loginsOf(p).filter((l) => l.id !== login);
-      p.logins = login === DEFAULT_LOGIN ? [{ id: DEFAULT_LOGIN, name: '' }, ...rest] : rest;
+      p.logins = login === DEFAULT_LOGIN ? [{ id: DEFAULT_LOGIN, name: '', signedOut: true }, ...rest] : rest;
       for (const [key, l] of Object.entries(d.picks ?? {})) if (l === login && (d.folders[key] ?? MAIN) === id) delete d.picks![key];
     });
   }

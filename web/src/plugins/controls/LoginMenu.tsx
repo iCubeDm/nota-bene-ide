@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { LoginRow } from '@nota-bene/shared';
+import { readingAt, type LoginRow } from '@nota-bene/shared';
 import { defineResource, percent, routes, send, toast, useAppSelector, useResource, useT, selectBusy, selectCapabilities, selectSwitching } from '@/sdk';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/sdk/ui';
 import { loginName } from './limitAsk.ts';
@@ -25,7 +25,9 @@ export function LoginMenu() {
   // a restart brings new capabilities, a finished sign-in a new login: either reads the list again
   const changed = useMemo(() => ({ caps, signIn }), [caps, signIn]);
   const { data, refresh } = useResource(loginsResource, caps?.provider === 'claude' ? undefined : null, { refreshOn: changed });
-  if (!data || data.logins.length < 2) return null;
+  // a login signed out in Settings is no choice until a sign-in names it again
+  const choices = data?.logins.filter((l) => !l.signedOut || l.id === data.current) ?? [];
+  if (!data || choices.length < 2) return null;
   const post = async (body: { login: string } | { add: true }) => {
     try {
       const r = await send(routes.agentLogins(), body);
@@ -33,7 +35,10 @@ export function LoginMenu() {
     } catch (e) { toast(t('switchFail'), e instanceof Error ? e.message : String(e)); }
     refresh();
   };
-  const reading = (u: LoginRow['usage']) => [u?.week != null && `${t('week')} ${percent(u.week / 100)}`, u?.h5 != null && `${t('h5')} ${percent(u.h5 / 100)}`].filter(Boolean).join(' · ');
+  const reading = (usage: LoginRow['usage']) => {
+    const u = usage ? readingAt(usage, Date.now()) : {};
+    return [u.week != null && `${t('week')} ${percent(u.week / 100)}`, u.h5 != null && `${t('h5')} ${percent(u.h5 / 100)}`].filter(Boolean).join(' · ');
+  };
   const current = data.logins.find((l) => l.id === data.current);
   return (
     <DropdownMenu onOpenChange={(open) => { if (open) refresh(); }}>
@@ -45,7 +50,7 @@ export function LoginMenu() {
       <DropdownMenuContent align="end" side="top">
         {/* the current one too: it ends a pending + Add login */}
         <DropdownMenuRadioGroup value={data.current}>
-          {data.logins.map((l) => (
+          {choices.map((l) => (
             <DropdownMenuRadioItem key={l.id} value={l.id} disabled={busy} onSelect={() => void post({ login: l.id })}>
               {loginName(l)}
               {reading(l.usage) && <> <span className="ml-auto pl-3 font-mono text-muted-foreground">{reading(l.usage)}</span></>}

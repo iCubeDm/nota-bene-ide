@@ -63,3 +63,14 @@ it('while the agent works no login can be picked; once idle the current one can,
   await userEvent.click(screen.getByRole('menuitemradio', { name: 'me@example.com' }));
   await waitFor(() => expect(posts).toEqual([{ login: 'default' }]));
 });
+
+it('a reading whose reset has passed shows as empty; a signed-out login is not offered', async () => {
+  setup([
+    { id: 'default', name: 'me@example.com' },
+    { id: 'l2', name: 'team@example.com', usage: { week: 40, h5: 100, h5Reset: Date.now() - 1, at: 1 } },
+    { id: 'l3', name: '', signedOut: true },
+  ]);
+  await userEvent.click(await screen.findByRole('button', { name: /me@example\.com/ }));
+  expect(screen.getByRole('menuitemradio', { name: 'team@example.com week 40% · 5h 0%' })).toBeInTheDocument();
+  expect(screen.getAllByRole('menuitemradio')).toHaveLength(2);
+});

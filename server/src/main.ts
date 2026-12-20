@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Stats } from '@nota-bene/shared';
+import type { LoginUsage, Stats } from '@nota-bene/shared';
 import { SecretError, isNonce } from './auth.ts';
 import { fakeFromScript } from './agent/fake.ts';
 import { codexBackend } from './agent/codex/backend.ts';
@@ -206,20 +206,43 @@ export function claudeUsage(store: ProfileStore) {
     }
     const { onStats, onLimit } = pair;
     const login = () => backend?.logins?.list().current ?? store.pick(cwd);
-    return { onLimit, onStats: (s) => (onStats(s), noteLogin(store, id, login, s)) };
+    return {
+      onStats: (s) => (onStats(s), noteLogin(store, id, login, s)),
+      onLimit: (info) => (onLimit(info), blockLogin(store, id, login, info)),
+    };
   };
 }
 
-/** Keeps the reading as the last of the agent's login, for the limit card's choice of the next one; an unchanged one is not written again. */
+/** The shortest window: how long a refusal that names no reset keeps its login without room. */
+const H5_MS = 5 * 3_600_000;
+const READING = ['h5', 'h5Reset', 'week', 'weekReset'] as const;
+
+/** Keeps the reading, with each window's reset, as the last of the agent's login, for the limit card's choice of the next one; an unchanged one is not written again. */
 function noteLogin(store: ProfileStore, id: ProfileId, login: () => string, s: Stats): void {
-  const h5 = s.limits?.five_hour?.utilization, week = s.limits?.seven_day?.utilization;
-  if (h5 === undefined && week === undefined) return;
+  const five = s.limits?.five_hour, seven = s.limits?.seven_day;
+  if (!five && !seven) return;
   try {
-    const at = login();
+    const at = login(), now = Date.now();
     const last = store.logins(id).find((l) => l.id === at)?.usage;
-    if (last && last.h5 === h5 && last.week === week) return;
-    store.noteUsage(id, at, { ...(h5 === undefined ? {} : { h5 }), ...(week === undefined ? {} : { week }), at: Date.now() });
+    const u: LoginUsage = { at: now };
+    const set = (k: (typeof READING)[number], v: number | undefined) => { if (v !== undefined && !Number.isNaN(v)) u[k] = v; };
+    const reset = (l: typeof five) => (l?.resets_at ? Date.parse(l.resets_at) : undefined);
+    set('h5', five?.utilization); set('h5Reset', reset(five)); set('week', seven?.utilization); set('weekReset', reset(seven));
+    if (last && READING.every((k) => last[k] === u[k])) return;
+    if (last?.blocked !== undefined && last.blocked > now) u.blocked = last.blocked;
+    store.noteUsage(id, at, u);
   } catch { /* the meters go on without it */ }
+}
+
+/** A refused turn leaves its login without room until the refusal's reset, whatever its last reading said. */
+function blockLogin(store: ProfileStore, id: ProfileId, login: () => string, info: unknown): void {
+  const { status, resetsAt } = (info ?? {}) as { status?: unknown; resetsAt?: unknown };
+  if (status !== 'rejected') return;
+  try {
+    const at = login(), now = Date.now();
+    const last = store.logins(id).find((l) => l.id === at)?.usage;
+    store.noteUsage(id, at, { at: now, ...last, blocked: typeof resetsAt === 'number' ? resetsAt * 1000 : now + H5_MS });
+  } catch { /* the card still asks */ }
 }
 
 async function main(): Promise<void> {
