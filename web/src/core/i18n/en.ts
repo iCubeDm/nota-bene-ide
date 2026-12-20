@@ -854,6 +854,7 @@ export const en: Dict = {
   accSignedOut: 'Signed out',
   accLimit: (until: string) => (until ? `Limit until ${until}` : 'Limit'),
   profFolders: (n: number) => `${n} ${n === 1 ? 'folder' : 'folders'}`,
+  profAccounts: (n: number) => `${n} ${n === 1 ? 'account' : 'accounts'}`,
   profMoveFolder: 'Move folder to profile',
   profManage: 'Manage profiles and accounts',
   codexBusy: 'A Codex agent of this profile is working',

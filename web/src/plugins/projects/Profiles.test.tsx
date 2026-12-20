@@ -6,6 +6,7 @@ import { PALETTE } from '@nota-bene/shared';
 import { setLang, t } from '@/core/i18n/index.ts';
 import { getToasts } from '@/core/shell/toast.ts';
 import { makeStore } from '@/core/testing';
+import { openSettingsAt, selectTabs } from '@/core/tabs/slice.ts';
 import { nav, type Profile, type ProjectsList } from './api.ts';
 import { Profiles } from './Profiles.tsx';
 
@@ -73,28 +74,63 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-const setup = async () => {
-  render(<Provider store={makeStore({ url: 'ws://x', socket: false })}><Profiles /></Provider>);
-  await screen.findByText('Work');
+const setup = async (store = makeStore({ url: 'ws://x', socket: false })) => {
+  render(<Provider store={store}><Profiles /></Provider>);
+  await screen.findAllByText('Work');
+  return store;
 };
+/** the profiles' list: a button each, then + New profile */
+const plist = () => within(screen.getByRole('list', { name: t('setProfiles') }));
+const pick = (i: number) => fireEvent.click(plist().getAllByRole('button')[i]!);
+/** the profile shown in full, after picking the `i`th in the list */
+const detailEl = (i: number) => { pick(i); return screen.getByRole('region'); };
+const card = (i: number) => within(detailEl(i));
 const posted = (url: string) => calls.filter((c) => c.url === url).map((c) => c.body);
 
-it('a card per profile: mark, name, folder count, ✎ and delete (none on main); the folder path is in the edit dialog', async () => {
-  profiles = [{ ...MAIN, folders: 0 }, { ...WORK, folders: 3 }];
+it('a list of profiles: mark, name and accounts; the one picked in full: folder count, ✎ and delete (none on main)', async () => {
+  profiles = [{ ...MAIN, folders: 0, logins: LOGINS.main }, { ...WORK, folders: 3, logins: LOGINS.abc123 }];
   await setup();
-  const cards = screen.getAllByRole('listitem');
-  expect(cards).toHaveLength(2);
-  const [main, work] = cards.map((c) => within(c));
-  expect(main!.getByText('Personal')).toBeInTheDocument();
-  expect(main!.getByText(t('profFolders', 0))).toBeInTheDocument();
-  expect(main!.getByRole('button', { name: t('profEdit') })).toBeInTheDocument();
-  expect(main!.queryByRole('button', { name: t('profDelete') })).toBeNull();
-  expect(work!.getByText('3 folders')).toBeInTheDocument();
-  expect(work!.queryByText('/tmp/nb/profiles/abc123/claude')).toBeNull();
-  expect(work!.getByRole('button', { name: t('profDelete') })).toBeInTheDocument();
-  expect(cards[1]!.querySelector('[data-mark]')).not.toBeNull();
-  fireEvent.click(work!.getByRole('button', { name: t('profEdit') }));
+  const items = plist().getAllByRole('button');
+  expect(items.map((b) => b.textContent)).toEqual(['PPersonal1 account', 'WWork2 accounts', t('profAdd')]);
+  // none picked yet, and the window's own profile unknown: the first
+  expect(items[0]).toHaveAttribute('aria-current', 'true');
+  expect(screen.getByRole('region', { name: 'Personal' })).toBeInTheDocument();
+  const main = card(0);
+  expect(main.getByText(t('profFolders', 0))).toBeInTheDocument();
+  expect(main.getByRole('button', { name: t('profEdit') })).toBeInTheDocument();
+  expect(main.queryByRole('button', { name: t('profDelete') })).toBeNull();
+  const work = card(1);
+  expect(plist().getAllByRole('button')[1]).toHaveAttribute('aria-current', 'true');
+  expect(plist().getAllByRole('button')[0]).not.toHaveAttribute('aria-current');
+  expect(screen.queryByRole('region', { name: 'Personal' })).toBeNull();
+  expect(work.getByText('3 folders')).toBeInTheDocument();
+  expect(work.queryByText('/tmp/nb/profiles/abc123/claude')).toBeNull();
+  expect(work.getByRole('button', { name: t('profDelete') })).toBeInTheDocument();
+  fireEvent.click(work.getByRole('button', { name: t('profEdit') }));
   expect(within(await screen.findByRole('dialog')).getByText('/tmp/nb/profiles/abc123/claude')).toBeInTheDocument();
+});
+
+it('the window\'s own profile is picked first; a pick stays for the page, as openSettingsAt sets it', async () => {
+  const real = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (u, init) => String(u) === '/info' ? Response.json({ profile: tag(WORK) }) : real(u, init));
+  const store = await setup();
+  await waitFor(() => expect(screen.getByRole('region', { name: 'Work' })).toBeInTheDocument());
+  pick(0);
+  expect(selectTabs(store.getState()).settings.profile).toBe('main');
+  cleanup();
+  await setup(store);
+  expect(screen.getByRole('region', { name: 'Personal' })).toBeInTheDocument();
+  act(() => void store.dispatch(openSettingsAt('profiles', 'abc123')));
+  expect(screen.getByRole('region', { name: 'Work' })).toBeInTheDocument();
+});
+
+it('a profile made in the dialog is the one shown', async () => {
+  await setup();
+  fireEvent.click(screen.getByRole('button', { name: t('profAdd') }));
+  const dlg = within(await screen.findByRole('dialog'));
+  fireEvent.change(dlg.getByLabelText(t('profName')), { target: { value: 'Studio' } });
+  fireEvent.click(dlg.getByRole('button', { name: t('profCreate') }));
+  expect(await screen.findByRole('region', { name: 'Studio' })).toBeInTheDocument();
 });
 
 it('New profile: name, icon, colour from PALETTE, Empty (default) or Copy of “<main>”, Create', async () => {
@@ -117,7 +153,7 @@ it('New profile: name, icon, colour from PALETTE, Empty (default) or Copy of “
 
 it('Delete…: lists its projects, Remove from the list (default) or Move to “<main>”', async () => {
   await setup();
-  fireEvent.click(within(screen.getAllByRole('listitem')[1]!).getByRole('button', { name: t('profDelete') }));
+  fireEvent.click(card(1).getByRole('button', { name: t('profDelete') }));
   const dlg = within(await screen.findByRole('dialog'));
   expect(dlg.getByText(t('profDeleteQ', 'Work'))).toBeInTheDocument();
   expect(dlg.getByText(t('profProjects', 'billing, work-api'))).toBeInTheDocument();
@@ -134,7 +170,7 @@ it('deleting the current window\'s profile sends the page Home, after the delete
   del = () => new Response('busy', { status: 409 });
   await setup();
   const open = async () => {
-    fireEvent.click(within(screen.getAllByRole('listitem')[1]!).getByRole('button', { name: t('profDelete') }));
+    fireEvent.click(card(1).getByRole('button', { name: t('profDelete') }));
     return within(await screen.findByRole('dialog'));
   };
   fireEvent.click((await open()).getByRole('button', { name: t('del') }));
@@ -148,7 +184,7 @@ it('deleting the current window\'s profile sends the page Home, after the delete
 it('a delete refused over Codex conversations says to choose Remove', async () => {
   del = () => Response.json({ codexKept: 2 }, { status: 409 });
   await setup();
-  fireEvent.click(within(screen.getAllByRole('listitem')[1]!).getByRole('button', { name: t('profDelete') }));
+  fireEvent.click(card(1).getByRole('button', { name: t('profDelete') }));
   fireEvent.click(await screen.findByRole('button', { name: t('del') }));
   await waitFor(() => expect(getToasts().some((x) => x.title === t('profCodexDelete'))).toBe(true));
 });
@@ -173,7 +209,7 @@ it('a picked icon is sent once the profile is saved', async () => {
 it('a name already taken is said in the dialog, which stays', async () => {
   vi.mocked(fetch).mockImplementation(async (u) => String(u) === '/system/profiles/save' ? new Response('name taken', { status: 400 }) : String(u) === '/system/profiles' ? Response.json({ profiles }) : new Response('[]'));
   await setup();
-  fireEvent.click(within(screen.getAllByRole('listitem')[1]!).getByRole('button', { name: t('profEdit') }));
+  fireEvent.click(card(1).getByRole('button', { name: t('profEdit') }));
   const dlg = within(await screen.findByRole('dialog'));
   fireEvent.change(dlg.getByLabelText(t('profName')), { target: { value: 'personal' } });
   fireEvent.click(dlg.getByRole('button', { name: t('save') }));
@@ -230,10 +266,9 @@ it('a new profile\'s icon goes to the id the save answers, not to a name found i
   expect(getToasts().some((x) => x.title === t('profIconFailed'))).toBe(false);
 });
 
-const card = (i: number) => within(screen.getAllByRole('listitem')[i]!);
 const group = (i: number, label: string) => within(card(i).getByRole('group', { name: label }));
 /** the row of the account named `name` in card `i` */
-const rowEl = (i: number, name: string) => [...screen.getAllByRole('listitem')[i]!.querySelectorAll<HTMLElement>('[data-account]')].find((r) => within(r).queryByText(name))!;
+const rowEl = (i: number, name: string) => [...detailEl(i).querySelectorAll<HTMLElement>('[data-account]')].find((r) => within(r).queryByText(name))!;
 const account = (i: number, name: string) => within(rowEl(i, name));
 const signOutOf = async (row: ReturnType<typeof account>) => {
   await userEvent.click(row.getByRole('button', { name: t('accMore') }));

@@ -607,6 +607,7 @@ it('the chip\'s menu: the profile and its folders, Move folder to profile, Manag
   await userEvent.click(await screen.findByRole('button', { name: 'Personal' }));
   await userEvent.click(await screen.findByRole('menuitem', { name: t('profManage') }));
   expect(selectTabs(current.getState()).active).toBe('settings');
+  expect(selectTabs(current.getState()).settings).toEqual({ section: 'profiles', profile: 'main' });
 });
 
 it('with one profile the chip\'s menu moves nothing', async () => {

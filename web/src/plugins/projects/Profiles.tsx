@@ -1,11 +1,11 @@
-// Settings → Profiles and accounts: a card per profile (its mark, name, folder count, ✎ and delete), its accounts in a
-// group per agent with their state and actions, one + Add account, New profile, and the dialogs. Every change reads the
-// list again, so the chip, the menus and the Open folder field follow without a reload.
+// Settings → Profiles and accounts: the profiles in a list, and the one picked (its mark, name, folder count, ✎ and delete),
+// its accounts in a group per agent with their state and actions, one + Add account, New profile, and the dialogs. Every
+// change reads the list again, so the chip, the menus and the Open folder field follow without a reload.
 import { useEffect, useRef, useState } from 'react';
 import { hasRoom, PALETTE, readingAt, type LoginRow, type LoginUsage, type OmpAccount } from '@nota-bene/shared';
-import { getLang, percent, repository, shortHome, t, toast, useResource, useT } from '@/sdk';
+import { getLang, percent, repository, selectTabs, settingsProfilePicked, shortHome, t, toast, useAppDispatch, useAppSelector, useResource, useT } from '@/sdk';
 import { AgentIcon, Button, ConfirmDialog, Dialog, DialogContent, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, ProfileMark, SignInFlow, Svg } from '@/sdk/ui';
-import { addCodex, addLogin, cancelSignIn, deleteProfile, loginCode, nav, ompCode, ompLogin, ompLogout, ompResource, pickCodex, profilesResource, projectsResource, PROVIDER_LABEL, reasonText, removeCodex, removeLogin, saveProfile, setProfileIcon, useProfiles, type Profile, type Provider } from './api.ts';
+import { addCodex, addLogin, cancelSignIn, deleteProfile, loginCode, nav, ompCode, ompLogin, ompLogout, ompResource, pickCodex, profilesResource, projectsResource, PROVIDER_LABEL, reasonText, removeCodex, removeLogin, saveProfile, setProfileIcon, useProfiles, windowProfileResource, type Profile, type Provider } from './api.ts';
 import { folderOf } from './Tile.tsx';
 
 const MAIN = 'main';
@@ -23,7 +23,7 @@ function deleteWhy(why: string): string {
 }
 
 /** A new profile, or `profile`'s name, picture and colour. The picture and a copy of main's settings go with the save. */
-function ProfileDialog({ profile, main, taken, onClose }: { profile?: Profile; main: string; taken: string[]; onClose: () => void }) {
+function ProfileDialog({ profile, main, taken, onClose, onMade }: { profile?: Profile; main: string; taken: string[]; onClose: () => void; onMade?: (id: string) => void }) {
   const t = useT();
   const [name, setName] = useState(profile?.name ?? '');
   const [colour, setColour] = useState(profile?.colour ?? PALETTE.find((c) => !taken.includes(c)) ?? PALETTE[0]!);
@@ -53,6 +53,7 @@ function ProfileDialog({ profile, main, taken, onClose }: { profile?: Profile; m
     if (saved.skipped?.length) toast(t('profNotCopied'), saved.skipped.map(shortHome).join('\n'));
     if (icon !== undefined && await setProfileIcon(saved.id, icon)) toast(t('profIconFailed'), trimmed);
     await reload();
+    if (!profile) onMade?.(saved.id);
     onClose();
   };
   const swatch = 'size-[18px] cursor-pointer rounded-[5px] outline-offset-1 aria-checked:outline-2 aria-checked:outline-foreground';
@@ -186,7 +187,7 @@ function Account({ row }: { row: Row }) {
     : row.inUse ? ['ok', t('accInUse')] : null;
   return (
     <div data-account aria-current={(row.inUse && !l?.signedOut) || undefined}
-      className={`flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-md px-2 py-1.5 ${row.inUse && !l?.signedOut ? 'bg-primary/10 outline-1 outline-primary/40' : 'hover:bg-muted/50'}`}>
+      className={`flex flex-wrap items-center gap-x-2.5 gap-y-1 border-l-2 px-2 py-1.5 ${row.inUse && !l?.signedOut ? 'border-primary' : 'border-transparent'}`}>
       <span aria-hidden className="grid size-[26px] flex-none place-items-center rounded-full bg-muted text-xs font-semibold text-foreground">{[...row.name][0]?.toUpperCase()}</span>
       <div className="min-w-[8rem] flex-1">
         <div className="truncate font-medium text-foreground">{row.name}</div>
@@ -330,12 +331,39 @@ function Accounts({ profile }: { profile: Profile }) {
 
 const iconBtn = 'grid size-7 flex-none cursor-pointer place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground';
 
+/** A profile in the list: its mark and name, and how many accounts it has (a narrow pane shows it as a chip, name only). */
+function ProfileItem({ profile: p, on, pick }: { profile: Profile; on: boolean; pick: () => void }) {
+  const t = useT();
+  const omp = useResource(ompResource, p.id).data;
+  const accounts = (p.logins?.length ?? 0) + (p.codex?.logins.length ?? 0) + (omp?.accounts.length ?? 0);
+  return (
+    <li className="flex-none">
+      <button type="button" aria-current={on || undefined} onClick={pick}
+        className={`flex w-full cursor-pointer items-center gap-2 rounded-full border px-2 py-1 text-left @min-[560px]:rounded-none @min-[560px]:border-0 @min-[560px]:border-l-2 @min-[560px]:py-1.5 ${on ? 'border-primary text-foreground' : 'border-border-soft text-muted-foreground hover:text-foreground @min-[560px]:border-transparent'}`}>
+        <ProfileMark tag={tagOf(p)} size={20} />
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate">{p.name}</span>
+          <span className="hidden text-[0.6875rem] text-muted-foreground @min-[560px]:block">{t('profAccounts', accounts)}</span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/**
+ * The profiles in a column on the left (a row of chips above on a narrow pane), and the one picked in full on the right:
+ * its header, accounts and + Add account. The pick stays while the page lives; none yet, the window's own profile.
+ */
 export function Profiles() {
   const t = useT();
+  const d = useAppDispatch();
   const profiles = useProfiles();
+  const picked = useAppSelector((s) => selectTabs(s).settings.profile);
+  const own = useResource(windowProfileResource, undefined).data;
+  const p = profiles.find((x) => x.id === picked) ?? profiles.find((x) => x.id === own?.id) ?? profiles[0];
   const [editing, setEditing] = useState<Profile | 'new' | null>(null);
   const [deleting, setDeleting] = useState<Deleting | null>(null);
-  const main = profiles.find((p) => p.id === MAIN)?.name ?? '';
+  const main = profiles.find((x) => x.id === MAIN)?.name ?? '';
   // a login signed in by this computer's browser is recorded there, with no code typed here
   useEffect(() => { window.addEventListener('focus', reload); return () => window.removeEventListener('focus', reload); }, []);
   const askDelete = async (profile: Profile) => {
@@ -344,12 +372,23 @@ export function Profiles() {
     const here = !!list?.running.some((r) => r.current && r.profile?.id === profile.id);
     setDeleting({ profile, projects: [...new Set(mine.map((r) => folderOf(r.root)))].sort((a, b) => a.localeCompare(b)), here });
   };
+  const pick = (id: string) => d(settingsProfilePicked(id));
   return (
-    <div className="flex flex-col gap-3 text-[0.8125rem]">
-      <ul className="flex flex-col gap-3">
-        {profiles.map((p) => (
-          <li key={p.id} className="rounded-lg border border-border">
-            <div className="flex items-center gap-2.5 border-b border-border px-3 py-2.5">
+    <div className="@container text-[0.8125rem]">
+      <div className="flex flex-col gap-4 @min-[560px]:flex-row">
+        <ul aria-label={t('setProfiles')}
+          className="flex flex-none gap-1.5 overflow-x-auto pb-1 @min-[560px]:w-[200px] @min-[560px]:flex-col @min-[560px]:gap-0.5 @min-[560px]:overflow-visible @min-[560px]:border-r @min-[560px]:border-border-soft @min-[560px]:pr-3 @min-[560px]:pb-0">
+          {profiles.map((x) => <ProfileItem key={x.id} profile={x} on={x.id === p?.id} pick={() => pick(x.id)} />)}
+          <li className="flex-none">
+            <button type="button" onClick={() => setEditing('new')}
+              className="cursor-pointer rounded-full border border-dashed border-border-soft px-2.5 py-1 text-left text-link @min-[560px]:mt-1 @min-[560px]:rounded-none @min-[560px]:border-0 @min-[560px]:px-2.5">
+              {t('profAdd')}
+            </button>
+          </li>
+        </ul>
+        {p && (
+          <section aria-label={p.name} className="min-w-0 flex-1">
+            <div className="flex items-center gap-2.5 border-b border-border-soft px-3 pb-2.5">
               <ProfileMark tag={tagOf(p)} size={28} />
               <div className="min-w-0 flex-1">
                 <b className="block truncate text-sm text-foreground">{p.name}</b>
@@ -362,14 +401,13 @@ export function Profiles() {
                 </button>
               )}
             </div>
-            <Accounts profile={p} />
-          </li>
-        ))}
-      </ul>
-      <div><Button type="button" variant="outline" size="sm" onClick={() => setEditing('new')}>{t('profAdd')}</Button></div>
+            <Accounts key={p.id} profile={p} />
+          </section>
+        )}
+      </div>
       {editing && (
         <ProfileDialog key={typeof editing === 'string' ? editing : editing.id} {...(editing === 'new' ? {} : { profile: editing })} main={main}
-          taken={profiles.map((p) => p.colour)} onClose={() => setEditing(null)} />
+          taken={profiles.map((x) => x.colour)} onClose={() => setEditing(null)} onMade={pick} />
       )}
       {deleting && <DeleteDialog d={deleting} main={main} onClose={() => setDeleting(null)} />}
     </div>
