@@ -206,6 +206,7 @@ void main() {
       bool old = false,
       bool canAdd = true,
       HttpAnswer? use,
+      bool tap = true,
     }) async {
       final now = DateTime.now().millisecondsSinceEpoch;
       await rig.open(
@@ -228,9 +229,32 @@ void main() {
         ('POST', '/agent-logins') => answer({'current': 'b'}),
         _ => answer(null, 404),
       };
+      if (!tap) return;
       await t.tap(find.byKey(const ValueKey('profile-chip')));
       await t.pumpAndSettle();
     }
+
+    testWidgets('the chip takes taps 48 dp tall', (t) async {
+      await openSheet(t, tap: false);
+      final chip = t.getRect(find.byKey(const ValueKey('profile-chip-target')));
+      final x = chip.center.dx;
+      // its look stays inside the 40 dp pill
+      expect(chip.height, 40);
+      Future<bool> opens(double y) async {
+        await t.tapAt(Offset(x, y));
+        await t.pumpAndSettle();
+        final open = find.text('Accounts').evaluate().isNotEmpty;
+        if (open) {
+          Navigator.of(t.element(find.text('Accounts'))).pop();
+          await t.pumpAndSettle();
+        }
+        return open;
+      }
+
+      expect(await opens(chip.center.dy - 23.9), isTrue);
+      expect(await opens(chip.center.dy + 23.9), isTrue);
+      expect(await opens(chip.center.dy - 24.5), isFalse);
+    });
 
     List<Object?> posted(String path) => [
       for (final c in rig.ch.calls)
