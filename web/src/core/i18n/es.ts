@@ -833,7 +833,7 @@ export const es: Dict = {
   accMore: 'Acciones de la cuenta',
   accInUse: 'En uso',
   accSignedOut: 'Sesión cerrada',
-  accLimit: (until) => (until ? `Límite hasta las ${until}` : 'Límite'),
+  accLimit: (until) => (until ? `Límite hasta ${until}` : 'Límite'),
   profFolders: (n) => `${n} ${n === 1 ? 'carpeta' : 'carpetas'}`,
   profMoveFolder: 'Mover carpeta a perfil',
   profManage: 'Gestionar perfiles y cuentas',

@@ -11,7 +11,7 @@ import {
   DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger, AgentIcon, ICONS,
   ProfileMark, Slots, Svg, colourOf,
 } from '@/sdk/ui';
-import { enterProject, forgetRecent, moveProject, onPageRestore, openFolder, pickCodex, profilesResource, reasonText, openStarter, PROVIDER_LABEL, selectProjectsMenu, setProjectsMenu, stopProject, useProfiles, useProjects, type Profile, type ProfileTag, type Provider, type RunningRow } from './api.ts';
+import { enterProject, forgetRecent, moveProject, onPageRestore, openFolder, pickCodex, profilesResource, windowProfileResource, reasonText, openStarter, PROVIDER_LABEL, selectProjectsMenu, setProjectsMenu, stopProject, useProfiles, useProjects, type Profile, type ProfileTag, type Provider, type RunningRow } from './api.ts';
 import { ProjectSessions } from './ProjectSessions.tsx';
 import { badgeOf, foldRows, groupByProfile, rowKey, rowTitle, titlePrefix, type ProjectRow } from './rows.ts';
 import { BadgeView, folderOf, LIVE, rowBadge, STATE_KEY, Tile } from './Tile.tsx';
@@ -64,7 +64,6 @@ function ProfileMenu({ tag, folder, profiles, onMove, hover }: { tag: ProfileTag
 }
 
 const reloadProfiles = () => void repository.load(profilesResource, undefined);
-const menuRow = 'flex items-center gap-2 px-2 py-1.5 text-xs';
 const words = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' · ');
 
 /** An account as a row of the chip's menu: its agent's mark, its name and what it is. */
@@ -89,7 +88,8 @@ function ChatGptRow({ profile }: { profile: Profile }) {
   const name = (l: { name: string } | undefined) => l?.name || t('loginDefaultCodex');
   const head = <AccountHead provider="codex" name={name(current)} detail={words(current?.org, current?.plan)} />;
   const choices = codex.canAdd ? codex.logins.filter((l) => !l.signedOut || l.id === codex.current) : [];
-  if (choices.length < 2) return <div className={menuRow}>{head}</div>;
+  // one account: an item all the same, so the menu's keys and a screen reader reach it; it does nothing
+  if (choices.length < 2) return <DropdownMenuItem onSelect={(e) => e.preventDefault()}>{head}</DropdownMenuItem>;
   const pick = async (login: string) => {
     try { await pickCodex(profile.id, login); } catch (e) { toast(t('switchFail'), e instanceof Error ? e.message : String(e)); }
     reloadProfiles();
@@ -108,16 +108,17 @@ function ChatGptRow({ profile }: { profile: Profile }) {
 
 /**
  * The window's profile, right of the switcher; with one profile its border is the neutral one. Its menu: the profile and
- * its folder count, this window's login (other plugins' `profile.menu` rows), the profile's ChatGPT account, the move of
- * this folder to another profile, and Settings at Profiles and accounts.
+ * its folder count, this window's login (other plugins' `profile.menu` rows), the profile's ChatGPT account and, on this
+ * computer's own page (`root`), the move of this folder to another profile and Settings at Profiles and accounts.
  */
-function ProfileChip({ tag, root, onMoved }: { tag: ProfileTag; root: string; onMoved: () => void }) {
+function ProfileChip({ tag, root, onMoved }: { tag: ProfileTag; root?: string | undefined; onMoved: () => void }) {
   const t = useT();
   const d = useAppDispatch();
   const profiles = useProfiles();
   const profile = profiles.find((p) => p.id === tag.id);
   const many = profiles.length >= 2;
   const move = async (id: string) => {
+    if (!root) return;
     await moveProject(root, id);
     onMoved();
     reloadProfiles();
@@ -131,7 +132,8 @@ function ProfileChip({ tag, root, onMoved }: { tag: ProfileTag; root: string; on
           <ProfileMark tag={tag} size={12} />{tag.name}<span aria-hidden className="text-[0.5625rem]">▾</span>
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-[300px]">
+      {/* a row of another plugin may render nothing: a separator next to another, or last, is not drawn */}
+      <DropdownMenuContent align="start" className="w-[300px] [&>[role=separator]+[role=separator]]:hidden [&>[role=separator]:last-child]:hidden">
         <DropdownMenuLabel className="flex items-center gap-2 py-1.5">
           <ProfileMark tag={tag} size={28} />
           <span className="flex min-w-0 flex-col">
@@ -142,16 +144,18 @@ function ProfileChip({ tag, root, onMoved }: { tag: ProfileTag; root: string; on
         <DropdownMenuSeparator />
         <Slots at="profile.menu" />
         {profile && <ChatGptRow profile={profile} />}
-        <DropdownMenuSeparator />
-        {many && (
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger>{t('profMoveFolder')}</DropdownMenuSubTrigger>
-            <DropdownMenuSubContent>
-              <ProfileChoices current={tag.id} profiles={profiles} onMove={(id) => void move(id)} />
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-        )}
-        <DropdownMenuItem onSelect={() => d(openSettingsAt('profiles'))}>{t('profManage')}</DropdownMenuItem>
+        {root && <>
+          <DropdownMenuSeparator />
+          {many && (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>{t('profMoveFolder')}</DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <ProfileChoices current={tag.id} profiles={profiles} onMove={(id) => void move(id)} />
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          )}
+          <DropdownMenuItem onSelect={() => d(openSettingsAt('profiles'))}>{t('profManage')}</DropdownMenuItem>
+        </>}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -171,11 +175,12 @@ export function ProjectSwitcher({ project, windowTitle }: { project: string; win
   const open = useAppSelector(selectProjectsMenu);
   const close = () => void d(setProjectsMenu(false));
   const { data, reload } = useProjects(open);
-  const profiles = useProfiles();
   const own = data?.running.find((r) => r.current);
-  // this window's: its own chip with a menu here; on another machine's page, a mark in the button where there are two or more
+  // the window's profile; a page whose list has no row of it (the phone's) asks the window itself
+  const asked = useResource(windowProfileResource, data && !own?.profile ? undefined : null).data;
+  const tag = own?.profile ?? asked ?? undefined;
+  // the folder moves and Settings opens only from this computer's own page
   const local = isLocalPage();
-  const mine = !local && profiles.length >= 2 ? own?.profile : undefined;
   const badge = badgeOf(data?.running ?? []);
   useEffect(() => { document.title = titlePrefix(badge) + windowTitle; }, [badge, windowTitle]);
   // a page brought back by Back after a move from the menu (Recent) comes with it still open
@@ -187,11 +192,6 @@ export function ProjectSwitcher({ project, windowTitle }: { project: string; win
           <button type="button" title={withKey(commands, t('projSwitchTip'), 'hk_projects')}
             className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-md px-1 hover:bg-muted">
             <b id="proj" className="truncate text-[0.9375rem] font-semibold leading-5 tracking-[-0.01em] text-foreground">{project}</b>
-            {mine && (
-              <span data-chip className="inline-flex flex-none items-center gap-1 rounded-full border px-1.5 text-[0.6875rem] leading-4 text-muted-foreground" style={{ borderColor: `color-mix(in srgb, ${colourOf(mine.colour)} 45%, transparent)` }}>
-                <ProfileMark tag={mine} size={12} />{mine.name}
-              </span>
-            )}
             {/* the badge sits right of the ▾ on the same line, out of the flow: nothing moves when it comes, goes or grows */}
             <span className="relative flex flex-none items-center">
               <span aria-hidden className="text-[0.625rem] text-muted-foreground">▾</span>
@@ -209,7 +209,7 @@ export function ProjectSwitcher({ project, windowTitle }: { project: string; win
         </PopoverContent>
       </Popover>
       {/* ml-5 on the chip: the badge's room right of the ▾ */}
-      {local && own?.profile && <ProfileChip tag={own.profile} root={own.root} onMoved={reload} />}
+      {tag && <ProfileChip tag={tag} root={local ? own?.root : undefined} onMoved={reload} />}
     </div>
   );
 }

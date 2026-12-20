@@ -641,16 +641,37 @@ it('a Claude window\'s chip with one login shows it and + Add login, with no sub
   const el = await chipMenu();
   const menu = within(el);
   expect(await menu.findByText('me@example.com')).toBeInTheDocument();
-  expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([t('loginAdd'), t('profManage')]);
+  // both accounts are items, which arrow keys and a screen reader reach
+  expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['me@example.com', t('loginAdd'), 'b@example.complus', t('profManage')]);
   const text = el.textContent!;
   expect(text.indexOf('me@example.com')).toBeLessThan(text.indexOf('b@example.com'));
 });
 
-it('on another computer\'s page the chip stays in the switcher\'s button, display only', async () => {
+it('on another computer\'s page the chip\'s menu holds the window\'s login and the ChatGPT switch, no move and no Settings', async () => {
   page.remote = STUDIO;
-  twoProfiles();
+  profiles = [{ ...TWO[0]!, codex: CHATGPT } as never];
+  list = { ...LIST, running: LIST.running.map((r) => ({ ...r, profile: PERSONAL })) };
+  const real = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (u, init) => String(u) === '/agent-logins'
+    ? Response.json({ current: 'default', logins: [{ id: 'default', name: 'me@example.com' }, { id: 'l2', name: 'team@example.com' }] }) : real(u, init));
+  title('/w/notes', CLAUDE_CAPABILITIES);
+  const menu = within(await chipMenu());
+  expect(document.getElementById('proj')!.closest('button')).not.toContainElement(document.querySelector('[data-chip]'));
+  expect(await menu.findByRole('menuitem', { name: /me@example\.com/ })).toBeInTheDocument();
+  expect(menu.getByRole('menuitem', { name: t('loginAdd') })).toBeInTheDocument();
+  expect(menu.queryByRole('menuitem', { name: t('profMoveFolder') })).toBeNull();
+  expect(menu.queryByRole('menuitem', { name: t('profManage') })).toBeNull();
+  await userEvent.click(menu.getByRole('menuitem', { name: /b@example\.com/ }));
+  await userEvent.click(await screen.findByRole('menuitemradio', { name: 'c@example.com · pro' }));
+  await waitFor(() => expect(calls.filter((c) => c.url === '/system/profiles/codex/use').map((c) => c.body)).toEqual([{ id: 'main', login: 'c2' }]));
+});
+
+it('a page whose projects list has no row of its window (the phone\'s) names the profile from the window itself', async () => {
+  page.remote = STUDIO;
+  profiles = [TWO[0]!];
+  list = { ...LIST, running: LIST.running.map((r) => ({ ...r, current: false })) };
+  const real = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (u, init) => String(u) === '/info' ? Response.json({ profile: PERSONAL }) : real(u, init));
   title('/w/notes');
-  const chip = await waitFor(() => { const c = document.querySelector<HTMLElement>('[data-chip]'); expect(c).not.toBeNull(); return c!; });
-  expect(document.getElementById('proj')!.closest('button')).toContainElement(chip);
-  expect(screen.queryByRole('button', { name: 'Personal' })).toBeNull();
+  expect(await screen.findByRole('button', { name: 'Personal' })).toHaveAttribute('data-chip');
 });

@@ -71,6 +71,8 @@ export function WindowLogin() {
     </>
   );
   const held = switching || posting;
+  // one login: an item all the same, so the menu's keys and a screen reader reach it; it does nothing
+  const only = <DropdownMenuItem onSelect={(e) => e.preventDefault()}>{head}</DropdownMenuItem>;
   return (
     <>
       {choices.length > 1 ? (
@@ -88,7 +90,7 @@ export function WindowLogin() {
             </DropdownMenuRadioGroup>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
-      ) : <div className="flex items-center gap-2 px-2 py-1.5 text-xs">{head}</div>}
+      ) : only}
       <DropdownMenuItem disabled={held} onSelect={() => void post({ add: true })}>{t('loginAdd')}</DropdownMenuItem>
     </>
   );

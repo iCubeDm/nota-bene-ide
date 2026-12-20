@@ -2,7 +2,7 @@
 // and the move of this tab to another window.
 import { useEffect, useRef, useState } from 'react';
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
-import type { AgentProvider, CodexLogins, InteractionAnswer, LoginRow, OmpInventory, ProjectsList, RunningRow } from '@nota-bene/shared';
+import type { AgentProvider, CodexLogins, InteractionAnswer, LoginRow, OmpInventory, ProfileTag, ProjectsList, RunningRow } from '@nota-bene/shared';
 import { t, defineResource, repository, routes, toast, useResource, remotePage, type RootState, send, prepareImage } from '@/sdk';
 import type { SignInLink } from '@/sdk/ui';
 
@@ -92,6 +92,15 @@ export const ompResource = defineResource<string, OmpInventory | null>({
   parse: (text) => {
     const j = JSON.parse(text) as Partial<OmpInventory> | null;
     return j && Array.isArray(j.providers) && Array.isArray(j.accounts) ? (j as OmpInventory) : null;
+  },
+});
+/** GET /info: the window's own profile, for a page whose projects list does not name it (the phone's may not read that list). */
+export const windowProfileResource = defineResource<void, ProfileTag | null>({
+  key: () => '',
+  route: () => routes.info(),
+  parse: (text) => {
+    const p = (JSON.parse(text) as { profile?: Partial<ProfileTag> } | null)?.profile;
+    return p && typeof p.id === 'string' && typeof p.name === 'string' && typeof p.colour === 'string' ? { id: p.id, name: p.name, colour: p.colour, icon: p.icon ?? null } : null;
   },
 });
 /** This computer's profiles; none until they are read. Fewer than two: nothing of profiles shows. */
@@ -306,6 +315,8 @@ export const ompCode = async (id: string, code: string): Promise<void> => { awai
 export const ompLogout = async (id: string, provider: string, credential: string | number): Promise<void> => {
   await loginAnswer(await send(routes.systemProfiles('omp/logout'), { id, provider, credential }));
 };
+/** Ends profile `id`'s sign-in under way, whichever agent's; a failure leaves it to time out, unseen. */
+export const cancelSignIn = async (id: string): Promise<void> => { await send(routes.systemProfiles('cancel'), { id }).catch(() => {}); };
 /** Signs a ChatGPT account out and forgets it. */
 export const removeCodex = async (id: string, login: string): Promise<void> => { await loginAnswer(await send(routes.systemProfiles('codex/remove'), { id, login })); };
 

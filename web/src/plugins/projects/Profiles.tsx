@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { hasRoom, PALETTE, readingAt, type LoginRow, type LoginUsage, type OmpAccount } from '@nota-bene/shared';
 import { getLang, percent, repository, shortHome, t, toast, useResource, useT } from '@/sdk';
 import { AgentIcon, Button, ConfirmDialog, Dialog, DialogContent, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, ProfileMark, SignInFlow, Svg } from '@/sdk/ui';
-import { addCodex, addLogin, deleteProfile, loginCode, nav, ompCode, ompLogin, ompLogout, ompResource, pickCodex, profilesResource, projectsResource, PROVIDER_LABEL, reasonText, removeCodex, removeLogin, saveProfile, setProfileIcon, useProfiles, type Profile, type Provider } from './api.ts';
+import { addCodex, addLogin, cancelSignIn, deleteProfile, loginCode, nav, ompCode, ompLogin, ompLogout, ompResource, pickCodex, profilesResource, projectsResource, PROVIDER_LABEL, reasonText, removeCodex, removeLogin, saveProfile, setProfileIcon, useProfiles, type Profile, type Provider } from './api.ts';
 import { folderOf } from './Tile.tsx';
 
 const MAIN = 'main';
@@ -185,8 +185,8 @@ function Account({ row }: { row: Row }) {
     : l && !hasRoom(l, now) ? ['warn', t('accLimit', limitEnd(l.usage, now))]
     : row.inUse ? ['ok', t('accInUse')] : null;
   return (
-    <div data-account aria-current={row.inUse || undefined}
-      className={`flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-md px-2 py-1.5 ${row.inUse ? 'bg-primary/10 outline-1 outline-primary/40' : 'hover:bg-muted/50'}`}>
+    <div data-account aria-current={(row.inUse && !l?.signedOut) || undefined}
+      className={`flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-md px-2 py-1.5 ${row.inUse && !l?.signedOut ? 'bg-primary/10 outline-1 outline-primary/40' : 'hover:bg-muted/50'}`}>
       <span aria-hidden className="grid size-[26px] flex-none place-items-center rounded-full bg-muted text-xs font-semibold text-foreground">{[...row.name][0]?.toUpperCase()}</span>
       <div className="min-w-[8rem] flex-1">
         <div className="truncate font-medium text-foreground">{row.name}</div>
@@ -280,15 +280,18 @@ function Accounts({ profile }: { profile: Profile }) {
   const done = !adding ? false
     : adding.kind === 'omp' ? !!inv?.accounts.some((a) => !adding.before.has(ompKey(a)))
     : !!adding.id && (adding.kind === 'claude' ? logins : codex?.logins ?? []).some((l) => l.id === adding.id);
+  // over once its account is there: the account signed out later starts nothing again
+  useEffect(() => { if (done) setAdding(null); }, [done]);
+  const cancel = () => { setAdding(null); void cancelSignIn(profile.id); };
   const provider = adding?.kind === 'omp' ? adding.provider : '';
-  const flow = adding && !done && (adding.kind === 'claude' ? (
-    <SignInFlow key={adding.seq} auto label="" poll={reload}
+  const flow = adding && (adding.kind === 'claude' ? (
+    <SignInFlow key={adding.seq} auto poll={reload}
       start={async () => { const r = await addLogin(profile.id); named(r.login); return r; }}
       code={async (c) => { await loginCode(profile.id, adding.id ?? '', c); setAdding(null); await reload(); }} />
   ) : adding.kind === 'codex' ? (
-    <SignInFlow key={adding.seq} auto label="" poll={reload} start={async () => { const r = await addCodex(profile.id); named(r.login); return r; }} />
+    <SignInFlow key={adding.seq} auto poll={reload} start={async () => { const r = await addCodex(profile.id); named(r.login); return r; }} />
   ) : (
-    <SignInFlow key={adding.seq} auto label="" poll={omp.refresh}
+    <SignInFlow key={adding.seq} auto poll={omp.refresh}
       start={async () => { const r = await ompLogin(profile.id, provider); if (!r.url) { setAdding(null); omp.refresh(); } return r; }}
       code={async (c) => { await ompCode(profile.id, c); setAdding(null); omp.refresh(); }} />
   ));
@@ -315,7 +318,7 @@ function Accounts({ profile }: { profile: Profile }) {
         {flow && (
           <div className="mt-2 flex items-center gap-2.5 rounded-lg border border-dashed border-border p-2.5">
             <span className="min-w-0 flex-1">{flow}</span>
-            <Button type="button" variant="ghost" size="xs" onClick={() => setAdding(null)}>{t('cancel')}</Button>
+            <Button type="button" variant="ghost" size="xs" onClick={cancel}>{t('cancel')}</Button>
           </div>
         )}
       </div>

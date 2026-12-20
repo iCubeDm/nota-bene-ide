@@ -849,7 +849,7 @@ export const ru = {
   accUse: 'Использовать',
   accMore: 'Действия с аккаунтом',
   accInUse: 'В работе',
-  accSignedOut: 'Не вошёл',
+  accSignedOut: 'Вход не выполнен',
   accLimit: (until: string) => (until ? `Лимит до ${until}` : 'Лимит'),
   profFolders: (n: number) => `${n} ${{ one: 'папка', few: 'папки' }[new Intl.PluralRules('ru').select(n) as 'one' | 'few'] || 'папок'}`,
   profMoveFolder: 'Перенести папку в профиль',

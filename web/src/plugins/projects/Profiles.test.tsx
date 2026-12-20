@@ -265,8 +265,8 @@ it('a row says its state, the first that holds: signed out, a limit until its re
   at.setHours(18, 0, 0, 0);
   const reset = at.getTime() > Date.now() ? at.getTime() : Date.now() + 60_000;
   profiles = [MAIN, {
-    ...WORK, claudeInUse: ['l2', 'l4'], logins: [
-      { id: 'default', name: '', signedOut: true },
+    ...WORK, claudeInUse: ['default', 'l2', 'l4'], logins: [
+      { id: 'default', name: '', signedOut: true as const },
       { id: 'l2', name: 'a@example.com', usage: { h5: 23, week: 6, at: 1 } },
       { id: 'l3', name: 'x@example.com', usage: { h5: 100, h5Reset: reset, at: 1 } },
       { id: 'l4', name: 'y@example.com', usage: { blocked: reset, at: 1 } },
@@ -280,6 +280,8 @@ it('a row says its state, the first that holds: signed out, a limit until its re
   expect(inUse.getAllByRole('meter').map((m) => [m.getAttribute('aria-label'), m.getAttribute('aria-valuenow')])).toEqual([['5h', '23'], ['week', '6']]);
   const until = new Date(reset).toLocaleString('en', { ...(new Date(reset).toDateString() === new Date().toDateString() ? {} : { weekday: 'short' }), hour: '2-digit', minute: '2-digit' });
   expect(account(1, 'x@example.com').getByText(t('accLimit', until))).toBeInTheDocument();
+  // folders run on a signed-out login: it says so and is not marked in use
+  expect(rowEl(1, t('loginDefault'))).not.toHaveAttribute('aria-current');
   // in use but with no room: the limit is said
   expect(account(1, 'y@example.com').getByText(t('accLimit', until))).toBeInTheDocument();
   expect(rowEl(1, 'x@example.com')).not.toHaveAttribute('aria-current');
@@ -299,13 +301,30 @@ it('+ Add account → Claude: the link, then the code, in a box under the button
   await waitFor(() => expect(card(1).queryByRole('link')).toBeNull());
 });
 
-it('Cancel ends a sign-in under way', async () => {
+it('Cancel ends a sign-in under way, on the server too', async () => {
   await setup();
   await addVia(1, 'Claude');
   await card(1).findByRole('link', { name: 'claude.ai ↗' });
   fireEvent.click(card(1).getByRole('button', { name: t('cancel') }));
   expect(card(1).queryByRole('link')).toBeNull();
   expect(card(1).queryByRole('button', { name: t('cancel') })).toBeNull();
+  await waitFor(() => expect(posted('/system/profiles/cancel')).toEqual([{ id: 'abc123' }]));
+});
+
+it('an added account signed out later starts no second sign-in', async () => {
+  profiles = [MAIN, { ...WORK, codex: CODEX }];
+  await setup();
+  await addVia(1, 'ChatGPT');
+  await card(1).findByRole('link', { name: 'auth.example.com ↗' });
+  profiles = [MAIN, { ...WORK, codex: { ...CODEX, logins: [...CODEX.logins, { id: 'c3', name: 'd@example.com' }] } }];
+  fireEvent.focus(window);
+  expect(await group(1, 'ChatGPT').findByText('d@example.com')).toBeInTheDocument();
+  profiles = [MAIN, { ...WORK, codex: CODEX }];
+  fireEvent.focus(window);
+  await waitFor(() => expect(group(1, 'ChatGPT').queryByText('d@example.com')).toBeNull());
+  await act(async () => {});
+  expect(posted('/system/profiles/codex/add')).toHaveLength(1);
+  expect(card(1).queryByRole('link')).toBeNull();
 });
 
 it('a sign-in approved in this browser ends the flow once the list has the login', async () => {

@@ -33,11 +33,13 @@ function setup(logins: LoginRow[], capabilities = CLAUDE_CAPABILITIES, answer: (
 
 const openSub = async (name: RegExp) => userEvent.click(await screen.findByRole('menuitem', { name }));
 
-it('one login: its row with its plan and + Add login, no submenu', async () => {
+it('one login: an item of its own with its plan, which does nothing, and + Add login, no submenu', async () => {
   const { posts } = setup([{ id: 'default', name: 'me@example.com', plan: 'max', usage: { week: 6, h5: 23, at: 1 } }]);
   expect(await screen.findByText('me@example.com')).toBeInTheDocument();
-  expect(screen.getByText('max · week 6% · 5h 23%')).toBeInTheDocument();
-  expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([t('loginAdd')]);
+  expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['me@example.commax · week 6% · 5h 23%', t('loginAdd')]);
+  expect(screen.getByRole('menuitem', { name: /me@example\.com/ })).not.toHaveAttribute('aria-haspopup');
+  await userEvent.click(screen.getByRole('menuitem', { name: /me@example\.com/ }));
+  expect(posts).toEqual([]);
   await userEvent.click(screen.getByRole('menuitem', { name: t('loginAdd') }));
   await waitFor(() => expect(posts).toEqual([{ add: true }]));
 });
