@@ -26,9 +26,11 @@ export function SettingsView({ active }: { active: boolean }) {
   const t = useT();
   const { settings } = useRegistry();
   const sections = settings.filter((s) => !s.in);
-  const [on, setOn] = useState(sections[0]?.id);
+  const [on, setOn] = useState<string | undefined>(sections[0]?.id);
   const root = useRef<HTMLDivElement>(null);
-  const go = (id: string) => { sectionEl(id)?.scrollIntoView?.({ block: 'start' }); setOn(id); };
+  // the section a click went to: at the end of the pane it stays marked, though one below it may be in view too
+  const picked = useRef<string | null>(null);
+  const go = (id: string) => { picked.current = id; sectionEl(id)?.scrollIntoView?.({ block: 'start' }); setOn(id); };
   const d = useAppDispatch();
   const at = useAppSelector((s) => selectTabs(s).settingsAt);
   useEffect(() => {
@@ -36,11 +38,13 @@ export function SettingsView({ active }: { active: boolean }) {
     go(at);
     d(settingsShown());
   }, [active, at]); // eslint-disable-line react-hooks/exhaustive-deps
-  // the pane (ViewPane) scrolls: the section marked is the last one whose top is in its upper third
+  // the pane (ViewPane) scrolls: the section marked is the last one whose top is in its upper third, or at its end the last
   useEffect(() => {
     const pane = root.current?.parentElement;
     if (!pane) return;
     const mark = () => {
+      if (pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 2) return setOn(picked.current ?? sections.at(-1)?.id);
+      picked.current = null;
       const top = pane.getBoundingClientRect().top + pane.clientHeight / 3;
       setOn(sections.reduce((cur, s) => ((sectionEl(s.id)?.getBoundingClientRect().top ?? Infinity) <= top ? s.id : cur), sections[0]?.id));
     };

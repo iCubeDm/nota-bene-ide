@@ -188,7 +188,7 @@ function Account({ row }: { row: Row }) {
     <div data-account aria-current={row.inUse || undefined}
       className={`flex items-center gap-2.5 rounded-md px-2 py-1.5 ${row.inUse ? 'bg-primary/10 outline-1 outline-primary/40' : 'hover:bg-muted/50'}`}>
       <span aria-hidden className="grid size-[26px] flex-none place-items-center rounded-full bg-muted text-xs font-semibold text-foreground">{[...row.name][0]?.toUpperCase()}</span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-[7rem] flex-1">
         <div className="truncate font-medium text-foreground">{row.name}</div>
         {row.tags.some(Boolean) && (
           <div className="mt-0.5 flex flex-wrap gap-1">
@@ -197,7 +197,7 @@ function Account({ row }: { row: Row }) {
         )}
       </div>
       {l?.usage && !l.signedOut && <Meters usage={l.usage} />}
-      {status && <span className={`inline-flex flex-none items-center gap-1 text-[0.6875rem] whitespace-nowrap ${STATUS[status[0]]}`}><span aria-hidden className="size-[7px] rounded-full bg-current" />{status[1]}</span>}
+      {status && <span className={`inline-flex min-w-0 items-center gap-1 text-[0.6875rem] ${STATUS[status[0]]}`}><span aria-hidden className="size-[7px] flex-none rounded-full bg-current" />{status[1]}</span>}
       {row.use && <Button type="button" variant="outline" size="xs" onClick={row.use}>{t('accUse')}</Button>}
       {row.leave ? (
         <DropdownMenu>
