@@ -94,6 +94,11 @@ export class CodexLogins {
     return mode === 'file' || (mode === 'auto' && fs.existsSync(path.join(home, AUTH)));
   }
 
+  /** Whether profile `id`'s CODEX_HOME holds a sign-in. */
+  live(id: ProfileId): boolean {
+    return fs.existsSync(path.join(this.home(id), AUTH));
+  }
+
   /** Whether `login` of profile `id` has a saved sign-in to switch to. */
   private saved(id: ProfileId, login: string): boolean {
     return PLAIN_ID.test(id) && PLAIN_ID.test(login) && fs.existsSync(path.join(this.base, 'logins', id, 'codex', login, AUTH));

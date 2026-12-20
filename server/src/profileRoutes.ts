@@ -135,6 +135,12 @@ export function profileRoutes(o: {
     return id !== null && o.profiles.get(id) ? id : null;
   };
   const base = o.base ?? stateBaseDir();
+  const useCodex = (codex: CodexLogins, id: ProfileId, login: string) => agents.profileChange(id, 'codex', async (stop) => {
+    codex.check(id, login);
+    if (o.profiles.codexPick(id) === login) return;
+    await stop();
+    codex.use(id, login);
+  });
   // Settings' sign-in of a new login, one per profile: a new + Add login replaces it
   const signIns = new Map<ProfileId, { login: string; run: ReturnType<typeof claudeLogin>; recorded: Promise<LoginRow> }>();
   const endSignIn = (id: ProfileId) => {
@@ -181,9 +187,13 @@ export function profileRoutes(o: {
         if (!only('GET', req, res)) return;
         try {
           void (o.codex?.installed() ?? Promise.resolve(false)).then((codex) => json(res, 200, {
-            profiles: o.profiles.list().map(({ codexLogins: _, codexPick: __, ...p }) => ({
-              ...p, logins: o.profiles.logins(p.id), folder: profileDirs(p.id, o.base)?.claude ?? null, codex: codex ? o.codex!.inventory(p.id) : null,
-            })),
+            profiles: o.profiles.list().map(({ codexLogins: _, codexPick: __, ...p }) => {
+              const folders = o.profiles.foldersOf(p.id);
+              return {
+                ...p, logins: o.profiles.logins(p.id), folder: profileDirs(p.id, o.base)?.claude ?? null, codex: codex ? o.codex!.inventory(p.id) : null,
+                folders: folders.length, claudeInUse: [...new Set(folders.map((f) => o.profiles.pick(f)))],
+              };
+            }),
           })).catch((e: unknown) => fail(res, '/system/profiles', e));
         } catch (e) {
           fail(res, '/system/profiles', e);
@@ -350,12 +360,24 @@ export function profileRoutes(o: {
         json(res, 200, {});
       }),
 
-      // a new ChatGPT account of profile `id`: its link; recorded once signed in by this computer's browser, never switched to
+      // a new ChatGPT account of profile `id`: its link; recorded once signed in by this computer's browser, and switched to
+      // only when the profile has no sign-in at all
       '/system/profiles/codex/add': post('/system/profiles/codex/add', async (b, res) => {
         if (typeof b.id !== 'string') return text(res, 400, 'bad request', NO_STORE);
-        if (!o.codex || !o.profiles.get(b.id)) return text(res, 404, 'no such profile', NO_STORE);
+        const id = b.id, codex = o.codex;
+        if (!codex || !o.profiles.get(id)) return text(res, 404, 'no such profile', NO_STORE);
+        const first = (login: string) => {
+          if (codex.live(id)) return;
+          const run = queue.then(() => useCodex(codex, id, login)).catch((e: unknown) =>
+            reportError(hub, '/system/profiles/codex/add', new Error(`not switched to ${login}: ${e instanceof NamedError ? e.where : e instanceof Error ? e.message : String(e)}`)));
+          queue = run;
+        };
         try {
-          json(res, 200, await o.codex.add(b.id, (e) => { if (e) reportError(hub, e instanceof NamedError ? e.where : '/system/profiles/codex/add', e); }));
+          const added = codex.add(id, (e) => {
+            if (e) reportError(hub, e instanceof NamedError ? e.where : '/system/profiles/codex/add', e);
+            else void added.then(({ login }) => first(login));
+          });
+          json(res, 200, await added);
         } catch (e) {
           codexRefused(res, e);
         }
@@ -368,12 +390,7 @@ export function profileRoutes(o: {
         const id = b.id, login = b.login, codex = o.codex;
         if (!codex || !o.profiles.get(id) || !o.profiles.logins(id, 'codex').some((l) => l.id === login)) return text(res, 404, 'no such login', NO_STORE);
         try {
-          await agents.profileChange(id, 'codex', async (stop) => {
-            codex.check(id, login);
-            if (o.profiles.codexPick(id) === login) return;
-            await stop();
-            codex.use(id, login);
-          });
+          await useCodex(codex, id, login);
         } catch (e) {
           return codexRefused(res, e);
         }
