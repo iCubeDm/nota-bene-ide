@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { claudeBinary, claudeLogin, claudeSignedOut } from './login.ts';
+import { claudeBinary, claudeIdentity, claudeLogin, claudeSignedOut } from './login.ts';
 
 // `claude auth login` as the CLI does it without a terminal (checked against 2.1.310): the link, the prompt, the code on stdin
 const FAKE = `#!/usr/bin/env node
@@ -56,7 +56,7 @@ describe.skipIf(process.platform === 'win32')('issue 769: claude auth login from
 
   it("issue 776: a profile's sign-in runs with its environment on top of the server's", async () => {
     let done = 0;
-    await claudeLogin(fake, { FAKE_CALLBACK: '1' }).start(() => done++); // `#!/usr/bin/env node` finds node on the server's PATH
+    await claudeLogin(fake, () => ({ FAKE_CALLBACK: '1' })).start(() => done++); // `#!/usr/bin/env node` finds node on the server's PATH
     await expect.poll(() => done).toBe(1);
   });
 
@@ -107,5 +107,14 @@ process.exitCode = s.loggedIn ? 0 : 1; // as the CLI does (checked against 2.1.3
   it('a failing or missing CLI says nothing', async () => {
     expect(await claudeSignedOut(env, () => status(null))).toBe(false);
     expect(await claudeSignedOut(env, () => null)).toBe(false);
+  });
+
+  it('claudeIdentity reads the name, organisation and plan', async () => {
+    const signedIn = { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', email: 'a@x', orgName: 'Org', subscriptionType: 'team' };
+    expect(await claudeIdentity(env, () => status(signedIn))).toEqual({ name: 'a@x', org: 'Org', plan: 'team' });
+    expect(await claudeIdentity(env, () => status({ loggedIn: true, apiProvider: 'firstParty', email: 'a@x' }))).toEqual({ name: 'a@x' });
+    expect(await claudeIdentity(env, () => status({ loggedIn: false, apiProvider: 'firstParty' }))).toBeNull(); // exits 1
+    expect(await claudeIdentity(env, () => status(null))).toBeNull();
+    expect(await claudeIdentity(env, () => null)).toBeNull();
   });
 });

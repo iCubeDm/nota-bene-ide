@@ -494,6 +494,26 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
           };
           void run().catch((e) => { res.writeHead(503, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: e instanceof Error ? e.message : 'Codex unavailable' })); });
         },
+        // `{ login }`: the folder runs on it, this agent at once on the same session; `{ add: true }`: the sign-in strip signs a new one in
+        '/agent-logins': (req, res) => {
+          const { logins } = a.backend;
+          if (!logins) { res.writeHead(404); res.end(); return; }
+          const reply = (status: number, body: unknown) => { res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
+          if (req.method === 'GET') return reply(200, logins.list());
+          if (!only('POST', req, res)) return;
+          void readJson(req).then((b) => {
+            const { login, add } = (b ?? {}) as { login?: unknown; add?: unknown };
+            if (add === true) {
+              logins.add();
+              setSignIn(true);
+              return reply(200, {});
+            }
+            if (typeof login !== 'string' || !logins.list().logins.some((l) => l.id === login)) return reply(404, { error: 'no such login' });
+            logins.use(login);
+            manager.restart().catch(switchFailed);
+            reply(200, { current: login });
+          }, () => text(res, 400, 'bad request')).catch((e: unknown) => reply(503, { error: e instanceof Error ? e.message : String(e) }));
+        },
         '/restart-server': (req, res) => {
           if (!only('POST', req, res)) return;
           if (!supervised() || s.exiting()) return text(res, 409, s.exiting() ? 'exiting' : 'not supervised');

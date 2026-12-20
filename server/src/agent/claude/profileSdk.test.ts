@@ -41,7 +41,7 @@ it("issue 776: a profile's backend lists, finds and replays its own sessions", a
   const config = path.join(tmp, 'claude-backend'), project = path.join(tmp, 'q');
   fs.mkdirSync(project);
   const id = transcript(config, project);
-  const b = sdkBackend({ env: { CLAUDE_CONFIG_DIR: config } });
+  const b = sdkBackend({ env: () => ({ CLAUDE_CONFIG_DIR: config }) });
   expect((await b.listSessions()).map((s) => s.sessionId)).toContain(id);
   expect([await b.resumable(id), await b.resumable(randomUUID())]).toEqual([true, false]);
   expect(await b.sessionInfo(id, project)).toMatchObject({ firstPrompt: 'hello' });
@@ -54,8 +54,8 @@ it("issue 776: the settings that turn idle compaction off are the profile's", ()
   const config = path.join(tmp, 'claude-idle');
   fs.mkdirSync(config);
   fs.writeFileSync(path.join(config, 'settings.json'), '{"idleCompaction":false}');
-  expect(sdkBackend({ env: { CLAUDE_CONFIG_DIR: config } }).idleCompactOff?.()).toBe(true);
-  expect(sdkBackend({ env: { CLAUDE_CONFIG_DIR: path.join(tmp, 'claude-none') } }).idleCompactOff?.()).toBe(false);
+  expect(sdkBackend({ env: () => ({ CLAUDE_CONFIG_DIR: config }) }).idleCompactOff?.()).toBe(true);
+  expect(sdkBackend({ env: () => ({ CLAUDE_CONFIG_DIR: path.join(tmp, 'claude-none') }) }).idleCompactOff?.()).toBe(false);
 });
 
 it("a session the SDK lists without a folder gets it from the head of its transcript", async () => {
@@ -69,5 +69,5 @@ it("a session the SDK lists without a folder gets it from the head of its transc
   fs.writeFileSync(file, [bare, { type: 'x', pad: 'p'.repeat(100 * 1024) }, { type: 'x', cwd }].map((l) => JSON.stringify(l)).join('\n') + '\n');
   const listed = (await claudeSessions(config).listSessions()).find((s) => s.sessionId === id);
   expect(listed && !listed.cwd).toBe(true);
-  expect((await sdkBackend({ env: { CLAUDE_CONFIG_DIR: config } }).listSessions()).find((s) => s.sessionId === id)?.cwd).toBe(project);
+  expect((await sdkBackend({ env: () => ({ CLAUDE_CONFIG_DIR: config }) }).listSessions()).find((s) => s.sessionId === id)?.cwd).toBe(project);
 });

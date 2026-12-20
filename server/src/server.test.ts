@@ -865,6 +865,52 @@ describe('issue 769: the agent signs in again from any client', () => {
     expect(signIn(c)).toEqual([{ kind: 'sign-in', needed: true }]);
   });
 
+  describe('several Claude logins', () => {
+    const rows = [{ id: 'default', name: 'a@x' }, { id: 'l2', name: 'b@x' }];
+    async function withLogins() {
+      const project = fs.mkdtempSync(path.join(home, 'project-'));
+      const l = { current: 'default', used: [] as string[], added: 0 };
+      const logins = { list: () => ({ current: l.current, logins: rows }), use: (id: string) => { l.used.push(id); l.current = id; }, add: () => (l.added++, 'l3') };
+      const backend = { ...fakeBackend([{ text: 'x' }]), logins };
+      const s = await agentServer({ insecureNoAuth: true, cwd: project, port: 0, backend, webDist: dist });
+      closers.push(s.close);
+      return { s, l, backend, post: (body: unknown) => fetch(`${s.url}/agent-logins`, { method: 'POST', headers: { origin: new URL(s.url).origin, 'content-type': 'application/json' }, body: JSON.stringify(body) }) };
+    }
+
+    it('the window switches its login and resumes the same session', async () => {
+      const { s, l, backend, post } = await withLogins();
+      const c = await connect(s.url);
+      c.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'hi' }));
+      await until(() => c.events.some(isResult));
+      const { session } = (await (await fetch(`${s.url}/info`)).json()) as { session: string };
+      expect(await (await fetch(`${s.url}/agent-logins`)).json()).toEqual({ current: 'default', logins: rows });
+      const r = await post({ login: 'l2' });
+      expect(r.status).toBe(200);
+      expect(await r.json()).toEqual({ current: 'l2' });
+      expect(l.used).toEqual(['l2']);
+      await until(() => backend.starts.length === 2);
+      expect(backend.starts[1]).toMatchObject({ resume: session });
+      expect((await post({ login: 'nope' })).status).toBe(404);
+      expect(l.used).toEqual(['l2']);
+    });
+
+    it('+ Add login asks to sign in', async () => {
+      const { s, l, post } = await withLogins();
+      const c = await connect(s.url);
+      await until(() => c.events.some((e) => e.kind === 'hello'));
+      expect((await post({ add: true })).status).toBe(200);
+      await until(() => signIn(c).length === 1);
+      expect(signIn(c)).toEqual([{ kind: 'sign-in', needed: true }]);
+      expect(l.added).toBe(1);
+    });
+
+    it('an agent with one login of its own has no route for them', async () => {
+      const s = await agentServer({ insecureNoAuth: true, cwd: '/proj', port: 0, backend: fakeBackend([{ text: 'x' }]), webDist: dist });
+      closers.push(s.close);
+      expect((await fetch(`${s.url}/agent-logins`)).status).toBe(404);
+    });
+  });
+
   it('an agent with no sign-in of its own has no route for it', async () => {
     const s = await agentServer({ insecureNoAuth: true, cwd: '/proj', port: 0, backend: fakeBackend([{ text: 'x' }]), webDist: dist });
     closers.push(s.close);

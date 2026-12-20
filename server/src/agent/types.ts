@@ -1,4 +1,4 @@
-import type { AgentEvent, AgentMode, AgentEffort, Interaction, InteractionAnswer, AgentCapabilities, EffortLevel, ImageType, Mode, ModelOption, ServerEvent, SlashCommand, Stats, SubagentView } from '@nota-bene/shared';
+import type { AgentEvent, AgentMode, AgentEffort, Interaction, InteractionAnswer, AgentCapabilities, EffortLevel, ImageType, LoginRow, Mode, ModelOption, ServerEvent, SlashCommand, Stats, SubagentView } from '@nota-bene/shared';
 import type { AttachmentStore } from '../attachments.ts';
 
 export type SendImage = { mediaType: ImageType; data: string /* base64 */; label: string };
@@ -69,8 +69,16 @@ export interface AgentBackend<M = Mode, E = EffortLevel> {
   readonly capabilities: AgentCapabilities;
   /** The agent keeps its sessions itself: the storage clean-up, which judges an archive by Claude's transcripts, leaves its archives alone. */
   nativeSessions?: boolean;
-  /** What the agent runs with on top of the server's environment: its profile's folder variable; none for main. */
-  env?: Record<string, string>;
+  /** What the agent runs with on top of the server's environment (its profile's folder variable), as of now: read at each start. */
+  env?(): Record<string, string>;
+  /** The Claude logins of the agent's profile and the one its folder runs on. */
+  logins?: {
+    list(): { current: string; logins: LoginRow[] };
+    /** The folder's agents run on `login` from their next start. */
+    use(login: string): void;
+    /** A new login, pending: the agent and its sign-in use its storage until the sign-in ends, which records and picks it. */
+    add(): string;
+  };
   close?(): Promise<void>;
   account?(): Promise<{ signedIn: boolean; required: boolean }>;
   /** A problem of this machine the agent works on with reduced powers (Claude Code on Windows without Git Bash); the

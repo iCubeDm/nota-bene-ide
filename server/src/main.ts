@@ -15,8 +15,9 @@ import { hitRecorder, limitRecorder } from './usage/routes.ts';
 import { usageDir, UsageStore } from './usage/store.ts';
 import { launchTarget } from './sessions.ts';
 import { migratePrefs } from './prefsMigration.ts';
-import { AGENT_ID, agentContext, serverStateDir, stateBaseDir } from './state.ts';
-import { ProfileStore, agentEnv, type ProfileId } from './profiles.ts';
+import { AGENT_ID, agentContext, randomId, serverStateDir, stateBaseDir } from './state.ts';
+import { ProfileStore, agentEnv, claudeEnv, type ProfileId } from './profiles.ts';
+import { claudeIdentity } from './agent/claude/login.ts';
 import { parseProvider, type AgentProvider } from './agent/provider.ts';
 import { pidAlive, realpathNative, samePath } from './platform.ts';
 
@@ -129,12 +130,42 @@ export function takePluginVersion(env: NodeJS.ProcessEnv): string | undefined {
  */
 export function backendFactory(store: ProfileStore, base: string = stateBaseDir()): (p: AgentProvider, cwd: string) => AgentBackend {
   return (p, cwd) => {
-    const env = agentEnv(store.resolve(cwd), p, base);
+    const id = store.resolve(cwd);
     switch (p) {
-      case 'claude': return sdkBackend({ env });
-      case 'codex': return codexBackend({ stateDir: agentContext(p).stateDir, env });
-      case 'omp': return ompBackend(env);
+      case 'claude': return claudeBackend(store, id, cwd, base);
+      case 'codex': return codexBackend({ stateDir: agentContext(p).stateDir, env: agentEnv(id, p, base) });
+      case 'omp': return ompBackend(agentEnv(id, p, base));
     }
+  };
+}
+
+/** A Claude agent on its folder's login, read at every start: a switch is a restart. */
+function claudeBackend(store: ProfileStore, id: ProfileId, cwd: string, base: string): AgentBackend {
+  let pending: string | null = null;
+  const login = () => pending ?? store.pick(cwd);
+  const env = () => claudeEnv(id, login(), base);
+  const backend = sdkBackend({ env });
+  // read right after the sign-in: `auth status` names whoever last signed in to the profile, whichever login that was
+  const signedIn = async () => {
+    const at = login();
+    const who = await claudeIdentity(env());
+    store.addLogin(id, { id: at, name: '', ...(who ?? {}) });
+    if (pending === at) {
+      store.setPick(cwd, at);
+      pending = null;
+    }
+  };
+  return {
+    ...backend,
+    login: (done) => backend.login!(() => void signedIn().catch((e: unknown) => console.error('[logins] could not record the sign-in:', e)).finally(done)),
+    logins: {
+      list: () => ({ current: store.pick(cwd), logins: store.logins(id) }),
+      use: (l) => {
+        pending = null;
+        store.setPick(cwd, l);
+      },
+      add: () => (pending = randomId()),
+    },
   };
 }
 

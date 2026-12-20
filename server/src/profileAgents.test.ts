@@ -14,6 +14,16 @@ const rpc = vi.hoisted(() => class {
 });
 vi.mock('./agent/codex/rpc.ts', () => ({ CodexRpc: rpc }));
 vi.mock('./agent/acp/rpc.ts', async (real) => ({ ...await real<object>(), AcpRpc: rpc }));
+// Claude's sign-ins, as its backend starts them: the environment each reads and its `done`
+const signIns = vi.hoisted(() => [] as { env?: () => Record<string, string>; done: () => void }[]);
+vi.mock('./agent/claude/login.ts', async (real) => ({
+  ...await real<object>(),
+  claudeLogin: (_bin: unknown, env?: () => Record<string, string>) => ({
+    start: async (done: () => void) => (signIns.push({ env, done }), { url: 'https://claude.ai/x' }),
+    code: async () => {},
+  }),
+  claudeIdentity: async () => ({ name: 'b@x', org: 'Org', plan: 'team' }),
+}));
 
 const { backendFactory } = await import('./main.ts');
 const { MAIN, ProfileMissingError, ProfileStore, profileDirs } = await import('./profiles.ts');
@@ -37,13 +47,13 @@ describe('issue 776: agents run with their folder\'s profile', () => {
     const { base, project, store, dirs } = setup('claude');
     const backends = backendFactory(store, base);
     // what its sessions, its `! cmd` runs and its idle check read
-    expect(backends('claude', project).env).toEqual({ CLAUDE_CONFIG_DIR: dirs.claude });
+    expect(backends('claude', project).env!()).toEqual({ CLAUDE_CONFIG_DIR: dirs.claude });
     expect(fs.statSync(dirs.claude).isDirectory()).toBe(true);
     // a folder in main runs in the server's own folders
     const other = path.join(base, 'personal');
     fs.mkdirSync(other);
     expect(store.profileOf(other)).toBe(MAIN);
-    expect(backends('claude', other).env).toEqual({});
+    expect(backends('claude', other).env!()).toEqual({});
   });
 
   it('codex gets CODEX_HOME, omp its folder variable, both on top of the server\'s environment', async () => {
@@ -52,7 +62,7 @@ describe('issue 776: agents run with their folder\'s profile', () => {
     spawned.length = 0;
     await backends('codex', project).account!();
     await backends('omp', project).listSessions();
-    expect([backends('codex', project).env, backends('omp', project).env]).toEqual([{ CODEX_HOME: dirs.codex }, { PI_CODING_AGENT_DIR: dirs.omp }]);
+    expect([backends('codex', project).env!(), backends('omp', project).env!()]).toEqual([{ CODEX_HOME: dirs.codex }, { PI_CODING_AGENT_DIR: dirs.omp }]);
     expect(spawned.map((o) => o.env?.CODEX_HOME)).toEqual([dirs.codex, undefined]);
     expect(spawned.map((o) => o.env?.PI_CODING_AGENT_DIR)).toEqual([undefined, dirs.omp]);
     for (const o of spawned) expect(o.env?.PATH).toBe(process.env.PATH);
@@ -78,5 +88,47 @@ describe('issue 776: agents run with their folder\'s profile', () => {
     const store = new ProfileStore(path.join(tmp, 'unreadable'));
     vi.spyOn(store, 'profileOf').mockImplementation(() => { throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); });
     expect(() => backendFactory(store, tmp)('claude', tmp)).toThrow(ProfileMissingError);
+  });
+});
+
+describe('a Claude agent runs on its folder\'s login', () => {
+  it('a picked login gives its storage folder at the next start', () => {
+    const { base, project, store, work } = setup('pick');
+    const backend = backendFactory(store, base)('claude', project);
+    store.addLogin(work, { id: 'l2', name: 'b@x' });
+    store.setPick(project, 'l2');
+    expect(backend.env!().CLAUDE_SECURESTORAGE_CONFIG_DIR).toBe(path.join(base, 'logins', work, 'l2'));
+    expect(backend.logins!.list()).toEqual({ current: 'l2', logins: [{ id: 'default', name: '' }, { id: 'l2', name: 'b@x' }] });
+    // main's own login stays the person's own storage
+    const other = path.join(base, 'personal');
+    fs.mkdirSync(other);
+    expect(backendFactory(store, base)('claude', other).env!()).toEqual({});
+  });
+
+  it('a pending login signs into its own storage and is picked only once signed in', async () => {
+    const { base, project, store, work } = setup('pending');
+    const backend = backendFactory(store, base)('claude', project);
+    const id = backend.logins!.add();
+    const dir = path.join(base, 'logins', work, id);
+    expect(backend.env!().CLAUDE_SECURESTORAGE_CONFIG_DIR).toBe(dir);
+    expect(store.pick(project)).toBe('default');
+    signIns.length = 0;
+    await backend.login!(() => {});
+    expect(signIns[0]!.env!().CLAUDE_SECURESTORAGE_CONFIG_DIR).toBe(dir);
+    expect(store.logins(work).map((l) => l.id)).toEqual(['default']);
+    signIns[0]!.done();
+    await expect.poll(() => store.pick(project)).toBe(id);
+    expect(store.logins(work).at(-1)).toEqual({ id, name: 'b@x', org: 'Org', plan: 'team' });
+    expect(backend.env!().CLAUDE_SECURESTORAGE_CONFIG_DIR).toBe(dir);
+  });
+
+  it('use() picks a recorded login for the folder', () => {
+    const { base, project, store, work } = setup('use');
+    const backend = backendFactory(store, base)('claude', project);
+    store.addLogin(work, { id: 'l2', name: 'b@x' });
+    backend.logins!.use('l2');
+    expect(store.pick(project)).toBe('l2');
+    backend.logins!.use('default');
+    expect(store.pick(project)).toBe('default');
   });
 });

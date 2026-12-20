@@ -27,33 +27,48 @@ export function claudeBinary(platform: string = process.platform, arch: string =
  * and Vertex's credentials are not a sign-in). A CLI that fails or is missing says nothing: false.
  */
 export async function claudeSignedOut(env: Record<string, string>, bin: () => string | null = claudeBinary): Promise<boolean> {
+  const s = await authStatus(env, bin);
+  return s?.loggedIn === false && s.apiProvider === 'firstParty';
+}
+
+/** Who `env`'s login is, as `claude auth status` says; null when signed out or the CLI fails. */
+export async function claudeIdentity(env: Record<string, string>, bin: () => string | null = claudeBinary): Promise<{ name: string; org?: string; plan?: string } | null> {
+  const s = await authStatus(env, bin);
+  if (s?.loggedIn !== true || typeof s.email !== 'string') return null;
+  const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+  const org = str(s.orgName), plan = str(s.subscriptionType);
+  return { name: s.email, ...(org ? { org } : {}), ...(plan ? { plan } : {}) };
+}
+
+async function authStatus(env: Record<string, string>, bin: () => string | null): Promise<Record<string, unknown> | null> {
   const file = bin();
-  if (!file) return false;
+  if (!file) return null;
   // signed out, it exits 1 with its answer on stdout all the same
   const out = await new Promise<string>((ok) => {
     execFile(file, ['auth', 'status', '--json'], { timeout: STATUS_MS, windowsHide: true, env: { ...process.env, ...env } }, (_e, stdout) => ok(String(stdout)));
   });
   try {
-    const s = JSON.parse(out) as { loggedIn?: unknown; apiProvider?: unknown };
-    return s.loggedIn === false && s.apiProvider === 'firstParty';
+    const s: unknown = JSON.parse(out);
+    return s && typeof s === 'object' ? s as Record<string, unknown> : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
 /**
  * `claude auth login` without a terminal: it opens this computer's browser, whose page calls back on
  * localhost, and prints a link for anywhere else, whose page shows a code it reads from stdin. One sign-in at a time; a
- * new one ends the old. `done` runs once it is signed in, either way. `env`: a profile's folder, so the sign-in is its own.
+ * new one ends the old. `done` runs once it is signed in, either way. `env`: the folders of the login to sign in, read at
+ * each start, so the sign-in is its own.
  */
-export function claudeLogin(bin: () => string | null = claudeBinary, env?: Record<string, string>) {
+export function claudeLogin(bin: () => string | null = claudeBinary, env?: () => Record<string, string>) {
   let run: { code: (code: string) => Promise<void>; stop: () => void } | null = null;
   return {
     start(done: () => void): Promise<{ url: string }> {
       run?.stop();
       const file = bin();
       if (!file) return Promise.reject(new Error('Claude Code is not installed with Nota Bene'));
-      const child = spawn(file, ['auth', 'login'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, ...(env ? { env: { ...process.env, ...env } } : {}) });
+      const child = spawn(file, ['auth', 'login'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, ...(env ? { env: { ...process.env, ...env() } } : {}) });
       let out = '';
       const end = new Promise<string | null>((ok) => {
         child.on('error', (e) => ok(e.message));

@@ -28,7 +28,7 @@ it("issue 776: a profile's agent runs with its CLAUDE_CONFIG_DIR on top of the s
     b.start({ cwd: '/project', permissionMode: 'default', ask: async () => true });
     return (sdkQuery.mock.calls.at(-1) as unknown as [{ options: { env?: Record<string, string> } }])[0].options.env;
   };
-  const env = start(sdkBackend({ env: { CLAUDE_CONFIG_DIR: '/state/profiles/w/claude' } }));
+  const env = start(sdkBackend({ env: () => ({ CLAUDE_CONFIG_DIR: '/state/profiles/w/claude' }) }));
   expect(env).toMatchObject({ CLAUDE_CONFIG_DIR: '/state/profiles/w/claude', PATH: process.env.PATH });
   expect(start(sdkBackend())).toBeUndefined();
 });

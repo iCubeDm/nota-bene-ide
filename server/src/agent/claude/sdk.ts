@@ -90,7 +90,7 @@ class SdkSession implements AgentSession {
       options: {
         cwd: o.cwd,
         // the SDK's env replaces the CLI's environment: a profile's folder goes on top of the server's
-        ...(env ? { env: { ...process.env, ...env } } : {}),
+        ...(env && Object.keys(env).length ? { env: { ...process.env, ...env } } : {}),
         ...(o.resume ? { resume: o.resume } : {}),
         ...(o.resume && o.fork ? { forkSession: true } : {}),
         permissionMode: o.permissionMode,
@@ -222,27 +222,30 @@ class SdkSession implements AgentSession {
 }
 
 /**
- * `env`: what a profile's agent runs with on top of the server's environment (its CLAUDE_CONFIG_DIR); none for
- * main, which runs in the server's own folders. The transcripts are then the profile's, and so are its session helpers.
+ * `env`: what the agent runs with on top of the server's environment (a profile's CLAUDE_CONFIG_DIR, a login's
+ * credential folder), read at every start; none for main's own login, which runs in the server's own folders. The
+ * transcripts are then the profile's, and so are its session helpers.
  */
-export function sdkBackend(o: { env?: Record<string, string> } = {}): AgentBackend {
+export function sdkBackend(o: { env?: () => Record<string, string> } = {}): AgentBackend {
   const warning = gitBashWarning(); // checked once, at startup
-  const configDir = o.env?.CLAUDE_CONFIG_DIR ?? null;
+  const env = o.env ?? ((): Record<string, string> => ({}));
+  // a login changes where the credentials are, never CLAUDE_CONFIG_DIR: the first read names the transcripts' folder for good
+  const configDir = env().CLAUDE_CONFIG_DIR ?? null;
   const projectsDir = configDir === null ? defaultProjectsDir() : path.join(configDir, 'projects');
   const { listSessions, getSessionInfo, renameSession, deleteSession, getSessionMessages: messages, getSubagentMessages, listSubagents } = claudeSessions(configDir);
-  const login = claudeLogin(undefined, o.env);
+  const login = claudeLogin(undefined, env);
   // the SDK names no folder for some sessions: the head of the transcript does
   const cwd = (id: string) => cwdOf(id, projectsDir) ?? undefined;
   return {
     capabilities: { ...CLAUDE_CAPABILITIES, deleteSession: true },
-    ...(o.env ? { env: o.env } : {}),
-    idleCompactOff: () => offInClaudeSettings({ ...process.env, ...o.env }),
+    ...(o.env ? { env } : {}),
+    idleCompactOff: () => offInClaudeSettings({ ...process.env, ...env() }),
     warning: () => warning,
     login: (done) => login.start(done),
     loginCode: (code) => login.code(code),
-    // a profile's folder starts with no login; main's sign-in is the person's own, asked for when a turn fails on it
-    ...(o.env ? { signedOut: () => claudeSignedOut(o.env!) } : {}),
-    start: (s) => new SdkSession(s, projectsDir, o.env),
+    // a profile's folder or an added login starts with no sign-in; main's own is the person's, asked for when a turn fails on it
+    ...(o.env ? { signedOut: async () => { const e = env(); return Object.keys(e).length > 0 && claudeSignedOut(e); } } : {}),
+    start: (s) => new SdkSession(s, projectsDir, env()),
     listSessions: async () => (await listSessions({ limit: 300 })).map((x) => ({ ...x, cwd: x.cwd || cwd(x.sessionId) })),
     sessionInfo: async (id, dir) => {
       const info = await getSessionInfo(id, { dir });
