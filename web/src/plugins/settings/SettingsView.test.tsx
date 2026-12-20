@@ -6,8 +6,7 @@ import { serverEvent } from '@/core/store/store.ts';
 import { makeStore } from '@/core/testing';
 import { PROTOCOL, CLAUDE_CAPABILITIES } from '@nota-bene/shared';
 import { App } from '@/App.tsx';
-import { selectTabs } from '@/core/tabs/slice.ts';
-import { openSettingsAt } from '@/core/tabs/settingsAt.ts';
+import { openSettingsAt, selectTabs } from '@/core/tabs/slice.ts';
 import { theme } from '@/core/shell/theme.ts';
 
 let posts: { url: string; body: unknown }[];

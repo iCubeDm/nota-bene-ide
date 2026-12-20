@@ -118,9 +118,8 @@ export const chat = { send: sendChat, interrupt, answer: answerPermission };
 
 // tabs
 export {
-  openFile, openAgent, openTab, openView, activate,
+  openFile, openAgent, openTab, openView, openSettingsAt, settingsShown, activate,
   setAgentTitle, selectTabs, selectActiveTab, enterRoot, fileTabId, type TabKinds, type ViewTab, type AgentTab, type SavedFile,
 } from '../tabs/slice.ts';
 export { requestJump, clearJump, dropJump, selectJump } from '../tabs/jump.ts';
-export { openSettingsAt, useSettingsAt } from '../tabs/settingsAt.ts';
 export { feedRenderer, anchorView, type Registry, type AnchorView, type TabView, type Slot, type SlotName, type Command, type Mods, type AnyFeedRenderer, type AskView, type Held, type ToolRenderer, type UserPart, type FileView, type SettingsSection, type SendPart, type Taken, type TextFileView, type MediaFileView, type FileBar, type PendingComment, type ImageEntry, type MediaComment, type MediaAnchorPatch, type PictureRegion, type Services, type CodeBlock, type TreeAction } from './registry.ts';

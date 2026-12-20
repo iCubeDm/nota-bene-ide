@@ -36,7 +36,8 @@ export type Tab = TabKinds[keyof TabKinds];
  * `rootGen`: bumped on every root change after the first, so views keyed by it remount (the same path in another root
  * is another file). `closed`: the file tabs closed in this page's life, last closed last (Alt+Shift+T reopens).
  */
-export type TabsState = { open: Tab[]; active: Tab['id']; root: string | null; rootGen: number; closed: FileArg[] };
+/** `settingsAt`: the Settings section to scroll to once that tab shows (openSettingsAt), until it has. */
+export type TabsState = { open: Tab[]; active: Tab['id']; root: string | null; rootGen: number; closed: FileArg[]; settingsAt: string | null };
 /** How many closed tabs Alt+Shift+T can bring back. */
 export const CLOSED_MAX = 30;
 /** A file to open: a path in this folder, or a path in another source. */
@@ -78,11 +79,17 @@ const open = (s: TabsState, tab: Tab) => {
 
 export const tabsSlice = createSlice({
   name: 'tabs',
-  initialState: (): TabsState => ({ open: [CHAT], active: 'chat', root: null, rootGen: 0, closed: [] }),
+  initialState: (): TabsState => ({ open: [CHAT], active: 'chat', root: null, rootGen: 0, closed: [], settingsAt: null }),
   reducers: {
     openFile: (s, a: PayloadAction<FileArg>) => open(s, fileTab(a.payload)),
     /** Opens (once) and activates a view's tab. */
     openView: (s, a: PayloadAction<View>) => open(s, viewTab(a.payload)),
+    /** Opens the Settings tab at section `id` (its element `settings-<id>`), also when it is open already. */
+    openSettingsAt: (s, a: PayloadAction<string>) => {
+      open(s, viewTab('settings'));
+      s.settingsAt = a.payload;
+    },
+    settingsShown: (s) => void (s.settingsAt = null),
     /** Opens (once per id) and activates a tab of a plugin's kind with data, as the plugin made it. */
     openTab: (s, a: PayloadAction<TabKinds[DataKind]>) => open(s, a.payload),
     /** Opens (once per Agent call) and activates a subagent's tab; an empty title keeps the one it has. */
@@ -172,7 +179,7 @@ function restore(s: TabsState, saved: SavedTabs, merge: boolean): void {
   if (idx(s, saved.active) >= 0) s.active = saved.active as Tab['id'];
 }
 
-export const { openFile, openView, openTab, openAgent, setAgentTitle, activate, moveTab, closeTab, closeOthers, closeRight, closeAll, reopenClosed } = tabsSlice.actions;
+export const { openFile, openView, openSettingsAt, settingsShown, openTab, openAgent, setAgentTitle, activate, moveTab, closeTab, closeOthers, closeRight, closeAll, reopenClosed } = tabsSlice.actions;
 
 export const selectTabs = (s: RootState): TabsState => s.tabs;
 export const selectActiveTab = (s: RootState): Tab => s.tabs.open.find((t) => t.id === s.tabs.active) ?? CHAT;

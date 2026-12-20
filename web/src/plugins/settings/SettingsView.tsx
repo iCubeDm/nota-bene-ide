@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FC, type ReactNode } from 'react';
-import { SettingsContext, openView, useAppDispatch, useRegistry, useSettingsAt, useT, t as tNow, type Route, type SettingsHost, type TabView, send } from '@/sdk';
+import { SettingsContext, openView, selectTabs, settingsShown, useAppDispatch, useAppSelector, useRegistry, useT, t as tNow, type Route, type SettingsHost, type TabView, send } from '@/sdk';
 import { ConfirmDialog, DropdownMenuItem, DropdownMenuSeparator, ICONS, MENU_ROW, Svg, ViewPane } from '@/sdk/ui';
 
 type Ask = Parameters<SettingsHost['ask']>[0];
@@ -29,12 +29,13 @@ export function SettingsView({ active }: { active: boolean }) {
   const [on, setOn] = useState(sections[0]?.id);
   const root = useRef<HTMLDivElement>(null);
   const go = (id: string) => { sectionEl(id)?.scrollIntoView?.({ block: 'start' }); setOn(id); };
-  const at = useSettingsAt();
+  const d = useAppDispatch();
+  const at = useAppSelector((s) => selectTabs(s).settingsAt);
   useEffect(() => {
-    if (!active || !at.section) return;
-    go(at.section);
-    at.done();
-  }, [active, at.section]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!active || !at) return;
+    go(at);
+    d(settingsShown());
+  }, [active, at]); // eslint-disable-line react-hooks/exhaustive-deps
   // the pane (ViewPane) scrolls: the section marked is the last one whose top is in its upper third
   useEffect(() => {
     const pane = root.current?.parentElement;
