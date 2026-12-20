@@ -428,11 +428,18 @@ describe.skipIf(process.platform === 'win32')("a profile's ChatGPT accounts in S
     const home = (id: string) => path.join(base, 'homes', id);
     const codex = new CodexLogins({ store: profiles, base, home, command: process.execPath, args: [fixture], installed: async () => installed });
     const busy = new Set<string>();
+    // the profile's Codex agents: each stop ends late, its process writing refreshed tokens back to auth.json as it exits
     const restarts: string[] = [];
     const agents = {
       working: () => false, stop: async () => async () => {},
       profileWorking: (id: string, provider: string) => busy.has(`${id}/${provider}`),
-      profileRestart: async (id: string, provider: string) => void restarts.push(`${id}/${provider}`),
+      profileStop: async (id: string, provider: string) => {
+        restarts.push(`stop ${id}/${provider}`);
+        await new Promise((r) => setTimeout(r, 40));
+        const live = path.join(home(id), 'auth.json');
+        if (fs.existsSync(live)) fs.writeFileSync(live, JSON.stringify({ email: `${(JSON.parse(fs.readFileSync(live, 'utf8')) as { email: string }).email}-refreshed` }));
+        return async () => void restarts.push(`start ${id}/${provider}`);
+      },
     };
     const signOut = async (p: 'claude' | 'codex', e: Record<string, string>) => void signOuts.push([p, e]);
     const routes = profileRoutes({ profiles, icons, base, signOut, codex, agents })(hub);
@@ -483,7 +490,7 @@ describe.skipIf(process.platform === 'win32')("a profile's ChatGPT accounts in S
     expect((await s.list())[0]!.codex!.canAdd).toBe(false);
   });
 
-  it('a switch is refused while a Codex agent of the profile works; idle, it swaps the sign-in and restarts every one', async () => {
+  it("a switch is refused while a Codex agent of the profile works; idle, they stop first, the swap waits for their processes' last writes, then they start again", async () => {
     const s = await serveCodex();
     const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
     s.put(path.join(s.home(work.id), 'auth.json'), 'a@example.com');
@@ -497,12 +504,20 @@ describe.skipIf(process.platform === 'win32')("a profile's ChatGPT accounts in S
     const r = await s.post('/system/profiles/codex/use', { id: work.id, login: 'c2' });
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ current: 'c2' });
-    expect(fs.readFileSync(path.join(s.home(work.id), 'auth.json'), 'utf8')).toContain('b@example.com');
-    expect(s.restarts).toEqual([`${work.id}/codex`]);
+    expect(fs.readFileSync(path.join(s.home(work.id), 'auth.json'), 'utf8')).toBe('{"email":"b@example.com"}');
+    expect(fs.readFileSync(s.copy(work.id, 'default'), 'utf8')).toBe('{"email":"a@example.com-refreshed"}');
+    expect(s.restarts).toEqual([`stop ${work.id}/codex`, `start ${work.id}/codex`]);
     expect((await s.post('/system/profiles/codex/use', { id: work.id, login: 'nope' })).status).toBe(404);
+    // a swap that fails after the stop brings them back all the same, on the file it left, which the pick still names
+    s.profiles.addLogin(work.id, { id: 'c3', name: 'c@example.com' }, 'codex');
+    s.restarts.length = 0;
+    expect((await s.post('/system/profiles/codex/use', { id: work.id, login: 'c3' })).status).toBe(503);
+    expect(s.restarts).toEqual([`stop ${work.id}/codex`, `start ${work.id}/codex`]);
+    expect(s.profiles.codexPick(work.id)).toBe('c2');
+    expect(fs.readFileSync(path.join(s.home(work.id), 'auth.json'), 'utf8')).toBe('{"email":"b@example.com-refreshed"}');
   });
 
-  it("remove signs an account out and forgets it; the active one's agents restart signed out; Personal's own stays", async () => {
+  it("remove signs an account out and forgets it; the active one only once its agents have stopped, which then start signed out; Personal's own stays", async () => {
     const s = await serveCodex();
     const work = s.profiles.create({ name: 'Work', colour: PALETTE[1] });
     process.env.FAKE_CODEX_LOG = path.join(base, 'codex.log');
@@ -517,7 +532,8 @@ describe.skipIf(process.platform === 'win32')("a profile's ChatGPT accounts in S
     s.busy.clear();
     expect((await s.post('/system/profiles/codex/remove', { id: work.id, login: 'default' })).status).toBe(200);
     expect(fs.readFileSync(path.join(base, 'codex.log'), 'utf8')).toContain(`logout ${s.home(work.id)}`);
-    expect(s.restarts).toEqual([`${work.id}/codex`]);
+    expect(fs.existsSync(path.join(s.home(work.id), 'auth.json'))).toBe(false); // the late write came before the sign-out
+    expect(s.restarts).toEqual([`stop ${work.id}/codex`, `start ${work.id}/codex`]);
     expect(s.profiles.logins(work.id, 'codex')[0]).toEqual({ id: 'default', name: '', signedOut: true });
     expect((await s.post('/system/profiles/codex/remove', { id: MAIN, login: 'default' })).status).toBe(400);
   });

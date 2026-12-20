@@ -107,9 +107,9 @@ export type Shared = {
   live: () => { id: string; root: string; session: string | null; working: boolean }[];
   /** some agent but this one is not in a pause */
   othersBusy: (id: string) => boolean;
-  /** an agent of `provider` under profile `id` is at work; restarting each of them on its session */
+  /** an agent of `provider` under profile `id` is at work; stopping them all, with what starts them again */
   profileWorking: ProfileAgents['profileWorking'];
-  profileRestart: ProfileAgents['profileRestart'];
+  profileStop: ProfileAgents['profileStop'];
   /** POST /a/<id>/control/close, set once the server is up: 200, or 409 for the server's last agent */
   closeAgent: (id: string) => number;
   /** POST /control/open, set once the server is up */
@@ -149,8 +149,6 @@ export type Agent = {
   freeze(): void;
   /** the server's own ask in its feed (the `/nb` card): true for allow */
   ask(toolName: string, input: Record<string, unknown>): Promise<boolean>;
-  /** starts again on the same session (a login switch), then asks whether it is signed in */
-  restart(): Promise<void>;
   /** its session switch, as a page's; a refusal is reported to its pages */
   switch(o: { id: string; dir: string; fork?: boolean }): Promise<void>;
   close(): Promise<void>;
@@ -273,15 +271,19 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       return id === null || s.profileWorking(id, agent.provider);
     };
     const recheck = () => void a.backend.signedOut?.().then(setSignIn, (e: unknown) => reportError(hub, 'sign-in', e));
-    // never while the agent works (a restart would cut its turn); the strip then follows the login it runs on
+    // never while the agent works (a restart would cut its turn); the strip then follows the login it runs on. A login of the
+    // whole profile is swapped with its agents stopped, their processes gone, so none writes the old one's tokens after
     const switchLogin = async (login: string) => {
       const logins = a.backend.logins!;
-      const same = logins.list().current === login;
-      await logins.use(login);
-      if (same) return recheck();
-      if (!logins.wide) return void manager.restart().then(recheck, switchFailed);
+      if (logins.list().current === login) return void (logins.use(login), recheck());
+      if (!logins.wide) {
+        logins.use(login);
+        return void manager.restart().then(recheck, switchFailed);
+      }
       const id = peers();
-      if (id !== null) await s.profileRestart(id, agent.provider);
+      if (id === null) throw new Error("this folder's profile is gone");
+      const again = await s.profileStop(id, agent.provider);
+      try { logins.use(login); } finally { await again(); }
     };
     parts.push({ name: 'backend-close', dispose: () => a.backend.close?.() }, { name: 'session', dispose: () => manager.close() });
     void a.backend.signedOut?.().then((out) => { if (out) setSignIn(true); }, (e) => reportError(hub, 'sign-in', e));
@@ -955,7 +957,6 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       onSessionId: (fn) => manager.onSessionId(() => fn()),
       freeze: () => turnMarks.freeze(),
       ask: (toolName, input) => manager.ask(toolName, input),
-      restart: () => manager.restart().then(recheck, switchFailed),
       switch: (to) => manager.switch(to).catch(switchFailed),
       close,
     };

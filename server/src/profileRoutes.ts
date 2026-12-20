@@ -20,8 +20,11 @@ import { randomId, stateBaseDir } from './state.ts';
 import { moveToTrash, readJson } from './system.ts';
 import { forgetUsage } from './usage/routes.ts';
 
-/** A profile's agents of one provider on this server (server.ts): whether one is at work, and restarting each on its session. */
-export type ProfileAgents = { profileWorking(id: ProfileId, provider: AgentProvider): boolean; profileRestart(id: ProfileId, provider: AgentProvider): Promise<void> };
+/**
+ * A profile's agents of one provider on this server (server.ts): whether one is at work; stopping them all, answering once
+ * their processes are gone, with what starts them again on their sessions.
+ */
+export type ProfileAgents = { profileWorking(id: ProfileId, provider: AgentProvider): boolean; profileStop(id: ProfileId, provider: AgentProvider): Promise<() => Promise<void>> };
 /** A folder's agents of this server (server.ts): whether one is at work, and stopping them; `stop` answers what brings them
  *  back on their sessions under the folder's profile of then (`again`), or lets them go. */
 export type FolderAgents = { working(root: string): boolean; stop(root: string): Promise<(again: boolean) => Promise<void>> } & Partial<ProfileAgents>;
@@ -117,7 +120,7 @@ export function profileRoutes(o: {
   omp?: OmpLogins;
 }): (hub: EventHub) => Record<string, RequestListener> {
   const copy = o.copyMain ?? ((to: ProfileId) => copyMainFolders(to, undefined, o.base));
-  const agents: Required<FolderAgents> = { working: () => false, stop: async () => async () => {}, profileWorking: () => false, profileRestart: async () => {}, ...o.agents };
+  const agents: Required<FolderAgents> = { working: () => false, stop: async () => async () => {}, profileWorking: () => false, profileStop: async () => async () => {}, ...o.agents };
   const signOut = o.signOut ?? cliSignOut;
   const where = { ...(o.base ? { base: o.base } : {}), ...(o.main ? { main: o.main } : {}) };
   // the changes one at a time: a move and a delete stop agents and move folders another may be moving
@@ -352,19 +355,23 @@ export function profileRoutes(o: {
         }
       }, false),
 
-      // every Codex agent of the profile goes on the account: refused while one works, they all restart
+      // every Codex agent of the profile goes on the account: refused while one works; they stop, their processes gone (none
+      // writes the old tokens after the swap), and start again on whatever auth.json the swap leaves
       '/system/profiles/codex/use': post('/system/profiles/codex/use', async (b, res) => {
         if (typeof b.id !== 'string' || typeof b.login !== 'string') return text(res, 400, 'bad request', NO_STORE);
-        if (!o.codex || !o.profiles.get(b.id) || !o.profiles.logins(b.id, 'codex').some((l) => l.id === b.login)) return text(res, 404, 'no such login', NO_STORE);
-        if (agents.profileWorking(b.id, 'codex')) return text(res, 409, 'busy', NO_STORE);
-        const same = o.profiles.codexPick(b.id) === b.login;
+        const id = b.id, login = b.login, codex = o.codex;
+        if (!codex || !o.profiles.get(id) || !o.profiles.logins(id, 'codex').some((l) => l.id === login)) return text(res, 404, 'no such login', NO_STORE);
+        if (agents.profileWorking(id, 'codex')) return text(res, 409, 'busy', NO_STORE);
+        if (o.profiles.codexPick(id) === login) return json(res, 200, { current: login });
+        const again = await agents.profileStop(id, 'codex');
         try {
-          o.codex.use(b.id, b.login);
+          codex.use(id, login);
         } catch (e) {
           return codexRefused(res, e);
+        } finally {
+          await again();
         }
-        if (!same) await agents.profileRestart(b.id, 'codex');
-        json(res, 200, { current: b.login });
+        json(res, 200, { current: login });
       }),
 
       // signs an account out and forgets it; the active one leaves the profile signed out of Codex, its agents restarted so
@@ -376,9 +383,13 @@ export function profileRoutes(o: {
         if (id === MAIN && login === DEFAULT_LOGIN) return text(res, 400, "main's own account is signed out in Codex", NO_STORE);
         const active = o.profiles.codexPick(id) === login;
         if (active && agents.profileWorking(id, 'codex')) return text(res, 409, 'busy', NO_STORE);
-        const errors = await o.codex.remove(id, login);
-        if (errors.length) reportError(hub, '/system/profiles/codex/remove', new Error(errors.join(', ')));
-        if (active) await agents.profileRestart(id, 'codex');
+        const again = active ? await agents.profileStop(id, 'codex') : async () => {};
+        try {
+          const errors = await o.codex.remove(id, login);
+          if (errors.length) reportError(hub, '/system/profiles/codex/remove', new Error(errors.join(', ')));
+        } finally {
+          await again();
+        }
         json(res, 200, {});
       }),
 

@@ -14,13 +14,11 @@ const real = (p: string) => { try { return fs.realpathSync.native(p); } catch { 
 export function codexBackend(options: {
   connect?: (cwd?: string) => CodexConnection; /** the agent's state folder, for the replay history; default: the env-chosen one (tests) */ stateDir?: string;
   /** a profile's CODEX_HOME, on top of the server's environment; none: the server's own */ env?: Record<string, string>;
-  /** the login in that CODEX_HOME: another one ends the app-server of what is asked outside a turn, which holds the old tokens */ login?: () => string;
 } = {}): AgentBackend & { who(): Promise<{ name: string; org?: string; plan?: string } | null> } {
   const agentDir = () => options.stateDir ?? envAgentContext().stateDir;
   const { env } = options;
   const connect = options.connect ?? ((cwd?: string) => new CodexRpc({ cwd, ...(env ? { env: { ...process.env, ...env } } : {}) }));
   let metadata: CodexConnection | undefined;
-  let metaLogin: string | undefined;
   const sessions = new Set<CodexSession>();
   const links = new Map<string, Map<string, string>>();
   const remember = (root: string, events: Awaited<ReturnType<typeof loadCodexHistory>>) => {
@@ -29,9 +27,7 @@ export function codexBackend(options: {
     return events;
   };
   const rpc = () => {
-    const login = options.login?.();
-    if (metadata && login !== metaLogin) { void metadata.close(); metadata = undefined; }
-    if (!metadata) { const connection = connect(); metadata = connection; metaLogin = login; void connection.closed.then(() => { if (metadata === connection) metadata = undefined; }); }
+    if (!metadata) { const connection = connect(); metadata = connection; void connection.closed.then(() => { if (metadata === connection) metadata = undefined; }); }
     return metadata;
   };
   const read = async (id: string, connection = rpc()) => record(record(await connection.request('thread/read', { threadId: id, includeTurns: false })).thread);

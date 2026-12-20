@@ -1015,24 +1015,34 @@ describe('issue 769: the agent signs in again from any client', () => {
 
   describe("a profile's ChatGPT accounts in a Codex window", () => {
     const rows: LoginRow[] = [{ id: 'default', name: 'a@example.com' }, { id: 'c2', name: 'b@example.com' }];
-    // the launch agent and another Codex agent of the profile, and a Claude one beside them
+    // the launch agent and another Codex agent of the profile, and a Claude one beside them. `disk.auth` is the profile's
+    // auth.json: a Codex process that ends writes its refreshed tokens back there, late
     async function profile(turns: FakeTurn[] = [{ text: 'x' }], logged = rows) {
       const project = fs.mkdtempSync(path.join(home, 'project-'));
-      const l = { current: 'default', used: [] as string[] };
-      const logins = { list: () => ({ current: l.current, logins: logged }), use: (id: string) => { l.used.push(id); l.current = id; }, wide: true as const };
-      const first = { ...fakeBackend(turns, { provider: 'codex' }), logins };
-      const second = fakeBackend([{ text: 'y'.repeat(3000), chunk: 1, delayMs: 5 }], { provider: 'codex' });
-      const claude = fakeBackend([{ text: 'z' }]);
-      const s = await agentServer({ insecureNoAuth: true, cwd: project, port: 0, backend: first, agent: agentContext('codex'), webDist: dist });
+      const disk = { auth: 'default' };
+      const l = { current: 'default', used: [] as string[], seen: [] as string[] };
+      const codex = (t: FakeTurn[]) => ({
+        ...fakeBackend(t, { provider: 'codex' }),
+        logins: { list: () => ({ current: l.current, logins: logged }), use: (id: string) => { l.used.push(id); l.seen.push(disk.auth); disk.auth = l.current = id; }, wide: true as const },
+        close: async () => { const was = disk.auth; await new Promise((r) => setTimeout(r, 30)); disk.auth = `${was}-refreshed`; },
+      });
+      const first = codex(turns);
+      const second = codex([{ text: 'y'.repeat(3000), chunk: 1, delayMs: 5 }]);
+      const again: ReturnType<typeof codex>[] = [];
+      const others: string[] = [];
+      const s = await agentServer({
+        insecureNoAuth: true, cwd: project, port: 0, backend: first, agent: agentContext('codex'), webDist: dist,
+        backends: (p) => { others.push(p); if (p !== 'codex') return fakeBackend([{ text: 'z' }]); const b = codex([{ text: 'x' }]); again.push(b); return b; },
+      });
       closers.push(s.close);
       const id2 = await s.open({ provider: 'codex', cwd: project, backend: second });
-      await s.open({ provider: 'claude', cwd: project, backend: claude });
+      await s.open({ provider: 'claude', cwd: project, backend: fakeBackend([{ text: 'z' }]) });
       const post = (body: unknown) => fetch(`${s.url}/agent-logins`, { method: 'POST', headers: { origin: new URL(s.url).origin, 'content-type': 'application/json' }, body: JSON.stringify(body) });
-      return { s, l, first, second, claude, post, url2: `${s.server}${agentPath(id2)}` };
+      return { s, l, disk, again, others, post, url2: `${s.server}${agentPath(id2)}` };
     }
 
-    it('a pick switches the whole profile: refused while any of its Codex agents works, then every one restarts', async () => {
-      const { s, l, first, second, claude, post, url2 } = await profile();
+    it('a pick switches the whole profile: refused while any of its Codex agents works; else they stop, their processes gone, before the swap, then come back', async () => {
+      const { s, l, disk, again, others, post, url2 } = await profile();
       expect(await (await fetch(`${s.url}/agent-logins`)).json()).toEqual({ current: 'default', logins: rows });
       const c2 = await connect(url2);
       c2.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'work' }));
@@ -1041,12 +1051,16 @@ describe('issue 769: the agent signs in again from any client', () => {
       expect(l.used).toEqual([]);
       c2.ws.send(JSON.stringify({ type: 'interrupt' }));
       await until(() => c2.events.some(isResult));
+      const { session } = (await (await fetch(`${url2}/info`)).json()) as { session: string };
       const r = await post({ login: 'c2' });
       expect(r.status).toBe(200);
       expect(await r.json()).toEqual({ current: 'c2' });
-      expect(l.used).toEqual(['c2']);
-      await until(() => first.starts.length === 2 && second.starts.length === 2);
-      expect(claude.starts).toHaveLength(1);
+      // the old processes' last writes came before the swap, which saved them; nothing of theirs landed after it
+      expect(l.seen).toEqual(['default-refreshed']);
+      expect(disk.auth).toBe('c2');
+      expect(others).toEqual(['codex', 'codex']);
+      expect(again.flatMap((b) => b.starts.map((x) => x.resume))).toContain(session);
+      expect(await (await fetch(`${s.url}/agent-logins`)).json()).toEqual({ current: 'c2', logins: rows });
       expect((await post({ add: true })).status).toBe(404);
     });
 
@@ -1060,8 +1074,8 @@ describe('issue 769: the agent signs in again from any client', () => {
       expect(card(c)[0]!.input).toMatchObject({ next: { id: 'c2' }, resetsAt: 1767000000_000 });
       await until(() => c.events.some(isResult));
       c.ws.send(JSON.stringify({ type: 'permission', id: card(c)[0]!.id, allow: true }));
-      await until(() => t.first.starts.length === 2 && t.second.starts.length === 2);
-      expect(t.l.used).toEqual(['c2']);
+      await until(() => t.again.length === 2 && t.again.every((b) => b.starts.length === 1));
+      expect([t.l.used, t.disk.auth]).toEqual([['c2'], 'c2']);
 
       t = await profile([{ text: 'limit', frames: [rejected] }], [{ id: 'default', name: 'a@example.com', usage: { h5: 100, at: 1 } }]);
       c = await connect(t.s.url);

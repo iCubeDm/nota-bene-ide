@@ -146,7 +146,7 @@ export function backendFactory(store: ProfileStore, base: string = stateBaseDir(
 
 /** A Codex agent on its profile's ChatGPT account: one auth.json for the profile, so a switch is the whole profile's. */
 function codexAgent(store: ProfileStore, codex: CodexLogins, id: ProfileId, base: string): AgentBackend {
-  const backend = codexBackend({ stateDir: agentContext('codex').stateDir, env: agentEnv(id, 'codex', base), login: () => store.codexPick(id) });
+  const backend = codexBackend({ stateDir: agentContext('codex').stateDir, env: agentEnv(id, 'codex', base) });
   // the account in CODEX_HOME can change outside Nota Bene (a terminal `codex login`); one another login has is not taken
   const name = async () => {
     const at = store.codexPick(id), who = await backend.who();

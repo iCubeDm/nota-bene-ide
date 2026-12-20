@@ -327,19 +327,6 @@ describe("a Codex agent runs on its profile's ChatGPT account", () => {
     }
   });
 
-  it('after a switch what the agent asks outside its turns goes to a new app-server, on the new sign-in', async () => {
-    const { base, project, store, work } = setup('codex-reconnect');
-    store.addLogin(work, { id: 'c2', name: 'b@example.com' }, 'codex');
-    const backend = backendFactory(store, base)('codex', project);
-    spawned.length = 0;
-    await backend.account!();
-    await backend.account!();
-    expect(spawned).toHaveLength(1);
-    store.setCodexPick(work, 'c2');
-    await backend.account!();
-    expect(spawned).toHaveLength(2);
-  });
-
   it("each reading is noted on the profile's account; a refusal leaves it without room until the full window resets", () => {
     const { project, store, work } = setup('codex-usage');
     store.addLogin(work, { id: 'c2', name: 'b@example.com' }, 'codex');
