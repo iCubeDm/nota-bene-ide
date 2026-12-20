@@ -235,6 +235,7 @@ export function profileRoutes(o: {
         const run = claudeLogin(claudeBinary, () => env);
         let signedIn!: (row: Promise<LoginRow>) => void;
         const recorded = new Promise<LoginRow>((ok) => { signedIn = ok; });
+        recorded.catch((e: unknown) => reportError(hub, '/system/profiles/logins/add', e)); // signed in by the browser, no code awaits it
         signIns.get(id)?.run.stop();
         signIns.set(id, { login, run, recorded });
         try {

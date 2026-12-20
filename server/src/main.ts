@@ -190,7 +190,7 @@ export function claudeUsage(store: ProfileStore) {
   };
 }
 
-/** The reading as the last of the login `cwd` runs on (the limit card's choice of the next login); a reading it already has is not written again. */
+/** Keeps the reading as the last of the login `cwd` runs on, for the limit card's choice of the next one; an unchanged one is not written again. */
 function noteLogin(store: ProfileStore, id: ProfileId, cwd: string, s: Stats): void {
   const h5 = s.limits?.five_hour?.utilization, week = s.limits?.seven_day?.utilization;
   if (h5 === undefined && week === undefined) return;
