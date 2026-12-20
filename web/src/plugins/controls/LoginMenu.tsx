@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { LoginRow } from '@nota-bene/shared';
-import { defineResource, percent, routes, send, toast, useAppSelector, useResource, useT, selectCapabilities, selectSwitching } from '@/sdk';
+import { defineResource, percent, routes, send, toast, useAppSelector, useResource, useT, selectBusy, selectCapabilities, selectSwitching } from '@/sdk';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/sdk/ui';
 import { loginName } from './limitAsk.ts';
 
@@ -21,6 +21,7 @@ export function LoginMenu() {
   const caps = useAppSelector(selectCapabilities);
   const signIn = useAppSelector((s) => s.controls.signIn);
   const switching = useAppSelector(selectSwitching);
+  const busy = useAppSelector(selectBusy); // a switch restarts the agent: never mid-turn
   // a restart brings new capabilities, a finished sign-in a new login: either reads the list again
   const changed = useMemo(() => ({ caps, signIn }), [caps, signIn]);
   const { data, refresh } = useResource(loginsResource, caps?.provider === 'claude' ? undefined : null, { refreshOn: changed });
@@ -42,9 +43,10 @@ export function LoginMenu() {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" side="top">
-        <DropdownMenuRadioGroup value={data.current} onValueChange={(id) => { if (id !== data.current) void post({ login: id }); }}>
+        {/* the current one too: it ends a pending + Add login */}
+        <DropdownMenuRadioGroup value={data.current}>
           {data.logins.map((l) => (
-            <DropdownMenuRadioItem key={l.id} value={l.id}>
+            <DropdownMenuRadioItem key={l.id} value={l.id} disabled={busy} onSelect={() => void post({ login: l.id })}>
               {loginName(l)}
               {reading(l.usage) && <> <span className="ml-auto pl-3 font-mono text-muted-foreground">{reading(l.usage)}</span></>}
             </DropdownMenuRadioItem>

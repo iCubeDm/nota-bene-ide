@@ -241,13 +241,22 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       void manager.ask('nb_limit', { login, next, resetsAt: typeof resetsAt === 'number' ? resetsAt * 1000 : null }).then((allow) => {
         if (!allow) return;
         if (next) {
-          logins.use(next.id);
-          manager.restart().catch(switchFailed);
+          if (manager.busy()) reportError(hub, 'limit', new Error('the agent is busy: switch the login once it is done'));
+          else switchLogin(next.id);
         } else {
           logins.add();
           setSignIn(true);
         }
       }).catch((e: unknown) => reportError(hub, 'limit', e));
+    };
+    // never while the agent works (a restart would cut its turn); the strip then follows the login it runs on
+    const switchLogin = (login: string) => {
+      const logins = a.backend.logins!;
+      const same = logins.list().current === login;
+      logins.use(login);
+      const recheck = () => void a.backend.signedOut?.().then(setSignIn, (e: unknown) => reportError(hub, 'sign-in', e));
+      if (same) recheck();
+      else manager.restart().then(recheck, switchFailed);
     };
     parts.push({ name: 'backend-close', dispose: () => a.backend.close?.() }, { name: 'session', dispose: () => manager.close() });
     void a.backend.signedOut?.().then((out) => { if (out) setSignIn(true); }, (e) => reportError(hub, 'sign-in', e));
@@ -521,7 +530,8 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
           };
           void run().catch((e) => { res.writeHead(503, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: e instanceof Error ? e.message : 'Codex unavailable' })); });
         },
-        // `{ login }`: the folder runs on it, this agent at once on the same session; `{ add: true }`: the sign-in strip signs a new one in
+        // `{ login }`: the folder runs on it, this agent at once on the same session (409 while it works); `{ add: true }`: the
+        // sign-in strip signs a new one in
         '/agent-logins': (req, res) => {
           const { logins } = a.backend;
           if (!logins) { res.writeHead(404); res.end(); return; }
@@ -536,8 +546,8 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
               return reply(200, {});
             }
             if (typeof login !== 'string' || !logins.list().logins.some((l) => l.id === login)) return reply(404, { error: 'no such login' });
-            logins.use(login);
-            manager.restart().catch(switchFailed);
+            if (manager.busy()) return reply(409, { error: 'the agent is busy' });
+            switchLogin(login);
             reply(200, { current: login });
           }, () => text(res, 400, 'bad request')).catch((e: unknown) => reply(503, { error: e instanceof Error ? e.message : String(e) }));
         },

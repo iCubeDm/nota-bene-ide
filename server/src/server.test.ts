@@ -894,6 +894,41 @@ describe('issue 769: the agent signs in again from any client', () => {
       expect(l.used).toEqual(['l2']);
     });
 
+    it('a switch waits for the agent: refused while it works, the pick unchanged', async () => {
+      const { s, l, post } = await withLogins(rows, [{ text: 'x'.repeat(3000), chunk: 1, delayMs: 5 }]);
+      const c = await connect(s.url);
+      c.ws.send(JSON.stringify({ type: 'send', id: 'u1', text: 'work' }));
+      await until(() => c.events.some((e) => e.kind === 'user'));
+      const r = await post({ login: 'l2' });
+      expect(r.status).toBe(409);
+      expect(l.used).toEqual([]);
+      c.ws.send(JSON.stringify({ type: 'interrupt' }));
+    });
+
+    it('picking the login the agent runs on ends a pending + Add login: no restart, and the strip goes once it is signed in', async () => {
+      const { s, l, backend, post } = await withLogins();
+      Object.assign(backend, { signedOut: async () => false });
+      const c = await connect(s.url);
+      await until(() => c.events.some((e) => e.kind === 'hello'));
+      await post({ add: true });
+      await until(() => signIn(c).length === 1);
+      expect((await post({ login: 'default' })).status).toBe(200);
+      await until(() => signIn(c).length === 2);
+      expect(signIn(c).at(-1)).toEqual({ kind: 'sign-in', needed: false });
+      expect([l.used, backend.starts.length]).toEqual([['default'], 1]);
+    });
+
+    it('after a switch the strip follows the new login', async () => {
+      const { s, l, backend, post } = await withLogins();
+      Object.assign(backend, { signedOut: async () => l.current === 'l2' });
+      const c = await connect(s.url);
+      await until(() => c.events.some((e) => e.kind === 'hello'));
+      expect((await post({ login: 'l2' })).status).toBe(200);
+      await until(() => signIn(c).length === 1);
+      expect(signIn(c)).toEqual([{ kind: 'sign-in', needed: true }]);
+      expect(backend.starts.length).toBe(2);
+    });
+
     it('+ Add login asks to sign in', async () => {
       const { s, l, post } = await withLogins();
       const c = await connect(s.url);

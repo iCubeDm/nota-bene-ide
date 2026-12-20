@@ -22,7 +22,7 @@ function setup(logins: LoginRow[]) {
   const store = makeStore({ url: 'ws://x', connect: ((_u: unknown, e: typeof ev, st: (s: 'open') => void) => { ev = e; st('open'); return { send: () => true, close() {} }; }) as never });
   render(<Provider store={store}><LoginMenu /></Provider>);
   act(() => ev({ kind: 'hello', protocol: PROTOCOL, capabilities: CLAUDE_CAPABILITIES }));
-  return { posts };
+  return { posts, ev };
 }
 
 it('no menu with one login', async () => {
@@ -49,4 +49,17 @@ it('the menu lists logins with their last reading and switches', async () => {
 it('an unnamed login is called Claude', async () => {
   setup([{ id: 'default', name: '' }, { id: 'l2', name: 'team@example.com' }]);
   expect(await screen.findByRole('button', { name: /^Claude/ })).toBeInTheDocument();
+});
+
+it('while the agent works no login can be picked; once idle the current one can, to end a pending + Add login', async () => {
+  const { posts, ev } = setup([{ id: 'default', name: 'me@example.com' }, { id: 'l2', name: 'team@example.com' }]);
+  const open = async () => userEvent.click(await screen.findByRole('button', { name: /me@example\.com/ }));
+  act(() => ev({ kind: 'user', id: 'u1', text: 'work', ts: 1 }));
+  await open();
+  expect(screen.getByRole('menuitemradio', { name: 'team@example.com' })).toHaveAttribute('aria-disabled', 'true');
+  await userEvent.keyboard('{Escape}');
+  act(() => ev({ kind: 'agent', e: { t: 'turn-end', stop: 'done', secs: 1, answers: 'all', queued: 0 }, ts: 2 }));
+  await open();
+  await userEvent.click(screen.getByRole('menuitemradio', { name: 'me@example.com' }));
+  await waitFor(() => expect(posts).toEqual([{ login: 'default' }]));
 });
