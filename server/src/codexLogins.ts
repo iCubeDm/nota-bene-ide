@@ -99,11 +99,22 @@ export class CodexLogins {
     return PLAIN_ID.test(id) && PLAIN_ID.test(login) && fs.existsSync(path.join(this.base, 'logins', id, 'codex', login, AUTH));
   }
 
-  /** The profile's logins, and which one is in CODEX_HOME; one that is not, with no saved sign-in, is signed out. */
+  /**
+   * The profile's logins, and which one is in CODEX_HOME; one that is not, with no saved sign-in, is signed out. An unnamed
+   * one (no agent has read it yet) is named from its sign-in, and is no account without one.
+   */
   inventory(id: ProfileId): CodexGroup {
-    const current = this.store.codexPick(id);
-    const logins = this.store.logins(id, 'codex').map((l) => (l.id === current || l.signedOut || this.saved(id, l.id) ? l : { ...l, signedOut: true as const }));
-    return { current, logins, canAdd: this.canSwap(id) };
+    const current = this.store.codexPick(id), canAdd = this.canSwap(id);
+    const read = (file: string) => { try { return fs.readFileSync(file); } catch { return null; } };
+    const logins = this.store.logins(id, 'codex').flatMap((l): LoginRow[] => {
+      if (!l.name) {
+        if (l.id === current && !canAdd) return [l]; // a keychain sign-in: nothing to read it from
+        const file = PLAIN_ID.test(id) && read(l.id === current ? path.join(this.home(id), AUTH) : path.join(this.base, 'logins', id, 'codex', l.id, AUTH));
+        return file ? [{ ...l, name: accountOf(file) }] : [];
+      }
+      return [l.id === current || l.signedOut || this.saved(id, l.id) ? l : { ...l, signedOut: true as const }];
+    });
+    return { current, logins, canAdd };
   }
 
   /** Refuses a switch to `login` before the caller stops anything: an unknown login, a keychain sign-in, none saved. */
