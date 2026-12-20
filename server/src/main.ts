@@ -147,11 +147,19 @@ export function backendFactory(store: ProfileStore, base: string = stateBaseDir(
 /** A Codex agent on its profile's ChatGPT account: one auth.json for the profile, so a switch is the whole profile's. */
 function codexAgent(store: ProfileStore, codex: CodexLogins, id: ProfileId, base: string): AgentBackend {
   const backend = codexBackend({ stateDir: agentContext('codex').stateDir, env: agentEnv(id, 'codex', base) });
-  // the account in CODEX_HOME can change outside Nota Bene (a terminal `codex login`); one another login has is not taken
+  // the account in CODEX_HOME can change outside Nota Bene (a terminal `codex login`, a window's sign-in after the active
+  // login was signed out): the pick follows it to its login, or to a new one, so a switch saves it as that account's
   const name = async () => {
     const at = store.codexPick(id), who = await backend.who();
+    if (!who) return;
     const rows = store.logins(id, 'codex'), row = rows.find((l) => l.id === at);
-    if (!who || !row || rows.some((l) => l.id !== at && l.name === who.name && (l.org ?? '') === (who.org ?? ''))) return;
+    const twin = rows.find((l) => l.id !== at && l.name === who.name && (l.org ?? '') === (who.org ?? ''));
+    if (twin) return store.setCodexPick(id, twin.id);
+    if (!row || (row.name !== '' && row.name !== who.name)) {
+      const login = randomId();
+      store.addLogin(id, { id: login, ...who }, 'codex');
+      return store.setCodexPick(id, login);
+    }
     const same = row.name === who.name && row.org === who.org;
     if (same && row.plan === who.plan && !row.signedOut) return;
     store.addLogin(id, { id: at, ...who, ...(same && row.usage ? { usage: row.usage } : {}) }, 'codex');
@@ -163,8 +171,9 @@ function codexAgent(store: ProfileStore, codex: CodexLogins, id: ProfileId, base
       return backend.start(s);
     },
     logins: {
-      list: () => ({ current: store.codexPick(id), logins: store.logins(id, 'codex') }),
+      list: () => { const { current, logins } = codex.inventory(id); return { current, logins }; },
       use: (l) => codex.use(id, l),
+      check: (l) => codex.check(id, l),
       wide: true,
     },
   };

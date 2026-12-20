@@ -7,6 +7,7 @@ import type { CodexLogins as CodexGroup, LoginRow, OmpInventory } from '@nota-be
 import { OmpLogins } from './ompLogins.ts';
 import { CodexLogins } from './codexLogins.ts';
 import { EventHub } from './hub.ts';
+import { NamedError } from './errors.ts';
 import { copyMain, mainFolders } from './profileCopy.ts';
 import { profileIconRoute, profileRoutes, trashStrayLogins } from './profileRoutes.ts';
 import { claudeAuthEnv, MAIN, PALETTE, ProfileStore, profileDirs } from './profiles.ts';
@@ -433,12 +434,18 @@ describe.skipIf(process.platform === 'win32')("a profile's ChatGPT accounts in S
     const agents = {
       working: () => false, stop: async () => async () => {},
       profileWorking: (id: string, provider: string) => busy.has(`${id}/${provider}`),
-      profileStop: async (id: string, provider: string) => {
-        restarts.push(`stop ${id}/${provider}`);
-        await new Promise((r) => setTimeout(r, 40));
-        const live = path.join(home(id), 'auth.json');
-        if (fs.existsSync(live)) fs.writeFileSync(live, JSON.stringify({ email: `${(JSON.parse(fs.readFileSync(live, 'utf8')) as { email: string }).email}-refreshed` }));
-        return async () => void restarts.push(`start ${id}/${provider}`);
+      // as the server's: a busy agent refuses the stop, which ends once their processes have written their last
+      profileChange: async <T,>(id: string, provider: string, change: (stop: () => Promise<void>) => T | Promise<T>): Promise<T> => {
+        let stopped = false;
+        const stop = async () => {
+          if (busy.has(`${id}/${provider}`)) throw new NamedError('busy', '');
+          restarts.push(`stop ${id}/${provider}`);
+          stopped = true;
+          await new Promise((r) => setTimeout(r, 40));
+          const live = path.join(home(id), 'auth.json');
+          if (fs.existsSync(live)) fs.writeFileSync(live, JSON.stringify({ email: `${(JSON.parse(fs.readFileSync(live, 'utf8')) as { email: string }).email}-refreshed` }));
+        };
+        try { return await change(stop); } finally { if (stopped) restarts.push(`start ${id}/${provider}`); }
       },
     };
     const signOut = async (p: 'claude' | 'codex', e: Record<string, string>) => void signOuts.push([p, e]);
@@ -460,7 +467,8 @@ describe.skipIf(process.platform === 'win32')("a profile's ChatGPT accounts in S
     s.profiles.addLogin(work.id, { id: 'c2', name: 'b@example.com' }, 'codex');
     s.profiles.setCodexPick(work.id, 'c2');
     const rows = await s.list();
-    expect(rows[1]!.codex).toEqual({ current: 'c2', logins: [{ id: 'default', name: '' }, { id: 'c2', name: 'b@example.com' }], canAdd: true });
+    // default has no saved sign-in to switch back to
+    expect(rows[1]!.codex).toEqual({ current: 'c2', logins: [{ id: 'default', name: '', signedOut: true }, { id: 'c2', name: 'b@example.com' }], canAdd: true });
     expect(rows[1]).not.toHaveProperty('codexLogins');
     expect(rows[1]).not.toHaveProperty('codexPick');
     s = await serveCodex(false);
@@ -497,7 +505,8 @@ describe.skipIf(process.platform === 'win32')("a profile's ChatGPT accounts in S
     s.profiles.addLogin(work.id, { id: 'c2', name: 'b@example.com' }, 'codex');
     s.put(s.copy(work.id, 'c2'), 'b@example.com');
     s.busy.add(`${work.id}/codex`);
-    expect((await s.post('/system/profiles/codex/use', { id: work.id, login: 'c2' })).status).toBe(409);
+    const refused = await s.post('/system/profiles/codex/use', { id: work.id, login: 'c2' });
+    expect([refused.status, await refused.json()]).toEqual([409, { where: 'busy', error: '' }]);
     expect(s.profiles.codexPick(work.id)).toBe('default');
     expect(s.restarts).toEqual([]);
     s.busy.clear();
@@ -508,10 +517,20 @@ describe.skipIf(process.platform === 'win32')("a profile's ChatGPT accounts in S
     expect(fs.readFileSync(s.copy(work.id, 'default'), 'utf8')).toBe('{"email":"a@example.com-refreshed"}');
     expect(s.restarts).toEqual([`stop ${work.id}/codex`, `start ${work.id}/codex`]);
     expect((await s.post('/system/profiles/codex/use', { id: work.id, login: 'nope' })).status).toBe(404);
-    // a swap that fails after the stop brings them back all the same, on the file it left, which the pick still names
+    // a login with no saved sign-in is refused before anything stops
     s.profiles.addLogin(work.id, { id: 'c3', name: 'c@example.com' }, 'codex');
     s.restarts.length = 0;
-    expect((await s.post('/system/profiles/codex/use', { id: work.id, login: 'c3' })).status).toBe(503);
+    const none = await s.post('/system/profiles/codex/use', { id: work.id, login: 'c3' });
+    expect([none.status, await none.json()]).toEqual([409, { where: 'codex-signed-out', error: 'c3' }]);
+    expect(s.restarts).toEqual([]);
+    // a swap that fails after the stop brings them back all the same, on the file it left, which the pick still names; its
+    // reason stays in the server's log
+    s.put(s.copy(work.id, 'c3'), 'c@example.com');
+    const printed = quiet();
+    fs.chmodSync(s.home(work.id), 0o500);
+    const failed = await s.post('/system/profiles/codex/use', { id: work.id, login: 'c3' }).finally(() => fs.chmodSync(s.home(work.id), 0o700));
+    expect([failed.status, await failed.json()]).toEqual([503, { error: '' }]);
+    expect(printed().join()).toMatch(/EACCES/);
     expect(s.restarts).toEqual([`stop ${work.id}/codex`, `start ${work.id}/codex`]);
     expect(s.profiles.codexPick(work.id)).toBe('c2');
     expect(fs.readFileSync(path.join(s.home(work.id), 'auth.json'), 'utf8')).toBe('{"email":"b@example.com-refreshed"}');
@@ -528,7 +547,8 @@ describe.skipIf(process.platform === 'win32')("a profile's ChatGPT accounts in S
     expect(s.restarts).toEqual([]);
     expect(s.profiles.logins(work.id, 'codex').map((l) => l.id)).toEqual(['default']);
     s.busy.add(`${work.id}/codex`);
-    expect((await s.post('/system/profiles/codex/remove', { id: work.id, login: 'default' })).status).toBe(409);
+    const refused = await s.post('/system/profiles/codex/remove', { id: work.id, login: 'default' });
+    expect([refused.status, await refused.json()]).toEqual([409, { where: 'busy', error: '' }]);
     s.busy.clear();
     expect((await s.post('/system/profiles/codex/remove', { id: work.id, login: 'default' })).status).toBe(200);
     expect(fs.readFileSync(path.join(base, 'codex.log'), 'utf8')).toContain(`logout ${s.home(work.id)}`);

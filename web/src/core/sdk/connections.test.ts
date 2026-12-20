@@ -210,3 +210,12 @@ it('a second login of an account the profile has is a toast in the page\'s langu
   f.ev({ kind: 'server-error', where: 'login-duplicate', message: 'a@example.com' });
   expect(getToasts().map((x) => x.title)).toEqual([t('loginDuplicate', 'a@example.com')]);
 });
+
+it("a limit card's switch refused while the profile's Codex works says so in the page's language", () => {
+  resetToasts();
+  const f = fake();
+  makeStore({ url: 'u', connect: f.connect });
+  f.ev({ kind: 'server-error', where: 'limit-busy', message: 'codex' });
+  f.ev({ kind: 'server-error', where: 'limit-busy', message: 'claude' });
+  expect(getToasts().map((x) => [x.title, x.msg])).toEqual([[t('switchFail'), t('codexBusy')], [t('switchFail'), t('vcsSwitchBusy')]]);
+});

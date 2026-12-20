@@ -34,6 +34,17 @@ function storeMode(home: string): string {
   return /^\s*cli_auth_credentials_store\s*=\s*["']?(\w+)/m.exec(top)?.[1] ?? 'file';
 }
 
+/** The email of the ChatGPT account an auth.json holds, a claim of its ID token; '' when it names none (an API key). */
+export function accountOf(file: Buffer): string {
+  try {
+    const token = string(record(record(JSON.parse(file.toString('utf8'))).tokens).id_token);
+    const claims = record(JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8')));
+    return string(claims.email) || string(record(claims['https://api.openai.com/profile']).email);
+  } catch {
+    return '';
+  }
+}
+
 type Connection = Pick<CodexRpc, 'request' | 'onNotification' | 'close'>;
 
 export class CodexLogins {
@@ -83,24 +94,56 @@ export class CodexLogins {
     return mode === 'file' || (mode === 'auto' && fs.existsSync(path.join(home, AUTH)));
   }
 
+  /** Whether `login` of profile `id` has a saved sign-in to switch to. */
+  private saved(id: ProfileId, login: string): boolean {
+    return PLAIN_ID.test(id) && PLAIN_ID.test(login) && fs.existsSync(path.join(this.base, 'logins', id, 'codex', login, AUTH));
+  }
+
+  /** The profile's logins, and which one is in CODEX_HOME; one that is not, with no saved sign-in, is signed out. */
   inventory(id: ProfileId): CodexGroup {
-    return { current: this.store.codexPick(id), logins: this.store.logins(id, 'codex'), canAdd: this.canSwap(id) };
+    const current = this.store.codexPick(id);
+    const logins = this.store.logins(id, 'codex').map((l) => (l.id === current || l.signedOut || this.saved(id, l.id) ? l : { ...l, signedOut: true as const }));
+    return { current, logins, canAdd: this.canSwap(id) };
+  }
+
+  /** Refuses a switch to `login` before the caller stops anything: an unknown login, a keychain sign-in, none saved. */
+  check(id: ProfileId, login: string): void {
+    if (!this.store.logins(id, 'codex').some((l) => l.id === login)) throw new NamedError('codex-login', login);
+    if (this.store.codexPick(id) === login) return;
+    if (!this.canSwap(id)) throw new NamedError('codex-keyring', '');
+    if (!this.saved(id, login)) throw new NamedError('codex-signed-out', login);
   }
 
   /**
-   * Puts `login` in profile `id`'s CODEX_HOME: the sign-in there goes back to its login's saved copy first, and a pick that
-   * cannot be recorded puts it back. The caller restarts the profile's Codex agents, none of them at work.
+   * The login whose saved copy the live sign-in `file` goes back to: the one of the account it holds, which is not the pick
+   * once something outside Nota Bene signed in. An account no login has becomes a login of its own.
+   */
+  private ownerOf(id: ProfileId, file: Buffer, current: string): string {
+    const email = accountOf(file);
+    const rows = this.store.logins(id, 'codex');
+    const mine = rows.find((l) => l.id === current);
+    if (mine && (!email || mine.name === email)) return current;
+    const same = email ? rows.find((l) => l.name === email) : undefined;
+    if (same) return same.id;
+    if (mine?.name === '') return current;
+    const row: LoginRow = { id: randomId(), name: email };
+    this.store.addLogin(id, row, 'codex');
+    return row.id;
+  }
+
+  /**
+   * Puts `login` in profile `id`'s CODEX_HOME: the sign-in there goes back to its account's saved copy first, and a pick
+   * that cannot be recorded puts it back. The caller restarts the profile's Codex agents, none of them at work.
    */
   use(id: ProfileId, login: string): void {
-    if (!this.store.logins(id, 'codex').some((l) => l.id === login)) throw new NamedError('codex-login', login);
+    this.check(id, login);
     const current = this.store.codexPick(id);
     if (current === login) return;
-    if (!this.canSwap(id)) throw new NamedError('codex-keyring', '');
     const next = fs.readFileSync(path.join(this.dir(id, login), AUTH));
     const live = path.join(this.home(id), AUTH);
     let was: Buffer | null = null;
     try { was = fs.readFileSync(live); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-    if (was) writeAtomic(path.join(this.dir(id, current), AUTH), was, 0o600);
+    if (was) writeAtomic(path.join(this.dir(id, this.ownerOf(id, was, current)), AUTH), was, 0o600);
     fs.mkdirSync(path.dirname(live), { recursive: true, mode: 0o700 }); // Personal's is the person's own: its mode stays
     writeAtomic(live, next, 0o600);
     try {
@@ -168,7 +211,10 @@ export class CodexLogins {
     }
   }
 
-  /** Signs `login` out (the active one in CODEX_HOME, another in its saved copy), forgets it and trashes its folder: what went wrong. */
+  /**
+   * Signs `login` out (the active one in CODEX_HOME, another in its saved copy), forgets it and trashes its folder: what
+   * went wrong. The active one leaves CODEX_HOME without a sign-in even when Codex refuses the sign-out, and none picked.
+   */
   async remove(id: ProfileId, login: string): Promise<string[]> {
     const errors: string[] = [];
     const active = this.store.codexPick(id) === login;
@@ -178,6 +224,7 @@ export class CodexLogins {
       try { await rpc.request('account/logout', undefined, { timeoutMs: LOGOUT_MS }); } catch (e) { errors.push(e instanceof Error ? e.message : String(e)); }
       await rpc.close().catch(() => {});
     }
+    if (active) fs.rmSync(path.join(this.home(id), AUTH), { force: true });
     if (fs.existsSync(dir)) errors.push(...moveToTrash(this.base, 'logins', [path.join(id, 'codex', login)], Date.now()).errors);
     this.store.removeLogin(id, login, 'codex');
     return errors;

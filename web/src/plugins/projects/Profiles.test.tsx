@@ -289,18 +289,25 @@ const chatgpt = (card: number) => within(within(screen.getAllByRole('listitem')[
 
 it('a card lists its ChatGPT accounts, the active one marked; a pick switches the profile, or says why it could not', async () => {
   profiles = [{ ...MAIN, codex: MAIN_CODEX }, { ...WORK, codex: CODEX }];
-  use = () => new Response('busy', { status: 409 });
+  use = () => Response.json({ where: 'busy', error: '' }, { status: 409 });
   await setup();
   const chat = chatgpt(1);
   expect(chat.getByRole('radio', { name: 'b@example.com · plus' })).toBeChecked();
   expect(chat.getByRole('radio', { name: t('loginDefaultCodex') })).not.toBeChecked();
   fireEvent.click(chat.getByRole('radio', { name: 'c@example.com · Team · pro' }));
   await waitFor(() => expect(getToasts().some((x) => x.title === t('switchFail') && x.msg === t('codexBusy'))).toBe(true));
+  use = () => Response.json({ where: 'codex-signed-out', error: 'c2' }, { status: 409 });
+  fireEvent.click(chat.getByRole('radio', { name: 'c@example.com · Team · pro' }));
+  await waitFor(() => expect(getToasts().some((x) => x.title === t('switchFail') && x.msg === t('codexSignedOut'))).toBe(true));
+  // a failure the server keeps in its log is said in the page's language, not as its English text
+  use = () => Response.json({ error: '' }, { status: 503 });
+  fireEvent.click(chat.getByRole('radio', { name: 'c@example.com · Team · pro' }));
+  await waitFor(() => expect(getToasts().some((x) => x.title === t('switchFail') && x.msg === t('serverLogDetail'))).toBe(true));
   use = () => Response.json({ current: 'c2' });
   const reads = calls.filter((c) => c.url === '/system/profiles').length;
   fireEvent.click(chat.getByRole('radio', { name: 'c@example.com · Team · pro' }));
   await waitFor(() => expect(calls.filter((c) => c.url === '/system/profiles').length).toBeGreaterThan(reads));
-  expect(posted('/system/profiles/codex/use')).toEqual([{ id: 'abc123', login: 'c2' }, { id: 'abc123', login: 'c2' }]);
+  expect(posted('/system/profiles/codex/use')).toEqual(Array(4).fill({ id: 'abc123', login: 'c2' }));
 });
 
 it('Sign out of a ChatGPT account asks first; Personal\'s own has none', async () => {

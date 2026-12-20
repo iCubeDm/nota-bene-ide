@@ -847,6 +847,8 @@ export const ru = {
   loginDefaultCodex: 'ChatGPT',
   codexAdd: '+ Добавить аккаунт',
   codexBusy: 'Агент Codex этого профиля работает',
+  serverLogDetail: 'Подробности — в журнале сервера',
+  codexSignedOut: 'Вход в этот аккаунт не выполнен',
   codexKeyring: 'Codex этого профиля хранит вход в связке ключей',
   ompAdd: '+ Войти через провайдера',
   limitReached: (n: string, until: string) => `Лимит «${n}» исчерпан · до ${until}`,

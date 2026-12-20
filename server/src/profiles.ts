@@ -15,7 +15,7 @@ import { ensureStateDir, randomId, stateBaseDir } from './state.ts';
 export type ProfileId = string;
 /**
  * `icon`: the version of the profile's picture. `logins`: Claude's, `codexLogins`: ChatGPT's (Codex); absent, only `default`.
- * `codexPick`: the Codex login in the profile's CODEX_HOME; absent, `default`.
+ * `codexPick`: the Codex login in the profile's CODEX_HOME; absent, `default`; '': none (the active one was signed out).
  */
 export type Profile = { id: ProfileId; name: string; colour: string; icon?: string; logins?: LoginRow[]; codexLogins?: LoginRow[]; codexPick?: string };
 /** The agents whose logins a profile keeps several of. */
@@ -211,7 +211,8 @@ export class ProfileStore {
       const rest = loginsOf(p, agent).filter((l) => l.id !== login);
       p[FIELD[agent]] = login === DEFAULT_LOGIN ? [{ id: DEFAULT_LOGIN, name: '', signedOut: true }, ...rest] : rest;
       if (agent === 'codex') {
-        if (p.codexPick === login) delete p.codexPick;
+        // CODEX_HOME is left signed out: no login is in it, `default` included
+        if ((p.codexPick ?? DEFAULT_LOGIN) === login) p.codexPick = '';
         return;
       }
       for (const [key, l] of Object.entries(d.picks ?? {})) if (l === login && (d.folders[key] ?? MAIN) === id) delete d.picks![key];
@@ -230,10 +231,11 @@ export class ProfileStore {
     });
   }
 
-  /** The Codex login in profile `id`'s CODEX_HOME: `default` when none is picked or the picked one is gone. */
+  /** The Codex login in profile `id`'s CODEX_HOME: `default` when none is picked or the picked one is gone; '': none. */
   codexPick(id: ProfileId): string {
     const p = this.get(id);
     const login = p?.codexPick;
+    if (login === '') return '';
     return login && loginsOf(p, 'codex').some((l) => l.id === login) ? login : DEFAULT_LOGIN;
   }
 

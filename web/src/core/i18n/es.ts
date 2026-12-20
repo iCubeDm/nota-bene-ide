@@ -830,6 +830,8 @@ export const es: Dict = {
   loginDefaultCodex: 'ChatGPT',
   codexAdd: '+ Añadir cuenta',
   codexBusy: 'Un agente de Codex de este perfil está trabajando',
+  serverLogDetail: 'Los detalles están en el registro del servidor',
+  codexSignedOut: 'Esta cuenta tiene la sesión cerrada',
   codexKeyring: 'El Codex de este perfil guarda el inicio de sesión en el llavero',
   ompAdd: '+ Iniciar sesión con un proveedor',
   limitReached: (n: string, until: string) => `Límite de «${n}» alcanzado · hasta ${until}`,

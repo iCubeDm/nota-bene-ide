@@ -107,9 +107,9 @@ export type Shared = {
   live: () => { id: string; root: string; session: string | null; working: boolean }[];
   /** some agent but this one is not in a pause */
   othersBusy: (id: string) => boolean;
-  /** an agent of `provider` under profile `id` is at work; stopping them all, with what starts them again */
+  /** an agent of `provider` under profile `id` is at work; a change of the whole profile's, its agents stopped meanwhile */
   profileWorking: ProfileAgents['profileWorking'];
-  profileStop: ProfileAgents['profileStop'];
+  profileChange: ProfileAgents['profileChange'];
   /** POST /a/<id>/control/close, set once the server is up: 200, or 409 for the server's last agent */
   closeAgent: (id: string) => number;
   /** POST /control/open, set once the server is up */
@@ -253,13 +253,17 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       void manager.ask('nb_limit', { provider: agent.provider, login, next, resetsAt: typeof resetsAt === 'number' ? resetsAt * 1000 : null }).then(async (allow) => {
         if (!allow) return;
         if (next) {
-          if (busy()) reportError(hub, 'limit', new Error('the agent is busy: switch the login once it is done'));
-          else await switchLogin(next.id);
+          if (busy()) throw new NamedError('busy', '');
+          await switchLogin(next.id);
         } else {
           logins.add!();
           setSignIn(true);
         }
-      }).catch((e: unknown) => reportError(hub, 'limit', e));
+      }).catch((e: unknown) => {
+        // a busy refusal the page words: its message is the provider
+        if (e instanceof NamedError && e.where === 'busy') reportError(hub, 'limit-busy', new Error(agent.provider));
+        else reportError(hub, 'limit', e);
+      });
     };
     // a login of the whole profile (`wide`) is the profile's agents of this provider, else this one's
     const peers = () => {
@@ -282,8 +286,12 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
       }
       const id = peers();
       if (id === null) throw new Error("this folder's profile is gone");
-      const again = await s.profileStop(id, agent.provider);
-      try { logins.use(login); } finally { await again(); }
+      await s.profileChange(id, agent.provider, async (stop) => {
+        logins.check?.(login);
+        if (logins.list().current === login) return;
+        await stop();
+        logins.use(login);
+      });
     };
     parts.push({ name: 'backend-close', dispose: () => a.backend.close?.() }, { name: 'session', dispose: () => manager.close() });
     void a.backend.signedOut?.().then((out) => { if (out) setSignIn(true); }, (e) => reportError(hub, 'sign-in', e));
@@ -574,12 +582,16 @@ export async function startAgent(s: Shared, a: AgentOptions): Promise<Agent> {
               return reply(200, {});
             }
             if (typeof login !== 'string' || !logins.list().logins.some((l) => l.id === login)) return reply(404, { error: 'no such login' });
-            if (busy()) return reply(409, { error: 'the agent is busy' });
+            if (busy()) return reply(409, { where: 'busy', error: '' });
             return switchLogin(login).then(() => reply(200, { current: login }), (e: unknown) => {
               if (e instanceof NamedError) reply(409, { where: e.where, error: e.message });
               else throw e;
             });
-          }, () => text(res, 400, 'bad request')).catch((e: unknown) => reply(503, { error: e instanceof Error ? e.message : String(e) }));
+          }, () => text(res, 400, 'bad request')).catch((e: unknown) => {
+            // the page words the failure; its detail is for the server's log only
+            console.error('[logins] switch:', e);
+            reply(503, { error: '' });
+          });
         },
         '/restart-server': (req, res) => {
           if (!only('POST', req, res)) return;

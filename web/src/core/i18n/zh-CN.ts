@@ -830,6 +830,8 @@ export const zhCN: Dict = {
   loginDefaultCodex: 'ChatGPT',
   codexAdd: '+ 添加账号',
   codexBusy: '此配置文件的 Codex 代理正在工作',
+  serverLogDetail: '详情见服务器日志',
+  codexSignedOut: '此账户已退出登录',
   codexKeyring: '此配置文件的 Codex 将登录信息保存在钥匙串中',
   ompAdd: '+ 登录提供商',
   limitReached: (n: string, until: string) => `“${n}”已达限额 · 至 ${until}`,

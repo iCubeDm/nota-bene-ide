@@ -310,7 +310,7 @@ describe("a Codex agent runs on its profile's ChatGPT account", () => {
     expect(logins!.list().current).toBe('c2');
   });
 
-  it('a start names the account the profile runs on; one another login already has is not taken', async () => {
+  it('a start names the account the profile runs on; one another login has, or none has, moves the pick to its own login', async () => {
     const { base, project, store, work } = setup('codex-named');
     store.addLogin(work, { id: 'c2', name: 'b@example.com' }, 'codex');
     const backend = backendFactory(store, base)('codex', project);
@@ -320,8 +320,19 @@ describe("a Codex agent runs on its profile's ChatGPT account", () => {
       await expect.poll(() => store.logins(work, 'codex')[0]).toEqual({ id: 'default', name: 'a@example.com', org: 'Team', plan: 'plus' });
       codexAccount.value = { type: 'chatgpt', email: 'b@example.com', planType: 'pro', workspaceName: null };
       backend.start({ cwd: project } as never);
-      await new Promise((r) => setTimeout(r, 20));
+      await expect.poll(() => store.codexPick(work)).toBe('c2');
       expect(store.logins(work, 'codex')[0]!.name).toBe('a@example.com');
+      // signed in outside Nota Bene as an account no login has: a login of its own, not b's renamed
+      codexAccount.value = { type: 'chatgpt', email: 'c@example.com', planType: 'plus', workspaceName: null };
+      backend.start({ cwd: project } as never);
+      await expect.poll(() => store.logins(work, 'codex').map((l) => l.name)).toEqual(['a@example.com', 'b@example.com', 'c@example.com']);
+      expect(store.codexPick(work)).toBe(store.logins(work, 'codex')[2]!.id);
+      // the active login signed out leaves none picked: the next sign-in is a login of its own too
+      store.removeLogin(work, store.codexPick(work), 'codex');
+      codexAccount.value = { type: 'chatgpt', email: 'd@example.com', planType: 'plus', workspaceName: null };
+      backend.start({ cwd: project } as never);
+      await expect.poll(() => store.logins(work, 'codex').map((l) => l.name)).toEqual(['a@example.com', 'b@example.com', 'd@example.com']);
+      expect(store.codexPick(work)).toBe(store.logins(work, 'codex')[2]!.id);
     } finally {
       codexAccount.value = null;
     }

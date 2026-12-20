@@ -81,6 +81,8 @@ export interface AgentBackend<M = Mode, E = EffortLevel> {
     add?(): string;
     /** a pick is the whole profile's (Codex: one auth.json): its agents of this provider restart on it, refused while one works */
     wide?: true;
+    /** Throws a NamedError when `login` cannot be picked, before a `wide` pick stops anything. */
+    check?(login: string): void;
   };
   close?(): Promise<void>;
   account?(): Promise<{ signedIn: boolean; required: boolean }>;

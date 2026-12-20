@@ -849,6 +849,8 @@ export const en: Dict = {
   loginDefaultCodex: 'ChatGPT',
   codexAdd: '+ Add account',
   codexBusy: 'A Codex agent of this profile is working',
+  serverLogDetail: 'The details are in the server log',
+  codexSignedOut: 'This account is signed out',
   codexKeyring: 'This profile’s Codex keeps its sign-in in the keychain',
   ompAdd: '+ Sign in to a provider',
   limitReached: (n: string, until: string) => `Limit of “${n}” reached · until ${until}`,

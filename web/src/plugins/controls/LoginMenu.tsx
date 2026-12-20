@@ -15,12 +15,13 @@ const loginsResource = defineResource<void, Logins>({
   },
 });
 
-/** A refused switch's reason: `{ error }`, a Codex keeping its sign-in in the keychain in words, else the text. */
-async function reason(r: Response): Promise<string> {
+/** A refused switch's reason in the page's language where the server names it (`where`), else its `{ error }` or text. */
+async function reason(r: Response, provider: string | undefined): Promise<string> {
   const text = await r.text().catch(() => '');
   try {
     const j = JSON.parse(text) as { error?: string; where?: string };
-    return j.where === 'codex-keyring' ? t('codexKeyring') : j.error || String(r.status);
+    if (j.where === 'busy') return provider === 'codex' ? t('codexBusy') : t('vcsSwitchBusy');
+    return j.where === 'codex-keyring' ? t('codexKeyring') : j.where === 'codex-signed-out' ? t('codexSignedOut') : j.error || t('serverLogDetail');
   } catch { return text || String(r.status); }
 }
 
@@ -47,7 +48,7 @@ export function LoginMenu() {
     setPosting(true);
     try {
       const r = await send(routes.agentLogins(), body);
-      if (!r.ok) toast(t('switchFail'), await reason(r));
+      if (!r.ok) toast(t('switchFail'), await reason(r, provider));
     } catch (e) { toast(t('switchFail'), e instanceof Error ? e.message : String(e)); }
     setPosting(false);
     refresh();

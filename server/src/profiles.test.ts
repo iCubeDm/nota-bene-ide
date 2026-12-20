@@ -293,8 +293,9 @@ it('Codex logins are a list of their own, picked for the whole profile', () => {
   expect(s.logins(MAIN, 'codex')[1]!.usage).toEqual({ h5: 5, at: 1 });
   expect(s.twinOf(MAIN, 'c3', { name: 'b@example.com' }, 'codex')?.id).toBe('c2');
   expect(s.twinOf(MAIN, 'c3', { name: 'b@example.com' })).toBeUndefined();
+  // the active one signed out leaves none picked, not default, whose sign-in is not what CODEX_HOME holds
   s.removeLogin(MAIN, 'c2', 'codex');
-  expect(s.codexPick(MAIN)).toBe('default');
+  expect(s.codexPick(MAIN)).toBe('');
   expect(s.logins(MAIN, 'codex')).toEqual([{ id: 'default', name: '' }]);
   s.setCodexPick(MAIN, 'gone');
   expect(s.codexPick(MAIN)).toBe('default');

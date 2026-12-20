@@ -830,6 +830,8 @@ export const de: Dict = {
   loginDefaultCodex: 'ChatGPT',
   codexAdd: '+ Konto hinzufügen',
   codexBusy: 'Ein Codex-Agent dieses Profils arbeitet',
+  serverLogDetail: 'Details stehen im Serverprotokoll',
+  codexSignedOut: 'Dieses Konto ist abgemeldet',
   codexKeyring: 'Codex dieses Profils speichert die Anmeldung im Schlüsselbund',
   ompAdd: '+ Bei einem Anbieter anmelden',
   limitReached: (n: string, until: string) => `Limit von „${n}“ erreicht · bis ${until}`,

@@ -19,7 +19,7 @@ beforeEach(() => {
   delete process.env.FAKE_CODEX_EMAIL;
 });
 afterEach(() => {
-  for (const k of ['FAKE_CODEX_LOG', 'FAKE_CODEX_LOGIN', 'FAKE_CODEX_EMAIL']) if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k];
+  for (const k of ['FAKE_CODEX_LOG', 'FAKE_CODEX_LOGIN', 'FAKE_CODEX_EMAIL', 'FAKE_CODEX_LOGOUT']) if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k];
   fs.rmSync(base, { recursive: true, force: true });
 });
 
@@ -151,5 +151,65 @@ it('remove signs the active login out in CODEX_HOME and another in its own folde
   expect(fs.readFileSync(log, 'utf8')).toContain(`logout ${home(work.id)}`);
   expect(fs.existsSync(live(work.id))).toBe(false);
   expect(store.logins(work.id, 'codex').map((l) => l.id)).toEqual(['default']);
+  expect(store.codexPick(work.id)).toBe('');
+});
+
+/** An auth.json as Codex writes it: the account's email is a claim of its ID token. */
+const signedIn = (email: string) => {
+  const part = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  return JSON.stringify({ OPENAI_API_KEY: null, tokens: { id_token: `${part({ alg: 'RS256' })}.${part({ email })}.sig`, access_token: 'x', refresh_token: 'y' } });
+};
+
+it('removing the active login leaves no login picked and CODEX_HOME empty, even when Codex refuses the sign-out', async () => {
+  const { store, codex, put, who, live, copy } = setup();
+  const work = store.create({ name: 'Work', colour: PALETTE[1] });
+  store.addLogin(work.id, { id: 'default', name: 'a@example.com' }, 'codex');
+  put(copy('default', work.id), 'a@example.com');
+  store.addLogin(work.id, { id: 'c2', name: 'b@example.com' }, 'codex');
+  store.setCodexPick(work.id, 'c2');
+  put(live(work.id), 'b@example.com');
+  process.env.FAKE_CODEX_LOGOUT = 'fail';
+  expect((await codex.remove(work.id, 'c2')).join()).toContain('offline');
+  expect(fs.existsSync(live(work.id))).toBe(false);
+  expect(codex.inventory(work.id)).toEqual({ current: '', logins: [{ id: 'default', name: 'a@example.com' }], canAdd: true });
+  // nothing is live, so nothing is saved over default's copy; the pick puts it back
+  codex.use(work.id, 'default');
+  expect(who(live(work.id))).toBe('a@example.com');
   expect(store.codexPick(work.id)).toBe('default');
+});
+
+it('a switch saves the live sign-in to the account it holds, never to a login of another account', () => {
+  const { store, codex, put, who, live, copy } = setup();
+  const work = store.create({ name: 'Work', colour: PALETTE[1] });
+  store.addLogin(work.id, { id: 'default', name: 'a@example.com' }, 'codex');
+  put(copy('default', work.id), 'a@example.com');
+  store.addLogin(work.id, { id: 'c2', name: 'b@example.com' }, 'codex');
+  put(copy('c2', work.id), 'b@example.com');
+  // signed in outside Nota Bene (a terminal `codex login`) as an account no login has
+  fs.mkdirSync(path.dirname(live(work.id)), { recursive: true });
+  fs.writeFileSync(live(work.id), signedIn('c@example.com'));
+  codex.use(work.id, 'c2');
+  expect(who(copy('default', work.id))).toBe('a@example.com');
+  const kept = store.logins(work.id, 'codex').find((l) => l.name === 'c@example.com')!;
+  expect(fs.readFileSync(copy(kept.id, work.id), 'utf8')).toBe(signedIn('c@example.com'));
+  // the pick says b, the file holds a: it goes back to a's login
+  fs.writeFileSync(live(work.id), signedIn('a@example.com'));
+  codex.use(work.id, kept.id);
+  expect(fs.readFileSync(copy('default', work.id), 'utf8')).toBe(signedIn('a@example.com'));
+  expect(who(copy('c2', work.id))).toBe('b@example.com');
+});
+
+it('a login with no saved sign-in is refused before anything is touched, and shows signed out', () => {
+  const { store, codex, put, live, copy } = setup();
+  const work = store.create({ name: 'Work', colour: PALETTE[1] });
+  for (const [id, name] of [['c2', 'b@example.com'], ['c3', 'c@example.com']]) {
+    store.addLogin(work.id, { id: id!, name: name! }, 'codex');
+    put(copy(id!, work.id), name!);
+  }
+  codex.use(work.id, 'c2');
+  expect(codex.inventory(work.id).logins[0]).toEqual({ id: 'default', name: '', signedOut: true });
+  expect(() => codex.check(work.id, 'default')).toThrow(expect.objectContaining({ where: 'codex-signed-out' }));
+  expect(() => codex.check(work.id, 'c3')).not.toThrow();
+  expect(() => codex.check(work.id, 'nope')).toThrow(expect.objectContaining({ where: 'codex-login' }));
+  expect(fs.readFileSync(live(work.id), 'utf8')).toContain('b@example.com');
 });

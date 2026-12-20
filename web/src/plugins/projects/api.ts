@@ -269,15 +269,17 @@ export async function deleteProfile(id: string, projects: 'remove' | 'main'): Pr
 
 /**
  * A login route's answer; a refusal throws its reason: `{ error }` from the CLI, else the text; in the page's language a
- * second login of an account, a busy Codex agent of the profile and a Codex keeping its sign-in in the keychain.
+ * second login of an account, a busy Codex agent of the profile, a Codex keeping its sign-in in the keychain, and a failure
+ * whose detail only the server log has.
  */
 async function loginAnswer<T>(r: Response): Promise<T> {
   const text = await r.text().catch(() => '');
   if (r.ok) return JSON.parse(text) as T;
-  let why = text.trim() === 'busy' ? t('codexBusy') : text.trim();
+  let why = text.trim();
   try {
     const j = JSON.parse(text) as { error?: string; where?: string };
-    why = j.where === 'login-duplicate' && j.error ? t('loginDuplicate', j.error) : j.where === 'codex-keyring' ? t('codexKeyring') : j.error ?? why;
+    why = j.where === 'login-duplicate' && j.error ? t('loginDuplicate', j.error) : j.where === 'codex-keyring' ? t('codexKeyring')
+      : j.where === 'busy' ? t('codexBusy') : j.where === 'codex-signed-out' ? t('codexSignedOut') : j.error || t('serverLogDetail');
   } catch { /* plain text */ }
   throw new Error(why || String(r.status));
 }

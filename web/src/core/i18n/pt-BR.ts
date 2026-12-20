@@ -830,6 +830,8 @@ export const ptBR: Dict = {
   loginDefaultCodex: 'ChatGPT',
   codexAdd: '+ Adicionar conta',
   codexBusy: 'Um agente do Codex deste perfil está trabalhando',
+  serverLogDetail: 'Os detalhes estão no log do servidor',
+  codexSignedOut: 'Esta conta está desconectada',
   codexKeyring: 'O Codex deste perfil guarda o login no chaveiro',
   ompAdd: '+ Entrar com um provedor',
   limitReached: (n: string, until: string) => `Limite de “${n}” atingido · até ${until}`,

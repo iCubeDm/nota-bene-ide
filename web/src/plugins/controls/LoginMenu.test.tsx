@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CLAUDE_CAPABILITIES, PROTOCOL, type AgentCapabilities, type LoginRow, type ServerEvent } from '@nota-bene/shared';
-import { setLang } from '@/core/i18n/index.ts';
+import { setLang, t } from '@/core/i18n/index.ts';
 import { getToasts } from '@/core/shell/toast.ts';
 import { makeStore } from '@/core/testing';
 import { LoginMenu } from './LoginMenu.tsx';
@@ -89,7 +89,7 @@ it('in a Codex window: the profile\'s ChatGPT accounts with their readings, an u
   expect(screen.queryByRole('menuitem', { name: '+ Add login' })).toBeNull();
 });
 
-it('a switch under way holds the menu, its socket dropping meanwhile; a refusal says the server\'s reason', async () => {
+it('a switch under way holds the menu, its socket dropping meanwhile; a refusal says why in the page\'s language', async () => {
   const held = Promise.withResolvers<Response>();
   let answer = (): Response | Promise<Response> => held.promise;
   const { now, drop, reconnect } = setup([{ id: 'default', name: 'me@example.com' }, { id: 'c2', name: 'team@example.com' }], CODEX, () => answer());
@@ -102,8 +102,21 @@ it('a switch under way holds the menu, its socket dropping meanwhile; a refusal 
   act(reconnect);
   const menu = await screen.findByRole('button', { name: /team@example\.com/ });
   expect(menu).toBeEnabled();
-  answer = () => Response.json({ error: 'the agent is busy' }, { status: 409 });
+  setLang('ru');
+  answer = () => Response.json({ where: 'busy', error: '' }, { status: 409 });
   await userEvent.click(menu);
   await userEvent.click(screen.getByRole('menuitemradio', { name: 'me@example.com' }));
-  await waitFor(() => expect(getToasts().some((x) => x.msg === 'the agent is busy')).toBe(true));
+  await waitFor(() => expect(getToasts().some((x) => x.title === t('switchFail') && x.msg === t('codexBusy'))).toBe(true));
+  answer = () => Response.json({ error: '' }, { status: 503 });
+  await userEvent.click(screen.getByRole('button', { name: /team@example\.com/ }));
+  await userEvent.click(screen.getByRole('menuitemradio', { name: 'me@example.com' }));
+  await waitFor(() => expect(getToasts().some((x) => x.msg === t('serverLogDetail'))).toBe(true));
+});
+
+it('in a Claude window a busy refusal says its own agent works', async () => {
+  const { posts } = setup([{ id: 'default', name: 'me@example.com' }, { id: 'l2', name: 'team@example.com' }], CLAUDE_CAPABILITIES, () => Response.json({ where: 'busy', error: '' }, { status: 409 }));
+  await userEvent.click(await screen.findByRole('button', { name: /me@example\.com/ }));
+  await userEvent.click(screen.getByRole('menuitemradio', { name: 'team@example.com' }));
+  await waitFor(() => expect(posts).toEqual([{ login: 'l2' }]));
+  await waitFor(() => expect(getToasts().some((x) => x.msg === t('vcsSwitchBusy'))).toBe(true));
 });
