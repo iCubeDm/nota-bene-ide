@@ -22,8 +22,8 @@ android {
         versionName = flutter.versionName
     }
 
-    // CI signs release builds with the author's keystore (repository secrets), so a newer APK installs over the older
-    // one; without NB_KEYSTORE_FILE a release build falls back to the debug key.
+    // release builds are signed with the author's keystore (scripts/mobile-apk.sh), so a newer APK installs over the
+    // older one; without NB_KEYSTORE_FILE a release build falls back to the debug key.
     val keystore = System.getenv("NB_KEYSTORE_FILE")
     signingConfigs {
         if (keystore != null) {

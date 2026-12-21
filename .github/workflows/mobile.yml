@@ -31,6 +31,8 @@ jobs:
         working-directory: mobile/app
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the APK's build number counts the commits
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -59,20 +61,17 @@ jobs:
       # older one); a debug APK otherwise (forks). The keystore and its password never reach the log or the artifact.
       - name: APK
         if: github.event_name == 'workflow_dispatch'
+        working-directory: .
         env:
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        # each run its own build number (a newer APK installs over an older one), shown in the app's settings
         run: |
-          build="--build-name=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml) --build-number=${{ github.run_number }} --dart-define=NB_BUILD=${{ github.run_number }}"
           if [ -n "$ANDROID_KEYSTORE_B64" ]; then
             export NB_KEYSTORE_FILE="$RUNNER_TEMP/nb-release.p12"
             printf '%s' "$ANDROID_KEYSTORE_B64" | base64 -d > "$NB_KEYSTORE_FILE"
-            flutter build apk --release $build
-            rm -f "$NB_KEYSTORE_FILE"
-          else
-            flutter build apk --debug $build
           fi
+          npm run mobile:apk
+          rm -f "$RUNNER_TEMP/nb-release.p12"
       - if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
