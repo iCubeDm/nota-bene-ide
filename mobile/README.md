@@ -120,12 +120,13 @@ holds one connection per host; a second would close the app's with 4409), otherw
 
 ## The APK
 
-A manual run of the Mobile workflow (`.github/workflows/mobile.yml`, Run workflow) builds it and uploads it as the
-`nota-bene-android` artifact; on pull requests and pushes the workflow only checks the app, and only when `mobile/`,
-`shared/` or the npm lockfile changed. Builds of this repository are
-signed with the keystore in the repository secrets `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PASSWORD` (alias
-`nota-bene`); without them (forks) the job builds a debug APK. A local build needs the Android SDK:
-`npm run mobile:assets && (cd mobile/app && flutter build apk --debug)`.
+`npm run mobile:apk` (`scripts/mobile-apk.sh`) builds it, here and in a manual run of the Mobile workflow
+(`.github/workflows/mobile.yml`, Run workflow), which uploads it as the `nota-bene-android` artifact; on pull requests and
+pushes the workflow only checks the app, and only when `mobile/`, `shared/` or the npm lockfile changed. With
+`NB_KEYSTORE_FILE` (a PKCS12 keystore, alias `nota-bene`) and `ANDROID_KEYSTORE_PASSWORD` set it is a signed release
+build, otherwise a debug one; CI takes them from the repository secrets `ANDROID_KEYSTORE_B64` and
+`ANDROID_KEYSTORE_PASSWORD`. Its build number is the commit count, so a newer APK installs over an older one whether it
+was built locally or in CI. A local build needs Flutter and the Android SDK.
 
 `npm run mobile:assets` copies the web's own `mermaid.min.js` (MIT) into `app/assets/mermaid/` (git-ignored): the app
 draws diagrams with the same version as the desktop.
