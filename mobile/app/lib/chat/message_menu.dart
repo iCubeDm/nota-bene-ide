@@ -1,6 +1,7 @@
-// The menu of a long-pressed message, Telegram-like: over a scrim, the message lifted at its place, a row of the
-// quick labels above it (the web's floating bar: the first five, the rest behind "⌄") and a vertical menu below it.
-// An overlay, not a route; Android's back closes it first (the route under it is told not to pop meanwhile).
+// The menu of a long-pressed message: a scrim that leaves the message lit in its place, and a sheet at the bottom with
+// a row of the quick labels (the web's floating bar: the first five, the rest behind "⌄") and the actions. A copy of
+// the message is never drawn: a reply has no bubble, and a long one would be cut. An overlay, not a route; Android's
+// back closes it first (the route under it is told not to pop meanwhile).
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -16,7 +17,6 @@ import '../comments/strings.g.dart';
 import '../l10n/app_localizations.dart';
 import '../theme.dart';
 import '../ui/nb_icon.dart';
-import 'bubbles.dart' show FeedItemView;
 import 'feed.dart';
 import 'window_tab.dart';
 
@@ -28,6 +28,7 @@ List<QuickLabel> get barLabels => [
 const _chip = 44.0;
 const _row = 48.0;
 const _gap = 8.0;
+const _lit = 4.0;
 const _quoteCut = 200;
 
 /// The comment quote of a whole message: cut in the sheet only, the anchor keeps the whole text.
@@ -180,14 +181,12 @@ class _MenuState extends State<_Menu> {
       ),
     );
     final shown = _all ? quickLabels : barLabels;
-    return _Panel(
-      color: c.popover,
-      border: c.border,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: _gap),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Flexible(
+          Expanded(
             child: Wrap(
               key: const ValueKey('labels'),
               children: [for (final l in shown) chip(l)],
@@ -220,12 +219,12 @@ class _MenuState extends State<_Menu> {
         height: _row,
         child: Row(
           children: [
-            const SizedBox(width: 14),
+            const SizedBox(width: 20),
             IconTheme.merge(
               data: IconThemeData(color: c.mutedFg, size: 20),
               child: icon,
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 16),
             Expanded(
               child: Text(label, style: TextStyle(color: c.foreground)),
             ),
@@ -233,81 +232,50 @@ class _MenuState extends State<_Menu> {
         ),
       ),
     );
-    return _Panel(
-      color: c.popover,
-      border: c.border,
-      pad: 0,
-      width: 220,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          entry(const NbIcon(NbGlyph.comments), t.menuComment, widget.comment),
-          // a reply is commented by paragraph: no selecting inside it
-          if (widget.item is! AssistantItem)
-            entry(
-              const Icon(Icons.text_fields),
-              t.menuSelectText,
-              widget.onSelectText,
-            ),
-          entry(const NbIcon(NbGlyph.copy), t.menuCopy, () {
-            Clipboard.setData(ClipboardData(text: chatRaw(widget.item)));
-            widget.close();
-          }),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        entry(const NbIcon(NbGlyph.comments), t.menuComment, widget.comment),
+        // a reply is commented by paragraph: no selecting inside it
+        if (widget.item is! AssistantItem)
           entry(
-            const Icon(Icons.reply),
-            t.menuReply,
-            () => widget.onReply(replyQuote(widget.item)),
+            const Icon(Icons.text_fields),
+            t.menuSelectText,
+            widget.onSelectText,
           ),
-        ],
-      ),
+        entry(const NbIcon(NbGlyph.copy), t.menuCopy, () {
+          Clipboard.setData(ClipboardData(text: chatRaw(widget.item)));
+          widget.close();
+        }),
+        entry(
+          const Icon(Icons.reply),
+          t.menuReply,
+          () => widget.onReply(replyQuote(widget.item)),
+        ),
+      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
-    final user = widget.item is UserItem;
-    final top = mq.padding.top + _gap;
-    final bottom = mq.size.height - mq.padding.bottom - _gap;
+    final c = Theme.of(context).extension<NbColors>()!;
     final width = mq.size.width;
-    // the bar's height: a row of chips, or the wrapped rows of all of them
-    final perRow = math.max(
-      1,
-      ((width - 2 * _gap - 2 * 8 - _chip) / _chip).floor(),
-    );
+    // the sheet's height: the labels' row (or the wrapped rows of all of them) and the actions
+    final perRow = math.max(1, ((width - 2 * _gap - _chip) / _chip).floor());
     final rows = _all ? (quickLabels.length / perRow).ceil() : 1;
-    final barH = rows * _chip + 16;
-    final menuH = (user ? 4 : 3) * _row;
-    final room = bottom - top - barH - menuH - 2 * _gap;
-    final msgH = math.min(widget.rect.height, math.max(room, _row));
-    final barAbove = widget.rect.top - barH - _gap >= top;
-    final blockH = barH + menuH + msgH + 2 * _gap;
-    var y = barAbove ? widget.rect.top - barH - _gap : widget.rect.top;
-    y = math.max(top, math.min(y, bottom - blockH));
-    final align = user ? CrossAxisAlignment.end : CrossAxisAlignment.start;
-    Widget aligned(Widget w) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: _gap),
-      child: Align(
-        alignment: user ? Alignment.centerRight : Alignment.centerLeft,
-        child: w,
-      ),
-    );
-    final bar = aligned(_labels(context));
-    final lifted = SizedBox(
-      height: msgH,
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: widget.rect.left,
-          right: width - widget.rect.right,
-        ),
-        child: ClipRect(
-          child: SingleChildScrollView(
-            // a long message scrolls inside the lift
-            child: FeedItemView(widget.item),
-          ),
-        ),
-      ),
-    );
+    final actions = widget.item is UserItem ? 4 : 3;
+    final sheetTop =
+        mq.size.height -
+        mq.padding.bottom -
+        2 * _gap -
+        rows * _chip -
+        1 -
+        actions * _row;
+    final screen = Rect.fromLTRB(0, mq.padding.top, width, sheetTop);
+    final lit = widget.rect.inflate(_lit).intersect(screen);
+    final hidden = lit.height < _row;
     return Material(
       type: MaterialType.transparency,
       child: Stack(
@@ -317,21 +285,60 @@ class _MenuState extends State<_Menu> {
               key: const ValueKey('menu-scrim'),
               behavior: HitTestBehavior.opaque,
               onTap: widget.close,
-              child: const ColoredBox(color: Color(0x99000000)),
+              child: CustomPaint(
+                painter: _Scrim(hidden ? null : lit, c.primary),
+              ),
             ),
           ),
           Positioned(
             left: 0,
             right: 0,
-            top: y,
-            child: Column(
-              crossAxisAlignment: align,
-              children: [
-                if (barAbove) ...[bar, const SizedBox(height: _gap), lifted],
-                if (!barAbove) ...[lifted, const SizedBox(height: _gap), bar],
-                const SizedBox(height: _gap),
-                aligned(_menu(context)),
-              ],
+            bottom: 0,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 1, end: 0),
+              duration: const Duration(milliseconds: 160),
+              curve: Curves.easeOut,
+              builder: (_, v, child) => FractionalTranslation(
+                translation: Offset(0, v),
+                child: child,
+              ),
+              child: Material(
+                key: const ValueKey('menu-sheet'),
+                color: c.popover,
+                shape: RoundedRectangleBorder(
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(18),
+                  ),
+                  side: BorderSide(color: c.border),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    top: _gap,
+                    bottom: _gap + mq.padding.bottom,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (hidden)
+                        Padding(
+                          key: const ValueKey('menu-preview'),
+                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                          child: Text(
+                            chatText(widget.item).text,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: c.mutedFg),
+                          ),
+                        ),
+                      _labels(context),
+                      Divider(height: 1, color: c.border),
+                      _menu(context),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
         ],
@@ -340,30 +347,35 @@ class _MenuState extends State<_Menu> {
   }
 }
 
-class _Panel extends StatelessWidget {
-  const _Panel({
-    required this.color,
-    required this.border,
-    required this.child,
-    this.pad = 8,
-    this.width,
-  });
-  final Color color;
-  final Color border;
-  final Widget child;
-  final double pad;
-  final double? width;
+/// The scrim, with the pressed message's visible part left clear and outlined.
+class _Scrim extends CustomPainter {
+  const _Scrim(this.lit, this.outline);
+  final Rect? lit;
+  final Color outline;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: width,
-    padding: EdgeInsets.all(pad),
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: border),
-      boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 16)],
-    ),
-    child: ClipRRect(borderRadius: BorderRadius.circular(8), child: child),
-  );
+  void paint(Canvas canvas, Size size) {
+    final all = Path()..addRect(Offset.zero & size);
+    final hole = lit == null
+        ? null
+        : RRect.fromRectAndRadius(lit!, const Radius.circular(12));
+    canvas.drawPath(
+      hole == null
+          ? all
+          : Path.combine(PathOperation.difference, all, Path()..addRRect(hole)),
+      Paint()..color = const Color(0x99000000),
+    );
+    if (hole != null) {
+      canvas.drawRRect(
+        hole,
+        Paint()
+          ..color = outline
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Scrim old) => old.lit != lit || old.outline != outline;
 }
