@@ -83,6 +83,52 @@ void main() {
     },
   );
 
+  testWidgets('the message stays in its place, lit; the actions come in a '
+      'sheet at the bottom', (t) async {
+    // replies under it lift it above the sheet
+    await r.open(
+      t,
+      events: [
+        {'kind': 'user', 'id': 'u1', 'text': 'Hello there\nsecond', 'ts': 1},
+        for (var i = 0; i < 8; i++)
+          agent({'t': 'message', 'id': 'a$i', 'text': 'Reply number $i'}),
+      ],
+    );
+    final before = t.getRect(find.textContaining('Hello'));
+    await hold(t, find.textContaining('Hello'));
+    // no copy of it over the scrim
+    expect(find.textContaining('Hello'), findsOneWidget);
+    expect(t.getRect(find.textContaining('Hello')), before);
+    final sheet = find.byKey(const ValueKey('menu-sheet'));
+    expect(
+      t.getRect(sheet).bottom,
+      t.view.physicalSize.height / t.view.devicePixelRatio,
+    );
+    expect(t.getRect(sheet).top, greaterThan(before.bottom));
+    expect(
+      find.descendant(
+        of: sheet,
+        matching: find.byKey(const ValueKey('labels')),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('menu-preview')), findsNothing);
+  });
+
+  testWidgets('a message the sheet hides: the sheet starts with its first '
+      'lines', (t) async {
+    await openChat(t);
+    await hold(t, find.textContaining('First'));
+    final sheet = t.getRect(find.byKey(const ValueKey('menu-sheet')));
+    final reply = t.getRect(find.textContaining('First').first);
+    expect(reply.top, greaterThan(sheet.top - 48));
+    final preview = find.byKey(const ValueKey('menu-preview'));
+    expect(
+      find.descendant(of: preview, matching: find.textContaining('First')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('an emoji comments the whole message with that label', (t) async {
     await openChat(t);
     await hold(t, find.textContaining('First'));

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Phone: a long-pressed message stays in its place.** The menu no longer lifts a copy of the message, which a long reply cut and laid over its own text; the message is lit with an outline, and the labels and *Comment*, *Copy*, *Reply* come in a sheet at the bottom, which starts with the message's first lines when it covers it (#925).
 - **Phone: computers first, their profiles inside.** The list keeps a card per computer with its state; a computer with two or more profiles groups its rows by profile inside its card. Profiles of different computers no longer merge by name, and rows no longer repeat the computer (#921).
 - **Profiles: edits and sign-outs stay on the computer.** A paired phone or another computer's page lists profiles and picks accounts, but no longer creates, edits, deletes or moves to a profile, or signs out of an account; Settings hides those controls there. The server needs a restart (#917).
 - **Phone: an offline computer no longer shakes the list.** Each retry flipped it to *Connecting* and back and showed placeholder rows for a moment, so the list moved every few seconds; it now reads offline until it answers (#918).
