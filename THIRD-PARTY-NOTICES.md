@@ -10,15 +10,15 @@ another host.
 
 npm installs these beside the package (a platform's own package only on that platform), each with its own license files:
 
-- @anthropic-ai/claude-agent-sdk 0.3.310: SEE LICENSE IN README.md
-- @anthropic-ai/claude-agent-sdk-darwin-arm64 0.3.310: SEE LICENSE IN LICENSE.md
-- @anthropic-ai/claude-agent-sdk-darwin-x64 0.3.310: SEE LICENSE IN LICENSE.md
-- @anthropic-ai/claude-agent-sdk-linux-arm64 0.3.310: SEE LICENSE IN LICENSE.md
-- @anthropic-ai/claude-agent-sdk-linux-arm64-musl 0.3.310: SEE LICENSE IN LICENSE.md
-- @anthropic-ai/claude-agent-sdk-linux-x64 0.3.310: SEE LICENSE IN LICENSE.md
-- @anthropic-ai/claude-agent-sdk-linux-x64-musl 0.3.310: SEE LICENSE IN LICENSE.md
-- @anthropic-ai/claude-agent-sdk-win32-arm64 0.3.310: SEE LICENSE IN LICENSE.md
-- @anthropic-ai/claude-agent-sdk-win32-x64 0.3.310: SEE LICENSE IN LICENSE.md
+- @anthropic-ai/claude-agent-sdk 0.3.355: SEE LICENSE IN README.md
+- @anthropic-ai/claude-agent-sdk-darwin-arm64 0.3.355: SEE LICENSE IN LICENSE.md
+- @anthropic-ai/claude-agent-sdk-darwin-x64 0.3.355: SEE LICENSE IN LICENSE.md
+- @anthropic-ai/claude-agent-sdk-linux-arm64 0.3.355: SEE LICENSE IN LICENSE.md
+- @anthropic-ai/claude-agent-sdk-linux-arm64-musl 0.3.355: SEE LICENSE IN LICENSE.md
+- @anthropic-ai/claude-agent-sdk-linux-x64 0.3.355: SEE LICENSE IN LICENSE.md
+- @anthropic-ai/claude-agent-sdk-linux-x64-musl 0.3.355: SEE LICENSE IN LICENSE.md
+- @anthropic-ai/claude-agent-sdk-win32-arm64 0.3.355: SEE LICENSE IN LICENSE.md
+- @anthropic-ai/claude-agent-sdk-win32-x64 0.3.355: SEE LICENSE IN LICENSE.md
 - uqr 0.1.3: MIT
 - ws 8.22.0: MIT
 
