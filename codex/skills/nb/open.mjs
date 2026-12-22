@@ -26,7 +26,7 @@ export function parseInvocation(argv, env = process.env) {
 }
 /** @param {ReturnType<typeof parseInvocation>} o */
 export function launchArgs(o) {
-  return [...(o.dir ? [o.dir] : []), '--agent', 'codex', ...(o.host === 'desktop' ? ['--detach'] : []), ...(o.mode === 'new' ? ['--new'] : o.mode === 'fork' ? ['--resume', /** @type {string} */ (o.source), '--fork'] : [])];
+  return [o.dir ?? '.', '--agent', 'codex', ...(o.host === 'desktop' ? ['--detach'] : []), ...(o.mode === 'new' ? ['--new'] : o.mode === 'fork' ? ['--resume', /** @type {string} */ (o.source), '--fork'] : [])];
 }
 const WIN = process.platform === 'win32';
 /**

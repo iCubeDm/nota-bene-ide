@@ -5,10 +5,10 @@ import { spawnSync } from 'node:child_process';
 import { expect, it } from 'vitest';
 import { parseInvocation, launchArgs } from '../codex/skills/nb/open.mjs';
 it('binds the invoking vendor, supports CLI/Desktop and never guesses a fork source', () => {
-  expect(launchArgs(parseInvocation(['new', '--host', 'desktop'], {}))).toEqual(['--agent', 'codex', '--detach', '--new']);
-  expect(launchArgs(parseInvocation([], {}))).toEqual(['--agent', 'codex', '--detach']);
+  expect(launchArgs(parseInvocation(['new', '--host', 'desktop'], {}))).toEqual(['.', '--agent', 'codex', '--detach', '--new']);
+  expect(launchArgs(parseInvocation([], {}))).toEqual(['.', '--agent', 'codex', '--detach']);
   const id = '12345678-0000-4000-8000-000000000000';
-  expect(launchArgs(parseInvocation(['fork', '--host', 'cli'], { CODEX_THREAD_ID: id }))).toEqual(['--agent', 'codex', '--resume', id, '--fork']);
+  expect(launchArgs(parseInvocation(['fork', '--host', 'cli'], { CODEX_THREAD_ID: id }))).toEqual(['.', '--agent', 'codex', '--resume', id, '--fork']);
   expect(() => parseInvocation(['fork'], {})).toThrow(/source thread/i);
   expect(() => parseInvocation(['bad'], {})).toThrow();
 });

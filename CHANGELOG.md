@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Codex: `nb` opens the project again.** The Codex plugin's `nb` opened the home page, and `nb new` and `nb fork` stopped with an error asking for a folder; the plugin now passes the current one (#938).
+
 ## 2.5.0 — 2026-12-22
 
 - **A new Claude model needs no new Nota Bene.** The agent runs the `claude` installed on the computer when it is newer than the one Nota Bene ships, as Codex and omp already run their own: update Claude Code, restart the agent (↻), and its models are in the menu. The server needs a restart (#934).
