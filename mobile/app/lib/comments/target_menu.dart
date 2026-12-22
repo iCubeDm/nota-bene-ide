@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../chat/message_menu.dart' show barLabels;
 import '../l10n/app_localizations.dart';
 import '../theme.dart';
+import '../ui/motion.dart';
 import '../ui/nb_icon.dart';
 import 'strings.g.dart';
 
@@ -185,7 +186,7 @@ class _TargetMenuState extends State<TargetMenu> {
       );
     }
     return AnimatedSize(
-      duration: const Duration(milliseconds: 150),
+      duration: motion(context, const Duration(milliseconds: 150)),
       alignment: Alignment.bottomLeft,
       child: content,
     );

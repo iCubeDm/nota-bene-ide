@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../comments/strings.g.dart';
 import '../theme.dart';
+import '../ui/motion.dart';
 import '../ui/nb_icon.dart';
 import '../voice/record_button.dart';
 import '../voice/record_row.dart';
@@ -144,7 +145,7 @@ class _MessageFieldState extends State<MessageField> {
         onPressed: widget.canSend ? widget.onSend : null,
       );
       final trailing = AnimatedSwitcher(
-        duration: const Duration(milliseconds: 180),
+        duration: motion(context, const Duration(milliseconds: 180)),
         transitionBuilder: (child, anim) => ScaleTransition(
           scale: anim,
           child: FadeTransition(opacity: anim, child: child),

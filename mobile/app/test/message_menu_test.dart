@@ -261,6 +261,46 @@ void main() {
     expect(menuEntry('Comment'), findsNothing);
   });
 
+  testWidgets('the sheet leaves the way it came: down', (t) async {
+    await openChat(t);
+    await hold(t, find.textContaining('First'));
+    final sheet = find.byKey(const ValueKey('menu-sheet'));
+    final open = t.getRect(sheet).top;
+    await t.tapAt(const Offset(5, 5));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 50));
+    expect(sheet, findsOneWidget);
+    expect(t.getRect(sheet).top, greaterThan(open));
+    await t.pumpAndSettle();
+    expect(sheet, findsNothing);
+  });
+
+  testWidgets('a pull down closes the menu; a short slow one springs back', (
+    t,
+  ) async {
+    await openChat(t);
+    await hold(t, find.textContaining('First'));
+    final sheet = find.byKey(const ValueKey('menu-sheet'));
+    final open = t.getRect(sheet).top;
+    final g = await t.startGesture(t.getTopLeft(sheet) + const Offset(200, 4));
+    for (var i = 0; i < 4; i++) {
+      await g.moveBy(const Offset(0, 5));
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(t.getRect(sheet).top, greaterThan(open + 10));
+    await g.up();
+    await t.pumpAndSettle();
+    expect(t.getRect(sheet).top, closeTo(open, .01));
+    await t.flingFrom(
+      t.getTopLeft(sheet) + const Offset(200, 4),
+      const Offset(0, 120),
+      1000,
+    );
+    await t.pumpAndSettle();
+    expect(sheet, findsNothing);
+    expect(menuEntry('Comment'), findsNothing);
+  });
+
   testWidgets('back closes the menu and not the chat', (t) async {
     await openChat(t);
     await hold(t, find.textContaining('First'));

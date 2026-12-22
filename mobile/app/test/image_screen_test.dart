@@ -604,6 +604,22 @@ void main() {
     r.dispose();
   });
 
+  testWidgets('let go short, the picture springs back rather than jumps', (
+    t,
+  ) async {
+    final r = await openImage(t);
+    final c = t.getCenter(find.byType(RawImage));
+    final g = await t.startGesture(c);
+    await glide(t, g, const Offset(0, 90), steps: 6, ms: 100);
+    await t.pump(const Duration(milliseconds: 400));
+    await g.up();
+    await t.pump(const Duration(milliseconds: 16));
+    expect(t.getCenter(find.byType(RawImage)).dy, greaterThan(c.dy + 20));
+    await settleReal(t, 4);
+    expect(t.getCenter(find.byType(RawImage)).dy, closeTo(c.dy, 1));
+    r.dispose();
+  });
+
   testWidgets('a double tap outside the picture zooms on its edge, animated', (
     t,
   ) async {

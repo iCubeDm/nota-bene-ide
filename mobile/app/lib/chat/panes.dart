@@ -12,6 +12,7 @@ import 'package:flutter/services.dart'
 import '../comments/comments.dart' show Comments;
 import '../comments/strings.g.dart' show WebKey, modeLabel, webString;
 import '../l10n/app_localizations.dart';
+import '../ui/motion.dart';
 import '../ui/blur_band.dart';
 import '../ui/folder_tabs.dart';
 import '../voice/recorder.dart' show Microphone;
@@ -226,11 +227,15 @@ class _ChatPanesState extends State<ChatPanes> with WidgetsBindingObserver {
         );
       return;
     }
-    _page.animateToPage(
-      p.index,
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeOutCubic,
-    );
+    if (still(context)) {
+      _page.jumpToPage(p.index);
+    } else {
+      _page.animateToPage(
+        p.index,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
+      );
+    }
     setState(() => _current = p);
   }
 
@@ -352,7 +357,7 @@ class _ChatPanesState extends State<ChatPanes> with WidgetsBindingObserver {
               height: cover,
               child: AnimatedSlide(
                 offset: Offset(0, hidden ? -1 : 0),
-                duration: const Duration(milliseconds: 200),
+                duration: motion(context, const Duration(milliseconds: 200)),
                 curve: Curves.easeOutCubic,
                 child: Stack(
                   children: [

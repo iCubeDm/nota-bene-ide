@@ -2,6 +2,9 @@
 // drag is claimed: a rightward one is let go to the PageView, so that the pane can still be swiped back to Chat.
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../ui/motion.dart';
 
 class SwipeDelete extends StatefulWidget {
   const SwipeDelete({
@@ -46,31 +49,31 @@ class _LeftDrag extends HorizontalDragGestureRecognizer {
 
 class _SwipeDeleteState extends State<SwipeDelete>
     with SingleTickerProviderStateMixin {
-  late final _move = AnimationController(vsync: this);
-  double _x = 0;
+  /// how far left the row is, in pixels (≤ 0)
+  late final _x = AnimationController.unbounded(vsync: this)
+    ..addListener(() => setState(() {}));
   double _width = 0;
+
+  /// past this, letting go deletes
+  double get _edge => -_width * .4;
 
   @override
   void dispose() {
-    _move.dispose();
+    _x.dispose();
     super.dispose();
   }
 
   void _update(DragUpdateDetails d) {
-    _move.stop();
-    setState(() => _x = (_x + d.delta.dx).clamp(-_width, 0.0));
+    _x.stop();
+    final was = _x.value;
+    _x.value = (was + d.delta.dx).clamp(-_width, 0.0);
+    if ((was < _edge) != (_x.value < _edge)) HapticFeedback.selectionClick();
   }
 
   void _end(DragEndDetails d) {
-    final gone = _x < -_width * .4 || d.velocity.pixelsPerSecond.dx < -700;
-    final from = _x, to = gone ? -_width : 0.0;
-    _move.duration = const Duration(milliseconds: 150);
-    void tick() => setState(() => _x = from + (to - from) * _move.value);
-    _move
-      ..removeListener(tick)
-      ..addListener(tick);
-    _move.forward(from: 0).whenComplete(() {
-      _move.removeListener(tick);
+    final v = d.velocity.pixelsPerSecond.dx;
+    final gone = projected(_x.value, v) < _edge;
+    settle(context, _x, gone ? -_width : 0, velocity: v).whenComplete(() {
       if (gone && mounted) widget.onDeleted();
     });
   }
@@ -92,8 +95,11 @@ class _SwipeDeleteState extends State<SwipeDelete>
           // the row keeps the list's width
           fit: StackFit.passthrough,
           children: [
-            if (_x < 0) Positioned.fill(child: widget.background),
-            Transform.translate(offset: Offset(_x, 0), child: widget.child),
+            if (_x.value < 0) Positioned.fill(child: widget.background),
+            Transform.translate(
+              offset: Offset(_x.value, 0),
+              child: widget.child,
+            ),
           ],
         ),
       );
