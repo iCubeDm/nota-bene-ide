@@ -128,6 +128,7 @@ test('the interface scale: the settings menu steps it and stays open, Alt+= / Al
     await expect.poll(body).toBe('14px');
     await page.locator('#settingsBtn').click();
     await page.locator('#allSettings').click();
+    await page.getByRole('tab', { name: 'Defaults' }).click();
     await pick.selectOption('1.25');
     await expect.poll(body).toBe('17.5px');
     if (process.env.NB_SCALE_SHOTS) await page.screenshot({ path: `${process.env.NB_SCALE_SHOTS}/settings-125.png` });
