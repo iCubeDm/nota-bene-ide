@@ -1,0 +1,37 @@
+name: Claude SDK
+
+# A newer Claude Agent SDK is what brings new models into the picker: one open issue proposes the bump.
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  newer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: server/package.json
+          sparse-checkout-cone-mode: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sdk=@anthropic-ai/claude-agent-sdk
+          pinned=$(node -p "require('./server/package.json').dependencies['$sdk']")
+          latest=$(npm view "$sdk" version)
+          [ "$pinned" = "$latest" ] && exit 0
+          models() { mkdir "$1" && (cd "$1" && npm pack -q "$sdk@$1" >/dev/null && tar xzf ./*.tgz) && grep -rhoE 'claude-(opus|sonnet|haiku|fable)-[0-9]+-[0-9]+' "$1/package" | sort -u; }
+          new=$(comm -13 <(models "$pinned") <(models "$latest") | paste -sd ' ' -)
+          title="Claude Agent SDK $latest${new:+: $new}"
+          body="The pin in \`server/package.json\` is $pinned; npm has $latest.${new:+ New models: $new.}
+
+          To take it: bump the pin, \`npm install\`, \`npm run gen:notices\`, run the tests."
+          open=$(gh issue list --state open --author app/github-actions --search 'in:title "Claude Agent SDK"' --json number,title --jq '.[0] // empty | "\(.number) \(.title)"')
+          if [ -z "$open" ]; then gh issue create --title "$title" --body "$body"
+          elif [ "${open#* }" != "$title" ]; then gh issue edit "${open%% *}" --title "$title" --body "$body"
+          fi
