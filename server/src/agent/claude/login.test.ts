@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { claudeBinary, claudeIdentity, claudeLogin, claudeSignedOut } from './login.ts';
+import { claudeIdentity, claudeLogin, claudeSignedOut, newerClaude, sdkClaude, sdkClaudeVersion } from './login.ts';
 
 // `claude auth login` as the CLI does it without a terminal (checked against 2.1.310): the link, the prompt, the code on stdin
 const FAKE = `#!/usr/bin/env node
@@ -80,8 +81,41 @@ describe.skipIf(process.platform === 'win32')('issue 769: claude auth login from
 });
 
 it('issue 769: the binary is the SDK’s own, for this platform; none for an unknown one', () => {
-  expect(claudeBinary()).toMatch(/claude-agent-sdk-[\w-]+[\\/]claude(\.exe)?$/);
-  expect(claudeBinary('plan9', 'mips')).toBeNull();
+  expect(sdkClaude()).toMatch(/claude-agent-sdk-[\w-]+[\\/]claude(\.exe)?$/);
+  expect(sdkClaude('plan9', 'mips')).toBeNull();
+});
+
+it.skipIf(!sdkClaude())('the version the SDK names is that of its binary', () => {
+  expect(execFileSync(sdkClaude()!, ['--version'], { encoding: 'utf8' })).toContain(sdkClaudeVersion());
+});
+
+describe.skipIf(process.platform === 'win32')('issue 934: the installed claude', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  /** puts a `claude` first on PATH that runs `sh` */
+  const installed = (sh: string): string => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'nb-claude-'));
+    dirs.push(d);
+    fs.writeFileSync(path.join(d, 'claude'), `#!/bin/sh\n${sh}\n`, { mode: 0o755 });
+    vi.stubEnv('PATH', `${d}:/usr/bin:/bin`);
+    return path.join(d, 'claude');
+  };
+
+  it('is taken only when newer than the shipped one', () => {
+    const f = installed('echo "2.1.360 (Claude Code)"');
+    expect(newerClaude('2.1.355')).toBe(f);
+    expect(newerClaude('2.1.99')).toBe(f);
+    expect(newerClaude('2.1.360')).toBeNull();
+    expect(newerClaude('2.2.0')).toBeNull();
+  });
+
+  it('one that fails, says no version or is missing leaves the shipped one', () => {
+    installed('exit 1');
+    expect(newerClaude('2.1.355')).toBeNull();
+    installed('echo hello');
+    expect(newerClaude('2.1.355')).toBeNull();
+    vi.stubEnv('PATH', '/nonexistent');
+    expect(newerClaude('2.1.355')).toBeNull();
+  });
 });
 
 describe.skipIf(process.platform === 'win32')('claude auth status of a profile', () => {
@@ -131,6 +165,6 @@ process.exitCode = s.loggedIn ? 0 : 1; // as the CLI does (checked against 2.1.3
 });
 
 // the credential-folder variable is undocumented: an SDK update that drops it would sign added logins in to the person's own storage
-it.skipIf(!claudeBinary())('the bundled claude still reads CLAUDE_SECURESTORAGE_CONFIG_DIR', () => {
-  expect(fs.readFileSync(claudeBinary()!).includes('CLAUDE_SECURESTORAGE_CONFIG_DIR')).toBe(true);
+it.skipIf(!sdkClaude())('the bundled claude still reads CLAUDE_SECURESTORAGE_CONFIG_DIR', () => {
+  expect(fs.readFileSync(sdkClaude()!).includes('CLAUDE_SECURESTORAGE_CONFIG_DIR')).toBe(true);
 });

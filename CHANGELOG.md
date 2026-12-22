@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A new Claude model needs no new Nota Bene.** The agent runs the `claude` installed on the computer when it is newer than the one Nota Bene ships, as Codex and omp already run their own: update Claude Code, restart the agent (↻), and its models are in the menu. The server needs a restart (#934).
 - **Claude: Opus 5.6, Sonnet 5.6 and Fable 5.2 in the model menu.** The Claude Agent SDK is 0.3.355, so *Opus*, *Sonnet* and *Fable* now mean the new versions, and 5.5 and 5.1 stay under their full names. A daily check opens an issue when npm has a newer SDK and names the models it adds. The server needs a restart (#931).
 - **Phone: what the finger moves settles with it.** A pending comment's swipe, the comment sheet's pull-down and a picture's swipe down end on a spring that keeps the finger's speed, and a quick short flick counts for where it was heading. A picture let go short glides back instead of jumping; the message menu's sheet slides away the way it came, can be pulled down, and its scrim fades with it. Crossing the point where letting go deletes or closes ticks. With Android's *Remove animations* on, panes, the header, sheets and zoom move at once (#929).
 - **Phone: the mic stays under the finger.** With the keyboard up in the chat or a comment sheet, pressing the mic closed the keyboard, and the field fell to the bottom of the screen mid-press. The keyboard now stays up while a voice is recorded; keys typed meanwhile do not change the draft (#927).

@@ -1,7 +1,11 @@
-import { execFile, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { resolveBin } from '../../platform.ts';
 import { agentOutput } from '../bin.ts';
+import { below, versionIn } from '../choice.ts';
 
 const SDK = '@anthropic-ai/claude-agent-sdk';
 const LINK_MS = 15_000;
@@ -9,9 +13,10 @@ const LINK_MS = 15_000;
 export const LOGIN_MS = 10 * 60_000;
 const CODE_MAX = 4096;
 const STATUS_MS = 15_000;
+const VERSION_MS = 5000;
 
-/** The SDK's own `claude`, found as the SDK finds it (its platform package beside it): the binary the agent runs. */
-export function claudeBinary(platform: string = process.platform, arch: string = process.arch): string | null {
+/** The SDK's own `claude`, found as the SDK finds it (its platform package beside it). */
+export function sdkClaude(platform: string = process.platform, arch: string = process.arch): string | null {
   const resolve = createRequire(import.meta.resolve(SDK)).resolve;
   const exe = platform === 'win32' ? '.exe' : '';
   const names = platform === 'linux' ? [`${SDK}-linux-${arch}`, `${SDK}-linux-${arch}-musl`] : [`${SDK}-${platform}-${arch}`];
@@ -23,6 +28,38 @@ export function claudeBinary(platform: string = process.platform, arch: string =
   }
   return null;
 }
+
+/** The version of the SDK's own `claude`. */
+export function sdkClaudeVersion(): string {
+  const pkg = path.join(path.dirname(fileURLToPath(import.meta.resolve(SDK))), 'package.json');
+  return (JSON.parse(fs.readFileSync(pkg, 'utf8')) as { claudeCodeVersion: string }).claudeCodeVersion;
+}
+
+/** The `claude` on PATH as a file the SDK can spawn: on Windows the .exe, which npm's .cmd shim has in its package. */
+function pathClaude(): string | null {
+  const file = resolveBin('claude');
+  if (!file || !/\.(cmd|bat)$/i.test(file)) return file;
+  const exe = path.join(path.dirname(file), 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe');
+  return fs.existsSync(exe) ? exe : null;
+}
+
+/**
+ * The user's own `claude` when it is newer than the SDK's, else null: new models come with the CLI, so they need no
+ * release of Nota Bene. Asked at each start of an agent, so an update is taken by the next one.
+ */
+export function newerClaude(shipped: string = sdkClaudeVersion()): string | null {
+  const file = pathClaude();
+  if (!file) return null;
+  try {
+    const v = versionIn(execFileSync(file, ['--version'], { timeout: VERSION_MS, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' }));
+    return v && below(shipped, v) ? file : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The `claude` the agent runs. */
+export const claudeBinary = (): string | null => newerClaude() ?? sdkClaude();
 
 /**
  * `claude auth status` of the folder in `env`: true only when it says nobody is signed in to Anthropic's own API (Bedrock's
