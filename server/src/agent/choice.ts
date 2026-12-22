@@ -22,9 +22,10 @@ const FILE = 'agent-choice.json';
 
 const runVersion: Probe = (cmd, args) => agentOutput(cmd, args, PROBE_MS);
 
-const versionIn = (text: string): string | undefined => /(\d+\.\d+\.\d+)/.exec(text)?.[1];
+export const versionIn = (text: string): string | undefined => /(\d+\.\d+\.\d+)/.exec(text)?.[1];
 
-const below = (v: string, min: string): boolean => {
+/** Whether version `v` is older than `min`. */
+export const below = (v: string, min: string): boolean => {
   const [a, b] = [v, min].map((x) => x.split('.').map(Number)) as [number[], number[]];
   const i = a.findIndex((n, k) => n !== b[k]);
   return i >= 0 && a[i]! < b[i]!;

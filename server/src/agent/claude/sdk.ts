@@ -8,7 +8,7 @@ import type { AgentBackend, AgentSession, SendImage } from '../types.ts';
 import { SessionNotFoundError, TranscriptTooLargeError } from '../types.ts';
 import { CommandTap, offered, pickCommands, toSlash } from './commands.ts';
 import { gitBashWarning } from './gitBash.ts';
-import { claudeLogin, claudeSignedOut } from './login.ts';
+import { claudeLogin, claudeSignedOut, newerClaude } from './login.ts';
 import { claudeSessions } from './profileSdk.ts';
 import { mapFrames } from './map.ts';
 import { transcriptToEvents } from './transcript.ts';
@@ -85,10 +85,12 @@ class SdkSession implements AgentSession {
   private readonly tap = new CommandTap<SDKMessage>();
 
   constructor(o: Parameters<AgentBackend['start']>[0], projectsDir: string, env?: Record<string, string>) {
+    const own = newerClaude();
     this.q = query({
       prompt: this.input,
       options: {
         cwd: o.cwd,
+        ...(own ? { pathToClaudeCodeExecutable: own } : {}),
         // the SDK's env replaces the CLI's environment: a profile's folder goes on top of the server's
         ...(env && Object.keys(env).length ? { env: { ...process.env, ...env } } : {}),
         ...(o.resume ? { resume: o.resume } : {}),

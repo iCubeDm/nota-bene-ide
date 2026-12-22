@@ -3,6 +3,8 @@ import type { ModelInfo } from '@anthropic-ai/claude-agent-sdk';
 
 const sdkQuery = vi.hoisted(() => vi.fn(() => ({ close() {} })));
 vi.mock('@anthropic-ai/claude-agent-sdk', async (real) => ({ ...await real<object>(), query: sdkQuery }));
+const newerClaude = vi.hoisted(() => vi.fn((): string | null => null));
+vi.mock('./login.ts', async (real) => ({ ...await real<object>(), newerClaude }));
 const { sdkBackend, toModelOption } = await import('./sdk.ts');
 
 it('toModelOption: the effort levels only for a model that supports effort; the resolved id when there is one', () => {
@@ -21,6 +23,17 @@ it('the session declares its per-task Stop: an interrupt ends the turn and spare
   sdkBackend().start({ cwd: '/project', permissionMode: 'default', ask: async () => true });
   const [{ options }] = sdkQuery.mock.calls.at(-1) as unknown as [{ options: { perTaskStopAffordance?: boolean } }];
   expect(options.perTaskStopAffordance).toBe(true);
+});
+
+it('issue 934: a newer installed claude runs the session, asked at each start; else the SDK finds its own', () => {
+  const exe = () => {
+    sdkBackend().start({ cwd: '/project', permissionMode: 'default', ask: async () => true });
+    return (sdkQuery.mock.calls.at(-1) as unknown as [{ options: { pathToClaudeCodeExecutable?: string } }])[0].options.pathToClaudeCodeExecutable;
+  };
+  expect(exe()).toBeUndefined();
+  newerClaude.mockReturnValueOnce('/bin/new/claude');
+  expect(exe()).toBe('/bin/new/claude');
+  expect(exe()).toBeUndefined();
 });
 
 it("issue 776: a profile's agent runs with its CLAUDE_CONFIG_DIR on top of the server's environment; main's with the server's own", () => {
