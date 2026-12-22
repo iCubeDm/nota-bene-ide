@@ -953,6 +953,32 @@ void main() {
         expect(r.sent.single['voice'], voice);
       },
     );
+
+    testWidgets(
+      'the keyboard stays up while recording, so the mic stays under the '
+      'finger; keys typed meanwhile leave the draft as it was',
+      (t) async {
+        await openVoice(t);
+        await t.tap(find.byType(TextField));
+        await t.pump();
+        expect(t.testTextInput.isVisible, isTrue);
+        final g = await t.startGesture(t.getCenter(find.byType(RecordButton)));
+        await t.pump(const Duration(milliseconds: 300));
+        expect(find.text('Slide to cancel'), findsOneWidget);
+        expect(t.testTextInput.isVisible, isTrue);
+        t.testTextInput.enterText('typed while recording');
+        await t.pump();
+        await g.moveBy(const Offset(-300, 0));
+        await g.up();
+        await t.pumpAndSettle();
+        expect(find.byType(RecordRow), findsNothing);
+        expect(t.testTextInput.isVisible, isTrue);
+        expect(
+          t.widget<TextField>(find.byType(TextField)).controller!.text,
+          '',
+        );
+      },
+    );
   });
 
   group('the trailing controls of the field', () {
