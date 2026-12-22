@@ -4,6 +4,7 @@
 // and routes the taps, so both fields have the same geometry and the same states.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
 import '../comments/strings.g.dart';
@@ -101,6 +102,8 @@ class _MessageFieldState extends State<MessageField> {
         textCapitalization: TextCapitalization.sentences,
         // code blocks and lists as on the computer (typed only: a paste goes in as it is)
         inputFormatters: [
+          // the keyboard stays up while recording; what it types then does not reach the hidden draft
+          if (recording) const _Frozen(),
           if (widget.controller case MarkdownText(:final shell))
             MarkdownBlocks(shell: shell),
         ],
@@ -176,10 +179,12 @@ class _MessageFieldState extends State<MessageField> {
             Expanded(
               child: Stack(
                 children: [
-                  // kept while recording: the typed text stays for after
+                  // kept while recording: the typed text stays for after, and the focus, so the keyboard stays up
+                  // and the field and the mic stay where the finger is
                   Visibility(
                     visible: !recording,
                     maintainState: true,
+                    maintainFocusability: true,
                     maintainSize: true,
                     maintainAnimation: true,
                     // one line is as tall as the action button and its insets, centred in it, so that the controls
@@ -239,4 +244,14 @@ class _MessageFieldState extends State<MessageField> {
       );
     },
   );
+}
+
+class _Frozen extends TextInputFormatter {
+  const _Frozen();
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) => oldValue;
 }
