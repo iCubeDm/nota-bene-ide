@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nb_protocol/nb_protocol.dart';
 
@@ -56,6 +57,63 @@ void main() {
     expect(find.text('Comment deleted'), findsOneWidget);
     expect(r.sent.last['type'], 'comment-op');
     expect(r.comments, hasLength(1));
+  });
+
+  testWidgets('a short quick flick deletes: where it was heading counts', (
+    t,
+  ) async {
+    await open(t, [c('a', 'qa', 'first'), c('b', 'qb', 'second')]);
+    await t.fling(row('first'), const Offset(-60, 0), 500);
+    await t.pumpAndSettle();
+    expect(row('first'), findsNothing);
+    expect(find.text('Comment deleted'), findsOneWidget);
+  });
+
+  testWidgets('a slow short drag springs back and keeps the comment', (
+    t,
+  ) async {
+    await open(t, [c('a', 'qa', 'first')]);
+    final at = t.getTopLeft(row('first'));
+    final g = await t.startGesture(t.getCenter(row('first')));
+    for (var i = 0; i < 12; i++) {
+      await g.moveBy(const Offset(-10, 0));
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await g.up();
+    await t.pump(const Duration(milliseconds: 16));
+    // on its way back, not there yet
+    expect(t.getTopLeft(row('first')).dx, lessThan(at.dx));
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(row('first')).dx, closeTo(at.dx, .01));
+    expect(find.text('Comment deleted'), findsNothing);
+  });
+
+  testWidgets('crossing the point where letting go deletes ticks once', (
+    t,
+  ) async {
+    final ticks = <Object?>[];
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'HapticFeedback.vibrate') ticks.add(call.arguments);
+        return null;
+      },
+    );
+    addTearDown(
+      () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await open(t, [c('a', 'qa', 'first')]);
+    final g = await t.startGesture(t.getCenter(row('first')));
+    for (var i = 0; i < 25; i++) {
+      await g.moveBy(const Offset(-10, 0));
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(ticks, hasLength(1));
+    await g.up();
+    await t.pumpAndSettle();
   });
 
   testWidgets('Undo puts it back in the same place and state', (t) async {

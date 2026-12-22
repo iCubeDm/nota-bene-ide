@@ -16,6 +16,7 @@ import '../media/markup.dart';
 import '../media/media_comment.dart';
 import '../media/picker.dart';
 import '../media/shapes.dart';
+import '../ui/motion.dart';
 import '../ui/nb_icon.dart';
 import '../usage/format.dart' show byteSize;
 
@@ -143,7 +144,7 @@ class ImageScreen extends StatefulWidget {
 }
 
 class _ImageScreenState extends State<ImageScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   final _pages = <int, _Page>{};
   late int _index = widget.index;
   late final _controller = PageController(initialPage: widget.index);
@@ -153,7 +154,8 @@ class _ImageScreenState extends State<ImageScreen>
   bool _zoomed = false;
 
   /// how far a swipe down has carried the picture
-  double _drag = 0;
+  late final _drag = AnimationController.unbounded(vsync: this)
+    ..addListener(() => setState(() {}));
 
   /// the fingers on the screen: with two, a pinch is under way and the page swipe is locked. The lock lands a frame
   /// after the second finger, so if the first has already moved 18 px sideways by then, PageView has won that whole
@@ -195,6 +197,7 @@ class _ImageScreenState extends State<ImageScreen>
     _controller.dispose();
     _markup.dispose();
     _glide.dispose();
+    _drag.dispose();
     _zoom.dispose();
     super.dispose();
   }
@@ -313,30 +316,31 @@ class _ImageScreenState extends State<ImageScreen>
   void _interact(ScaleUpdateDetails d) {
     if (_zoomed || _multi) return;
     if (d.pointerCount != 1) {
-      if (_closing || _drag != 0) {
+      if (_closing || _drag.value != 0) {
         _closing = false;
-        setState(() => _drag = 0);
+        settle(context, _drag, 0);
       }
       return;
     }
     _closing = true;
-    setState(() => _drag = (_drag + d.focalPointDelta.dy).clamp(0, 600));
+    _drag.stop();
+    _drag.value = (_drag.value + d.focalPointDelta.dy).clamp(0, 600);
   }
 
   void _interactEnd(ScaleEndDetails d) {
     // the recognizer also ends a gesture when a finger comes or goes and it starts over: that is no release
     if (d.pointerCount > 0) {
       _closing = false;
-      if (_drag != 0) setState(() => _drag = 0);
+      if (_drag.value != 0) settle(context, _drag, 0);
       return;
     }
     if (!_closing) return;
     _closing = false;
-    final close = _drag > 120 || d.velocity.pixelsPerSecond.dy > 800;
-    if (close) {
+    final v = d.velocity.pixelsPerSecond.dy;
+    if (projected(_drag.value, v) > 120) {
       Navigator.of(context).maybePop();
     } else {
-      setState(() => _drag = 0);
+      settle(context, _drag, 0, velocity: v);
     }
   }
 
@@ -364,6 +368,10 @@ class _ImageScreenState extends State<ImageScreen>
           (f.dy * (1 - s)).clamp(size.height * (1 - s), 0.0),
           0,
         );
+    }
+    if (still(context)) {
+      _zoom.value = to;
+      return;
     }
     _glideTween = Matrix4Tween(begin: _zoom.value, end: to);
     _glide
@@ -527,7 +535,7 @@ class _ImageScreenState extends State<ImageScreen>
         onDoubleTapDown: (d) => _tap = d.localPosition,
         onDoubleTap: i == _index ? () => _doubleTap(box.biggest) : null,
         child: Transform.translate(
-          offset: Offset(0, i == _index ? _drag : 0),
+          offset: Offset(0, i == _index ? _drag.value : 0),
           child: viewer,
         ),
       ),

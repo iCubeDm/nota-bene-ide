@@ -19,6 +19,7 @@ import 'feed.dart';
 import 'files.dart';
 import 'held.dart';
 import 'sign_in.dart';
+import '../ui/motion.dart';
 import '../ui/blur_band.dart';
 import 'message_menu.dart';
 import 'message_selection.dart';
@@ -194,7 +195,7 @@ class _ChatScreenState extends State<ChatScreen> {
           alignment: view <= 0
               ? .3
               : ((_topClear + .3 * free) / view).clamp(0.0, 1.0),
-          duration: const Duration(milliseconds: 250),
+          duration: motion(context, const Duration(milliseconds: 250)),
         );
         return true;
       }

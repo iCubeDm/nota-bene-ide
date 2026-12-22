@@ -222,6 +222,15 @@ void main() {
     },
   );
 
+  testWidgets('a short quick flick closes: where it was heading counts', (
+    t,
+  ) async {
+    await open(t);
+    await t.fling(handle, const Offset(0, 50), 500);
+    await t.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+  });
+
   testWidgets('the handle is a dismiss button for TalkBack', (t) async {
     await open(t);
     final h = t.getSemantics(handle);

@@ -120,6 +120,25 @@ void main() {
     expect(find.byType(ChatRoute), findsOneWidget);
   });
 
+  testWidgets('with the system\'s animations off a tab switches at once', (
+    t,
+  ) async {
+    t.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await open(t);
+    await t.tap(find.text('Comments'));
+    await t.pump();
+    expect(
+      find
+          .text(
+            'No comments yet. Select text in the chat or in a file and press Comment.',
+          )
+          .hitTestable(),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('back in Files goes up a folder, then to the chat', (t) async {
     await open(t);
     await t.tap(find.text('Files'));

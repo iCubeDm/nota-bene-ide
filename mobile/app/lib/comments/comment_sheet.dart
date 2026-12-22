@@ -2,10 +2,10 @@
 // field. Send saves; a recording released in the field saves the comment with that voice as soon as its text is in.
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:nb_protocol/nb_protocol.dart';
 
 import '../chat/markdown_text.dart';
@@ -17,6 +17,7 @@ import '../l10n/app_localizations.dart';
 import '../media/fetch.dart';
 import '../media/intake.dart';
 import '../theme.dart';
+import '../ui/motion.dart';
 import '../ui/nb_icon.dart';
 import '../store/voice_lang.dart';
 import '../voice/player.dart';
@@ -83,7 +84,7 @@ class _Sheet extends StatefulWidget {
   State<_Sheet> createState() => _SheetState();
 }
 
-class _SheetState extends State<_Sheet> {
+class _SheetState extends State<_Sheet> with SingleTickerProviderStateMixin {
   late final _text = MarkdownText(text: widget.editing?.text ?? '');
   late QuickLabelId? _label = widget.editing?.label;
   late final _clips = [
@@ -97,8 +98,13 @@ class _SheetState extends State<_Sheet> {
   );
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   final _overlay = GlobalKey();
-  double _drag = 0;
-  bool _dragging = false;
+
+  /// how far a pull on the handle has carried the sheet down, in pixels
+  late final _drag = AnimationController.unbounded(vsync: this);
+  final _sheetKey = GlobalKey();
+
+  /// past half the sheet's height, letting go closes it
+  double get _half => (_sheetKey.currentContext?.size?.height ?? 0) / 2;
   late final _focus = FocusNode();
   late final _initialText = (widget.editing?.text ?? '').trim();
   late final _initialClips = [for (final c in _clips) c.key];
@@ -140,6 +146,7 @@ class _SheetState extends State<_Sheet> {
 
   @override
   void dispose() {
+    _drag.dispose();
     _text.removeListener(_onSession);
     _text.dispose();
     _saveTimer?.cancel();
@@ -419,22 +426,25 @@ class _SheetState extends State<_Sheet> {
               child: GestureDetector(
                 key: const ValueKey('sheet-handle'),
                 behavior: HitTestBehavior.opaque,
-                onVerticalDragStart: (_) => setState(() => _dragging = true),
-                onVerticalDragUpdate: (d) =>
-                    setState(() => _drag = math.max(0, _drag + d.delta.dy)),
+                onVerticalDragStart: (_) => _drag.stop(),
+                onVerticalDragUpdate: (d) {
+                  final was = _drag.value, half = _half;
+                  _drag.value = math.max(0, was + d.delta.dy);
+                  if ((was > half) != (_drag.value > half)) {
+                    HapticFeedback.selectionClick();
+                  }
+                },
                 onVerticalDragEnd: (d) async {
-                  final close = _drag > 96 || (d.primaryVelocity ?? 0) > 700;
-                  setState(() => _dragging = false);
-                  if (close) {
+                  final v = d.primaryVelocity ?? 0;
+                  if (projected(_drag.value, v) > _half) {
                     final popped = await Navigator.of(context).maybePop();
                     if (popped) return;
                   }
-                  if (mounted) setState(() => _drag = 0);
+                  if (!mounted) return;
+                  unawaited(settle(this.context, _drag, 0, velocity: v));
                 },
-                onVerticalDragCancel: () => setState(() {
-                  _dragging = false;
-                  _drag = 0;
-                }),
+                onVerticalDragCancel: () =>
+                    unawaited(settle(context, _drag, 0)),
                 child: Center(
                   child: Container(
                     width: 32,
@@ -543,12 +553,12 @@ class _SheetState extends State<_Sheet> {
       ),
     );
     final theme = Theme.of(context);
-    final sheet = TweenAnimationBuilder<double>(
-      tween: Tween(end: _drag),
-      duration: _dragging ? Duration.zero : const Duration(milliseconds: 150),
-      builder: (_, dy, child) =>
-          Transform.translate(offset: Offset(0, dy), child: child),
+    final sheet = AnimatedBuilder(
+      animation: _drag,
+      builder: (_, child) =>
+          Transform.translate(offset: Offset(0, _drag.value), child: child),
       child: Material(
+        key: _sheetKey,
         color:
             theme.bottomSheetTheme.backgroundColor ??
             theme.colorScheme.surfaceContainerLow,

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Phone: what the finger moves settles with it.** A pending comment's swipe, the comment sheet's pull-down and a picture's swipe down end on a spring that keeps the finger's speed, and a quick short flick counts for where it was heading. A picture let go short glides back instead of jumping; the message menu's sheet slides away the way it came, can be pulled down, and its scrim fades with it. Crossing the point where letting go deletes or closes ticks. With Android's *Remove animations* on, panes, the header, sheets and zoom move at once (#929).
 - **Phone: the mic stays under the finger.** With the keyboard up in the chat or a comment sheet, pressing the mic closed the keyboard, and the field fell to the bottom of the screen mid-press. The keyboard now stays up while a voice is recorded; keys typed meanwhile do not change the draft (#927).
 - **Phone: a long-pressed message stays in its place.** The menu no longer lifts a copy of the message, which a long reply cut and laid over its own text; the message is lit with an outline, and the labels and *Comment*, *Copy*, *Reply* come in a sheet at the bottom, which starts with the message's first lines when it covers it (#925).
 - **Phone: computers first, their profiles inside.** The list keeps a card per computer with its state; a computer with two or more profiles groups its rows by profile inside its card. Profiles of different computers no longer merge by name, and rows no longer repeat the computer (#921).

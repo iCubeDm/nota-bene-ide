@@ -16,6 +16,7 @@ import '../comments/comment_strip.dart';
 import '../comments/strings.g.dart';
 import '../l10n/app_localizations.dart';
 import '../theme.dart';
+import '../ui/motion.dart';
 import '../ui/nb_icon.dart';
 import 'feed.dart';
 import 'window_tab.dart';
@@ -56,6 +57,8 @@ Future<void> showMessageMenu(
   final route = ModalRoute.of(context);
   final back = _Back();
   late final OverlayEntry entry;
+  // set by the menu: a close the person asks for (a tap beside it, back, a pull down) slides it away first
+  VoidCallback? dismiss;
   var closed = false;
   void close() {
     if (closed) return;
@@ -65,7 +68,7 @@ Future<void> showMessageMenu(
     done.complete();
   }
 
-  back.close = close;
+  back.close = () => (dismiss ?? close)();
   route?.registerPopEntry(back);
   // the menu belongs to its route: once another is pushed over it (a permission sheet), or this one or the message
   // is gone, the scrim must not stay. A frame follows each of those; look after it.
@@ -89,6 +92,7 @@ Future<void> showMessageMenu(
       source: source,
       rect: itemRect,
       close: close,
+      onDismiss: (d) => dismiss = d,
       comment: () async {
         close();
         if (!context.mounted) return;
@@ -132,6 +136,7 @@ class _Menu extends StatefulWidget {
     required this.source,
     required this.rect,
     required this.close,
+    required this.onDismiss,
     required this.comment,
     required this.onSelectText,
     required this.onReply,
@@ -142,6 +147,9 @@ class _Menu extends StatefulWidget {
   final AnchorSource source;
   final Rect rect;
   final VoidCallback close;
+
+  /// Hands the slide-away close to the caller, for back.
+  final void Function(VoidCallback dismiss) onDismiss;
   final VoidCallback comment;
   final VoidCallback onSelectText;
   final void Function(String quote) onReply;
@@ -150,8 +158,56 @@ class _Menu extends StatefulWidget {
   State<_Menu> createState() => _MenuState();
 }
 
-class _MenuState extends State<_Menu> {
+class _MenuState extends State<_Menu> with SingleTickerProviderStateMixin {
   bool _all = false;
+
+  /// how much of the sheet is below the screen's edge: 1 hidden, 0 open
+  late final _y = AnimationController.unbounded(vsync: this, value: 1)
+    ..addListener(() => setState(() {}));
+  final _sheet = GlobalKey();
+  bool _leaving = false;
+
+  double get _height => _sheet.currentContext?.size?.height ?? 1;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.onDismiss(_dismiss);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_leaving) settle(context, _y, 0);
+    });
+  }
+
+  @override
+  void dispose() {
+    _y.dispose();
+    super.dispose();
+  }
+
+  /// Slides the sheet back down, then closes.
+  void _dismiss([double velocity = 0]) {
+    if (_leaving) return;
+    _leaving = true;
+    settle(context, _y, 1, velocity: velocity).whenComplete(widget.close);
+  }
+
+  void _pull(DragUpdateDetails d) {
+    if (_leaving) return;
+    _y.stop();
+    final was = _y.value;
+    _y.value = math.max(0, was + d.delta.dy / _height);
+    if ((was > .5) != (_y.value > .5)) HapticFeedback.selectionClick();
+  }
+
+  void _let(DragEndDetails d) {
+    if (_leaving) return;
+    final v = (d.primaryVelocity ?? 0) / _height;
+    if (projected(_y.value, v) > .5) {
+      _dismiss(v);
+    } else {
+      settle(context, _y, 0, velocity: v);
+    }
+  }
 
   void _label(QuickLabel l) {
     final text = chatText(widget.item).text;
@@ -284,9 +340,13 @@ class _MenuState extends State<_Menu> {
             child: GestureDetector(
               key: const ValueKey('menu-scrim'),
               behavior: HitTestBehavior.opaque,
-              onTap: widget.close,
+              onTap: _dismiss,
               child: CustomPaint(
-                painter: _Scrim(hidden ? null : lit, c.primary),
+                painter: _Scrim(
+                  hidden ? null : lit,
+                  c.primary,
+                  (1 - _y.value).clamp(0.0, 1.0),
+                ),
               ),
             ),
           ),
@@ -294,48 +354,47 @@ class _MenuState extends State<_Menu> {
             left: 0,
             right: 0,
             bottom: 0,
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(begin: 1, end: 0),
-              duration: const Duration(milliseconds: 160),
-              curve: Curves.easeOut,
-              builder: (_, v, child) => FractionalTranslation(
-                translation: Offset(0, v),
-                child: child,
-              ),
-              child: Material(
-                key: const ValueKey('menu-sheet'),
-                color: c.popover,
-                shape: RoundedRectangleBorder(
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(18),
+            child: GestureDetector(
+              key: _sheet,
+              onVerticalDragUpdate: _pull,
+              onVerticalDragEnd: _let,
+              child: FractionalTranslation(
+                translation: Offset(0, _y.value),
+                child: Material(
+                  key: const ValueKey('menu-sheet'),
+                  color: c.popover,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(18),
+                    ),
+                    side: BorderSide(color: c.border),
                   ),
-                  side: BorderSide(color: c.border),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    top: _gap,
-                    bottom: _gap + mq.padding.bottom,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (hidden)
-                        Padding(
-                          key: const ValueKey('menu-preview'),
-                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-                          child: Text(
-                            chatText(widget.item).text,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: c.mutedFg),
+                  clipBehavior: Clip.antiAlias,
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      top: _gap,
+                      bottom: _gap + mq.padding.bottom,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (hidden)
+                          Padding(
+                            key: const ValueKey('menu-preview'),
+                            padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                            child: Text(
+                              chatText(widget.item).text,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: c.mutedFg),
+                            ),
                           ),
-                        ),
-                      _labels(context),
-                      Divider(height: 1, color: c.border),
-                      _menu(context),
-                    ],
+                        _labels(context),
+                        Divider(height: 1, color: c.border),
+                        _menu(context),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -349,9 +408,12 @@ class _MenuState extends State<_Menu> {
 
 /// The scrim, with the pressed message's visible part left clear and outlined.
 class _Scrim extends CustomPainter {
-  const _Scrim(this.lit, this.outline);
+  const _Scrim(this.lit, this.outline, this.shown);
   final Rect? lit;
   final Color outline;
+
+  /// how far the menu is in: the scrim fades with the sheet
+  final double shown;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -363,13 +425,13 @@ class _Scrim extends CustomPainter {
       hole == null
           ? all
           : Path.combine(PathOperation.difference, all, Path()..addRRect(hole)),
-      Paint()..color = const Color(0x99000000),
+      Paint()..color = Color.fromRGBO(0, 0, 0, .6 * shown),
     );
     if (hole != null) {
       canvas.drawRRect(
         hole,
         Paint()
-          ..color = outline
+          ..color = outline.withValues(alpha: outline.a * shown)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.5,
       );
@@ -377,5 +439,6 @@ class _Scrim extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Scrim old) => old.lit != lit || old.outline != outline;
+  bool shouldRepaint(_Scrim old) =>
+      old.lit != lit || old.outline != outline || old.shown != shown;
 }
