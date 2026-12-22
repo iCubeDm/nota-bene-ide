@@ -428,6 +428,21 @@ void main() {
       },
     );
 
+    testWidgets('the keyboard stays up while recording, and the mic stays '
+        'under the finger', (t) async {
+      await openSheet(t);
+      await t.tap(field);
+      await t.pumpAndSettle();
+      final at = t.getCenter(mic());
+      final g = await t.startGesture(at);
+      await t.pump(const Duration(milliseconds: 300));
+      expect(t.testTextInput.isVisible, isTrue);
+      expect(t.getCenter(mic()), at);
+      await g.moveBy(const Offset(-300, 0));
+      await g.up();
+      await t.pumpAndSettle();
+    });
+
     testWidgets('typing turns the mic into Send', (t) async {
       await openSheet(t);
       await t.enterText(field, 'words');
