@@ -63,7 +63,7 @@ Nota Bene opens the agent you already have (its own login, models and sessions) 
 | **Codex** (CLI and local Desktop) | Codex CLI 0.166.0+, `codex login` | `$nb` | Stable; [a few native gaps](https://github.com/iCubeDm/nota-bene-ide/blob/main/docs/guide.md#codex-support) |
 | **omp** | omp 18.16.0+, logged in | `/skill:nb` | Preview; [limits](https://github.com/iCubeDm/nota-bene-ide/blob/main/docs/guide.md#omp-support) |
 
-Models are those of your agent account (for omp, any provider set up in it). Without an agent session, `nota-bene` in a terminal starts the agent itself; with several installed it asks which (`--agent claude|codex|omp` skips the question). Two agents can work in the same project.
+Models are those of your agent account (for omp, any provider set up in it). Without an agent session, `nota-bene` in a terminal starts the agent itself; with several installed it asks which (`--agent claude|codex|omp` skips the question). Two agents can work in the same project. [Profiles](https://github.com/iCubeDm/nota-bene-ide/blob/main/docs/guide.md#profiles) keep work and personal projects under different accounts.
 
 ## Install
 
