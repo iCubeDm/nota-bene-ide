@@ -38,6 +38,7 @@ const SINGLETONS: Record<string, string> = {
   'plugins/feed/MsgTime.tsx': 'the local day',
   'plugins/projects/ProjectRail.tsx': 'the width media query',
   'core/anchors/frame.ts': "the page frames' render count",
+  'core/refs/shown.ts': "the file versions the page's /file URLs show",
 };
 const WEB = 'web/src';
 const PHONE = 'mobile/app/lib';

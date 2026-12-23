@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { useAppSelector, projectFileUrl, useService } from '@/sdk';
+import { useAppSelector, checkFile, projectFileUrl, useService } from '@/sdk';
 
 /**
  * The edit's sources that are not in the project: one HEAD per source (of the file view's `src`, a worktree or a
- * branch), again after each turn (the agent may have added the file). Only a 404 counts: an error is no verdict.
+ * branch), again after each turn (the agent may have added the file, or written it again: `shownFiles`). Only a 404
+ * counts: an error is no verdict.
  */
 export function useMissing(srcs: string[], fileSrc: string, active: boolean): ReadonlySet<string> {
   const seq = useAppSelector(useService('files').selectRefreshSeq);
@@ -12,13 +13,12 @@ export function useMissing(srcs: string[], fileSrc: string, active: boolean): Re
   useEffect(() => {
     if (!active) return;
     if (!key) return void setMissing(new Set());
-    const ac = new AbortController();
-    const head = (s: string) =>
-      fetch(projectFileUrl(s, fileSrc), { method: 'HEAD', signal: ac.signal }).then((r) => (r.status === 404 ? s : null), () => null);
+    let live = true;
+    const head = (s: string) => checkFile(projectFileUrl(s, fileSrc)).then((v) => (v === '' ? s : null));
     void Promise.all(key.split('\n').map(head)).then((r) => {
-      if (!ac.signal.aborted) setMissing(new Set(r.filter((s): s is string => s !== null)));
+      if (live) setMissing(new Set(r.filter((s): s is string => s !== null)));
     });
-    return () => ac.abort();
+    return () => { live = false; };
   }, [key, fileSrc, active, seq]);
   return missing;
 }

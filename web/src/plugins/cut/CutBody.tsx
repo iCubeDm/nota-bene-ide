@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { isCutAnchor, type Comment, type CutAnchor } from '@nota-bene/shared';
 import { AUDIO, isPhotoSrc, validateCut, type Cut, type CutIssue } from '@nota-bene/shared/cut';
 import { basename } from '@nota-bene/shared/paths';
-import { useT, useAppDispatch, useAppSelector, mediaTime, clearJump, selectJump, projectFileUrl, type TextFileView, labelText, useService, type PendingComment, useStored } from '@/sdk';
+import { useT, useAppDispatch, useAppSelector, mediaTime, clearJump, selectJump, projectFileUrl, shownFiles, shownUrl, type TextFileView, labelText, useService, type PendingComment, useStored } from '@/sdk';
 import { PanelResizer } from '@/sdk/ui';
 import { srcLength } from './durations.ts';
 import { appendMedia } from './assemble.ts';
@@ -73,6 +73,7 @@ export function CutBody({ text, src, path, tabId, active }: { text: string; src:
   const clips = isObj(v) && Array.isArray(v.clips) ? v.clips : [];
   const srcs = clips.flatMap((c: unknown) => (isObj(c) && typeof c.src === 'string' && c.src ? [c.src] : []));
   const missing = useMissing('v' in parsed ? srcs : [], src, active);
+  const written = useStored(shownFiles); // a source written again plays anew
   const heights = useSplit();
 
   // one player for the tab's life; an edited file is handed to it, the playhead stays where it was
@@ -81,7 +82,7 @@ export function CutBody({ text, src, path, tabId, active }: { text: string; src:
   // the reversed clips' copies, asked for on each committed edit (never a drag's steps), let go with the tab
   const [copies] = useState(() => reversedCopies(askServer));
   const [player] = useState(() => new CutPlayer({
-    url: (s) => projectFileUrl(s, srcRef.current),
+    url: (s) => shownUrl(projectFileUrl(s, srcRef.current)),
     reversed: (c, sound) => {
       const r = copies.of({ src: c.src, in: c.in, out: c.out, sound });
       return r !== null && typeof r === 'object' ? r.url : null;
@@ -92,10 +93,10 @@ export function CutBody({ text, src, path, tabId, active }: { text: string; src:
   useEffect(() => () => copies.close(), [copies]);
   const playable = check.ok ? check.cut : null;
   const committed = draft ? null : playable;
-  useEffect(() => { if (committed) copies.want(reversedParts(committed), src); }, [copies, committed, src]);
+  useEffect(() => { if (committed) copies.want(reversedParts(committed), src); }, [copies, committed, src, written]);
   // a copy made: the player looks its clips up again, the timeline its marks
   const made = useStored({ subscribe: copies.subscribe, get: copies.version });
-  useEffect(() => player.setCut(playable, draw.end), [player, playable, draw.end, made]);
+  useEffect(() => player.setCut(playable, draw.end), [player, playable, draw.end, made, written]);
 
   useEffect(() => player.setLive(active), [player, active]);
   const pane = useRef<HTMLDivElement>(null);
@@ -117,7 +118,7 @@ export function CutBody({ text, src, path, tabId, active }: { text: string; src:
     if (cut && sel.some((id) => !cut.clips.some((c) => c.id === id))) setSel(sel.filter((id) => cut.clips.some((c) => c.id === id)));
   }, [cut, sel]);
   const ids = chosen.map((c) => c.id);
-  const lens = useSrcLens(cut ? srcs : [], src);
+  const lens = useSrcLens(cut ? srcs : [], src, written);
   const commit = (next: Cut) => {
     setNotice(null);
     // every step stays a valid edit (the operations keep it so; this keeps a slip out of the file)
@@ -378,19 +379,19 @@ export function CutBody({ text, src, path, tabId, active }: { text: string; src:
 }
 
 /** The sources' lengths once the browser has read them (durations.ts), by source. */
-function useSrcLens(srcs: string[], fileSrc: string): ReadonlyMap<string, number> {
+function useSrcLens(srcs: string[], fileSrc: string, written: number): ReadonlyMap<string, number> {
   const key = [...new Set(srcs)].filter((s) => !isPhotoSrc(s)).sort().join('\n');
   const [lens, setLens] = useState<ReadonlyMap<string, number>>(new Map());
   useEffect(() => {
     if (!key) return;
     let live = true;
     for (const s of key.split('\n')) {
-      void srcLength(projectFileUrl(s, fileSrc)).then((n) => {
+      void srcLength(shownUrl(projectFileUrl(s, fileSrc))).then((n) => {
         if (live && n !== null) setLens((m) => (m.get(s) === n ? m : new Map(m).set(s, n)));
       });
     }
     return () => { live = false; };
-  }, [key, fileSrc]);
+  }, [key, fileSrc, written]);
   return lens;
 }
 

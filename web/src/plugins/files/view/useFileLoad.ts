@@ -13,6 +13,9 @@ function startFrom(el: HTMLMediaElement, s: StartAt | undefined) {
   if (s.play) el.play().catch(() => { /* refused (no activation, headless): stays paused at that time */ });
 }
 
+/** A key no earlier load of this page had: the browser would show that load's copy again. */
+let loads = 0;
+
 export type Loaded =
   | { s: 'text'; text: string }
   | { s: 'tooLarge' }
@@ -54,10 +57,10 @@ export function useFileLoad({ path, src, ref, url, kind, media, hasVersion, acti
   const [rev, setRev] = useState(0);
   const [data, setData] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false); // image/media could not load
-  const [bust, setBust] = useState(0);
+  const [bust, setBust] = useState(() => ++loads);
   const failedRef = useRef(false);
   failedRef.current = failed;
-  const mediaUrl = bust ? `${url}&r=${bust}` : url;
+  const mediaUrl = media ? `${url}&r=${bust}` : url;
   const mediaEl = useRef<HTMLMediaElement | null>(null);
   // the file's current version, for its media comments' "the file has changed since": read when the media (re)loads,
   // only while the file has a media comment that knows its own version (no request for a file without one)
@@ -75,7 +78,7 @@ export function useFileLoad({ path, src, ref, url, kind, media, hasVersion, acti
     const el = mediaEl.current;
     resumeAt.current = el && !el.ended ? el.currentTime : 0;
     setFailed(false);
-    setBust((b) => b + 1);
+    setBust(++loads);
   }, []);
 
   // a finished turn (or a branch switch) marks the view stale; the fetch effect below only runs while active, so an inactive view catches up

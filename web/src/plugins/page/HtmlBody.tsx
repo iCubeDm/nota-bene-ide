@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isPageAnchor, isTextAnchor, type FileSource } from '@nota-bene/shared';
-import { scrollRangeIntoView, scrollRectIntoView, rangeForAnchor, useT, useAppDispatch, useAppSelector, openFile, clearJump, selectJump, editable, type FileBar, outOf, pageRendered, type PendingComment, useService, send, routes, toast } from '@/sdk';
+import { scrollRangeIntoView, scrollRectIntoView, rangeForAnchor, useT, useAppDispatch, useAppSelector, openFile, clearJump, selectJump, editable, type FileBar, outOf, pageRendered, type PendingComment, refreshMedia, useService, send, routes, toast } from '@/sdk';
 import { areaAnchor, areaRect, elementAnchor, nearOf, pagePicture, pickTarget, resolvePage, toUserBox } from './anchor.ts';
 import { preparePage } from './prep.ts';
 import { snapshotPage } from './snapshot.ts';
@@ -97,6 +97,13 @@ export function HtmlBody({ text: html, path, src, fileRef, tabId, active, bar }:
     const id = setInterval(measure, MEASURE_MS);
     return () => clearInterval(id);
   }, [active, rendered]);
+
+  // a picture of the page may have been written again while its text stayed the same
+  const turn = useAppSelector(useService('files').selectRefreshSeq);
+  useEffect(() => {
+    const doc = frame.current?.contentDocument;
+    if (doc && rendered && !marking) refreshMedia(doc);
+  }, [turn, rendered, marking]);
 
   // the page's viewport is the pane, as tall as it is now (a hidden tab's pane has no height until it is shown)
   useEffect(() => {

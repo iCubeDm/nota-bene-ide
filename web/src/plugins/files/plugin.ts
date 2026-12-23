@@ -1,5 +1,5 @@
 import type { UnknownAction, WithSlice } from '@reduxjs/toolkit';
-import { clearRefCache, definePlugin, enterRoot, json, storage, loadSources, type AppThunk, type RootState } from '@/sdk';
+import { clearRefCache, definePlugin, enterRoot, json, refreshMedia, storage, loadSources, type AppThunk, type RootState } from '@/sdk';
 import { filesSlice, jumpToFileComment, selectFileLoad, selectFileVersion, type FileLoad } from './slice.ts';
 import { diskChanged, inTree, pickSource, readSavedDirs, savedTreeOpen, selectRefreshSeq, setDirs, setTreeOpen, treeKey, treeSlice } from './treeSlice.ts';
 import { pushRecent, RECENT_DWELL_MS } from './recent.ts';
@@ -93,6 +93,11 @@ export const filesPlugin = definePlugin({
         if (!first) clearRefCache();
         void loadSources(!first);
       },
+    });
+    // what the replies and Markdown files show may have been written again (a file tab reloads itself, see useFileLoad)
+    start({
+      predicate: (_a, st, was) => selectRefreshSeq(st) !== selectRefreshSeq(was),
+      effect: () => refreshMedia(document, '.md'),
     });
     // a file tab became active and stays so a moment: the most recent file of this root (Alt+E).
     // The next active change cancels the wait (also when it activates a non-file tab).

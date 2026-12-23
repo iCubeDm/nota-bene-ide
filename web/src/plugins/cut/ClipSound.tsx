@@ -11,10 +11,10 @@ import { peaksOf, type Wave as Waveform } from './peaks.ts';
 /** Decibels as the timeline writes them, in the UI language: `+3 dB`, `−4.5 dB`, `0 dB`, at most one decimal. */
 export const dB = (g: number, t: typeof T): string => t('cutDb', fmtDb(g));
 
-/** A source's waveform once loaded (peaks.ts), or why it has none; null meanwhile or unknown. `src` null: none asked. */
-export function usePeaks(src: string | null, fileSrc: string): Waveform | null {
+/** A source's waveform once loaded (peaks.ts), or why it has none; null meanwhile or unknown. `src` null: none asked; another `url`: written again. */
+export function usePeaks(src: string | null, fileSrc: string, url: string): Waveform | null {
   const [got, setGot] = useState<{ key: string; peaks: Waveform | null } | null>(null);
-  const key = `${fileSrc}\n${src}`;
+  const key = `${src}\n${url}`;
   useEffect(() => {
     if (src === null) return;
     let live = true;

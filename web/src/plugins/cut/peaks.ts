@@ -5,7 +5,7 @@
 // rate, so a long one could take the tab down. A longer one has no waveform. Kept per file version (its ETag): a file
 // written again, or one read while it was still being written, is read again.
 import { CUT_PEAKS_RATE } from '@nota-bene/shared/cut';
-import { connection, routes, projectFileUrl } from '@/sdk';
+import { connection, routes, projectFileUrl, shownUrl } from '@/sdk';
 import { srcLength } from './durations.ts';
 
 /** The largest file the page decodes, and the longest sound (seconds): about 250 MB of samples at 48 kHz stereo. */
@@ -89,7 +89,7 @@ export function peaksLoader(d: Deps, keep = 64): (src: string, fileSrc: string) 
     }
   };
   return async (src, fileSrc) => {
-    const url = projectFileUrl(src, fileSrc);
+    const url = shownUrl(projectFileUrl(src, fileSrc));
     const v = await d.version(url).catch(() => null);
     if (v === null) return load(src, fileSrc, url);
     const key = `${fileSrc}\n${src}\n${v}`;

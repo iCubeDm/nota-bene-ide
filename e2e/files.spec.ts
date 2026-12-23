@@ -1456,3 +1456,44 @@ test('an html page: a snapshot of a page in viewport units shows the part the pa
   expect(middle).toEqual([0, 0, 200]);
   await page.keyboard.press('Escape');
 });
+
+test('a picture and a video written again show anew: in the replies, in a tab opened again and in an HTML page @files', async ({ page }) => {
+  test.skip(process.env.NB_E2E_FFMPEG === '0', 'needs ffmpeg');
+  await page.goto('');
+  await expect(composer(page)).toBeVisible();
+  const root = await projectRoot(page);
+  const write = (png: string, mp4: string) => {
+    fs.copyFileSync(nodePath.join(root, `media/${png}.png`), nodePath.join(root, 'docs/regen.png'));
+    fs.copyFileSync(nodePath.join(root, `media/${mp4}.mp4`), nodePath.join(root, 'media/regen.mp4'));
+  };
+  const widths = (sel: string) => page.locator(sel).evaluateAll((els) => els.map((e) => (e as HTMLImageElement).naturalWidth));
+  const ask = async () => { await composer(page).fill('embed regen'); await page.keyboard.press('Enter'); };
+  const pics = '.md img[src*="regen.png"]', clips = '.md video[src*="regen.mp4"]';
+
+  write('wide', 'a');
+  fs.writeFileSync(nodePath.join(root, 'regen.html'), '<h1>Page</h1><img src="docs/regen.png">');
+  await ask();
+  await expect.poll(() => widths(pics)).toEqual([1000]);
+  const clip = await page.locator(clips).getAttribute('src');
+  if (await page.locator('#tree-sheet').isHidden()) await page.locator('#toggleTree').click();
+  await page.locator('button[data-path="regen.html"]').click();
+  const framed = () => page.locator('iframe').evaluate((f) => (f as HTMLIFrameElement).contentDocument?.querySelector('img')?.naturalWidth);
+  await expect.poll(framed).toBe(1000);
+  await page.locator('[data-tab="chat"]').click();
+
+  write('4k', 'b');
+  await ask();
+  await expect.poll(() => widths(pics)).toEqual([3840, 3840]); // the old reply too
+  await expect.poll(() => page.locator(clips).evaluateAll((els, was) => els.map((e) => e.getAttribute('src') !== was && (e as HTMLVideoElement).readyState > 0), clip)).toEqual([true, true]);
+  await expect.poll(framed).toBe(3840);
+
+  // a tab opened after the file changed, with no turn since
+  await page.locator(pics).first().click();
+  const tab = '[data-pane="file:docs/regen.png"] img';
+  await expect.poll(() => widths(tab)).toEqual([3840]);
+  await page.locator('[data-tab="file:docs/regen.png"]').getByRole('button').last().click();
+  write('wide', 'a');
+  await page.locator('[data-tab="chat"]').click();
+  await page.locator(pics).first().click();
+  await expect.poll(() => widths(tab)).toEqual([1000]);
+});
