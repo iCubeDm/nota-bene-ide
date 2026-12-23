@@ -170,6 +170,14 @@ describe('mapSdk: result -> turn-end', () => {
     expect(end({ subtype: 'success', is_error: true, result: 'r', errors: ['e'] }).error).toBe('r');
     expect(end({ subtype: 'success', is_error: true })).not.toHaveProperty('error');
   });
+  it('a refusal auto mode gave no verdict on is no failure: is_error comes with the final reply in result', () => {
+    const unchecked = { subtype: 'success', is_error: true, result: 'All done.', terminal_reason: 'completed', permission_denials: [{ tool_name: 'Bash', tool_use_id: 't', tool_input: {}, auto_mode_unchecked: 'no_verdict' }] };
+    expect(end(unchecked)).toEqual({ t: 'turn-end', stop: 'done', secs: 2, answers: 'none', queued: 0 });
+    // the turn itself failed, or the refusal was judged: an error as before
+    expect(end({ ...unchecked, api_error_status: 529, result: 'overloaded' })).toMatchObject({ stop: 'failed', error: 'overloaded' });
+    expect(end({ ...unchecked, terminal_reason: 'api_error', result: 'x' })).toMatchObject({ stop: 'failed', error: 'x' });
+    expect(end({ ...unchecked, permission_denials: [{ tool_name: 'Bash' }] }).stop).toBe('failed');
+  });
   it('a missing duration is 0 s; a missing subtype with no is_error is done', () => {
     expect(map({ type: 'result' })[0]).toMatchObject({ stop: 'done', secs: 0, queued: 0, answers: 'none' });
   });

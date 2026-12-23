@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Claude: a finished turn no longer looks failed.** When auto mode's check gave no verdict on a command, the turn ended as an error and its whole reply was repeated in red. Such a turn is now done; the refused command still shows its own error. The server needs a restart (#943).
 - **A picture or video written again shows at once.** When the agent wrote into the same file, the chat, a file tab opened again, an HTML page's pictures and an edit's clips kept showing the old copy until the page was reloaded. They now show the new one when the reply lands or the turn ends; a playing video changes once paused (#941).
 - **Codex: `nb` opens the project again.** The Codex plugin's `nb` opened the home page, and `nb new` and `nb fork` stopped with an error asking for a folder; the plugin now passes the current one (#938).
 
