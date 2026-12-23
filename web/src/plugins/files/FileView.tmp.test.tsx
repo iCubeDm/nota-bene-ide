@@ -36,7 +36,11 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+/** A media URL with its reload key counted from the tab's first load: none, then `&r=1`. */
+let first: number | undefined;
+const keyed = (url: string | null | undefined) => url?.replace(/&r=(\d+)/, (_, n: string) => (+n === (first ??= +n) ? '' : `&r=${+n - first}`));
 const view = (path: string) => {
+  first = undefined;
   const store = makeStore({ url: 'ws://x', connect: () => ({ send: () => true, close() {} }) });
   const r = render(<Provider store={store}><TooltipProvider><FileView path={path} active /></TooltipProvider></Provider>);
   return { store, r };
@@ -45,7 +49,7 @@ const view = (path: string) => {
 it('loads the image through /tmpimage with the key (not /file, no cookie-only route) and shows it from a blob', async () => {
   const { r } = view('/tmp/shot.png');
   await waitFor(() => expect(r.container.querySelector('img')?.getAttribute('src')).toBe('blob:nb/0'));
-  expect(calls).toEqual([{ url: '/tmpimage?path=%2Ftmp%2Fshot.png', method: 'GET', key: KEY }]);
+  expect(calls.map((c) => ({ ...c, url: keyed(c.url) }))).toEqual([{ url: '/tmpimage?path=%2Ftmp%2Fshot.png', method: 'GET', key: KEY }]);
   expect(calls.some((c) => c.url.startsWith('/file'))).toBe(false);
   expect(r.container.querySelector('a[target="_blank"]')?.getAttribute('href')).toBe('blob:nb/0'); // "open raw" never points at a route the cookie cannot open
   expect(r.container.querySelector('[data-pane]')?.getAttribute('data-pane')).toBe('file:/tmp/shot.png');
@@ -73,7 +77,7 @@ it('reload (the header button) fetches again and revokes the blob it replaces; c
   await waitFor(() => expect(r.container.querySelector('img')?.getAttribute('src')).toBe('blob:nb/0'));
   fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
   await waitFor(() => expect(r.container.querySelector('img')?.getAttribute('src')).toBe('blob:nb/1'));
-  expect(calls.map((c) => c.url)).toEqual(['/tmpimage?path=%2Ftmp%2Fshot.png', '/tmpimage?path=%2Ftmp%2Fshot.png&r=1']);
+  expect(calls.map((c) => keyed(c.url))).toEqual(['/tmpimage?path=%2Ftmp%2Fshot.png', '/tmpimage?path=%2Ftmp%2Fshot.png&r=1']);
   expect(revoked).toEqual(['blob:nb/0']);
   r.unmount();
   expect(revoked).toEqual(['blob:nb/0', 'blob:nb/1']);
@@ -90,7 +94,7 @@ it('closing the tab through the store revokes its blob', async () => {
 
 it('a project image is untouched: /file by the element itself, no fetch, no blob', () => {
   const { r } = view('img/p.png');
-  expect(r.container.querySelector('img')?.getAttribute('src')).toBe('/file?path=img%2Fp.png');
+  expect(keyed(r.container.querySelector('img')?.getAttribute('src'))).toBe('/file?path=img%2Fp.png');
   expect(calls).toEqual([]);
   expect(made).toEqual([]);
 });

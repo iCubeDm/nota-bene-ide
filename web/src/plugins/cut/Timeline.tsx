@@ -2,7 +2,7 @@ import { EdgeBackIcon, EdgeForwardIcon, FrameBackIcon, FrameForwardIcon, PauseIc
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { clipEnd, clipLength, type Cut } from '@nota-bene/shared/cut';
 import { basename } from '@nota-bene/shared/paths';
-import { useT, isMac, withKeys, projectFileUrl, useStored } from '@/sdk';
+import { useT, isMac, withKeys, projectFileUrl, shownUrl, useStored } from '@/sdk';
 import { PATH_MIME } from './drag.ts';
 import { flashStyle, type CutFlash } from './changes.ts';
 import type { Editing } from './editing.ts';
@@ -476,7 +476,7 @@ function Clip({ b, lane, pps, frame, problems, gone, fileSrc, active, selected, 
   const t = useT();
   const w = Math.max(2, b.len * pps);
   const bad = !!problems?.length;
-  const url = projectFileUrl(b.src, fileSrc);
+  const url = shownUrl(projectFileUrl(b.src, fileSrc));
   // a thumbnail only where it has room, and never for a file that is not there
   const thumb = lane.kind === 'video' && !gone && w >= 48;
   const ref = useRef<HTMLDivElement>(null);
@@ -489,7 +489,7 @@ function Clip({ b, lane, pps, frame, problems, gone, fileSrc, active, selected, 
   const copy = b.reverse && !gone ? copyOf?.({ src: b.src, in: b.from, out: b.from + b.len, sound: lane.kind === 'audio' }) ?? null : null;
   const shown = seen && thumb ? (b.photo ? url : frameOf) : null;
   // the sound: the waveform drawn around the view, in steps of WAVE_STEP px so a scroll seldom redraws it
-  const wave = usePeaks(seen && sound && !gone ? b.src : null, fileSrc);
+  const wave = usePeaks(seen && sound && !gone ? b.src : null, fileSrc, url);
   const peaks = wave && 'peaks' in wave ? wave.peaks : null;
   // a source known to have no sound (a video without it) has no gain to set
   const mute = !!wave && 'none' in wave && wave.none === 'no-audio';

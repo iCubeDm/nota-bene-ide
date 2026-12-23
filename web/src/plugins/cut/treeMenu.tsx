@@ -1,6 +1,6 @@
 import { VIDEO } from '@nota-bene/shared/cut';
 import { basename } from '@nota-bene/shared/paths';
-import { useT, routes, toast, useAppDispatch, openFile, projectFileUrl, useService, type TreeAction, send } from '@/sdk';
+import { useT, routes, toast, useAppDispatch, openFile, projectFileUrl, shownUrl, useService, type TreeAction, send } from '@/sdk';
 import { ContextMenuItem, ContextMenuSeparator } from '@/sdk/ui';
 import { isEditMedia, newCutOf } from './assemble.ts';
 import { srcSize } from './durations.ts';
@@ -14,7 +14,7 @@ const folderOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')
 async function firstFrame(files: readonly string[]): Promise<{ width: number; height: number } | null> {
   for (const f of files) {
     if (!VIDEO.test(f)) continue;
-    const size = await srcSize(projectFileUrl(f, 'here'));
+    const size = await srcSize(shownUrl(projectFileUrl(f, 'here')));
     if (size) return size;
   }
   return null;

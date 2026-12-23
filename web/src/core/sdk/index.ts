@@ -40,6 +40,7 @@ export { defineResource, send, useResource, repository, pageVisible } from './re
 export { SettingsContext, useSettings, systemPrefs, REPO_URL, type SettingsHost } from './settings.ts';
 
 // where the project's files are: their kinds and URLs, the sources they are read from, the temp images, a media tab's start
+export { checkFile, refreshMedia, shownFiles, shownUrl } from '../refs/shown.ts';
 export { HTML, kindOf, fileUrl, projectFileUrl, headVersion, type FileKind } from '../refs/kinds.ts';
 export { useSources, loadSources, sourcesKnown, refOf, srcIdOfRef, isCommitRef, isFixed, fileKey } from '../refs/sources.ts';
 export { isTmpTabPath, tmpImageUrl, tmpImagePathsIn, fetchTmpImage, type TmpLoad } from '../refs/tmpImages.ts';

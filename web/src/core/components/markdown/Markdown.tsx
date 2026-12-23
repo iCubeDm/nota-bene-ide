@@ -9,6 +9,7 @@ import { t } from '../../i18n/index.ts';
 import { toast } from '../../shell/toast.ts';
 import { theme } from '../../shell/theme.ts';
 import { AUDIO, VIDEO, fileUrl } from '../../refs/kinds.ts';
+import { refreshMedia, shownUrl } from '../../refs/shown.ts';
 import { useSources } from '../../refs/sources.ts';
 import { setStartAt } from '../../refs/startAt.ts';
 import { fileOfImage, markMentions, markRefs, openMediaFile } from '../../refs/refs.ts';
@@ -40,7 +41,7 @@ marked.use({
   gfm: true,
   renderer: {
     image(href: string, _title: string | null, text: string) {
-      const src = escAttr(fileUrl(href, currentBase, currentSrc));
+      const src = escAttr(shownUrl(fileUrl(href, currentBase, currentSrc)));
       if (VIDEO.test(href)) return `<video controls preload="metadata" src="${src}"></video>`;
       if (AUDIO.test(href)) return `<audio controls src="${src}"></audio>`;
       return `<img src="${src}" alt="${escAttr(text || '')}">`;
@@ -197,6 +198,7 @@ export const Markdown = memo(
       if (!final || !Player) return setPlayers((p) => (p.length ? [] : p));
       setPlayers(Array.from(ref.current.querySelectorAll<HTMLMediaElement>('.md-media > video, .md-media > audio'), (media) => ({ media, box: media.parentElement! })));
     }, [html, final, reg, store, Player]);
+    useEffect(() => { if (ref.current && final) refreshMedia(ref.current); }, [html, final]);
     useEffect(() => theme.subscribe(() => {
       if (!ref.current) return;
       for (const b of reg.codeBlocks.values()) b.retheme?.(ref.current, store.dispatch);

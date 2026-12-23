@@ -49,10 +49,15 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const result = (): ServerEvent => ({ kind: 'agent', ts: 1, e: { t: 'turn-end', stop: 'done', secs: 0, answers: 'none', queued: 0 } });
+/** A media URL with its reload key counted from the tab's first load: none, then `&r=1`. */
+let first: number | undefined;
+const keyed = (url: string | null | undefined) => url?.replace(/&r=(\d+)/, (_, n: string) => (+n === (first ??= +n) ? '' : `&r=${+n - first}`));
 function setup(path: string, active = true) {
+  first = undefined;
   const store = makeStore({ url: 'ws://x', connect: () => ({ send: () => true, close() {} }) });
   const ui = (a: boolean) => <Provider store={store}><TooltipProvider><FileView path={path} active={a} /></TooltipProvider></Provider>;
   const r = render(ui(active));
+  keyed(r.container.querySelector('img, video, audio')?.getAttribute('src'));
   return { store, r, setActive: (a: boolean) => r.rerender(ui(a)) };
 }
 const bodyGets = () => calls.filter((c) => c.method === 'GET' && !c.range && !c.url.startsWith('/edit')).length;
@@ -152,7 +157,7 @@ it('markdown resolves relative images against the file directory', async () => {
 it('image toggles natural size on click', () => {
   const { r } = setup('p.png');
   const img = r.container.querySelector('img')!;
-  expect(img.getAttribute('src')).toBe('/file?path=p.png');
+  expect(keyed(img.getAttribute('src'))).toBe('/file?path=p.png');
   const before = img.className;
   fireEvent.click(img);
   expect(img.className).not.toBe(before);
@@ -214,13 +219,18 @@ it('a small text file is highlighted and has no note', async () => {
   expect(screen.queryByText('not highlighted: large file')).toBeNull();
 });
 
+it('a tab opened again loads its file anew: it may have been written since', () => {
+  const src = () => { const { r } = setup('p.png'); const v = r.container.querySelector('img')!.getAttribute('src'); cleanup(); return v; };
+  expect(src()).not.toBe(src());
+});
+
 it('an image that fails to load shows fileGone; reload retries under a new key', () => {
   const { r } = setup('p.png');
   fireEvent.error(r.container.querySelector('img')!);
   expect(screen.getByText('This file no longer exists')).toBeInTheDocument();
   expect(r.container.querySelector('img')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
-  expect(r.container.querySelector('img')?.getAttribute('src')).toBe('/file?path=p.png&r=1');
+  expect(keyed(r.container.querySelector('img')?.getAttribute('src'))).toBe('/file?path=p.png&r=1');
 });
 
 it('a failed video retries on a turnSeq bump', () => {
@@ -228,15 +238,15 @@ it('a failed video retries on a turnSeq bump', () => {
   fireEvent.error(r.container.querySelector('video')!);
   expect(screen.getByText('This file no longer exists')).toBeInTheDocument();
   act(() => { store.dispatch(serverEvent(result())); });
-  expect(r.container.querySelector('video')?.getAttribute('src')).toBe('/file?path=v.mp4&r=1');
+  expect(keyed(r.container.querySelector('video')?.getAttribute('src'))).toBe('/file?path=v.mp4&r=1');
 });
 
 it('↻ on an image, a video or an audio tab reloads it under a new key', () => {
   for (const [path, tag] of [['p.png', 'img'], ['v.mp4', 'video'], ['s.mp3', 'audio']] as const) {
     const { r } = setup(path);
-    expect(r.container.querySelector(tag)?.getAttribute('src')).toBe(`/file?path=${path}`);
+    expect(keyed(r.container.querySelector(tag)?.getAttribute('src'))).toBe(`/file?path=${path}`);
     fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
-    expect(r.container.querySelector(tag)?.getAttribute('src')).toBe(`/file?path=${path}&r=1`);
+    expect(keyed(r.container.querySelector(tag)?.getAttribute('src'))).toBe(`/file?path=${path}&r=1`);
     cleanup();
   }
 });
@@ -244,7 +254,7 @@ it('↻ on an image, a video or an audio tab reloads it under a new key', () => 
 it('after a turn an image always reloads; a video only while paused, and it keeps its position', () => {
   const img = setup('p.png');
   act(() => { img.store.dispatch(serverEvent(result())); });
-  expect(img.r.container.querySelector('img')?.getAttribute('src')).toBe('/file?path=p.png&r=1');
+  expect(keyed(img.r.container.querySelector('img')?.getAttribute('src'))).toBe('/file?path=p.png&r=1');
   cleanup();
 
   const { r, store } = setup('v.mp4');
@@ -252,11 +262,11 @@ it('after a turn an image always reloads; a video only while paused, and it keep
   let paused = false;
   Object.defineProperty(v(), 'paused', { get: () => paused });
   act(() => { store.dispatch(serverEvent(result())); });
-  expect(v().getAttribute('src')).toBe('/file?path=v.mp4'); // playing: not cut off
+  expect(keyed(v().getAttribute('src'))).toBe('/file?path=v.mp4'); // playing: not cut off
   paused = true;
   v().currentTime = 12;
   act(() => { store.dispatch(serverEvent(result())); });
-  expect(v().getAttribute('src')).toBe('/file?path=v.mp4&r=1');
+  expect(keyed(v().getAttribute('src'))).toBe('/file?path=v.mp4&r=1');
   v().currentTime = 0; // a new src starts over
   fireEvent.loadedMetadata(v());
   expect(v().currentTime).toBe(12);
@@ -281,9 +291,9 @@ it('a turn ending while marking does not reload the media; leaving catches up', 
   const img = () => r.container.querySelector('img')!;
   fireEvent.click(screen.getByRole('button', { name: /mark up/i }));
   act(() => { store.dispatch(serverEvent(result())); });
-  expect(img().getAttribute('src')).toBe('/file?path=p.png');
+  expect(keyed(img().getAttribute('src'))).toBe('/file?path=p.png');
   fireEvent.click(screen.getByRole('button', { name: /leave/i })); // no shapes: leaves at once
-  expect(img().getAttribute('src')).toBe('/file?path=p.png&r=1');
+  expect(keyed(img().getAttribute('src'))).toBe('/file?path=p.png&r=1');
 });
 
 it('the header ↻ while marking does not reload the media (the drawing belongs to this frame); leaving catches up', () => {
@@ -292,9 +302,9 @@ it('the header ↻ while marking does not reload the media (the drawing belongs 
   const img = () => r.container.querySelector('img')!;
   fireEvent.click(screen.getByRole('button', { name: /mark up/i }));
   fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
-  expect(img().getAttribute('src')).toBe('/file?path=p.png');
+  expect(keyed(img().getAttribute('src'))).toBe('/file?path=p.png');
   fireEvent.click(screen.getByRole('button', { name: /leave/i }));
-  expect(img().getAttribute('src')).toBe('/file?path=p.png&r=1');
+  expect(keyed(img().getAttribute('src'))).toBe('/file?path=p.png&r=1');
 });
 
 it('audio has no markup mode', () => {
@@ -328,7 +338,7 @@ it('Comment on an image opens the popup; Add renders the files and adds the comm
   Object.defineProperty(img, 'naturalWidth', { value: 1000 });
   Object.defineProperty(img, 'naturalHeight', { value: 500 });
   fireEvent.click(screen.getByRole('button', { name: /mark up/i }));
-  await waitFor(() => expect(calls).toContainEqual(expect.objectContaining({ method: 'HEAD', url: '/file?path=media%2Fp.png' })));
+  await waitFor(() => expect(calls.map((c) => [c.method, keyed(c.url)])).toContainEqual(['HEAD', '/file?path=media%2Fp.png']));
   const tab = 'file:media/p.png';
   act(() => { store.dispatch(addShape(tab, SHAPE)); });
   fireEvent.click(screen.getByRole('button', { name: /^comment/i }));
@@ -526,7 +536,7 @@ it('a media tab with a versioned comment publishes the file’s current ETag; on
   expect(calls).toEqual([]);
   act(() => { store.dispatch(serverEvent({ kind: 'comments', items: [mediaOn('p.png', { version: 'W/"1-1"' })] })); });
   await waitFor(() => expect(selectFileVersion(store.getState(), 'p.png')).toBe('W/"7-7"'));
-  expect(calls).toEqual([{ method: 'HEAD', url: '/file?path=p.png', range: undefined }]);
+  expect(calls.map((c) => [c.method, keyed(c.url)])).toEqual([['HEAD', '/file?path=p.png']]);
   // the media reloads: asked again
   spec.etag = 'W/"8-8"';
   fireEvent.click(screen.getByRole('button', { name: 'Reload' }));

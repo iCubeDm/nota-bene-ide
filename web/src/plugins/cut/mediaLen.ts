@@ -1,7 +1,7 @@
 // How long a new clip of a project file is (shared with Add to edit and New edit from selection).
 import { isPhotoSrc } from '@nota-bene/shared/cut';
 import { srcLength } from './durations.ts';
-import { projectFileUrl } from '@/sdk';
+import { projectFileUrl, shownUrl } from '@/sdk';
 
 /** A photo dropped on the timeline shows this long, seconds; a source dropped whose length the browser cannot read too. */
 export const PHOTO_LEN = 5;
@@ -11,5 +11,5 @@ export const PHOTO_LEN = 5;
  * null: a video or sound whose length the browser cannot read (in time), never guessed at here.
  */
 export async function mediaLen(file: string, fileSrc = 'here'): Promise<number | null> {
-  return isPhotoSrc(file) ? PHOTO_LEN : srcLength(projectFileUrl(file, fileSrc));
+  return isPhotoSrc(file) ? PHOTO_LEN : srcLength(shownUrl(projectFileUrl(file, fileSrc)));
 }
