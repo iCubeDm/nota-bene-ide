@@ -19,6 +19,7 @@ type Frame = {
   message?: { id?: string; content?: unknown }; error?: string;
   // result
   duration_ms?: number; is_error?: boolean; result?: unknown; errors?: unknown; terminal_reason?: string;
+  api_error_status?: number | null; permission_denials?: unknown;
   queued_turn_count?: number; user_message_uuid?: unknown; user_message_uuids?: unknown;
   // command_lifecycle
   command_uuid?: unknown; state?: string;
@@ -59,10 +60,18 @@ function blocks(m: Frame): Block[] {
   return Array.isArray(c) ? (c as Block[]) : [];
 }
 
+/**
+ * is_error on a turn that ran to its end: auto mode's check gave no verdict on a call, which was refused (the call shows
+ * that itself), and `result` is the final reply, not an error's text.
+ */
+const onlyUnchecked = (m: Frame): boolean => m.subtype === 'success' && m.terminal_reason === 'completed' && m.api_error_status == null
+  && Array.isArray(m.permission_denials) && m.permission_denials.some((d: { auto_mode_unchecked?: unknown } | null) => !!d?.auto_mode_unchecked);
+
 function turnEnd(m: Frame): AgentEvent {
+  const isError = !!m.is_error && !onlyUnchecked(m);
   // the CLI ends an interrupted turn with subtype success and terminal_reason aborted_streaming | aborted_tools
-  const interrupted = !!m.terminal_reason?.startsWith('aborted') || (m.subtype === 'error_during_execution' && !m.is_error);
-  const failed = !interrupted && (!!m.is_error || (m.subtype !== undefined && m.subtype !== 'success'));
+  const interrupted = !!m.terminal_reason?.startsWith('aborted') || (m.subtype === 'error_during_execution' && !isError);
+  const failed = !interrupted && (isError || (m.subtype !== undefined && m.subtype !== 'success'));
   // success + is_error carries the text in result; SDKResultError (and the server's crash result) in errors[]
   const text = (typeof m.result === 'string' && m.result)
     || (Array.isArray(m.errors) ? m.errors.filter((e) => typeof e === 'string').join('\n') : '');
@@ -74,7 +83,7 @@ function turnEnd(m: Frame): AgentEvent {
     stop: interrupted ? 'interrupted' : failed ? 'failed' : 'done',
     secs: Math.round((m.duration_ms ?? 0) / 1000),
     ...(failed && text ? { error: text } : {}),
-    answers: named ?? (m.is_error === true ? 'all' : 'none'),
+    answers: named ?? (isError ? 'all' : 'none'),
     queued: m.queued_turn_count ?? 0,
   };
 }
