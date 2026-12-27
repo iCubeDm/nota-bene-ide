@@ -43,9 +43,13 @@ class ChatScreen extends StatefulWidget {
     this.showHeader = true,
     this.extraTop = 0,
     this.focus,
+    this.onBand,
   });
 
   final WindowTab tab;
+
+  /// Told the height of the floating bottom band when it changes.
+  final ValueChanged<double>? onBand;
 
   /// False when a host puts the header above several panes itself.
   final bool showHeader;
@@ -102,10 +106,16 @@ class _ChatScreenState extends State<ChatScreen> {
   /// The top band's height as the last build knew it (the feed keeps this much clear).
   double _topClear = 0;
   final _targets = <String, GlobalKey>{};
-  late ParagraphTargets _paragraphs = ParagraphTargets(
-    widget.tab,
-    bottom: _band,
-  );
+  late ParagraphTargets _paragraphs = _targetsOf(widget.tab);
+
+  ParagraphTargets _targetsOf(WindowTab tab) =>
+      ParagraphTargets(tab, bottom: _band, floats: () => _floats);
+
+  /// Round buttons (Stop, the paperclip, ⇤ and ⇥) float over the field now.
+  bool get _floats =>
+      _clip.value ||
+      (widget.tab.connection.state == TabState.open &&
+          widget.tab.windowState.busy);
 
   @override
   void initState() {
@@ -118,7 +128,7 @@ class _ChatScreenState extends State<ChatScreen> {
     super.didUpdateWidget(old);
     if (old.tab != widget.tab) {
       _paragraphs.dispose();
-      _paragraphs = ParagraphTargets(widget.tab, bottom: _band);
+      _paragraphs = _targetsOf(widget.tab);
     }
     if (old.focus != widget.focus) {
       old.focus?._go = null;
@@ -251,7 +261,7 @@ class _ChatScreenState extends State<ChatScreen> {
         valueListenable: _band,
         builder: (context, band, _) => ValueListenableBuilder<bool>(
           valueListenable: _clip,
-          builder: (context, clip, _) => ListView.builder(
+          builder: (context, _, _) => ListView.builder(
             key: const ValueKey('feed'),
             controller: _scroll,
             reverse: true,
@@ -261,12 +271,9 @@ class _ChatScreenState extends State<ChatScreen> {
               top,
               inset.right,
               band +
-                  // the floating Stop and paperclip must not cover the end of the last bubble
-                  (clip ||
-                          (widget.tab.connection.state == TabState.open &&
-                              widget.tab.windowState.busy)
-                      ? 8 + 56
-                      : 8),
+                  // the round buttons must not cover the end of the last bubble
+                  8 +
+                  (_floats ? floatingRow : 0),
             ),
             itemCount: rows.length + below + (f.earlier > 0 ? 1 : 0),
             itemBuilder: (context, i) {
@@ -417,7 +424,10 @@ class _ChatScreenState extends State<ChatScreen> {
                                 child: BlurBand(top: false),
                               ),
                               SizeReporter(
-                                onSize: (s) => _band.value = s.height,
+                                onSize: (s) {
+                                  _band.value = s.height;
+                                  widget.onBand?.call(s.height);
+                                },
                                 child: Listener(
                                   key: const ValueKey('band-solid-bottom'),
                                   behavior: HitTestBehavior.opaque,

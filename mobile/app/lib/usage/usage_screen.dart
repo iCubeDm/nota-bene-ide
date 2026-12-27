@@ -778,18 +778,24 @@ class _Line extends StatelessWidget {
   final String label, value;
 
   @override
-  Widget build(BuildContext context) => Row(
-    spacing: 16,
-    children: [
-      Expanded(
-        child: Text(
-          label,
-          overflow: TextOverflow.ellipsis,
-          style: _small(context),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => Row(
+      spacing: 16,
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            overflow: TextOverflow.ellipsis,
+            style: _small(context),
+          ),
         ),
-      ),
-      Text(value, style: _mono),
-    ],
+        // a value too long for the row takes a second line, not the label's last letters
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: box.maxWidth * .7),
+          child: Text(value, textAlign: TextAlign.end, style: _mono),
+        ),
+      ],
+    ),
   );
 }
 

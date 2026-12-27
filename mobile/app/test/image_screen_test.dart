@@ -93,7 +93,7 @@ Future<void> drawAndComment(WidgetTester t, String text) async {
   final from = box.topLeft + Offset(box.width / 4, box.height / 4);
   await t.dragFrom(from, Offset(box.width / 2, box.height / 2));
   await t.pumpAndSettle();
-  await t.tap(find.text('Comment'));
+  await t.tap(find.byKey(const ValueKey('markup-comment')));
   await t.pumpAndSettle();
   await t.enterText(find.byType(TextField), text);
   await tapSend(t);
@@ -282,7 +282,7 @@ void main() {
     final r = await openImage(t, items: three, index: 1);
     expect(find.text('2 / 3'), findsOneWidget);
     expect(find.text('b.png'), findsOneWidget);
-    await t.fling(find.byType(PageView), const Offset(-400, 0), 1500);
+    await t.fling(find.byType(PageView), const Offset(-300, 0), 1500);
     await settleReal(t, 4);
     expect(find.text('3 / 3'), findsOneWidget);
     expect(find.text('c.png'), findsOneWidget);
@@ -299,7 +299,7 @@ void main() {
     int reads(String n) =>
         r.ch.requests.where((q) => q == 'GET /file?path=img%2F$n.png').length;
     for (var i = 0; i < 4; i++) {
-      await t.fling(find.byType(PageView), const Offset(-400, 0), 1500);
+      await t.fling(find.byType(PageView), const Offset(-300, 0), 1500);
       await settleReal(t, 4);
     }
     expect(find.text('5 / 5'), findsOneWidget);
@@ -310,9 +310,9 @@ void main() {
       [1, 1, 1, 1, 1],
     );
     // back to the third: the pages left behind (a, b, c) were let go, so c is read again as it comes back
-    await t.fling(find.byType(PageView), const Offset(400, 0), 1500);
+    await t.fling(find.byType(PageView), const Offset(300, 0), 1500);
     await settleReal(t, 4);
-    await t.fling(find.byType(PageView), const Offset(400, 0), 1500);
+    await t.fling(find.byType(PageView), const Offset(300, 0), 1500);
     await settleReal(t, 4);
     expect(find.text('3 / 5'), findsOneWidget);
     expect(reads('c'), 2);
@@ -430,7 +430,7 @@ void main() {
   ];
 
   Future<void> commentMarks(WidgetTester t) async {
-    await t.tap(find.text('Comment'));
+    await t.tap(find.byKey(const ValueKey('markup-comment')));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'small');
     await tapSend(t);
@@ -508,7 +508,7 @@ void main() {
     await t.tapAt(at);
     await settleReal(t, 2);
     expect(scaleOf(t), closeTo(1, 0.01));
-    await t.fling(find.byType(PageView), const Offset(-400, 0), 1500);
+    await t.fling(find.byType(PageView), const Offset(-300, 0), 1500);
     await settleReal(t, 4);
     expect(find.text('3 / 3'), findsOneWidget);
     r.dispose();

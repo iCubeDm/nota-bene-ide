@@ -219,7 +219,7 @@ class _VideoScreenState extends State<VideoScreen> {
         ),
         bottomNavigationBar: _markup.marking
             ? MarkupToolbar(markup: _markup, busy: _busy, onComment: _comment)
-            : null,
+            : _controls(t),
         body: _body(t),
       ),
     );
@@ -258,51 +258,55 @@ class _VideoScreenState extends State<VideoScreen> {
         valueListenable: c,
         builder: (context, v, _) {
           if (v.hasError) return _unplayable(t);
-          final playing = v.isPlaying;
-          return Column(
-            children: [
-              Expanded(
-                child: Center(
-                  child: MarkupLayer(
-                    natural: v.size,
-                    markup: _markup,
-                    shown: playing
-                        ? const []
-                        : shownMarks(
-                            widget.tab,
-                            widget.path,
-                            at: v.position.inMilliseconds / 1000,
-                          ),
-                    child: AspectRatio(
-                      aspectRatio: v.aspectRatio,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          VideoPlayer(c),
-                          if (v.isBuffering) const CircularProgressIndicator(),
-                        ],
-                      ),
+          return Center(
+            child: MarkupLayer(
+              natural: v.size,
+              markup: _markup,
+              shown: v.isPlaying
+                  ? const []
+                  : shownMarks(
+                      widget.tab,
+                      widget.path,
+                      at: v.position.inMilliseconds / 1000,
                     ),
-                  ),
-                ),
-              ),
-              SafeArea(
-                child: Row(
+              child: AspectRatio(
+                aspectRatio: v.aspectRatio,
+                child: Stack(
+                  alignment: Alignment.center,
                   children: [
-                    IconButton(
-                      tooltip: playing ? t.videoPause : t.videoPlay,
-                      icon: Icon(playing ? Icons.pause : Icons.play_arrow),
-                      onPressed: () => playing ? c.pause() : c.play(),
-                    ),
-                    Text(mediaTime(v.position.inMilliseconds / 1000)),
-                    Expanded(child: _progress(c, v)),
+                    VideoPlayer(c),
+                    if (v.isBuffering) const CircularProgressIndicator(),
                   ],
                 ),
               ),
-            ],
+            ),
           );
         },
       );
+
+  /// The scaffold's bottom bar, so that a snackbar goes above it.
+  Widget? _controls(AppLocalizations t) {
+    final c = _controller;
+    if (_failed || !_ready || c == null) return null;
+    return ValueListenableBuilder<VideoPlayerValue>(
+      valueListenable: c,
+      builder: (context, v, _) => v.hasError
+          ? const SizedBox.shrink()
+          : SafeArea(
+              child: Row(
+                children: [
+                  IconButton(
+                    tooltip: v.isPlaying ? t.videoPause : t.videoPlay,
+                    icon: Icon(v.isPlaying ? Icons.pause : Icons.play_arrow),
+                    onPressed: () => v.isPlaying ? c.pause() : c.play(),
+                  ),
+                  Text(mediaTime(v.position.inMilliseconds / 1000)),
+                  Expanded(child: _progress(c, v)),
+                ],
+              ),
+            ),
+    );
+  }
 
   /// The progress bar, a tick on it for each media comment of the file.
   Widget _progress(VideoPlayerController c, VideoPlayerValue v) {

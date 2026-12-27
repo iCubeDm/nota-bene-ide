@@ -6,7 +6,6 @@
 // and sending are unchanged), with no snackbar: the label shows on the paragraph. The same label again on the same
 // paragraph takes it back, as a reaction in a messenger does; a screen reader hears a short announcement of either.
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
@@ -23,6 +22,7 @@ import '../comments/strings.g.dart';
 import '../l10n/app_localizations.dart';
 import '../store/sizes.dart';
 import '../theme.dart';
+import '../ui/blur_band.dart';
 import 'feed.dart';
 import 'message_menu.dart' show cutQuote;
 import 'window_tab.dart';
@@ -57,16 +57,20 @@ class _Para {
 
 /// Which paragraph is the target, and what its bubble and bar do. One per chat.
 class ParagraphTargets extends ChangeNotifier {
-  ParagraphTargets(this.tab, {this.bottom});
+  ParagraphTargets(this.tab, {this.bottom, this.floats});
   final WindowTab tab;
 
   /// Below the floating header: the popup keeps clear of it.
   double topInset = 0;
 
   /// The height of the floating message field with its strip and the nav bar (not the blur's fade), as it is measured:
-  /// the popup and the snackbar keep clear of it.
+  /// the popup keeps clear of it.
   final ValueListenable<double>? bottom;
-  double get bottomInset => bottom?.value ?? 0;
+
+  /// Whether round buttons float over the field now: the popup keeps clear of their row too.
+  final bool Function()? floats;
+  double get bottomInset =>
+      (bottom?.value ?? 0) + (floats?.call() ?? false ? floatingRow : 0);
 
   _Para? _sel;
   OverlayEntry? _entry;
@@ -160,35 +164,6 @@ class ParagraphTargets extends ChangeNotifier {
     return null;
   }
 
-  /// A snackbar that goes after [seconds] and floats above the message field, not over it.
-  void _snack(BuildContext ctx, Widget content, {SnackBarAction? action}) {
-    final messenger = ScaffoldMessenger.maybeOf(ctx);
-    if (messenger == null) return;
-    var bottom = 8.0;
-    final scaffold = Scaffold.maybeOf(ctx)?.context.findRenderObject();
-    final view = Scrollable.maybeOf(ctx)?.context.findRenderObject();
-    if (scaffold is RenderBox && view is RenderBox && view.hasSize) {
-      final top = uiOffset(ctx, scaffold.localToGlobal(Offset.zero)).dy;
-      final end = top + scaffold.size.height;
-      final viewTop = uiOffset(ctx, view.localToGlobal(Offset.zero)).dy;
-      bottom = math.max(
-        8,
-        end - (viewTop + view.size.height) + bottomInset + 8,
-      );
-    }
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: content,
-        action: action,
-        persist: false,
-        duration: const Duration(seconds: 4),
-        behavior: SnackBarBehavior.floating,
-        margin: EdgeInsets.fromLTRB(8, 0, 8, bottom),
-      ),
-    );
-  }
-
   void _label(QuickLabel l) {
     final sel = _sel;
     final p = sel == null ? null : _fresh(sel);
@@ -251,7 +226,11 @@ class ParagraphTargets extends ChangeNotifier {
     clear();
     if (p == null) return;
     Clipboard.setData(ClipboardData(text: p.quote));
-    _snack(p.ctx, Text(AppLocalizations.of(p.ctx).paragraphCopied));
+    ScaffoldMessenger.maybeOf(p.ctx)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(p.ctx).paragraphCopied)),
+      );
   }
 }
 

@@ -62,8 +62,10 @@ class CommentStrip extends StatelessWidget {
         side: BorderSide(color: c.border),
         borderRadius: BorderRadius.circular(8),
       );
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+      return Container(
+        alignment: Alignment.centerLeft,
+        // at the right, the room of Stop and the paperclip, which float over the field's right button
+        padding: const EdgeInsets.fromLTRB(8, 4, 116, 0),
         // Material under the InkWell: the splash shows on the card, not behind it
         child: Semantics(
           button: true,

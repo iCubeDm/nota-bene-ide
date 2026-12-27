@@ -46,7 +46,7 @@ Future<Markup> pumpBar(
 }
 
 void main() {
-  for (final size in const [Size(320, 640), Size(360, 800)]) {
+  for (final size in const [Size(277, 600), Size(320, 640), Size(360, 800)]) {
     for (final scale in const [1.0, 1.5, 2.0]) {
       testWidgets('every tool is reachable at $size, text x$scale', (t) async {
         await pumpBar(t, size, scale);

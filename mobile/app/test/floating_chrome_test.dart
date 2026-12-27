@@ -274,6 +274,46 @@ void main() {
     );
   });
 
+  testWidgets('Stop sits over the mic once a waiting comment is sent', (
+    t,
+  ) async {
+    await open(t);
+    r.tab!.comments.add(
+      c('x', 'quoted words', '').anchor as TextAnchor,
+      'note',
+      null,
+    );
+    await t.pumpAndSettle();
+    // the mic and Send, side by side
+    await t.tap(find.byKey(const ValueKey('send')));
+    await t.pump();
+    r.event({'kind': 'user', 'id': 'u', 'text': 'sent', 'ts': 1});
+    // Stop comes up while the two buttons are still becoming one
+    for (var i = 0; i < 3; i++) {
+      await t.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.byKey(const ValueKey('stop')), findsOneWidget);
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('send')), findsNothing);
+    expect(
+      t.getCenter(find.byKey(const ValueKey('stop'))).dx,
+      t.getCenter(find.byKey(const ValueKey('mic'))).dx,
+    );
+  });
+
+  testWidgets('Stop and the paperclip stay above the typed lines', (t) async {
+    await open(t, events: many(3));
+    await t.enterText(find.byType(TextField), 'one\ntwo\nthree\nfour');
+    await t.pumpAndSettle();
+    final field = t.getRect(find.byType(TextField)).top;
+    for (final k in ['stop', 'attach-floating']) {
+      expect(
+        t.getRect(find.byKey(ValueKey(k))).bottom,
+        lessThanOrEqualTo(field),
+      );
+    }
+  });
+
   testWidgets('the floating paperclip does not cover the last message', (
     t,
   ) async {

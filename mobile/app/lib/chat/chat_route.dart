@@ -10,6 +10,7 @@ import '../l10n/app_localizations.dart';
 import '../notify/visible.dart';
 import '../sdk.dart';
 import '../theme.dart';
+import '../ui/blur_band.dart';
 import '../comments/comment_strip.dart';
 import '../comments/comments_pane.dart';
 import '../files/files_pane.dart';
@@ -71,6 +72,7 @@ class _ChatRouteState extends State<ChatRoute> {
   final _filesNav = GlobalKey<NavigatorState>();
   final _depth = PaneDepth();
   final _focus = FocusNode();
+  final _band = ValueNotifier<double>(0);
 
   @override
   void initState() {
@@ -115,6 +117,7 @@ class _ChatRouteState extends State<ChatRoute> {
     _tab.dispose();
     _depth.dispose();
     _focus.dispose();
+    _band.dispose();
     super.dispose();
   }
 
@@ -159,8 +162,9 @@ class _ChatRouteState extends State<ChatRoute> {
 
   // listens to nothing: each part listens to what it shows, so a streamed reply rebuilds the feed alone
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: ChatPanes(
+  Widget build(BuildContext context) => _SnackRoom(
+    band: _band,
+    child: ChatPanes(
       tab: _tab,
       controller: _panes,
       filesNavigator: _filesNav,
@@ -175,6 +179,7 @@ class _ChatRouteState extends State<ChatRoute> {
         showHeader: wide,
         extraTop: top,
         focus: _focus_,
+        onBand: (h) => _band.value = h,
         onTapTitle: () => showWindowSheet(context, _tab),
         onTapRing: () => showContextSheet(context, _tab),
         bottom: Column(
@@ -198,4 +203,31 @@ class _ChatRouteState extends State<ChatRoute> {
           CommentsPane(tab: _tab, topInset: top, onChat: _toMessage),
     ),
   );
+}
+
+/// The chat's scaffold: its snackbars float above [band] (the field) and the row of round buttons over it, whichever
+/// part of the chat shows them.
+class _SnackRoom extends StatelessWidget {
+  const _SnackRoom({required this.band, required this.child});
+  final ValueNotifier<double> band;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ValueListenableBuilder<double>(
+      valueListenable: band,
+      // the chat keeps the theme it had: a field that grows a line does not rebuild it
+      child: Theme(data: theme, child: child),
+      builder: (context, band, child) => Theme(
+        data: theme.copyWith(
+          snackBarTheme: theme.snackBarTheme.copyWith(
+            behavior: SnackBarBehavior.floating,
+            insetPadding: EdgeInsets.fromLTRB(8, 0, 8, band + floatingRow + 8),
+          ),
+        ),
+        child: Scaffold(body: child),
+      ),
+    );
+  }
 }

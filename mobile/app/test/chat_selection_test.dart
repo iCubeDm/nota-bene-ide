@@ -150,7 +150,7 @@ void main() {
   testWidgets('a tap outside the message leaves selection mode', (t) async {
     await selectIn(t, word: 'bold');
     expect(find.byType(SelectionArea), findsOneWidget);
-    await t.tapAt(const Offset(780, 580));
+    await t.tapAt(const Offset(340, 700));
     await t.pumpAndSettle();
     expect(done, 1);
   });

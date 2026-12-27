@@ -493,7 +493,12 @@ void main() {
       await open(t);
       await pend(t);
       expect(find.byType(CommentsPane), findsNothing);
-      await t.tap(find.byType(CommentStrip));
+      await t.tap(
+        find.descendant(
+          of: find.byType(CommentStrip),
+          matching: find.byType(InkWell),
+        ),
+      );
       await t.pumpAndSettle();
       expect(find.textContaining('fix this').hitTestable(), findsOneWidget);
       expect(find.byType(Composer).hitTestable(), findsNothing);

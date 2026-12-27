@@ -377,7 +377,7 @@ void main() {
     testWidgets('the paragraph popup sits at its paragraph', (t) async {
       phone(t);
       // the feed keeps the field's blur clear, so the large text needs a little more screen to leave room above
-      t.view.physicalSize = const Size(360, 700);
+      t.view.physicalSize = const Size(360, 780);
       final r = Rig()..sizes = await sizesOf(1.5, 1.3);
       addTearDown(r.dispose);
       await r.open(
@@ -400,9 +400,12 @@ void main() {
       expect(t.getRect(bubble).bottom, lessThanOrEqualTo(para.top + 1));
       expect(t.getRect(bubble).left, greaterThanOrEqualTo(0));
       expect(t.getRect(bubble).right, lessThanOrEqualTo(360));
+      // the bar beside it: below, or above when the field and Stop leave no room
+      final bar = t.getRect(find.byKey(const ValueKey('para-bar')));
       expect(
-        t.getRect(find.byKey(const ValueKey('para-bar'))).top,
-        greaterThanOrEqualTo(para.bottom - 1),
+        bar.top >= para.bottom - 1 || bar.bottom <= para.top + 1,
+        isTrue,
+        reason: '$bar over $para',
       );
     });
 

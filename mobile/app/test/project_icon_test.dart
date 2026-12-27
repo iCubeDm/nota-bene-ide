@@ -370,6 +370,14 @@ void main() {
         await menu('Site');
         expect(find.text('Set icon'), findsOneWidget);
         expect(find.text('Remove icon'), findsOneWidget);
+        await t.tapAt(const Offset(5, 5));
+        await t.pumpAndSettle();
+        // a phone on its side is lower than the entries: they scroll
+        t.view.physicalSize = const Size(780, 360);
+        addTearDown(t.view.reset);
+        await t.pumpAndSettle();
+        await menu('Site');
+        expect(t.takeException(), isNull);
         links.dispose();
       },
     );

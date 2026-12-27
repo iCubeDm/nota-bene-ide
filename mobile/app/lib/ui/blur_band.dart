@@ -93,6 +93,9 @@ class BandInset extends InheritedNotifier<ValueNotifier<double>> {
       0;
 }
 
+/// The height of the row of round buttons floating over the field (44 and 12 under them).
+const floatingRow = 56.0;
+
 /// Whether a floating button other than Stop (the paperclip once text is typed, ⇤ and ⇥) sits over the bottom of the
 /// feed: the composer says so, the feed keeps its last message clear of it as it does of Stop. [band] is the top of the
 /// floating band, which ⇤ and ⇥ float above (over the strips in the band they would cover their buttons).
