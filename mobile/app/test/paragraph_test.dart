@@ -30,11 +30,24 @@ void main() {
   const third = 'Tests are green.';
   const reply = '$first\n\n$second\n\n$third';
 
-  Future<void> open(WidgetTester t, {String text = reply}) => r.open(
+  Future<void> open(
+    WidgetTester t, {
+    String text = reply,
+    // the turn is over: no Stop floats over the end of the feed
+    bool done = false,
+  }) => r.open(
     t,
     events: [
       {'kind': 'user', 'id': 'u1', 'text': 'Hello there', 'ts': 1},
       agent({'t': 'message', 'id': 'a1', 'text': text}),
+      if (done)
+        agent({
+          't': 'turn-end',
+          'stop': 'done',
+          'secs': 1,
+          'answers': 'all',
+          'queued': 0,
+        }),
     ],
   );
 
@@ -52,7 +65,7 @@ void main() {
 
   testWidgets('a tap on a paragraph targets it: bubble above, bar below, '
       'no scrim', (t) async {
-    await open(t);
+    await open(t, done: true);
     expect(bubble, findsNothing);
     await tapPara(t, 'The hold');
     expect(bubble, findsOneWidget);
@@ -99,8 +112,17 @@ void main() {
     expect(bar, findsNothing);
   });
 
-  testWidgets('a tap on another paragraph moves the target', (t) async {
+  testWidgets('while the agent works, Stop leaves no room below the last '
+      'paragraph: the bar goes above it, under the bubble', (t) async {
     await open(t);
+    await tapPara(t, 'Tests are green');
+    final para = t.getRect(find.textContaining('Tests are green'));
+    expect(t.getRect(bar).bottom, lessThanOrEqualTo(para.top));
+    expect(t.getRect(bubble).bottom, lessThanOrEqualTo(t.getRect(bar).top));
+  });
+
+  testWidgets('a tap on another paragraph moves the target', (t) async {
+    await open(t, done: true);
     await tapPara(t, 'The hold');
     // the first line of the paragraph above: the bubble covers only its end
     await t.tapAt(
@@ -789,6 +811,9 @@ void main() {
         isFalse,
         reason: 'the next cell of the row is not in it',
       );
+      // the bubble lies over the header
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
       await tapPara(t, 'Step');
       expect(find.byKey(target(0)), findsOneWidget, reason: 'a header cell');
     });

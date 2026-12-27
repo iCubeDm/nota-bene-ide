@@ -111,37 +111,44 @@ class VoiceView extends StatelessWidget {
                   : NbIcon(playing ? NbGlyph.pause : NbGlyph.play),
             ),
             const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTapUp: (d) => seekTo(d.localPosition.dx),
-                  onHorizontalDragUpdate: (d) => seekTo(d.localPosition.dx),
-                  child: SizedBox(
-                    width: width,
-                    height: 28,
-                    child: CustomPaint(
-                      key: const ValueKey('wave'),
-                      painter: WavePainter(
-                        wave,
-                        done,
-                        c.primary,
-                        c.mutedFg.withValues(alpha: .5),
+            // the wave shrinks where the row is narrower or lower than it
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapUp: (d) => seekTo(d.localPosition.dx),
+                      onHorizontalDragUpdate: (d) => seekTo(d.localPosition.dx),
+                      child: SizedBox(
+                        width: width,
+                        height: 28,
+                        child: CustomPaint(
+                          key: const ValueKey('wave'),
+                          painter: WavePainter(
+                            wave,
+                            done,
+                            c.primary,
+                            c.mutedFg.withValues(alpha: .5),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                    Text(
+                      clock(shown),
+                      style: TextStyle(
+                        color: c.mutedFg,
+                        fontSize: 12,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  clock(shown),
-                  style: TextStyle(
-                    color: c.mutedFg,
-                    fontSize: 12,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
+              ),
             ),
             if (trailing != null) ...[const SizedBox(width: 4), trailing!],
           ],

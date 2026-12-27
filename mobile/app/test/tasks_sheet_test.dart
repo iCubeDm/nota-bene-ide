@@ -189,6 +189,24 @@ void main() {
     ]);
   });
 
+  testWidgets('at a large text both buttons of a task stay in its row', (
+    t,
+  ) async {
+    t.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    final r = Rig();
+    addTearDown(r.dispose);
+    await r.open(t, events: [session]);
+    r.event(started('a', {'call': 'toolu_a', 'bg': false}));
+    await t.pumpAndSettle();
+    await openSheet(t);
+    expect(t.takeException(), isNull);
+    expect(
+      t.getRect(find.text('To background')).right,
+      lessThan(t.getRect(row('a')).right),
+    );
+  });
+
   testWidgets('a window without To background has none', (t) async {
     final r = Rig();
     addTearDown(r.dispose);

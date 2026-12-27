@@ -250,7 +250,7 @@ class MarkupToolbar extends StatelessWidget {
               ),
               if (busy)
                 const Padding(
-                  padding: EdgeInsets.all(12),
+                  padding: EdgeInsets.symmetric(horizontal: 8),
                   child: SizedBox.square(
                     dimension: 20,
                     child: CircularProgressIndicator(strokeWidth: 2),
@@ -287,24 +287,38 @@ class MarkupToolbar extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Theme(
-                    // 40 dp buttons: seven of them must fit 320 dp; the colours below keep the full 48
-                    data: Theme.of(context).copyWith(
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    child: Row(
-                      children: [
-                        tool(MarkTool.rect, Icons.crop_square, t.toolRect),
-                        tool(
-                          MarkTool.ellipse,
-                          Icons.circle_outlined,
-                          t.toolEllipse,
+                  LayoutBuilder(
+                    builder: (context, box) {
+                      // seven buttons in the row, smaller on a screen narrower than they are; the colours below keep
+                      // the full 48
+                      final side = math.min(40.0, box.maxWidth / 7);
+                      return Theme(
+                        data: Theme.of(context).copyWith(
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          iconButtonTheme: IconButtonThemeData(
+                            style: IconButton.styleFrom(
+                              fixedSize: Size.square(side),
+                              minimumSize: Size.square(side),
+                              padding: EdgeInsets.zero,
+                            ),
+                          ),
                         ),
-                        tool(MarkTool.pen, Icons.gesture, t.toolPen),
-                        tool(MarkTool.arrow, Icons.north_east, t.toolArrow),
-                        Expanded(child: LayoutBuilder(builder: actions)),
-                      ],
-                    ),
+                        child: Row(
+                          children: [
+                            tool(MarkTool.rect, Icons.crop_square, t.toolRect),
+                            tool(
+                              MarkTool.ellipse,
+                              Icons.circle_outlined,
+                              t.toolEllipse,
+                            ),
+                            tool(MarkTool.pen, Icons.gesture, t.toolPen),
+                            tool(MarkTool.arrow, Icons.north_east, t.toolArrow),
+                            Expanded(child: LayoutBuilder(builder: actions)),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,

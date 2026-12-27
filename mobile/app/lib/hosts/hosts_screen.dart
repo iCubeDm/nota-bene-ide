@@ -491,41 +491,44 @@ class _SessionRow extends StatelessWidget {
     return showModalBottomSheet<void>(
       context: context,
       builder: (sheet) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (online)
+        // a phone on its side is lower than the entries
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (online)
+                ListTile(
+                  title: Text(t.openSession),
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    onOpen();
+                  },
+                ),
               ListTile(
-                title: Text(t.openSession),
+                title: Text(t.markRead),
                 onTap: () {
                   Navigator.pop(sheet);
-                  onOpen();
+                  onMarkRead();
                 },
               ),
-            ListTile(
-              title: Text(t.markRead),
-              onTap: () {
-                Navigator.pop(sheet);
-                onMarkRead();
-              },
-            ),
-            if (online && onSetIcon != null)
-              ListTile(
-                title: Text(t.setIcon),
-                onTap: () {
-                  Navigator.pop(sheet);
-                  onSetIcon!();
-                },
-              ),
-            if (online && onRemoveIcon != null)
-              ListTile(
-                title: Text(t.removeIcon),
-                onTap: () {
-                  Navigator.pop(sheet);
-                  onRemoveIcon!();
-                },
-              ),
-          ],
+              if (online && onSetIcon != null)
+                ListTile(
+                  title: Text(t.setIcon),
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    onSetIcon!();
+                  },
+                ),
+              if (online && onRemoveIcon != null)
+                ListTile(
+                  title: Text(t.removeIcon),
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    onRemoveIcon!();
+                  },
+                ),
+            ],
+          ),
         ),
       ),
     );

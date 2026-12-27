@@ -67,6 +67,17 @@ void main() {
     expect(find.text('0:12'), findsNothing);
   });
 
+  testWidgets('the wave shrinks in a row narrower than it', (t) async {
+    t.view.physicalSize = const Size(180, 600);
+    addTearDown(t.view.reset);
+    await pump(t);
+    expect(t.takeException(), isNull);
+    expect(
+      t.getRect(find.byKey(const ValueKey('wave'))).right,
+      lessThanOrEqualTo(180),
+    );
+  });
+
   testWidgets('a tap on the wave seeks there', (t) async {
     await pump(t);
     final box = t.getRect(find.byKey(const ValueKey('wave')));

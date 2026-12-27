@@ -74,7 +74,7 @@ class MessageField extends StatefulWidget {
   /// The paperclip; null when the page has none.
   final VoidCallback? onAttach;
 
-  /// Something floating over the right button (the chat's Stop), given the link to it.
+  /// Something floating over the field above its right button (the chat's Stop), given the link to that place.
   final Widget Function(LayerLink link)? floating;
 
   @override
@@ -110,6 +110,7 @@ class _MessageFieldState extends State<MessageField> {
         ],
         decoration: InputDecoration(
           hintText: widget.hint,
+          hintMaxLines: 1,
           border: InputBorder.none,
           enabledBorder: InputBorder.none,
           disabledBorder: InputBorder.none,
@@ -174,72 +175,82 @@ class _MessageFieldState extends State<MessageField> {
           color: widget.fill ?? c.fieldOver(c.background),
           borderRadius: BorderRadius.circular(24),
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
+        child: Stack(
           children: [
-            Expanded(
-              child: Stack(
-                children: [
-                  // kept while recording: the typed text stays for after, and the focus, so the keyboard stays up
-                  // and the field and the mic stay where the finger is
-                  Visibility(
-                    visible: !recording,
-                    maintainState: true,
-                    maintainFocusability: true,
-                    maintainSize: true,
-                    maintainAnimation: true,
-                    // one line is as tall as the action button and its insets, centred in it, so that the controls
-                    // beside it are centred too; more lines grow it
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        minHeight: _button + 2 * _inset,
+            // the right button's place at the field's top, for what floats over it: clear of the typed lines, and of one
+            // size, since a follower keeps the size its target had when the follower was painted
+            Positioned(
+              top: _inset,
+              right: _inset,
+              width: _button,
+              height: _button,
+              child: CompositedTransformTarget(link: _trailing),
+            ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Stack(
+                    children: [
+                      // kept while recording: the typed text stays for after, and the focus, so the keyboard stays up
+                      // and the field and the mic stay where the finger is
+                      Visibility(
+                        visible: !recording,
+                        maintainState: true,
+                        maintainFocusability: true,
+                        maintainSize: true,
+                        maintainAnimation: true,
+                        // one line is as tall as the action button and its insets, centred in it, so that the controls
+                        // beside it are centred too; more lines grow it
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minHeight: _button + 2 * _inset,
+                          ),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: field,
+                          ),
+                        ),
                       ),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: field,
+                      if (recording)
+                        Positioned.fill(
+                          child: Align(
+                            alignment: Alignment.center,
+                            child: RecordRow(session: widget.session),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (widget.onAttach != null && !typed && !recording)
+                  Padding(
+                    key: const ValueKey('attach-slot'),
+                    padding: const EdgeInsets.fromLTRB(
+                      0,
+                      _inset,
+                      8 - _inset,
+                      _inset,
+                    ),
+                    child: IconButton(
+                      key: const ValueKey('attach'),
+                      tooltip: t.attach,
+                      icon: const NbIcon(NbGlyph.clip),
+                      style: IconButton.styleFrom(
+                        fixedSize: const Size.square(_button),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
+                      onPressed: open ? widget.onAttach : null,
                     ),
                   ),
-                  if (recording)
-                    Positioned.fill(
-                      child: Align(
-                        alignment: Alignment.center,
-                        child: RecordRow(session: widget.session),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            if (widget.onAttach != null && !typed && !recording)
-              Padding(
-                key: const ValueKey('attach-slot'),
-                padding: const EdgeInsets.fromLTRB(
-                  0,
-                  _inset,
-                  8 - _inset,
-                  _inset,
+                // keyed: the button (and a recording in it) survives the paperclip leaving the row
+                Padding(
+                  key: const ValueKey('trailing-slot'),
+                  padding: const EdgeInsets.all(_inset),
+                  child: trailing,
                 ),
-                child: IconButton(
-                  key: const ValueKey('attach'),
-                  tooltip: t.attach,
-                  icon: const NbIcon(NbGlyph.clip),
-                  style: IconButton.styleFrom(
-                    fixedSize: const Size.square(_button),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  onPressed: open ? widget.onAttach : null,
-                ),
-              ),
-            // keyed: the button (and a recording in it) survives the paperclip leaving the row
-            Padding(
-              key: const ValueKey('trailing-slot'),
-              padding: const EdgeInsets.all(_inset),
-              child: CompositedTransformTarget(
-                link: _trailing,
-                child: trailing,
-              ),
+                ?widget.floating?.call(_trailing),
+              ],
             ),
-            ?widget.floating?.call(_trailing),
           ],
         ),
       );

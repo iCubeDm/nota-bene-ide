@@ -273,7 +273,12 @@ class _ComposerState extends State<Composer> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_drafts.isNotEmpty) _strip(),
+              if (_drafts.isNotEmpty)
+                _strip(
+                  floating:
+                      (open && widget.tab.windowState.busy ? 1 : 0) +
+                      (_text.text.isNotEmpty ? 1 : 0),
+                ),
               _field(
                 t,
                 open: open,
@@ -297,7 +302,7 @@ class _ComposerState extends State<Composer> {
   );
 
   /// The rounded field with everything inside it (see [MessageField]). Grey Stop (while the agent works) and paperclip
-  /// (while text is typed) float 12 above the right button.
+  /// (while text is typed) float over its top, above the right button.
   Widget _field(
     AppLocalizations t, {
     required bool open,
@@ -339,6 +344,8 @@ class _ComposerState extends State<Composer> {
       return stop || clip
           ? _FloatingButtons(
               link: link,
+              // a locked recording has its own Stop over the right button
+              shift: recording ? 1 : 0,
               buttons: [
                 if (clip)
                   (
@@ -362,9 +369,9 @@ class _ComposerState extends State<Composer> {
     },
   );
 
-  /// The drafts' thumbnails above the pill.
-  Widget _strip() => Padding(
-    padding: const EdgeInsets.only(bottom: 4),
+  /// The drafts' thumbnails above the pill, clear of the [floating] round buttons at its right.
+  Widget _strip({required int floating}) => Padding(
+    padding: EdgeInsets.only(right: floating * 52, bottom: 4),
     child: ThumbStrip([
       for (final d in _drafts)
         Thumbnail(
@@ -423,12 +430,19 @@ class _FloatingNestState extends State<_FloatingNest> {
   );
 }
 
-/// Grey 44 round buttons 12 above the right button of the field (Stop while the agent works, the paperclip once text is
+/// Grey 44 round buttons over the top of the field, above its right button (Stop while the agent works, the paperclip once text is
 /// typed), on the overlay so they float over the feed and take no room from it. The last one sits over the right button,
 /// the others to its left, 8 apart.
 class _FloatingButtons extends StatefulWidget {
-  const _FloatingButtons({required this.link, required this.buttons});
+  const _FloatingButtons({
+    required this.link,
+    required this.buttons,
+    this.shift = 0,
+  });
   final LayerLink link;
+
+  /// Places left free at the right end.
+  final int shift;
   final List<_Floater> buttons;
 
   @override
@@ -458,7 +472,7 @@ class _FloatingButtonsState extends State<_FloatingButtons> {
         // the last button is centred over the right button: the row ends half a button past its centre
         targetAnchor: Alignment.topCenter,
         followerAnchor: Alignment.bottomRight,
-        offset: const Offset(_size / 2, -12),
+        offset: Offset(_size / 2 - widget.shift * (_size + 8), -12),
         child: Align(
           alignment: Alignment.bottomRight,
           child: Row(

@@ -391,6 +391,27 @@ void main() {
     expect(find.text(w(UsageKey.usageSubagents)), findsWidgets);
   });
 
+  testWidgets('at a large text the lines of a task stay in its detail', (
+    t,
+  ) async {
+    t.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    host((p) async => answer(200, jsonEncode(report())));
+    await show(t);
+    await t.scrollUntilVisible(
+      find.text('Write the intro'),
+      300,
+      scrollable: page,
+    );
+    await t.drag(find.byType(ListView), const Offset(0, -200));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Write the intro'));
+    await t.pumpAndSettle();
+    await t.drag(find.byType(ListView), const Offset(0, -300));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('the model mix keeps its proportions at billions of tokens', (
     t,
   ) async {

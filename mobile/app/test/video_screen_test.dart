@@ -248,7 +248,7 @@ void main() {
         Offset(box.width / 2, box.height / 2),
       );
       await t.pumpAndSettle();
-      await t.tap(find.text('Comment'));
+      await t.tap(find.byKey(const ValueKey('markup-comment')));
       await t.pumpAndSettle();
       await t.enterText(find.byType(TextField), 'here');
       await tapSend(t);
@@ -285,7 +285,7 @@ void main() {
     await t.tap(find.byTooltip('Mark up'));
     await settleReal(t, 4);
     expect(find.textContaining('could not be taken'), findsOneWidget);
-    expect(find.text('Comment'), findsNothing);
+    expect(find.byKey(const ValueKey('markup-comment')), findsNothing);
     expect(find.byTooltip('Undo'), findsNothing, reason: 'no toolbar');
     expect(r.comments, isEmpty);
     r.dispose();
@@ -345,7 +345,7 @@ void main() {
     await t.tap(find.byTooltip('Mark up'));
     await settleReal(t, 4);
     expect(frameCalls.length, 2);
-    expect(find.text('Comment'), findsOneWidget);
+    expect(find.byKey(const ValueKey('markup-comment')), findsOneWidget);
     r.dispose();
   });
 }

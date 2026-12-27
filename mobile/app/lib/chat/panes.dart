@@ -355,66 +355,72 @@ class _ChatPanesState extends State<ChatPanes> with WidgetsBindingObserver {
               left: 0,
               right: 0,
               height: cover,
-              child: AnimatedSlide(
-                offset: Offset(0, hidden ? -1 : 0),
-                duration: motion(context, const Duration(milliseconds: 200)),
-                curve: Curves.easeOutCubic,
-                child: Stack(
-                  children: [
-                    // the status bar, header and tabs sit on a blur that is clear at the pill's lower edge
-                    const Positioned.fill(
-                      child: BlurBand(key: ValueKey('blur-top'), top: true),
-                    ),
-                    // the status bar, the header and the tabs take taps; only the fade below the pill passes them to the feed
-                    const Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      bottom: 4,
-                      child: Listener(
-                        key: ValueKey('band-solid-top'),
-                        behavior: HitTestBehavior.opaque,
+              child: IgnorePointer(
+                ignoring: hidden,
+                child: AnimatedSlide(
+                  offset: Offset(0, hidden ? -1 : 0),
+                  duration: motion(context, const Duration(milliseconds: 200)),
+                  curve: Curves.easeOutCubic,
+                  child: Stack(
+                    children: [
+                      // the status bar, header and tabs sit on a blur that is clear at the pill's lower edge
+                      const Positioned.fill(
+                        child: BlurBand(key: ValueKey('blur-top'), top: true),
                       ),
-                    ),
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      child: SafeArea(
-                        bottom: false,
-                        child: short
-                            ? Row(
-                                children: [
-                                  Expanded(child: widget.header),
-                                  Expanded(
-                                    child: Padding(
-                                      padding: const EdgeInsets.fromLTRB(
-                                        0,
-                                        8,
-                                        8,
-                                        8,
-                                      ),
-                                      child: SizedBox(height: 40, child: strip),
-                                    ),
-                                  ),
-                                ],
-                              )
-                            : widget.header,
-                      ),
-                    ),
-                    if (!short)
-                      Positioned(
-                        top: top + headerBox,
+                      // the status bar, the header and the tabs take taps; only the fade below the pill passes them to the feed
+                      const Positioned(
+                        top: 0,
                         left: 0,
                         right: 0,
-                        height: stripHeight,
-                        // a floating pill like the header's, the panes showing beside it
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-                          child: strip,
+                        bottom: 4,
+                        child: Listener(
+                          key: ValueKey('band-solid-top'),
+                          behavior: HitTestBehavior.opaque,
                         ),
                       ),
-                  ],
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        child: SafeArea(
+                          bottom: false,
+                          child: short
+                              ? Row(
+                                  children: [
+                                    Expanded(child: widget.header),
+                                    Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          0,
+                                          8,
+                                          8,
+                                          8,
+                                        ),
+                                        child: SizedBox(
+                                          height: 40,
+                                          child: strip,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : widget.header,
+                        ),
+                      ),
+                      if (!short)
+                        Positioned(
+                          top: top + headerBox,
+                          left: 0,
+                          right: 0,
+                          height: stripHeight,
+                          // a floating pill like the header's, the panes showing beside it
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+                            child: strip,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),

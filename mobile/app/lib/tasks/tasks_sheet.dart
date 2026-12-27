@@ -265,50 +265,65 @@ class _TasksSheetState extends State<TasksSheet> {
       onTap: onTap,
       child: Padding(
         padding: EdgeInsets.fromLTRB(16.0 + depth * 16, 8, 12, 8),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 18,
-              child: Semantics(
-                label: statusWord(status, lang),
-                child: ExcludeSemantics(
-                  child: Text(
-                    mark,
-                    style: TextStyle(fontSize: 12, color: color),
+        child: LayoutBuilder(
+          builder: (context, box) => Row(
+            children: [
+              SizedBox(
+                width: 18,
+                child: Semantics(
+                  label: statusWord(status, lang),
+                  child: ExcludeSemantics(
+                    child: Text(
+                      mark,
+                      style: TextStyle(fontSize: 12, color: color),
+                    ),
                   ),
                 ),
               ),
-            ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
-                      color: c.foreground,
-                    ),
-                  ),
-                  if (meta.isNotEmpty)
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      meta,
+                      title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 11.5,
-                        fontFamily: 'monospace',
-                        color: c.mutedFg,
+                        fontSize: 14,
+                        fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
+                        color: c.foreground,
                       ),
                     ),
-                ],
+                    if (meta.isNotEmpty)
+                      Text(
+                        meta,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontFamily: 'monospace',
+                          color: c.mutedFg,
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-            for (final a in actions) ...[const SizedBox(width: 6), a],
-          ],
+              // at a large text the buttons go one under another, and the title keeps half of the row
+              if (actions.isNotEmpty)
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: box.maxWidth / 2),
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: actions,
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );

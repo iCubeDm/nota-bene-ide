@@ -188,7 +188,8 @@ class _TargetMenuState extends State<TargetMenu> {
     return AnimatedSize(
       duration: motion(context, const Duration(milliseconds: 150)),
       alignment: Alignment.bottomLeft,
-      child: content,
+      // a low feed or a large text leaves less room than all the labels take
+      child: SingleChildScrollView(child: content),
     );
   }
 
@@ -235,30 +236,39 @@ class _TargetMenuState extends State<TargetMenu> {
   }
 }
 
-/// The bubble above the paragraph and the bar below it, kept inside the feed: a bubble that does not fit above sits at
-/// the top of the feed, a bar that does not fit below at its bottom (over the paragraph, when that is taller than the
-/// feed). Both start at the paragraph's left edge unless the screen's edge is in the way.
+/// The bubble above the paragraph and the bar below it, or above it too, under the bubble, when there is no room below.
+/// With no room there either they go over the paragraph, inside the feed and clear of each other: the bubble scrolls in
+/// what the bar leaves. Both start at the paragraph's left edge unless the screen's edge is in the way.
 class _Place extends MultiChildLayoutDelegate {
   _Place(this.para, this.bounds);
   final Rect para, bounds;
 
   @override
   void performLayout(Size size) {
-    final room = BoxConstraints.loose(
-      Size(size.width - 2 * _edge, size.height),
+    final wide = size.width - 2 * _edge;
+    final a = layoutChild(#bar, BoxConstraints.loose(Size(wide, size.height)));
+    final b = layoutChild(
+      #bubble,
+      BoxConstraints.loose(
+        Size(wide, math.max(0, bounds.height - a.height - 2 * _gap)),
+      ),
     );
-    final b = layoutChild(#bubble, room), a = layoutChild(#bar, room);
     double x(Size s) => math
         .min(para.left, size.width - _edge - s.width)
         .clamp(_edge, double.infinity);
-    final bt = math
-        .max(bounds.top + _gap, para.top - _gap - b.height)
-        .clamp(bounds.top, math.max(bounds.top, bounds.bottom - b.height))
-        .toDouble();
-    final at = math
-        .min(bounds.bottom - a.height, para.bottom + _gap)
-        .clamp(bounds.top, math.max(bounds.top, bounds.bottom - a.height))
-        .toDouble();
+    var at = math.min(para.bottom + _gap, bounds.bottom - a.height);
+    var bt = para.top - _gap - b.height;
+    if (at < para.bottom) {
+      final above = para.top - _gap - a.height;
+      if (above - _gap - b.height >= bounds.top) {
+        at = above;
+        bt = above - _gap - b.height;
+      } else {
+        bt = math.min(bt, at - _gap - b.height);
+      }
+    }
+    bt = math.max(bt, bounds.top + _gap);
+    at = math.max(at, bt + b.height + _gap);
     positionChild(#bubble, Offset(x(b), bt));
     positionChild(#bar, Offset(x(a), at));
   }

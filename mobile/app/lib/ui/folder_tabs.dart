@@ -63,66 +63,69 @@ class FolderTabs extends StatelessWidget {
                     child: InkWell(
                       customBorder: pill ? const StadiumBorder() : null,
                       onTap: () => onTap(i),
-                      child: Center(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      label,
-                                      style: TextStyle(
-                                        fontSize: fontSize,
-                                        fontWeight: FontWeight.w600,
-                                        height: subs[i] == null ? null : 1.1,
-                                        color: (at - i).abs() < .5
-                                            ? c.foreground
-                                            : c.mutedFg,
-                                      ),
-                                    ),
-                                    if (subs[i] case final sub?)
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 5),
+                        child: Center(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
                                       Text(
-                                        sub.text,
-                                        key: ValueKey('sub-$i'),
+                                        label,
                                         style: TextStyle(
-                                          fontSize: 10.5,
-                                          height: 1.1,
-                                          color: sub.danger
-                                              ? c.destructive
+                                          fontSize: fontSize,
+                                          fontWeight: FontWeight.w600,
+                                          height: subs[i] == null ? null : 1.1,
+                                          color: (at - i).abs() < .5
+                                              ? c.foreground
                                               : c.mutedFg,
                                         ),
                                       ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            if ((badges[i] ?? 0) > 0) ...[
-                              const SizedBox(width: 6),
-                              Container(
-                                key: ValueKey('badge-$i'),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 1,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: c.accent,
-                                  borderRadius: BorderRadius.circular(9),
-                                ),
-                                child: Text(
-                                  '${badges[i]}',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: c.background,
+                                      if (subs[i] case final sub?)
+                                        Text(
+                                          sub.text,
+                                          key: ValueKey('sub-$i'),
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            height: 1.1,
+                                            color: sub.danger
+                                                ? c.destructive
+                                                : c.mutedFg,
+                                          ),
+                                        ),
+                                    ],
                                   ),
                                 ),
                               ),
+                              if ((badges[i] ?? 0) > 0) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  key: ValueKey('badge-$i'),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 1,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: c.accent,
+                                    borderRadius: BorderRadius.circular(9),
+                                  ),
+                                  child: Text(
+                                    '${badges[i]}',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: c.background,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
                     ),
