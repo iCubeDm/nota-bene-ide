@@ -224,9 +224,40 @@ class Repository {
     }
   }
 
-  /// The working tree's changes; null outside a repository.
-  Future<VcsRepoDiff?> changes() async {
-    final j = await _json('/vcs-diff');
+  /// Where changes are read from: this folder first, then the worktrees and the local branches.
+  Future<List<Source>> sources() async => [
+    for (final e in await _json('/sources') as List)
+      Source.fromJson(e as Map<String, Object?>),
+  ];
+
+  /// The marks of [sources]: how far each is from its base, uncommitted work, an agent at work.
+  Future<List<VcsBranch>> branches() async => [
+    for (final e in await _json('/vcs-branches') as List)
+      VcsBranch.fromJson(e as Map<String, Object?>),
+  ];
+
+  /// Moves the window's folder to the local branch [branch], or says why not.
+  Future<GitSwitchAnswer> switchBranch(String branch) async {
+    final r = await write(
+      'POST',
+      '/git-switch',
+      headers: {'content-type': 'application/json'},
+      body: utf8.encode(jsonEncode({'branch': branch})),
+    );
+    try {
+      return GitSwitchAnswer.fromJson(
+        jsonDecode(utf8.decode(r.body)) as Map<String, Object?>,
+      );
+    } on Object catch (e) {
+      throw FilesError(r.status, e);
+    }
+  }
+
+  /// The changes of source [src] (null: this folder) against [base]: a branch, `BASE` for the one it came from, null
+  /// for what is not committed (a branch with no folder: `BASE`). Null outside a repository.
+  Future<VcsRepoDiff?> changes({String? src, String? base}) async {
+    final q = Uri(queryParameters: {'src': ?src, 'base': ?base}).query;
+    final j = await _json(q.isEmpty ? '/vcs-diff' : '/vcs-diff?$q');
     return switch (VcsDiff.fromJson(j as Map<String, Object?>)) {
       final VcsRepoDiff d => d,
       _ => null,
@@ -236,9 +267,13 @@ class Repository {
   Future<VcsPatch> _patch(String route) async =>
       VcsPatch.fromJson(await _json(route) as Map<String, Object?>);
 
-  /// One file of the working diff.
-  Future<VcsPatch> changePatch(VcsFile f) => _patch(
-    '/vcs-file?${Uri(queryParameters: {'path': f.path, if (f.old != null) 'old': f.old!}).query}',
+  /// One file of [changes] asked for the same way.
+  Future<VcsPatch> changePatch(
+    VcsFile f, {
+    String? src,
+    String? base,
+  }) => _patch(
+    '/vcs-file?${Uri(queryParameters: {'path': f.path, 'old': ?f.old, 'src': ?src, 'base': ?base}).query}',
   );
 
   /// The branch's commits (all branches' with [all]); empty outside a repository.

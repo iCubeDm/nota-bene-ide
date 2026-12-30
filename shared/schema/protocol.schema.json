@@ -2672,6 +2672,41 @@
       ],
       "type": "object"
     },
+    "Source": {
+      "description": "Where files are read from (read-only). Stable ids (persisted in tabs and tree state): 'here' (this window's checkout), `ref:<branch>` (any other local branch), `dir:<12 hex of sha1(realpath)>` (a detached worktree). `kind`/`dir` describe how it is served NOW: 'worktree' = from that live folder (absolute, realpath), 'branch' = from git blobs. `ref`: the branch name ('' for a non-repo or a detached `here`; `(detached) <folder>` for a detached worktree). `alias`: 'here' as the server was started with, when that differs from its realpath.",
+      "properties": {
+        "alias": {
+          "type": "string"
+        },
+        "dir": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "checkout",
+            "worktree",
+            "branch"
+          ],
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "label",
+        "ref"
+      ],
+      "type": "object"
+    },
     "Stats": {
       "properties": {
         "context": {
@@ -3497,6 +3532,47 @@
         "none"
       ],
       "type": "string"
+    },
+    "VcsBranch": {
+      "properties": {
+        "ahead": {
+          "type": "number"
+        },
+        "at": {
+          "type": "number"
+        },
+        "base": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "busy": {
+          "type": "boolean"
+        },
+        "dirty": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "branch",
+        "base",
+        "ahead",
+        "dirty",
+        "busy",
+        "at"
+      ],
+      "type": "object"
     },
     "VcsCommit": {
       "properties": {

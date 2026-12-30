@@ -3442,6 +3442,69 @@ final class SlashCommand implements _Json {
   }
 }
 
+final class Source implements _Json {
+  const Source({
+    required this.id,
+    required this.kind,
+    required this.label,
+    required this.ref,
+    this.dir,
+    this.alias,
+  });
+
+  factory Source.fromJson(Map<String, Object?> json) {
+    return Source(
+      id: json['id'] as String,
+      kind: SourceKind.fromJson(json['kind']),
+      label: json['label'] as String,
+      ref: json['ref'] as String,
+      dir: json['dir'] as String?,
+      alias: json['alias'] as String?,
+    );
+  }
+
+  final String id;
+  final SourceKind kind;
+  final String label;
+  final String ref;
+  final String? dir;
+  final String? alias;
+
+  @override
+  Map<String, Object?> toJson() {
+    return {
+      'id': id,
+      'kind': kind.toJson(),
+      'label': label,
+      'ref': ref,
+      if (dir != null) 'dir': dir,
+      if (alias != null) 'alias': alias,
+    };
+  }
+}
+
+enum SourceKind implements _Json {
+  checkout,
+  worktree,
+  branch,
+  $unknown;
+
+  static SourceKind fromJson(Object? v) => switch (v) {
+    'checkout' => checkout,
+    'worktree' => worktree,
+    'branch' => branch,
+    _ => $unknown,
+  };
+
+  @override
+  String toJson() => switch (this) {
+    checkout => 'checkout',
+    worktree => 'worktree',
+    branch => 'branch',
+    $unknown => _unsendable('SourceKind'),
+  };
+}
+
 final class Stats implements _Json {
   const Stats({this.context, this.limits, this.cost, this.windows, this.extra});
 
@@ -4431,6 +4494,51 @@ enum VcsBaseHow implements _Json {
     none => 'none',
     $unknown => _unsendable('VcsBaseHow'),
   };
+}
+
+final class VcsBranch implements _Json {
+  const VcsBranch({
+    required this.id,
+    this.branch,
+    this.base,
+    required this.ahead,
+    required this.dirty,
+    required this.busy,
+    required this.at,
+  });
+
+  factory VcsBranch.fromJson(Map<String, Object?> json) {
+    return VcsBranch(
+      id: json['id'] as String,
+      branch: json['branch'] as String?,
+      base: json['base'] as String?,
+      ahead: json['ahead'] as num,
+      dirty: json['dirty'] as bool,
+      busy: json['busy'] as bool,
+      at: json['at'] as num,
+    );
+  }
+
+  final String id;
+  final String? branch;
+  final String? base;
+  final num ahead;
+  final bool dirty;
+  final bool busy;
+  final num at;
+
+  @override
+  Map<String, Object?> toJson() {
+    return {
+      'id': id,
+      'branch': branch,
+      'base': base,
+      'ahead': ahead,
+      'dirty': dirty,
+      'busy': busy,
+      'at': at,
+    };
+  }
 }
 
 final class VcsCommit implements _Json {

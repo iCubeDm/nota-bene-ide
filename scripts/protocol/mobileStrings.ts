@@ -32,7 +32,9 @@ export const WEB_KEYS: readonly string[] = [
   'commentsLc',
   // the git views' words
   'vcsChanges', 'vcsNoChanges', 'vcsNoCommits', 'vcsEmptyFile', 'vcsOnlyMeta', 'vcsTooBig', 'vcsShowAnyway', 'vcsNoRepo',
-  'vcsFailed', 'binary',
+  'vcsFailed', 'binary', 'vcsUncommitted', 'vcsNoBase', 'vcsCompare', 'gitDetached', 'vcsFindBranch', 'vcsThisFolder',
+  'vcsWorktrees', 'vcsBranches', 'vcsDirtyMark', 'vcsAgentHere', 'vcsSwitch', 'vcsSwitchNote', 'vcsSwitchGit',
+  'vcsSwitchGone', 'vcsSwitchTimeout', 'vcsSwitchFailed',
   // a compaction ordered while the agent works: the chip and the held messages
   'compactPending', 'compactPendingBody', 'compactCancel', 'youHeldRestart', 'youHeldCompact',
   // the background tasks and their views
@@ -84,8 +86,9 @@ const TEMPLATE_KEYS: Record<string, ('n' | 'list')[]> = {
   srcCut: ['n', 'n'], cutClipQ: ['n', 'n', 'n', 'n'], cutClipPhotoQ: ['n', 'n', 'n'],
   // the mic's Whisper sheet (Settings → Dictation's question): sizes and the folder
   dictInstallQ: ['n', 'n', 'n'],
-  // the git views: a large diff, the base line of the changes
-  vcsBigDiff: ['n'], vcsAgainst: ['n'], vcsOnlyUncommitted: ['n'], vcsLogCut: ['n'],
+  // the git views: a large diff, what the changes are compared with, a switch of branch
+  vcsBigDiff: ['n'], vcsAgainst: ['n'], vcsWholeBranch: ['n'], vcsUnrelated: ['n'], vcsCut: ['n'], vcsLogCut: ['n'],
+  vcsSwitchQ: ['n'], vcsSwitchTip: ['n'],
   // the background tasks: a swarm's count, tokens, a workflow's name, a shell's and a subagent's reads
   taskGroupDone: ['n', 'n'], taskTokens: ['n'], taskWorkflow: ['n'], shellEarlier: ['n'], shellFailed: ['n'], shellStale: ['n'], agentFailed: ['n'],
   // the /nb question about a conversation of another profile (MoveSessionAsk.ts)

@@ -48,6 +48,8 @@ void main() {
       'VcsLog': VcsLog.fromJson,
       'VcsCommitDetail': VcsCommitDetail.fromJson,
       'GitSwitchAnswer': GitSwitchAnswer.fromJson,
+      'VcsBranch': VcsBranch.fromJson,
+      'Source': Source.fromJson,
       'TreeEntry': TreeEntry.fromJson,
       'ProjectIconAnswer': ProjectIconAnswer.fromJson,
       'HostOpenAnswer': HostOpenAnswer.fromJson,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -163,6 +164,8 @@ void main() {
       },
       Map<String, String> patches = const {},
       double inset = 0,
+      // answers first; null leaves the request to the answers below
+      HttpAnswer? Function(Uri u)? also,
     }) async {
       await r.open(
         t,
@@ -178,6 +181,7 @@ void main() {
       );
       r.ch.onHttp = (port, method, path) async {
         final u = Uri.parse(path);
+        if (also?.call(u) case final a?) return a;
         switch (u.path) {
           case '/git-status':
             return json(gitStatus);
@@ -226,7 +230,8 @@ void main() {
       }
       await t.tap(find.text('Changes'));
       await t.pumpAndSettle();
-      expect(find.text('feature against main'), findsOneWidget);
+      expect(find.text('feature'), findsOneWidget);
+      expect(find.text('against main'), findsOneWidget);
       expect(find.text('a.dart'), findsOneWidget);
       expect(find.text('+3 '), findsNothing);
       await t.tap(find.text('Files'));
@@ -246,7 +251,7 @@ void main() {
         await t.pumpAndSettle();
         expect(on('a.dart'), isTrue);
         expect(on('new.txt'), isTrue);
-        expect(on('feature against main'), isFalse);
+        expect(on('against main'), isFalse);
         await t.tap(find.text('Log'));
         await t.pumpAndSettle();
         expect(on('Add the thing'), isTrue);
@@ -545,6 +550,257 @@ void main() {
           (r.tab!.comments.all.single.anchor as TextAnchor).source
               as AnchorSourceFile;
       expect(s.ref, 'a' * 7);
+    });
+
+    group('the branch and what it is compared with', () {
+      Map<String, Object?> source(String kind, String ref) => {
+        'id': kind == 'checkout' ? 'here' : 'ref:$ref',
+        'kind': kind,
+        'label': ref,
+        'ref': ref,
+      };
+      late List<Map<String, Object?>> sources;
+      late String here;
+      HttpAnswer Function()? refuse;
+
+      /// A host with this folder on `feature`, a worktree on `fix/one` and a branch `main`; each list of changes names
+      /// its source and base in its one file.
+      Future<void> host(WidgetTester t) async {
+        here = 'feature';
+        refuse = null;
+        sources = [
+          source('checkout', 'feature'),
+          source('worktree', 'fix/one'),
+          source('branch', 'main'),
+        ];
+        HttpAnswer? answers(Uri u) {
+          final q = u.queryParameters;
+          switch (u.path) {
+            case '/sources':
+              return json([source('checkout', here), ...sources.skip(1)]);
+            case '/vcs-branches':
+              return json([
+                for (final s in sources)
+                  {
+                    'id': s['id'],
+                    'branch': s['ref'],
+                    'base': s['ref'] == 'main' ? null : 'main',
+                    'ahead': 3,
+                    'dirty': s['ref'] == 'fix/one',
+                    'busy': false,
+                    'at': 1,
+                  },
+              ]);
+            case '/git-switch':
+              if (refuse case final no?) return no();
+              final body = jsonDecode(utf8.decode(r.ch.calls.last.body)) as Map;
+              here = body['branch'] as String;
+              return json({'branch': here});
+            case '/vcs-diff':
+              final src = q['src'], base = q['base'];
+              final whole = base == null
+                  ? null
+                  : base == 'BASE'
+                  ? 'main'
+                  : base;
+              return json({
+                ...changes,
+                'branch': src?.substring(4) ?? here,
+                'live': src != 'ref:main',
+                'uncommitted': whole == null,
+                'base': whole,
+                'candidates': ['main', 'release'],
+                'files': [
+                  {
+                    ...(changes['files'] as List).first as Map,
+                    'path': '${src ?? 'here'}-${base ?? 'none'}.dart'
+                        .replaceAll(RegExp('[:/]'), '_'),
+                  },
+                ],
+              });
+          }
+          return null;
+        }
+
+        await open(t, also: answers);
+        await t.tap(find.text('Changes'));
+        await t.pumpAndSettle();
+      }
+
+      /// A sheet comes or goes; a spinner under it never settles.
+      Future<void> sheetMoves(WidgetTester t) async {
+        for (var i = 0; i < 10; i++) {
+          await t.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      Future<void> pick(WidgetTester t, String what, String key) async {
+        await t.tap(find.byKey(ValueKey(what)));
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(ValueKey(key)));
+        await t.pumpAndSettle();
+      }
+
+      testWidgets('the whole branch against main, remembered', (t) async {
+        await host(t);
+        expect(find.text('here-none.dart'), findsOneWidget);
+        expect(find.text('Uncommitted'), findsOneWidget);
+        await pick(t, 'pick-base', 'compare-BASE');
+        expect(find.text('here-BASE.dart'), findsOneWidget);
+        expect(find.text('against main'), findsOneWidget);
+        expect(r.tab!.stores.wholeBranch.on, isTrue);
+        // the file's patch is asked for with the same base
+        await t.tap(find.text('here-BASE.dart'));
+        await t.pumpAndSettle();
+        expect(Uri.parse(r.ch.requests.last.substring(4)).queryParameters, {
+          'path': 'here-BASE.dart',
+          'base': 'BASE',
+        });
+        await t.tap(find.byTooltip('Close'));
+        await t.pumpAndSettle();
+        // a branch by name is for now only
+        await pick(t, 'pick-base', 'compare-release');
+        expect(find.text('here-release.dart'), findsOneWidget);
+        expect(r.tab!.stores.wholeBranch.on, isTrue);
+        await pick(t, 'pick-base', 'compare-');
+        expect(find.text('here-none.dart'), findsOneWidget);
+        expect(r.tab!.stores.wholeBranch.on, isFalse);
+      });
+
+      testWidgets('a worktree\'s changes, its marks and its comments\' ref', (
+        t,
+      ) async {
+        await host(t);
+        await t.tap(find.byKey(const ValueKey('pick-branch')));
+        await t.pumpAndSettle();
+        expect(find.text('↑3 · Has changes'), findsOneWidget);
+        // git keeps a worktree's branch there: only a plain branch can be switched to
+        expect(find.text('Switch'), findsOneWidget);
+        await t.tap(find.text('fix/one'));
+        await t.pumpAndSettle();
+        expect(find.text('ref_fix_one-none.dart'), findsOneWidget);
+        expect(find.text('fix/one'), findsOneWidget);
+        await t.tap(find.text('ref_fix_one-none.dart'));
+        await t.pumpAndSettle();
+        expect(t.widget<DiffScreen>(find.byType(DiffScreen)).ref, 'fix/one');
+        expect(r.ch.requests.last, contains('src=ref%3Afix%2Fone'));
+        expect(r.ch.requests, isNot(contains('POST /git-switch')));
+      });
+
+      testWidgets(
+        'a slow answer for the last pick never shows under this one',
+        (t) async {
+          await host(t);
+          final old = r.ch.onHttp!;
+          final slow = Completer<void>();
+          r.ch.onHttp = (port, method, path) async {
+            final a = await old(port, method, path);
+            if (path.contains('src=ref%3Amain')) await slow.future;
+            return a;
+          };
+          await t.tap(find.byKey(const ValueKey('pick-branch')));
+          await t.pumpAndSettle();
+          await t.tap(find.byKey(const ValueKey('source-ref:main')));
+          await sheetMoves(t);
+          expect(find.text('here-none.dart'), findsNothing);
+          await t.tap(find.byKey(const ValueKey('pick-branch')));
+          await sheetMoves(t);
+          await t.tap(find.byKey(const ValueKey('source-here')));
+          await t.pumpAndSettle();
+          slow.complete();
+          await t.pumpAndSettle();
+          expect(find.text('here-none.dart'), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'a source gone meanwhile is said, and another can be picked',
+        (t) async {
+          await host(t);
+          final old = r.ch.onHttp!;
+          // what the host answers for a source it does not know
+          r.ch.onHttp = (port, method, path) async => path.contains('src=')
+              ? answer(400, 'unknown source')
+              : old(port, method, path);
+          await pick(t, 'pick-branch', 'source-ref:main');
+          expect(find.text('This branch is no longer there.'), findsOneWidget);
+          await pick(t, 'pick-branch', 'source-here');
+          expect(find.text('here-none.dart'), findsOneWidget);
+        },
+      );
+
+      testWidgets('Switch asks, moves the folder and reads the files anew', (
+        t,
+      ) async {
+        await host(t);
+        await t.tap(find.byKey(const ValueKey('pick-branch')));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Switch'));
+        await t.pumpAndSettle();
+        expect(find.text('Switch this folder to main?'), findsOneWidget);
+        expect(r.ch.requests, isNot(contains('POST /git-switch')));
+        await t.tap(find.text('Cancel'));
+        await t.pumpAndSettle();
+        expect(find.text('Switch this folder to main?'), findsNothing);
+        await t.tap(find.text('Switch'));
+        await t.pumpAndSettle();
+        r.ch.requests.clear();
+        await t.tap(find.widgetWithText(FilledButton, 'Switch'));
+        await t.pumpAndSettle();
+        expect(r.ch.requests, contains('POST /git-switch'));
+        expect(r.ch.requests, contains('GET /vcs-diff'));
+        expect(r.ch.requests, contains('GET /tree?path='));
+        expect(r.ch.requests, contains('GET /vcs-log?all=1'));
+        expect(find.text('main'), findsOneWidget);
+        expect(find.byType(BottomSheet), findsNothing);
+      });
+
+      testWidgets('git\'s refusal is said and the sheet stays', (t) async {
+        await host(t);
+        refuse = () => json({
+          'error': 'git',
+          'detail': 'error: local changes would be overwritten:\n\ta.dart',
+        }, 409);
+        await t.tap(find.byKey(const ValueKey('pick-branch')));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Switch'));
+        await t.pumpAndSettle();
+        await t.tap(find.widgetWithText(FilledButton, 'Switch'));
+        await t.pumpAndSettle();
+        expect(find.text('Git refused to switch:'), findsOneWidget);
+        expect(find.textContaining('would be overwritten'), findsOneWidget);
+        refuse = () => json({'error': 'busy'}, 409);
+        await t.tap(find.widgetWithText(FilledButton, 'Switch'));
+        await t.pumpAndSettle();
+        expect(find.textContaining('An agent is at work'), findsOneWidget);
+        refuse = () => throw StateError('offline');
+        await t.tap(find.widgetWithText(FilledButton, 'Switch'));
+        await t.pumpAndSettle();
+        expect(find.text('Could not switch the branch.'), findsOneWidget);
+      });
+
+      testWidgets('many branches: a search, long names and large text fit', (
+        t,
+      ) async {
+        t.platformDispatcher.textScaleFactorTestValue = 1.5;
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        await host(t);
+        sources = [
+          ...sources,
+          for (var i = 0; i < 30; i++)
+            source('branch', 'gh-$i-a-rather-long-branch-name-of-a-task'),
+        ];
+        await t.tap(find.byKey(const ValueKey('pick-branch')));
+        await t.pumpAndSettle();
+        await t.enterText(find.byType(TextField).last, 'GH-29');
+        await t.pumpAndSettle();
+        expect(find.textContaining('gh-29-'), findsOneWidget);
+        expect(find.textContaining('gh-28-'), findsNothing);
+        await t.tap(find.text('Switch'));
+        await t.pumpAndSettle();
+        expect(find.widgetWithText(FilledButton, 'Switch'), findsOneWidget);
+        expect(t.takeException(), isNull);
+      });
     });
   });
 }

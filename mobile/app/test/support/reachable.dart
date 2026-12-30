@@ -56,7 +56,7 @@ List<String> controlFaults() {
       return;
     }
     // a route under another takes no taps
-    if (_taps(w) && (ModalRoute.of(e)?.isCurrent ?? true)) {
+    if (_taps(w) && _inFront(e)) {
       final box = e.renderObject;
       if (box is RenderBox && box.hasSize && !box.size.isEmpty) {
         final rect = MatrixUtils.transformRect(
@@ -105,6 +105,15 @@ List<String> controlFaults() {
     }
   }
   return faults;
+}
+
+/// Whether [e]'s route is the front one, and so is the route its navigator is in: a sheet of the app's navigator lies
+/// over a pane that has its own.
+bool _inFront(BuildContext e) {
+  final route = ModalRoute.of(e);
+  if (route == null) return true;
+  final navigator = route.navigator;
+  return route.isCurrent && (navigator == null || _inFront(navigator.context));
 }
 
 /// Half a pixel of rounding is let go.
