@@ -95,6 +95,9 @@ class _PaneHomeState extends State<_PaneHome> {
   bool? _repo;
   bool _asking = false;
 
+  /// Grows when the folder moved to another branch: the files and the log are read anew.
+  int _disk = 0;
+
   @override
   void initState() {
     super.initState();
@@ -154,9 +157,13 @@ class _PaneHomeState extends State<_PaneHome> {
               child: IndexedStack(
                 index: at,
                 children: [
-                  FolderPage(tab: widget.tab, dir: ''),
-                  if (repo) ChangesPage(tab: widget.tab),
-                  if (repo) LogPage(tab: widget.tab),
+                  FolderPage(key: ValueKey(_disk), tab: widget.tab, dir: ''),
+                  if (repo)
+                    ChangesPage(
+                      tab: widget.tab,
+                      onSwitched: () => setState(() => _disk++),
+                    ),
+                  if (repo) LogPage(key: ValueKey(_disk), tab: widget.tab),
                 ],
               ),
             ),

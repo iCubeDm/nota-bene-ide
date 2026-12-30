@@ -65,8 +65,12 @@ enum BatchKey {
   dictInstallQ,
   vcsBigDiff,
   vcsAgainst,
-  vcsOnlyUncommitted,
+  vcsWholeBranch,
+  vcsUnrelated,
+  vcsCut,
   vcsLogCut,
+  vcsSwitchQ,
+  vcsSwitchTip,
   taskGroupDone,
   taskTokens,
   taskWorkflow,
@@ -111,6 +115,22 @@ enum WebKey {
   vcsNoRepo,
   vcsFailed,
   binary,
+  vcsUncommitted,
+  vcsNoBase,
+  vcsCompare,
+  gitDetached,
+  vcsFindBranch,
+  vcsThisFolder,
+  vcsWorktrees,
+  vcsBranches,
+  vcsDirtyMark,
+  vcsAgentHere,
+  vcsSwitch,
+  vcsSwitchNote,
+  vcsSwitchGit,
+  vcsSwitchGone,
+  vcsSwitchTimeout,
+  vcsSwitchFailed,
   compactPending,
   compactPendingBody,
   compactCancel,
@@ -1327,6 +1347,134 @@ const _json = r'''
    "pt": "Arquivo binário, não exibido",
    "de": "Binärdatei, nicht angezeigt"
   },
+  "vcsUncommitted": {
+   "en": "Uncommitted",
+   "ru": "Незакоммиченное",
+   "zh": "未提交",
+   "es": "Sin confirmar",
+   "pt": "Não confirmado",
+   "de": "Nicht committet"
+  },
+  "vcsNoBase": {
+   "en": "Nothing to compare with",
+   "ru": "Не с чем сравнивать",
+   "zh": "没有可比较的对象",
+   "es": "Nada con qué comparar",
+   "pt": "Nada com que comparar",
+   "de": "Nichts zum Vergleichen"
+  },
+  "vcsCompare": {
+   "en": "What to compare",
+   "ru": "Что сравнивать",
+   "zh": "比较内容",
+   "es": "Qué comparar",
+   "pt": "O que comparar",
+   "de": "Was verglichen wird"
+  },
+  "gitDetached": {
+   "en": "detached",
+   "ru": "detached",
+   "zh": "分离",
+   "es": "desacoplada",
+   "pt": "desanexado",
+   "de": "losgelöst"
+  },
+  "vcsFindBranch": {
+   "en": "Find a branch",
+   "ru": "Найти ветку",
+   "zh": "查找分支",
+   "es": "Buscar una rama",
+   "pt": "Encontrar um branch",
+   "de": "Branch suchen"
+  },
+  "vcsThisFolder": {
+   "en": "This folder",
+   "ru": "Эта папка",
+   "zh": "此文件夹",
+   "es": "Esta carpeta",
+   "pt": "Esta pasta",
+   "de": "Dieser Ordner"
+  },
+  "vcsWorktrees": {
+   "en": "Worktrees",
+   "ru": "Worktree",
+   "zh": "工作树",
+   "es": "Worktrees",
+   "pt": "Worktrees",
+   "de": "Worktrees"
+  },
+  "vcsBranches": {
+   "en": "Branches",
+   "ru": "Ветки",
+   "zh": "分支",
+   "es": "Ramas",
+   "pt": "Branches",
+   "de": "Branches"
+  },
+  "vcsDirtyMark": {
+   "en": "Has changes",
+   "ru": "Есть изменения",
+   "zh": "有更改",
+   "es": "Con cambios",
+   "pt": "Com alterações",
+   "de": "Hat Änderungen"
+  },
+  "vcsAgentHere": {
+   "en": "An agent is working here",
+   "ru": "Здесь работает агент",
+   "zh": "有代理正在这里工作",
+   "es": "Un agente está trabajando aquí",
+   "pt": "Um agente está trabalhando aqui",
+   "de": "Hier arbeitet ein Agent"
+  },
+  "vcsSwitch": {
+   "en": "Switch",
+   "ru": "Переключить",
+   "zh": "切换",
+   "es": "Cambiar",
+   "pt": "Trocar",
+   "de": "Wechseln"
+  },
+  "vcsSwitchNote": {
+   "en": "Uncommitted changes go along when they do not conflict. If Nota Bene runs from this folder, restart the server afterwards.",
+   "ru": "Незакоммиченные изменения перейдут вместе с папкой, если не конфликтуют. Если Nota Bene запущена из этой папки, потом перезапусти сервер.",
+   "zh": "未提交的更改在不冲突时会一并带过去。如果 Nota Bene 从此文件夹运行，之后请重启服务器。",
+   "es": "Los cambios sin confirmar te acompañan si no entran en conflicto. Si Nota Bene se ejecuta desde esta carpeta, reinicia el servidor después.",
+   "pt": "Alterações não commitadas vão junto quando não há conflito. Se o Nota Bene roda a partir desta pasta, reinicie o servidor depois.",
+   "de": "Nicht committete Änderungen wandern mit, wenn sie nicht kollidieren. Läuft Nota Bene aus diesem Ordner, starte danach den Server neu."
+  },
+  "vcsSwitchGit": {
+   "en": "Git refused to switch:",
+   "ru": "Git отказался переключать:",
+   "zh": "Git 拒绝切换：",
+   "es": "Git se negó a cambiar:",
+   "pt": "O Git recusou a troca:",
+   "de": "Git hat den Wechsel abgelehnt:"
+  },
+  "vcsSwitchGone": {
+   "en": "This branch is no longer there.",
+   "ru": "Этой ветки больше нет.",
+   "zh": "此分支已不存在。",
+   "es": "Esta rama ya no existe.",
+   "pt": "Este branch não existe mais.",
+   "de": "Diesen Branch gibt es nicht mehr."
+  },
+  "vcsSwitchTimeout": {
+   "en": "Git did not answer in time.",
+   "ru": "Git не ответил вовремя.",
+   "zh": "Git 未及时响应。",
+   "es": "Git no respondió a tiempo.",
+   "pt": "O Git não respondeu a tempo.",
+   "de": "Git hat nicht rechtzeitig geantwortet."
+  },
+  "vcsSwitchFailed": {
+   "en": "Could not switch the branch.",
+   "ru": "Не удалось переключить ветку.",
+   "zh": "无法切换分支。",
+   "es": "No se pudo cambiar de rama.",
+   "pt": "Não foi possível trocar o branch.",
+   "de": "Der Branch konnte nicht gewechselt werden."
+  },
   "compactPending": {
    "en": "Compact pending",
    "ru": "Сжатие ожидает",
@@ -2411,13 +2559,29 @@ const _json = r'''
    "pt": "em relação a {0}",
    "de": "gegenüber {0}"
   },
-  "vcsOnlyUncommitted": {
-   "en": "{0} · uncommitted only",
-   "ru": "{0} · только незакоммиченное",
-   "zh": "{0} · 仅未提交",
-   "es": "{0} · solo sin confirmar",
-   "pt": "{0} · só não confirmado",
-   "de": "{0} · nur nicht Committetes"
+  "vcsWholeBranch": {
+   "en": "Whole branch from {0}",
+   "ru": "Вся ветка от {0}",
+   "zh": "从 {0} 起的整个分支",
+   "es": "Toda la rama desde {0}",
+   "pt": "Todo o branch desde {0}",
+   "de": "Ganzer Branch seit {0}"
+  },
+  "vcsUnrelated": {
+   "en": "This branch shares no history with {0}",
+   "ru": "У этой ветки нет общей истории с {0}",
+   "zh": "此分支与 {0} 没有共同历史",
+   "es": "Esta rama no comparte historial con {0}",
+   "pt": "Este branch não compartilha histórico com {0}",
+   "de": "Dieser Branch hat keine gemeinsame Historie mit {0}"
+  },
+  "vcsCut": {
+   "en": "Only the first {0} files are shown",
+   "ru": "Показаны только первые {0} файлов",
+   "zh": "仅显示前 {0} 个文件",
+   "es": "Solo se muestran los primeros {0} archivos",
+   "pt": "Só os primeiros {0} arquivos são mostrados",
+   "de": "Nur die ersten {0} Dateien werden angezeigt"
   },
   "vcsLogCut": {
    "en": "The latest {0} commits are shown",
@@ -2426,6 +2590,22 @@ const _json = r'''
    "es": "Se muestran los últimos {0} commits",
    "pt": "Os últimos {0} commits são mostrados",
    "de": "Die letzten {0} Commits werden angezeigt"
+  },
+  "vcsSwitchQ": {
+   "en": "Switch this folder to {0}?",
+   "ru": "Переключить эту папку на {0}?",
+   "zh": "将此文件夹切换到 {0}？",
+   "es": "¿Cambiar esta carpeta a {0}?",
+   "pt": "Trocar esta pasta para {0}?",
+   "de": "Diesen Ordner auf {0} wechseln?"
+  },
+  "vcsSwitchTip": {
+   "en": "Switch this folder to {0}",
+   "ru": "Переключить эту папку на {0}",
+   "zh": "将此文件夹切换到 {0}",
+   "es": "Cambiar esta carpeta a {0}",
+   "pt": "Trocar esta pasta para {0}",
+   "de": "Diesen Ordner auf {0} wechseln"
   },
   "taskGroupDone": {
    "en": "{0}/{1} done",

@@ -1,8 +1,12 @@
-// The Files pane's Changes and Log tabs: the working tree's changed files, and the branch's commits with each
+// The Files pane's Changes and Log tabs: the changed files of this folder, a worktree or a branch, and the branch's commits with each
 // commit's files. A file opens its diff full screen (`DiffScreen`).
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:nb_protocol/nb_protocol.dart'
     show
+        Source,
+        SourceKind,
         VcsCommit,
         VcsCommitDetail,
         VcsFile,
@@ -15,6 +19,7 @@ import '../comments/strings.g.dart';
 import '../l10n/app_localizations.dart';
 import '../theme.dart';
 import '../ui/insets.dart';
+import 'branch_sheet.dart';
 import 'diff_screen.dart';
 import 'git.dart';
 import 'repository.dart';
@@ -105,8 +110,11 @@ String failText(AppLocalizations t, FilesError e) => e.outside
     : t.fileUnreadable;
 
 class ChangesPage extends StatefulWidget {
-  const ChangesPage({super.key, required this.tab});
+  const ChangesPage({super.key, required this.tab, required this.onSwitched});
   final WindowTab tab;
+
+  /// The folder has moved to another branch.
+  final VoidCallback onSwitched;
 
   @override
   State<ChangesPage> createState() => _ChangesPageState();
@@ -117,6 +125,22 @@ class _ChangesPageState extends State<ChangesPage> {
   bool _loaded = false;
   FilesError? _error;
   int _turn = -1;
+
+  /// Whose changes show; null: this folder's.
+  Source? _source;
+
+  /// The branch picked to compare with; null: the remembered choice.
+  String? _picked;
+
+  /// The base the source came from, known once its changes were read.
+  String? _detected;
+
+  /// The latest read: an earlier one's answer is for another source or base.
+  int _asked = 0;
+
+  String? get _src => _source?.id;
+  String? get _base =>
+      _picked ?? (widget.tab.stores.wholeBranch.on ? ownBase : null);
 
   @override
   void initState() {
@@ -141,23 +165,97 @@ class _ChangesPageState extends State<ChangesPage> {
   }
 
   Future<void> _load({bool quiet = false}) async {
+    final mine = ++_asked;
     if (!quiet) setState(() => _error = null);
     VcsRepoDiff? changes;
     FilesError? error;
     try {
-      changes = await widget.tab.repository.changes();
+      changes = await widget.tab.repository.changes(src: _src, base: _base);
     } on FilesError catch (e) {
       error = e;
     } on Object {
       error = FilesError(null);
     }
-    if (!mounted) return;
+    if (!mounted || mine != _asked) return;
     setState(() {
       _loaded = true;
       // a failed refresh keeps what was shown
-      if (error == null) _changes = changes;
+      if (error == null) {
+        _changes = changes;
+        _detected = changes?.detected;
+      }
       _error = error;
     });
+  }
+
+  /// Reads what was just picked: another choice's files never show under its name.
+  void _reload() {
+    _changes = null;
+    _loaded = false;
+    _load();
+  }
+
+  Future<void> _pickBranch() async {
+    final p = await showBranchSheet(context, widget.tab, _src ?? 'here');
+    if (p == null || !mounted) return;
+    _source = p.source.kind == SourceKind.checkout ? null : p.source;
+    _picked = null;
+    _detected = null;
+    _reload();
+    if (p.switched) widget.onSwitched();
+  }
+
+  Future<void> _pickBase(VcsRepoDiff d) async {
+    final b = await showCompareSheet(context, d);
+    if (b == null || !mounted) return;
+    final own = b.isEmpty || b == ownBase;
+    _picked = own ? null : b;
+    // a branch with no folder has no uncommitted work to choose instead
+    if (own && d.live) {
+      unawaited(widget.tab.stores.wholeBranch.choose(b == ownBase));
+    }
+    _reload();
+  }
+
+  String _compared(String lang) {
+    final ch = _changes;
+    final live = _source?.kind != SourceKind.branch;
+    final base = ch != null
+        ? ch.base
+        : _picked ?? (_base != null || !live ? _detected : null);
+    if (base != null) return batchTemplate(BatchKey.vcsAgainst, lang, [base]);
+    if (ch == null && (_base != null || !live)) return '…';
+    return webString(live ? WebKey.vcsUncommitted : WebKey.vcsNoBase, lang);
+  }
+
+  /// The two choices, side by side while both fit.
+  Widget _choices(String lang) {
+    final ch = _changes;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          _Choice(
+            key: const ValueKey('pick-branch'),
+            icon: Icons.account_tree_outlined,
+            label:
+                _source?.label ??
+                (ch == null
+                    ? webString(WebKey.vcsThisFolder, lang)
+                    : ch.branch ?? webString(WebKey.gitDetached, lang)),
+            marked: _source != null,
+            onTap: _pickBranch,
+          ),
+          _Choice(
+            key: const ValueKey('pick-base'),
+            label: _compared(lang),
+            onTap: ch == null ? null : () => _pickBase(ch),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -171,31 +269,32 @@ class _ChangesPageState extends State<ChangesPage> {
       body = const Center(child: CircularProgressIndicator());
     } else if (_error != null && ch == null) {
       body = Center(
-        child: ErrorRetry(message: failText(t, _error!), onRetry: _load),
+        child: ErrorRetry(
+          // the source picked is gone: its folder or branch was removed meanwhile
+          message: _source != null && _error!.status == 400
+              ? webString(WebKey.vcsSwitchGone, lang)
+              : failText(t, _error!),
+          onRetry: _load,
+        ),
       );
     } else if (ch == null) {
       body = Center(child: Text(webString(WebKey.vcsNoRepo, lang)));
     } else {
-      final name = ch.branch ?? 'HEAD';
-      final head = ch.uncommitted
-          ? batchTemplate(BatchKey.vcsOnlyUncommitted, lang, [name])
-          : ch.base == null
-          ? name
-          : '$name ${batchTemplate(BatchKey.vcsAgainst, lang, [ch.base!])}';
+      // the file rows ask for what this list shows, whatever is picked by the time one is tapped
+      final src = _src, base = _base, ref = _source?.ref;
       final lead = <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: Text(head, style: TextStyle(color: c.mutedFg, fontSize: 12)),
-        ),
-        if (_error != null)
+        for (final note in [
+          if (_error != null) webString(WebKey.vcsFailed, lang),
+          if (ch.unrelated)
+            batchTemplate(BatchKey.vcsUnrelated, lang, [ch.base ?? '']),
+          if (ch.truncated)
+            batchTemplate(BatchKey.vcsCut, lang, [ch.files.length]),
+        ])
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              webString(WebKey.vcsFailed, lang),
-              style: TextStyle(color: c.accent, fontSize: 12),
-            ),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: Text(note, style: TextStyle(color: c.accent, fontSize: 12)),
           ),
-        if (ch.files.isEmpty)
+        if (ch.files.isEmpty && !ch.unrelated)
           Padding(
             padding: const EdgeInsets.all(24),
             child: Center(child: Text(webString(WebKey.vcsNoChanges, lang))),
@@ -219,14 +318,83 @@ class _ChangesPageState extends State<ChangesPage> {
                 context,
                 widget.tab,
                 f,
-                () => widget.tab.repository.changePatch(f),
+                () =>
+                    widget.tab.repository.changePatch(f, src: src, base: base),
+                ref: ref,
               ),
             ),
           );
         },
       );
     }
-    return RefreshIndicator(onRefresh: () => _load(quiet: true), child: body);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!_loaded || _error != null || ch != null) _choices(lang),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () => _load(quiet: true),
+            child: body,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A choice over the changed files: what is picked, and a tap for the others. [marked]: not this folder's own.
+class _Choice extends StatelessWidget {
+  const _Choice({
+    super.key,
+    this.icon,
+    required this.label,
+    this.marked = false,
+    required this.onTap,
+  });
+  final IconData? icon;
+  final String label;
+  final bool marked;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).extension<NbColors>()!;
+    final color = marked ? c.accent : c.foreground;
+    return Semantics(
+      button: true,
+      child: Material(
+        color: c.card,
+        shape: StadiumBorder(side: BorderSide(color: c.border)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 8, 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: 16, color: color),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: color),
+                    ),
+                  ),
+                  Icon(Icons.expand_more, size: 18, color: c.mutedFg),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

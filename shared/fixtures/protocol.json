@@ -1682,6 +1682,41 @@
         "detail": "error: Your local changes would be overwritten"
       }
     ],
+    "VcsBranch": [
+      {
+        "id": "here",
+        "branch": "feature/retry",
+        "base": "main",
+        "ahead": 3,
+        "dirty": true,
+        "busy": false,
+        "at": 1700000000
+      },
+      {
+        "id": "dir:0123456789ab",
+        "branch": null,
+        "base": null,
+        "ahead": 0,
+        "dirty": false,
+        "busy": true,
+        "at": 0
+      }
+    ],
+    "Source": [
+      {
+        "id": "here",
+        "kind": "checkout",
+        "label": "feature/retry",
+        "ref": "feature/retry",
+        "dir": "/home/u/notes"
+      },
+      {
+        "id": "ref:main",
+        "kind": "branch",
+        "label": "main",
+        "ref": "main"
+      }
+    ],
     "TreeEntry": [
       {
         "name": "src",
