@@ -18,6 +18,7 @@ import 'comment_target.dart';
 import 'feed.dart';
 import 'files.dart';
 import 'held.dart';
+import 'restart.dart';
 import 'sign_in.dart';
 import '../ui/motion.dart';
 import '../ui/blur_band.dart';
@@ -248,12 +249,13 @@ class _ChatScreenState extends State<ChatScreen> {
       final t = AppLocalizations.of(context);
       final f = widget.tab.windowState.feed;
       final pending = widget.tab.voiceOutbox.entries;
-      // the messages the window holds behind a pending restart or compaction, and the pending compaction's chip
+      // the messages the window holds behind a pending restart or compaction, and a chip for each of the two
       final held = widget.tab.windowState.held;
       final chip = widget.tab.windowState.compactPending ? 1 : 0;
       // the agent's login is gone; its chip sits lowest, by the field
       final signIn = widget.tab.windowState.signIn ? 1 : 0;
-      final below = signIn + chip + pending.length + held.length;
+      final restart = widget.tab.windowState.restartPending ? 1 : 0;
+      final below = signIn + restart + chip + pending.length + held.length;
       final items = f.items;
       final rows = feedRows(items);
       // reversed: the newest item sits at the widget.bottom and stays in view while the user is there
@@ -281,6 +283,13 @@ class _ChatScreenState extends State<ChatScreen> {
                 return SignInChip(widget.tab, key: const ValueKey('sign-in'));
               }
               i -= signIn;
+              if (i < restart) {
+                return RestartPendingChip(
+                  widget.tab,
+                  key: const ValueKey('restart-pending'),
+                );
+              }
+              i -= restart;
               if (i < chip) {
                 return CompactPendingChip(
                   widget.tab,

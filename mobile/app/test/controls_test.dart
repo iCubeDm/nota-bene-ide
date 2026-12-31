@@ -97,7 +97,7 @@ void main() {
   testWidgets('restart asks first', (t) async {
     await r.open(t);
     await menu(t);
-    await t.tapText('Restart');
+    await t.tapText('Restart the agent');
     expect(r.sent, isEmpty);
     await t.tap(find.widgetWithText(FilledButton, 'Restart'));
     await t.pumpAndSettle();

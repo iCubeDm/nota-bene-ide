@@ -164,6 +164,14 @@ enum WebKey {
   agentLoading,
   agentGone,
   agentRunning,
+  restartAgent,
+  restartServer,
+  restartServerNow,
+  restartPending,
+  restartNowTitle,
+  restartNowQ,
+  restartNowBtn,
+  restartFail,
   agentSignInClaude,
   agentSignInTip,
   agentSignInCode,
@@ -1697,6 +1705,70 @@ const _json = r'''
    "es": "en curso",
    "pt": "em execução",
    "de": "läuft"
+  },
+  "restartAgent": {
+   "en": "Restart the agent",
+   "ru": "Перезапустить агента",
+   "zh": "重启代理",
+   "es": "Reiniciar el agente",
+   "pt": "Reiniciar o agente",
+   "de": "Agenten neu starten"
+  },
+  "restartServer": {
+   "en": "Restart the server",
+   "ru": "Перезапустить сервер",
+   "zh": "重启服务器",
+   "es": "Reiniciar el servidor",
+   "pt": "Reiniciar o servidor",
+   "de": "Server neu starten"
+  },
+  "restartServerNow": {
+   "en": "Restart the server now",
+   "ru": "Перезапустить сервер сейчас",
+   "zh": "立即重启服务器",
+   "es": "Reiniciar el servidor ahora",
+   "pt": "Reiniciar o servidor agora",
+   "de": "Server jetzt neu starten"
+  },
+  "restartPending": {
+   "en": "Restart pending",
+   "ru": "Перезапуск ожидает",
+   "zh": "等待重启",
+   "es": "Reinicio pendiente",
+   "pt": "Reinício pendente",
+   "de": "Neustart ausstehend"
+  },
+  "restartNowTitle": {
+   "en": "Restart the server now?",
+   "ru": "Перезапустить сервер сейчас?",
+   "zh": "立即重启服务器？",
+   "es": "¿Reiniciar el servidor ahora?",
+   "pt": "Reiniciar o servidor agora?",
+   "de": "Server jetzt neu starten?"
+  },
+  "restartNowQ": {
+   "en": "The running turn and its subagents will be cut off. The session resumes after the restart, and you can ask the agent to continue.",
+   "ru": "Текущий ход и его субагенты будут прерваны. Сессия продолжится после перезапуска, и агента можно попросить продолжить.",
+   "zh": "正在进行的轮次及其子代理将被中断。重启后会话会继续，你可以让代理接着做。",
+   "es": "El turno en curso y sus subagentes se cortarán. La sesión se reanuda tras el reinicio y puedes pedirle al agente que continúe.",
+   "pt": "O turno em andamento e seus subagentes serão interrompidos. A sessão é retomada após o reinício, e você pode pedir ao agente para continuar.",
+   "de": "Die laufende Runde und ihre Subagenten werden abgebrochen. Die Sitzung wird nach dem Neustart fortgesetzt, und du kannst den Agenten bitten weiterzumachen."
+  },
+  "restartNowBtn": {
+   "en": "Restart now",
+   "ru": "Перезапустить сейчас",
+   "zh": "立即重启",
+   "es": "Reiniciar ahora",
+   "pt": "Reiniciar agora",
+   "de": "Jetzt neu starten"
+  },
+  "restartFail": {
+   "en": "Could not restart the server: ",
+   "ru": "Не удалось перезапустить сервер: ",
+   "zh": "无法重启服务器：",
+   "es": "No se pudo reiniciar el servidor: ",
+   "pt": "Não foi possível reiniciar o servidor: ",
+   "de": "Server konnte nicht neu gestartet werden: "
   },
   "agentSignInClaude": {
    "en": "Sign in to Claude",

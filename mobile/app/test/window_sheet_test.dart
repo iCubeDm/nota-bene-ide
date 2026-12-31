@@ -1,8 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nb_app/chat/window_sheet.dart';
 import 'package:nb_app/comments/strings.g.dart';
-import 'package:nb_channel/nb_channel.dart' show HostWindow;
+import 'package:nb_channel/nb_channel.dart' show ChannelError, HostWindow;
 import 'package:nb_protocol/nb_protocol.dart' show AgentMode;
 import 'package:nb_app/theme.dart';
 
@@ -46,8 +48,10 @@ void main() {
     WidgetTester t, {
     Map<String, Object?>? hi,
     List<Map<String, Object?>> events = const [],
+    void Function()? before,
   }) async {
     await r.open(t, hello: hi ?? hello(), events: [session(), ...events]);
+    before?.call();
     await t.tap(find.text('Spec work'));
     await t.pumpAndSettle();
   }
@@ -160,7 +164,7 @@ void main() {
 
   testWidgets('Restart asks, then sends', (t) async {
     await sheet(t);
-    await t.tap(find.text('Restart'));
+    await t.tap(find.text('Restart the agent'));
     await t.pumpAndSettle();
     expect(r.sent, isEmpty);
     await t.tap(find.widgetWithText(FilledButton, 'Restart'));
@@ -175,9 +179,96 @@ void main() {
         {'kind': 'user', 'id': 'u1', 'text': 'go', 'ts': 1},
       ],
     );
-    await t.tap(find.text('Restart'));
+    await t.tap(find.text('Restart the agent'));
     await t.pumpAndSettle();
     expect(find.byType(AlertDialog), findsOneWidget);
+  });
+
+  Map<String, Object?> pending(bool on) => {
+    'kind': 'restart-pending',
+    'pending': on,
+  };
+
+  /// The window's answers: whether a launcher runs it, and what a restart gets.
+  void serves({bool supervised = true, int status = 200, String body = '{}'}) =>
+      r.ch.onHttp = (port, method, path) async => method == 'GET'
+      ? answer(200, '{"supervised":$supervised}')
+      : answer(status, body);
+
+  List<(String, String)> posts() => [
+    for (final c in r.ch.calls)
+      if (c.method == 'POST') (c.path, utf8.decode(c.body)),
+  ];
+
+  testWidgets('the server restarts at a tap and waits for its own pause', (
+    t,
+  ) async {
+    await sheet(t, before: serves);
+    await t.tap(find.text('Restart the server'));
+    await t.pumpAndSettle();
+    expect(posts(), [('/restart-server', '{}')]);
+    expect(find.byType(WindowSheet), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('no launcher, no restart of the server', (t) async {
+    await sheet(t, before: () => serves(supervised: false));
+    expect(find.text('Restart the agent'), findsOneWidget);
+    expect(find.text('Restart the server'), findsNothing);
+  });
+
+  testWidgets('a pending restart: the chip cancels it', (t) async {
+    await r.open(t, hello: hello(), events: [session()]);
+    serves();
+    r.event(pending(true));
+    await t.pumpAndSettle();
+    expect(find.text('Restart pending'), findsOneWidget);
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    expect(posts(), [('/restart-server/cancel', '{}')]);
+    r.event(pending(false));
+    await t.pumpAndSettle();
+    expect(find.text('Restart pending'), findsNothing);
+  });
+
+  testWidgets(
+    'a pending restart: the tile restarts at once, after a question',
+    (t) async {
+      await sheet(
+        t,
+        before: () {
+          serves();
+          r.event(pending(true));
+        },
+      );
+      await t.tap(find.text('Restart the server now'));
+      await t.pumpAndSettle();
+      expect(posts(), isEmpty);
+      await t.tap(find.widgetWithText(FilledButton, 'Restart now'));
+      await t.pumpAndSettle();
+      expect(posts(), [('/restart-server', '{"now":true}')]);
+    },
+  );
+
+  testWidgets('a refused restart is said', (t) async {
+    await sheet(t, before: () => serves(status: 409, body: 'exiting'));
+    await t.tap(find.text('Restart the server'));
+    await t.pumpAndSettle();
+    expect(find.text('Could not restart the server: exiting'), findsOneWidget);
+  });
+
+  testWidgets('the answer lost with the server that restarts is no failure', (
+    t,
+  ) async {
+    await sheet(
+      t,
+      before: () => r.ch.onHttp = (port, method, path) async => method == 'GET'
+          ? answer(200, '{"supervised":true}')
+          : throw ChannelError('closed'),
+    );
+    await t.tap(find.text('Restart the server'));
+    await t.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
   });
 
   testWidgets('Clear, Compact and Stats are not here: they are the context '
@@ -186,7 +277,7 @@ void main() {
     expect(find.text('Clear'), findsNothing);
     expect(find.text('Compact'), findsNothing);
     expect(find.text('Stats'), findsNothing);
-    expect(find.text('Restart'), findsOneWidget);
+    expect(find.text('Restart the agent'), findsOneWidget);
   });
 
   testWidgets('the model row shows the model and opens the model sheet', (

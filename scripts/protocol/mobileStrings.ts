@@ -41,6 +41,9 @@ export const WEB_KEYS: readonly string[] = [
   'tasksLabel', 'tasksNone', 'taskRunning', 'taskDone', 'taskFailed', 'taskStopped', 'taskOpen', 'taskStop',
   'taskStopConfirm', 'taskStopping', 'taskStopAll', 'taskStopAllConfirm', 'taskBackground', 'shellLoading', 'shellEmpty',
   'shellGone', 'shellGoneShort', 'agentLoading', 'agentGone', 'agentRunning',
+  // a restart of the agent or of the server, and the server's that waits for a pause
+  'restartAgent', 'restartServer', 'restartServerNow', 'restartPending', 'restartNowTitle', 'restartNowQ', 'restartNowBtn',
+  'restartFail',
   // signing Claude in again
   'agentSignInClaude', 'agentSignInTip', 'agentSignInCode', 'agentSignInSend',
   // a turn the server's stop cut off: the line under the resumed notice, its Continue and what Continue sends

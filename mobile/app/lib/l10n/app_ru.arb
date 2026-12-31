@@ -139,7 +139,6 @@
   "limitWeek": "Неделя",
   "limitResets": "{pct}% · сброс {when}",
   "tileCompact": "Сжать",
-  "tileRestart": "Перезапуск",
   "tileStats": "Статистика",
   "attach": "Прикрепить изображение",
   "attachCamera": "Камера",

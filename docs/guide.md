@@ -460,7 +460,7 @@ The chat tab's **▾** lists this project's sessions with a filter; pick one to 
 - ✕ deletes for good, after a confirmation: the agent's own data (Claude Code: the transcript and its subagents' transcripts; Codex: the thread; not offered for omp) and what Nota Bene kept (history, sent prompts, comments). Never the open session or one open elsewhere.
 - `/nb fork` or `--resume ID --fork` branches a conversation.
 - **Show before compaction** loads history Claude Code no longer replays (`history/<sessionId>.jsonl`).
-- **Restart the agent** (↻) keeps the session and works mid-turn, for a stuck turn. Its menu has **Restart the server** under the launcher. **Restart server · code updated** is for developing Nota Bene.
+- **Restart the agent** (↻) keeps the session and works mid-turn, for a stuck turn. Its menu has **Restart the server** under the launcher. On the phone both are in the sheet under the chat's title. **Restart server · code updated** is for developing Nota Bene.
 
 ## Projects: switching, opening, creating
 
