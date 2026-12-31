@@ -344,6 +344,9 @@ enum NbTheme {
           primary: c.primary,
           onPrimary: c.primaryFg,
           secondary: c.accent,
+          // a selected chip, a progress track: Material's own is teal
+          secondaryContainer: c.muted,
+          onSecondaryContainer: c.foreground,
           error: c.destructive,
           outline: c.border,
           outlineVariant: c.borderSoft,
