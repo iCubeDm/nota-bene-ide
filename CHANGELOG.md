@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Phone: rename, archive and delete sessions.** The **⋮** of a row in **Sessions**, or a long press on a session in the chat list, has **Rename**, **Archive** and **Delete**, which asks first. **Show archive** under the sessions brings the archived ones back into view, with **Restore**. An open session can only be renamed, and omp keeps its sessions (#956).
 - **Phone: restart the server.** The sheet under a chat's title has **Restart the server** beside the agent's restart. While an agent works it waits, and a line in the chat says so, with **Cancel**; the sheet then offers to restart at once, after a question (#428).
 - **Phone: the app updates itself.** A newer build shows over the list and in Settings: **Update** downloads it from this repository's releases, checks it and opens Android's installer. The APK is for 64-bit ARM phones and a third of its former size (#953).
 - **Phone: the chat list is a tree.** Each project is one row, named by its folder, with what its chats said last. The arrow unfolds its sessions: the open chats with their state, the earlier ones, and **+ New session**; an earlier or a new one opens as a chat of its own, beside the rest. A project with several chats starts unfolded, and what you fold stays so. Earlier and new sessions need this release on the computer (#951).

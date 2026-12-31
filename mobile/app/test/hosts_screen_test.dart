@@ -316,6 +316,51 @@ void main() {
       links.dispose();
     });
 
+    testWidgets('a long press archives an earlier session', (t) async {
+      final links = await tree(t, [lead]);
+      await t.tap(arrow);
+      await t.pumpAndSettle();
+      await t.longPress(find.text('Third'));
+      await t.pumpAndSettle();
+      expect(find.text('Rename'), findsOneWidget);
+      expect(find.text('Delete'), findsOneWidget);
+      final list = ch.onHttp!;
+      ch.onHttp = (port, method, path) async =>
+          method == 'POST' ? answer(200, 'ok') : list(port, method, path);
+      rows[2]['archived'] = true;
+      await t.tap(find.text('Archive'));
+      await t.pumpAndSettle();
+      final sent = ch.calls.singleWhere((c) => c.method == 'POST');
+      expect(sent.path, endsWith('/sessions/archive'));
+      expect(jsonDecode(utf8.decode(sent.body)), {
+        'id': 's3',
+        'archived': true,
+      });
+      expect(find.text('Third'), findsNothing);
+      links.dispose();
+    });
+
+    testWidgets('a long press renames an open chat', (t) async {
+      final links = await tree(t, [lead]);
+      await t.tap(arrow);
+      await t.pumpAndSettle();
+      await t.longPress(find.text('Lead'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Rename'));
+      await t.pumpAndSettle();
+      ch.onHttp = (_, _, _) async => answer(200, 'ok');
+      await t.enterText(find.byType(TextField), 'Leads');
+      await t.pump();
+      await t.tap(find.text('Save'));
+      await t.pumpAndSettle();
+      final sent = ch.calls.singleWhere((c) => c.method == 'POST');
+      expect(jsonDecode(utf8.decode(sent.body)), {
+        'id': 's1',
+        'title': 'Leads',
+      });
+      links.dispose();
+    });
+
     testWidgets('three earlier ones, then all', (t) async {
       rows = [for (var i = 1; i < 10; i++) row('s$i', 'Topic $i', i)];
       final links = await tree(t, [lead]);

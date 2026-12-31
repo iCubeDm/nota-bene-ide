@@ -50,6 +50,9 @@ export const WEB_KEYS: readonly string[] = [
   'turnCut', 'turnCutContinue', 'turnCutMessage',
   // the sessions sheet, and an agent closed from the list
   'sessions', 'newQ', 'sessFail', 'sessFilter', 'switching', 'openNow', 'projNewSess', 'agentClose', 'agentCloseQ',
+  // what is done to a session
+  'renameSess', 'renameFail', 'archiveSess', 'archiveFail', 'restoreSess', 'restoreFail', 'hideArchive', 'deleteSess',
+  'deleteWarn', 'deleteBtn', 'deleteFail',
   // words the phone says where the desktop says them
   'cancel', 'save', 'send', 'remove', 'del', 'settings', 'justNow', 'connecting', 'files', 'chat', 'comments',
   'themesDark', 'themesLight', 'remoteHostFp', 'remoteForget', 'modelTip', 'markUp', 'sourceView', 'commentChangedElsewhere',
@@ -102,6 +105,8 @@ const TEMPLATE_KEYS: Record<string, ('n' | 'list')[]> = {
   profAskFrom: ['n'], profMoveTo: ['n'], profAskCopy: ['n'],
   // the sessions sheet's question, what closing an agent does
   openQ: ['n'], agentCloseBody: ['n'], projStopFail: ['n'],
+  // the sessions sheet's archive, a session's delete
+  showArchive: ['n'], deleteQ: ['n'],
   // the app's own update: a build's number
   aboutNewer: ['n'], updateInstalling: ['n'], updateReady: ['n'],
   // the list's tree

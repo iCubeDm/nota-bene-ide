@@ -204,12 +204,16 @@ class PickAsk extends StatefulWidget {
     required this.title,
     this.note,
     this.refused,
+    this.field,
     required this.onCancel,
     required this.actions,
   });
   final String title;
   final String? note;
   final ({String lead, String? detail})? refused;
+
+  /// What is typed for an answer, under the title.
+  final Widget? field;
 
   /// The cross beside the title; null while the answer is on its way.
   final VoidCallback? onCancel;
@@ -294,6 +298,10 @@ class _PickAskState extends State<PickAsk> {
           if (widget.note case final note?) ...[
             const SizedBox(height: 4),
             Text(note, style: TextStyle(fontSize: 12, color: c.mutedFg)),
+          ],
+          if (widget.field case final field?) ...[
+            const SizedBox(height: 4),
+            field,
           ],
           if (refused != null) ...[
             const SizedBox(height: 8),

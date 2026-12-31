@@ -1,6 +1,7 @@
 // The project's sessions, as the desktop's Sessions menu lists them (web/src/plugins/controls/SessionPicker.tsx): one
 // opens in this chat (the window's agent switches to it) or in a new chat (one more agent on the folder, live beside this
-// one); one another chat has open goes to that chat.
+// one); one another chat has open goes to that chat. A row's menu renames, archives and deletes; the archive is under the
+// list.
 import 'package:flutter/material.dart';
 import 'package:nb_channel/nb_channel.dart' show HostWindow, HostWindowKey;
 import 'package:nb_protocol/nb_protocol.dart'
@@ -8,11 +9,13 @@ import 'package:nb_protocol/nb_protocol.dart'
 
 import '../comments/strings.g.dart';
 import '../files/text_file_screen.dart' show ErrorRetry;
+import '../hosts/host_link.dart' show windowHttp;
 import '../hosts/hosts_screen.dart' show folderOf;
 import '../l10n/app_localizations.dart';
 import '../theme.dart';
 import '../ui/pick_sheet.dart';
 import '../ui/time.dart';
+import 'session_menu.dart';
 import 'window_tab.dart';
 
 /// [onOpen] goes to another window's chat; without it sessions open in this chat only.
@@ -54,7 +57,7 @@ typedef _Ask = ({String? id, String title});
 
 class _SessionsSheetState extends State<SessionsSheet> {
   SessionsView? _view;
-  bool _failed = false;
+  bool _failed = false, _archive = false;
   _Ask? _ask;
 
   /// A new chat is on its way, or did not open.
@@ -168,9 +171,30 @@ class _SessionsSheetState extends State<SessionsSheet> {
     );
   }
 
+  /// The menu of session [s], open in this chat or in [other].
+  Future<void> _menu(
+    SessionRow s,
+    HostWindow? other, {
+    required bool own,
+  }) async {
+    final tab = widget.tab, conn = tab.connection;
+    final done = await showSessionMenu(
+      context,
+      // the agent that has it open takes the new name itself
+      http: () => other == null ? conn.http : windowHttp(conn.link, other),
+      id: s.id,
+      title: s.title,
+      open: own || other != null,
+      archived: s.archived == true,
+      deletes: tab.windowState.capabilities?.deleteSession ?? false,
+    );
+    if (done && mounted) await _load();
+  }
+
   Widget _row(BuildContext context, SessionRow s, String? current) {
     final t = AppLocalizations.of(context);
     final lang = Localizations.localeOf(context).languageCode;
+    final c = Theme.of(context).extension<NbColors>()!;
     final title = s.title.isEmpty ? t.untitled : s.title;
     final other = _elsewhere(s.id);
     final at = DateTime.fromMillisecondsSinceEpoch(s.at.toInt());
@@ -185,6 +209,15 @@ class _SessionsSheetState extends State<SessionsSheet> {
           : other != null
           ? () => widget.onOpen!(other)
           : () => _asking((id: s.id, title: title)),
+      action: IconButton(
+        tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+        icon: Icon(Icons.more_vert, size: 20, color: c.mutedFg),
+        onPressed: _starting
+            ? null
+            : () => _menu(s, other, own: s.id == current),
+      ),
     );
   }
 
@@ -196,16 +229,22 @@ class _SessionsSheetState extends State<SessionsSheet> {
       final lang = Localizations.localeOf(context).languageCode;
       final view = _view, ask = _ask;
       final current = widget.tab.windowState.feed.sessionId;
-      // this folder's, the archived ones out unless open, as the desktop's menu
-      final rows = [
-        if (view != null)
-          for (final s in view.sessions)
-            if (s.cwd == view.root && (s.archived != true || s.id == current))
-              s,
+      // this folder's, the archived ones apart unless open, as the desktop's menu
+      final rows = <SessionRow>[], archived = <SessionRow>[];
+      for (final s in view?.sessions ?? const <SessionRow>[]) {
+        if (s.cwd != view!.root) continue;
+        (s.archived == true && s.id != current ? archived : rows).add(s);
+      }
+      Iterable<Widget> list(List<SessionRow> of, String q) => [
+        for (final s in of)
+          if (s.id == ask?.id)
+            _question(context, ask!)
+          else if (s.title.toLowerCase().contains(q))
+            _row(context, s, current),
       ];
       return PickFrame(
         title: webString(WebKey.sessions, lang),
-        search: rows.length > pickSearchFrom
+        search: rows.length + (_archive ? archived.length : 0) > pickSearchFrom
             ? webString(WebKey.sessFilter, lang)
             : null,
         builder: (context, q) => [
@@ -235,11 +274,20 @@ class _SessionsSheetState extends State<SessionsSheet> {
               padding: EdgeInsets.all(24),
               child: Center(child: CircularProgressIndicator()),
             ),
-          for (final s in rows)
-            if (s.id == ask?.id)
-              _question(context, ask!)
-            else if (s.title.toLowerCase().contains(q))
-              _row(context, s, current),
+          ...list(rows, q),
+          if (archived.isNotEmpty)
+            PickRow(
+              key: const ValueKey('archive'),
+              label: _archive
+                  ? webString(WebKey.hideArchive, lang)
+                  : batchTemplate(BatchKey.showArchive, lang, [
+                      '${archived.length}',
+                    ]),
+              colour: c.mutedFg,
+              selected: false,
+              onTap: () => setState(() => _archive = !_archive),
+            ),
+          if (_archive) ...list(archived, q),
         ],
       );
     },
