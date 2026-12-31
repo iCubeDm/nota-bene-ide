@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Phone: the app updates itself.** A newer build shows over the list and in Settings: **Update** downloads it from this repository's releases, checks it and opens Android's installer. The APK is for 64-bit ARM phones and a third of its former size (#953).
 - **Phone: the chat list is a tree.** Each project is one row, named by its folder, with what its chats said last. The arrow unfolds its sessions: the open chats with their state, the earlier ones, and **+ New session**; an earlier or a new one opens as a chat of its own, beside the rest. A project with several chats starts unfolded, and what you fold stays so. Earlier and new sessions need this release on the computer (#951).
 - **Phone: sessions, one after another or side by side.** The sheet under a chat's title has **Sessions**: this project's sessions with a search, and **+ New session**. Each opens **In this chat** (the agent switches to it) or **In a new chat**: one more agent on the folder, working at the same time, with its own row in the list. A session another chat has open goes to that chat. **Close this agent** in a row's menu stops one; its session stays. New chats and closing need this release on the computer (#949).
 - **Two agents of one kind on a folder no longer mix.** On the phone their chats could swap. After a server restart, one with no message yet opened the other's conversation; it now starts a new one. The server needs a restart (#949).

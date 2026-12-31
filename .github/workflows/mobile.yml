@@ -1,7 +1,8 @@
 name: Mobile
 
 # The phone app's checks: only when the app, the protocol it is generated from, the desktop's mermaid it bundles or
-# this workflow change. The APK is built on a manual run only; releases are built and installed from a checkout.
+# this workflow change. A manual run also builds the APK; on main it is published as the release `app-<build>`, which the
+# installed apps offer as their update (mobile/app/lib/update).
 on:
   push:
     branches: [main]
@@ -78,3 +79,28 @@ jobs:
           name: nota-bene-android
           path: mobile/app/build/app/outputs/flutter-apk/app-*.apk
           retention-days: 14
+
+  # apart, so that what builds and tests cannot write to the repository
+  publish:
+    needs: mobile
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the build number counts the commits
+      - uses: actions/download-artifact@v4
+        with:
+          name: nota-bene-android
+          path: apk
+      # never the repository's latest release: that is the computer's
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f apk/app-release.apk ] || { echo "No signed APK: a debug build is not published"; exit 1; }
+          n=$(git rev-list --count HEAD)
+          mv apk/app-release.apk "nota-bene-$n.apk"
+          gh release create "app-$n" "nota-bene-$n.apk" --target "$GITHUB_SHA" --latest=false \
+            --title "Android app, build $n" --notes "The phone app for Android (arm64). An installed one offers it as an update."

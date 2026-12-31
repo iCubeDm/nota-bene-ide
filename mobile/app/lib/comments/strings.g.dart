@@ -84,6 +84,9 @@ enum BatchKey {
   openQ,
   agentCloseBody,
   projStopFail,
+  aboutNewer,
+  updateInstalling,
+  updateReady,
   projSessionsOf,
   projMore,
   accLimit,
@@ -213,6 +216,12 @@ enum WebKey {
   voiceEmpty,
   voiceFailed,
   aboutVersion,
+  aboutCheck,
+  aboutChecking,
+  aboutUpToDate,
+  aboutCheckFail,
+  updateNow,
+  updateFailed,
   profMenu,
   loginDefault,
   loginDefaultCodex,
@@ -2105,6 +2114,54 @@ const _json = r'''
    "pt": "Versão",
    "de": "Version"
   },
+  "aboutCheck": {
+   "en": "Check for updates",
+   "ru": "Проверить обновления",
+   "zh": "检查更新",
+   "es": "Buscar actualizaciones",
+   "pt": "Verificar atualizações",
+   "de": "Nach Updates suchen"
+  },
+  "aboutChecking": {
+   "en": "Checking…",
+   "ru": "Проверка…",
+   "zh": "正在检查…",
+   "es": "Comprobando…",
+   "pt": "Verificando…",
+   "de": "Wird geprüft…"
+  },
+  "aboutUpToDate": {
+   "en": "Up to date",
+   "ru": "Последняя версия",
+   "zh": "已是最新版本",
+   "es": "Actualizado",
+   "pt": "Atualizado",
+   "de": "Aktuell"
+  },
+  "aboutCheckFail": {
+   "en": "Check failed",
+   "ru": "Проверка не удалась",
+   "zh": "检查失败",
+   "es": "La comprobación falló",
+   "pt": "A verificação falhou",
+   "de": "Prüfung fehlgeschlagen"
+  },
+  "updateNow": {
+   "en": "Update",
+   "ru": "Обновить",
+   "zh": "更新",
+   "es": "Actualizar",
+   "pt": "Atualizar",
+   "de": "Aktualisieren"
+  },
+  "updateFailed": {
+   "en": "Update failed",
+   "ru": "Обновление не удалось",
+   "zh": "更新失败",
+   "es": "La actualización falló",
+   "pt": "A atualização falhou",
+   "de": "Aktualisierung fehlgeschlagen"
+  },
   "profMenu": {
    "en": "Profile",
    "ru": "Профиль",
@@ -2796,6 +2853,30 @@ const _json = r'''
    "es": "No se pudo detener: {0}",
    "pt": "Não foi possível parar: {0}",
    "de": "Konnte nicht gestoppt werden: {0}"
+  },
+  "aboutNewer": {
+   "en": "Newer version {0}",
+   "ru": "Есть версия {0}",
+   "zh": "有新版本 {0}",
+   "es": "Nueva versión {0}",
+   "pt": "Nova versão {0}",
+   "de": "Neuere Version {0}"
+  },
+  "updateInstalling": {
+   "en": "Updating to {0}…",
+   "ru": "Обновление до {0}…",
+   "zh": "正在更新到 {0}…",
+   "es": "Actualizando a {0}…",
+   "pt": "Atualizando para {0}…",
+   "de": "Aktualisiere auf {0}…"
+  },
+  "updateReady": {
+   "en": "{0} is ready",
+   "ru": "Версия {0} готова",
+   "zh": "{0} 已就绪",
+   "es": "{0} está lista",
+   "pt": "{0} está pronta",
+   "de": "{0} ist bereit"
   },
   "projSessionsOf": {
    "en": "Sessions of {0}",

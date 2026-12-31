@@ -701,7 +701,7 @@ nota-bene remote key                              # save the access key (hidden 
 
 ### The Android app (prototype)
 
-Run the Mobile workflow by hand (Actions → Mobile → Run workflow), download `nota-bene-android` and install the APK. Repository builds share a signing key, so updates keep pairings (fork debug builds do not). Needs a Nota Bene released after 2.3.0 on the computer; with an older one the chat says to update it.
+Install the APK of the newest *Android app, build N* on the [releases page](https://github.com/iCubeDm/nota-bene-ide/releases) (a 64-bit ARM phone, as nearly all are). Later builds come from the app: when it opens (at most hourly) it asks GitHub for a newer one and shows it over the list and in Settings; **Update** downloads it, checks its sum and opens Android's installer, which the first time wants *Install unknown apps* allowed for Nota Bene. Every published build has one signing key, so an update keeps the pairings; Android refuses one signed otherwise. To publish a build, run the Mobile workflow on `main` by hand (a fork gets a debug APK as an artifact only). Needs a Nota Bene released after 2.3.0 on the computer; with an older one the chat says to update it.
 
 - **Unlock** by the phone's biometrics, PIN or pattern; again after 5 minutes away. No screen lock, no app.
 - **Pair**: `nota-bene remote pair` or the Remote tab, then *Pair a host* (or *Paste the code instead* with the `nbremote://` text); compare fingerprints.
@@ -725,7 +725,7 @@ Run the Mobile workflow by hand (Actions → Mobile → Run workflow), download 
 - **Tasks**: the count in the chat header (`⚙ N` while some run, `✓ N` when only finished ones are left) opens the running subagents, swarms, shell tasks and monitors with **Stop**, **Stop all** and **To background**; a subagent opens its conversation read-only, a shell task its output.
 - **Project icons**: long-press a session or open the window sheet for *Set icon* (camera or gallery, a 256 px square) or *Remove icon*; kept by Nota Bene on the computer, never in the project, and shown on every phone.
 - **Profile**: the chat header shows the window's profile, also with one; a tap opens its sheet: in a Claude window the window's login with its readings and a pick of the others, then the profile's Claude, ChatGPT and omp accounts with their state (**Signed out**, **Limit until**, **In use**) and **Use** for a ChatGPT account. Adding and signing out stay on the computer.
-- **Settings**: the six themes, language, text size (85–150 %), interface size (90–130 %), voice language, notifications and paired hosts, all kept on the phone, and the app's version with its build number (`dev` for a local build).
+- **Settings**: the six themes, language, text size (85–150 %), interface size (90–130 %), voice language, notifications and paired hosts, all kept on the phone, and the app's version with its build number (`dev` for a local build) and *Check for updates*.
 
 </details>
 

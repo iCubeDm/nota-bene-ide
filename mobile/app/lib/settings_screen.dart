@@ -15,6 +15,8 @@ import 'store/theme_choice.dart';
 import 'store/voice_lang.dart';
 import 'theme.dart';
 import 'ui/paper.dart';
+import 'update/update_row.dart';
+import 'update/updates.dart';
 
 /// The app's version and CI build, `0.1.0 (123)`; a local build, which no CI run numbers, is `dev`.
 String appVersion({
@@ -32,6 +34,7 @@ class SettingsScreen extends StatelessWidget {
     this.voiceLang,
     this.sizes,
     this.notify,
+    this.updates,
     required this.onPair,
   });
 
@@ -50,6 +53,9 @@ class SettingsScreen extends StatelessWidget {
 
   /// The notifications switch; no row without it.
   final NotifySettings? notify;
+
+  /// The app's own update; no row without it (a local build).
+  final Updates? updates;
   final VoidCallback onPair;
 
   Future<void> _pickLang(BuildContext context, LangChoice langs) =>
@@ -279,12 +285,41 @@ class SettingsScreen extends StatelessWidget {
                 title: Text(webString(WebKey.aboutVersion, t.localeName)),
                 subtitle: SelectableText(appVersion()),
               ),
+              if (updates case final u?) _UpdateCheck(updates: u),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+/// The newer build, or a tap to look for one.
+class _UpdateCheck extends StatelessWidget {
+  const _UpdateCheck({required this.updates});
+  final Updates updates;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: updates,
+    builder: (context, _) {
+      if (updates.newer != null) return UpdateRow(updates: updates);
+      final lang = Localizations.localeOf(context).languageCode;
+      final said = switch (updates.step) {
+        UpdateStep.checking => WebKey.aboutChecking,
+        UpdateStep.current => WebKey.aboutUpToDate,
+        UpdateStep.unknown => WebKey.aboutCheckFail,
+        _ => null,
+      };
+      return ListTile(
+        title: Text(webString(WebKey.aboutCheck, lang)),
+        subtitle: said == null ? null : Text(webString(said, lang)),
+        onTap: updates.step == UpdateStep.checking
+            ? null
+            : () => updates.check(byHand: true),
+      );
+    },
+  );
 }
 
 /// The text size slider, the interface size choice and a line showing both.

@@ -51,6 +51,14 @@ kotlin {
     }
 }
 
+// a release is for arm64 only (scripts/mobile-apk.sh): the plugins' libraries for other processors stay out, or Android would
+// install it where the app itself cannot run
+androidComponents {
+    onVariants(selector().withBuildType("release")) {
+        it.packaging.jniLibs.excludes.addAll("lib/armeabi-v7a/**", "lib/x86/**", "lib/x86_64/**")
+    }
+}
+
 flutter {
     source = "../.."
 }

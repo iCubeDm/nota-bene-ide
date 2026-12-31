@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ffi' show Abi;
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/material.dart';
@@ -31,6 +32,7 @@ import 'store/theme_choice.dart';
 import 'store/vault.dart';
 import 'theme.dart';
 import 'ui/focus_across_away.dart';
+import 'update/updates.dart';
 import 'voice/player.dart' show VoicePlayer;
 
 // Android's worker starts an engine at it by name; Flutter compiles only what main.dart reaches
@@ -92,6 +94,17 @@ class AppRoot extends StatefulWidget {
 class _AppRootState extends State<AppRoot> {
   final _visible = AppVisible();
   final _platform = ChannelBackground();
+
+  /// The published APKs are arm64 and numbered; any other build has no update.
+  late final Updates? _updates = switch (int.tryParse(
+    const String.fromEnvironment('NB_BUILD'),
+  )) {
+    final build? when Abi.current() == Abi.androidArm64 => Updates(
+      build: build,
+      visible: _visible,
+    ),
+    _ => null,
+  };
 
   /// The chats to go to: a tapped notification's (the one that started the app first), a session's opened beside. Kept until the
   /// start screen listens (a launch is known before it is built).
@@ -165,6 +178,7 @@ class _AppRootState extends State<AppRoot> {
       d.life.dispose();
       d.links.dispose();
     }, onError: (Object _) {});
+    _updates?.dispose();
     _visible.dispose();
     unawaited(_opened.close());
     super.dispose();
@@ -209,6 +223,7 @@ class _AppRootState extends State<AppRoot> {
         unread: d.stores.unread,
         icons: d.stores.icons,
         folds: d.stores.folds,
+        updates: _updates,
         links: d.links,
         onPair: pair,
         opened: _opened.stream,
@@ -226,6 +241,7 @@ class _AppRootState extends State<AppRoot> {
                 platform: _platform,
                 apply: d.background.setEnabled,
               ),
+              updates: _updates,
               onPair: pair,
             ),
           ),

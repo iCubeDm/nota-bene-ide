@@ -20,6 +20,8 @@ import 'notify/visible.dart';
 import 'store/hosts.dart';
 import 'store/unread.dart';
 import 'ui/paper.dart';
+import 'update/update_row.dart';
+import 'update/updates.dart';
 
 typedef ChatBuilder = Widget Function(String hostId, HostWindow w);
 
@@ -34,6 +36,7 @@ class Home extends StatefulWidget {
     required this.onPair,
     required this.chat,
     this.onSettings,
+    this.updates,
     this.opened,
     this.clock = DateTime.now,
   });
@@ -46,6 +49,9 @@ class Home extends StatefulWidget {
   final Links links;
   final VoidCallback onPair;
   final VoidCallback? onSettings;
+
+  /// The app's own update, over the list; none in a local build.
+  final Updates? updates;
   final ChatBuilder chat;
 
   /// The chats to go to (a tapped notification, a session opened beside): each opens, over whatever chat is open.
@@ -248,6 +254,13 @@ class _HomeState extends State<Home> {
               )
             : HostsList(
                 links: widget.links.all,
+                head: switch (widget.updates) {
+                  final u? => UpdateRow(
+                    updates: u,
+                    wrap: (row) => PaperCard(child: row),
+                  ),
+                  null => null,
+                },
                 unread: widget.unread,
                 icons: widget.icons,
                 clock: widget.clock,
