@@ -84,6 +84,8 @@ enum BatchKey {
   openQ,
   agentCloseBody,
   projStopFail,
+  showArchive,
+  deleteQ,
   aboutNewer,
   updateInstalling,
   updateReady,
@@ -188,6 +190,17 @@ enum WebKey {
   projNewSess,
   agentClose,
   agentCloseQ,
+  renameSess,
+  renameFail,
+  archiveSess,
+  archiveFail,
+  restoreSess,
+  restoreFail,
+  hideArchive,
+  deleteSess,
+  deleteWarn,
+  deleteBtn,
+  deleteFail,
   cancel,
   save,
   send,
@@ -1898,6 +1911,94 @@ const _json = r'''
    "pt": "Fechar este agente?",
    "de": "Diesen Agenten schließen?"
   },
+  "renameSess": {
+   "en": "Rename",
+   "ru": "Переименовать",
+   "zh": "重命名",
+   "es": "Renombrar",
+   "pt": "Renomear",
+   "de": "Umbenennen"
+  },
+  "renameFail": {
+   "en": "Could not rename the session: ",
+   "ru": "Не удалось переименовать сессию: ",
+   "zh": "无法重命名会话：",
+   "es": "No se pudo renombrar la sesión: ",
+   "pt": "Não foi possível renomear a sessão: ",
+   "de": "Sitzung konnte nicht umbenannt werden: "
+  },
+  "archiveSess": {
+   "en": "Archive",
+   "ru": "В архив",
+   "zh": "归档",
+   "es": "Archivar",
+   "pt": "Arquivar",
+   "de": "Archivieren"
+  },
+  "archiveFail": {
+   "en": "Could not archive the session: ",
+   "ru": "Не удалось убрать сессию в архив: ",
+   "zh": "无法归档会话：",
+   "es": "No se pudo archivar la sesión: ",
+   "pt": "Não foi possível arquivar a sessão: ",
+   "de": "Sitzung konnte nicht archiviert werden: "
+  },
+  "restoreSess": {
+   "en": "Restore",
+   "ru": "Вернуть",
+   "zh": "恢复",
+   "es": "Restaurar",
+   "pt": "Restaurar",
+   "de": "Wiederherstellen"
+  },
+  "restoreFail": {
+   "en": "Could not restore the session: ",
+   "ru": "Не удалось вернуть сессию из архива: ",
+   "zh": "无法恢复会话：",
+   "es": "No se pudo restaurar la sesión: ",
+   "pt": "Não foi possível restaurar a sessão: ",
+   "de": "Sitzung konnte nicht wiederhergestellt werden: "
+  },
+  "hideArchive": {
+   "en": "Hide archive",
+   "ru": "Скрыть архив",
+   "zh": "隐藏归档",
+   "es": "Ocultar archivo",
+   "pt": "Ocultar arquivo",
+   "de": "Archiv ausblenden"
+  },
+  "deleteSess": {
+   "en": "Delete",
+   "ru": "Удалить",
+   "zh": "删除",
+   "es": "Eliminar",
+   "pt": "Excluir",
+   "de": "Löschen"
+  },
+  "deleteWarn": {
+   "en": "The agent’s stored copy of this session is removed for good: this cannot be undone (Archive only hides it). If the session is open in another window or a terminal, close it there first.",
+   "ru": "Сохранённая агентом копия сессии будет удалена насовсем, отменить это нельзя (архив её только скрывает). Если сессия открыта в другом окне или в терминале, сначала закрой её там.",
+   "zh": "代理保存的此会话副本将被永久删除，无法撤销（归档只是将其隐藏）。如果该会话在另一个窗口或终端中打开，请先在那里关闭。",
+   "es": "La copia de esta sesión que guarda el agente se elimina para siempre: no se puede deshacer (Archivar solo la oculta). Si la sesión está abierta en otra ventana o en una terminal, ciérrala allí primero.",
+   "pt": "A cópia desta sessão guardada pelo agente é removida de vez: isso não pode ser desfeito (Arquivar apenas a oculta). Se a sessão estiver aberta em outra janela ou em um terminal, feche-a lá primeiro.",
+   "de": "Die vom Agenten gespeicherte Kopie dieser Sitzung wird endgültig entfernt; das lässt sich nicht rückgängig machen (Archivieren blendet sie nur aus). Ist die Sitzung in einem anderen Fenster oder Terminal offen, schließe sie dort zuerst."
+  },
+  "deleteBtn": {
+   "en": "Delete",
+   "ru": "Удалить",
+   "zh": "删除",
+   "es": "Eliminar",
+   "pt": "Excluir",
+   "de": "Löschen"
+  },
+  "deleteFail": {
+   "en": "Could not delete the session: ",
+   "ru": "Не удалось удалить сессию: ",
+   "zh": "无法删除会话：",
+   "es": "No se pudo eliminar la sesión: ",
+   "pt": "Não foi possível excluir a sessão: ",
+   "de": "Sitzung konnte nicht gelöscht werden: "
+  },
   "cancel": {
    "en": "Cancel",
    "ru": "Отменить",
@@ -2925,6 +3026,22 @@ const _json = r'''
    "es": "No se pudo detener: {0}",
    "pt": "Não foi possível parar: {0}",
    "de": "Konnte nicht gestoppt werden: {0}"
+  },
+  "showArchive": {
+   "en": "Show archive ({0})",
+   "ru": "Показать архив ({0})",
+   "zh": "显示归档（{0}）",
+   "es": "Mostrar archivo ({0})",
+   "pt": "Mostrar arquivo ({0})",
+   "de": "Archiv anzeigen ({0})"
+  },
+  "deleteQ": {
+   "en": "Delete session “{0}”?",
+   "ru": "Удалить сессию «{0}»?",
+   "zh": "删除会话“{0}”？",
+   "es": "¿Eliminar la sesión «{0}»?",
+   "pt": "Excluir a sessão “{0}”?",
+   "de": "Sitzung „{0}“ löschen?"
   },
   "aboutNewer": {
    "en": "Newer version {0}",

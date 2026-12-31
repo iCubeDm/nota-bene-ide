@@ -9,6 +9,7 @@ import 'package:nb_protocol/nb_protocol.dart'
     show Feature, SessionRow, SessionsView;
 
 import '../chat/chat_header.dart' show providerLetter;
+import '../chat/session_menu.dart';
 import '../comments/strings.g.dart';
 import '../l10n/app_localizations.dart';
 import '../store/folds.dart';
@@ -190,6 +191,27 @@ class _ProjectNodeState extends State<ProjectNode> {
     if (mounted) setState(() => _starting = null);
   }
 
+  /// The menu of session [id], which [w]'s agent has; [open] in it, or an earlier one.
+  Future<void> _sessionMenu(
+    HostWindow w,
+    String id,
+    String title, {
+    required bool open,
+  }) async {
+    final done = await showSessionMenu(
+      context,
+      http: () => windowHttp(widget.link, w),
+      id: id,
+      title: title,
+      open: open,
+      // the list says nothing of what its agents can; omp's keep every session
+      deletes: w.provider != AgentProvider.omp,
+    );
+    if (!done || !mounted) return;
+    _readFor = null;
+    await _read();
+  }
+
   /// A long-press: what is done to [ws], one chat or the whole project ([project]: its picture too).
   Future<void> _menu(List<HostWindow> ws, {bool project = false}) {
     final t = AppLocalizations.of(context);
@@ -212,6 +234,11 @@ class _ProjectNodeState extends State<ProjectNode> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (_online && one) item(t.openSession, () => a.open(l, w)),
+                if (w.session case final id? when _online && one && !project)
+                  item(
+                    webString(WebKey.renameSess, t.localeName),
+                    () => _sessionMenu(w, id, w.title ?? '', open: true),
+                  ),
                 item(t.markRead, () {
                   for (final w in ws) {
                     a.markRead(l, w);
@@ -487,6 +514,9 @@ class _ProjectNodeState extends State<ProjectNode> {
                           lang,
                         ),
                   onTap: tappable ? () => _beside(w, s.id) : null,
+                  onLongPress: tappable
+                      ? () => _sessionMenu(w, s.id, s.title, open: false)
+                      : null,
                 ),
               if (shown.length < earlier.length)
                 _Leaf(
