@@ -1,6 +1,7 @@
 // A sheet to pick one row of a list: branches, what changes are compared with, sessions.
 import 'package:flutter/material.dart';
 
+import '../comments/strings.g.dart';
 import '../l10n/app_localizations.dart';
 import '../theme.dart';
 
@@ -196,18 +197,24 @@ class PickRow extends StatelessWidget {
   }
 }
 
-/// A question in its row's place: [note] says what a yes does, [refused] why the last one did not go.
+/// A question in its row's place, a cross to drop it: [note] says what a yes does, [refused] why the last one did not go.
 class PickAsk extends StatefulWidget {
   const PickAsk({
     super.key,
     required this.title,
     this.note,
     this.refused,
+    required this.onCancel,
     required this.actions,
   });
   final String title;
   final String? note;
   final ({String lead, String? detail})? refused;
+
+  /// The cross beside the title; null while the answer is on its way.
+  final VoidCallback? onCancel;
+
+  /// The answers, buttons of one width in a row.
   final List<Widget> actions;
 
   @override
@@ -239,11 +246,14 @@ class _PickAskState extends State<PickAsk> {
 
   @override
   Widget build(BuildContext context) {
-    final c = Theme.of(context).extension<NbColors>()!;
+    final theme = Theme.of(context);
+    final c = theme.extension<NbColors>()!;
+    final lang = Localizations.localeOf(context).languageCode;
+    const pad = EdgeInsets.symmetric(horizontal: 10, vertical: 8);
     final refused = widget.refused;
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       decoration: BoxDecoration(
         color: c.muted,
         borderRadius: BorderRadius.circular(12),
@@ -251,13 +261,35 @@ class _PickAskState extends State<PickAsk> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            widget.title,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: c.foreground,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    widget.title,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: c.foreground,
+                    ),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: webString(WebKey.cancel, lang),
+                onPressed: widget.onCancel,
+                // flush with the buttons' edge
+                padding: EdgeInsets.zero,
+                alignment: Alignment.centerRight,
+                constraints: const BoxConstraints.tightFor(
+                  width: 48,
+                  height: 48,
+                ),
+                icon: Icon(Icons.close, size: 20, color: c.mutedFg),
+              ),
+            ],
           ),
           if (widget.note case final note?) ...[
             const SizedBox(height: 4),
@@ -282,11 +314,33 @@ class _PickAskState extends State<PickAsk> {
                 ),
               ),
           ],
-          const SizedBox(height: 4),
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 8,
-            children: widget.actions,
+          const SizedBox(height: 8),
+          Theme(
+            data: theme.copyWith(
+              filledButtonTheme: FilledButtonThemeData(
+                style: FilledButton.styleFrom(
+                  padding: pad,
+                ).merge(theme.filledButtonTheme.style),
+              ),
+              outlinedButtonTheme: OutlinedButtonThemeData(
+                style: OutlinedButton.styleFrom(
+                  padding: pad,
+                  side: BorderSide(color: c.mutedFg.withValues(alpha: 0.5)),
+                ).merge(theme.outlinedButtonTheme.style),
+              ),
+            ),
+            // a label too long for its half wraps, and both stay as tall
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (i, a) in widget.actions.indexed) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    Expanded(child: a),
+                  ],
+                ],
+              ),
+            ),
           ),
         ],
       ),

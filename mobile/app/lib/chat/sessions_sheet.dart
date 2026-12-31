@@ -140,7 +140,7 @@ class _SessionsSheetState extends State<SessionsSheet> {
         ? own
         : null;
     final here = live && !busy && !_starting ? () => _here(a) : null;
-    final hereLabel = Text(t.inThisChat);
+    final hereLabel = Text(t.inThisChat, textAlign: TextAlign.center);
     return PickAsk(
       key: ValueKey('ask-${a.id ?? 'new'}'),
       title: a.id == null
@@ -150,18 +150,18 @@ class _SessionsSheetState extends State<SessionsSheet> {
       refused: _notOpened
           ? (lead: t.openFailed(folderOf(conn.root)), detail: null)
           : null,
+      onCancel: _starting ? null : () => _asking(null),
       actions: [
-        TextButton(
-          onPressed: _starting ? null : () => _asking(null),
-          child: Text(webString(WebKey.cancel, lang)),
-        ),
         if (beside == null)
           FilledButton(onPressed: here, child: hereLabel)
         else ...[
           OutlinedButton(onPressed: here, child: hereLabel),
           FilledButton(
             onPressed: live && !_starting ? () => _beside(a, beside) : null,
-            child: Text(_starting ? t.startingProject : t.inNewChat),
+            child: Text(
+              _starting ? t.startingProject : t.inNewChat,
+              textAlign: TextAlign.center,
+            ),
           ),
         ],
       ],

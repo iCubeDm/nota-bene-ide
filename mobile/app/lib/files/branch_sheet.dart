@@ -244,13 +244,8 @@ class _BranchSheetState extends State<BranchSheet> {
                     title: batchTemplate(BatchKey.vcsSwitchQ, lang, [s.label]),
                     note: webString(WebKey.vcsSwitchNote, lang),
                     refused: _refused,
+                    onCancel: _going ? null : () => setState(() => _ask = null),
                     actions: [
-                      TextButton(
-                        onPressed: _going
-                            ? null
-                            : () => setState(() => _ask = null),
-                        child: Text(webString(WebKey.cancel, lang)),
-                      ),
                       FilledButton(
                         onPressed: _going ? null : () => _switch(s),
                         child: Text(webString(WebKey.vcsSwitch, lang)),
