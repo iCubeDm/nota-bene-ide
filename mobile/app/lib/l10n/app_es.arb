@@ -139,7 +139,6 @@
   "limitWeek": "Semana",
   "limitResets": "{pct}% · se restablece {when}",
   "tileCompact": "Compactar",
-  "tileRestart": "Reiniciar",
   "tileStats": "Estadísticas",
   "attach": "Adjuntar imagen",
   "attachCamera": "Cámara",

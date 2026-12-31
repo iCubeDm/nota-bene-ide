@@ -139,7 +139,6 @@
   "limitWeek": "每周",
   "limitResets": "{pct}% · {when} 重置",
   "tileCompact": "压缩",
-  "tileRestart": "重启",
   "tileStats": "统计",
   "attach": "附加图片",
   "attachCamera": "相机",

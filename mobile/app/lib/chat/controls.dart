@@ -1,40 +1,13 @@
-// The pieces the window sheet uses for the agent: the restart question and the model sheet (with the models
-// capability).
+// The model sheet the window sheet opens (with the models capability).
 import 'package:flutter/material.dart';
 import 'package:nb_protocol/nb_protocol.dart';
 
 import '../l10n/app_localizations.dart';
-import '../comments/strings.g.dart';
 import 'window_tab.dart';
 
 bool modelSwitchable(WindowTab tab) =>
     (tab.windowState.capabilities?.models ?? false) &&
     tab.windowState.models.isNotEmpty;
-
-/// Asks to restart the agent; sends `restart` on a yes. True when it was sent.
-Future<bool> askRestart(BuildContext context, WindowTab tab) async {
-  final t = AppLocalizations.of(context);
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (c) => AlertDialog(
-      title: Text(t.restartAgentTitle),
-      content: Text(t.restartAgentBody),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(c, false),
-          child: Text(webString(WebKey.cancel, t.localeName)),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(c, true),
-          child: Text(t.restart),
-        ),
-      ],
-    ),
-  );
-  if (ok != true) return false;
-  tab.connection.send(const ClientMessageRestart());
-  return true;
-}
 
 Future<void> showModelSheet(BuildContext context, WindowTab tab) =>
     showModalBottomSheet<void>(

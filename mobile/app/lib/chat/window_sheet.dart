@@ -1,7 +1,7 @@
 // The window sheet of a phone chat (opened from the header pill): what the window does: the session and its folder, the
-// model and effort, one row per permission mode, and a restart tile. What it uses (context, limits, cost, compact, clear,
+// model and effort, one row per permission mode, and the restart tiles. What it uses (context, limits, cost, compact, clear,
 // stats) is the context sheet's. Each control sends what the desktop's sends, under the same conditions
-// (web/src/plugins/controls/ModePill.tsx); restart is always there.
+// (web/src/plugins/controls/ModePill.tsx); the agent's restart is always there.
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:nb_channel/nb_channel.dart' show HostWindow;
@@ -14,6 +14,7 @@ import '../theme.dart';
 import '../ui/nb_icon.dart';
 import 'chat_header.dart';
 import 'controls.dart';
+import 'restart.dart';
 import 'sessions_sheet.dart';
 import 'window_tab.dart';
 
@@ -209,22 +210,7 @@ class WindowSheet extends StatelessWidget {
                 ),
               ],
               gap,
-              Row(
-                children: [
-                  Expanded(
-                    child: SheetTile(
-                      NbGlyph.restart,
-                      t.tileRestart,
-                      enabled: open,
-                      onTap: () async {
-                        if (await askRestart(context, tab) && context.mounted) {
-                          Navigator.pop(context);
-                        }
-                      },
-                    ),
-                  ),
-                ],
-              ),
+              RestartTiles(tab, outer: outer),
             ],
           ),
         ),
@@ -453,7 +439,7 @@ class SheetTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           onTap: enabled ? onTap : null,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -461,7 +447,8 @@ class SheetTile extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   label,
-                  maxLines: 1,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 10.5, color: c.mutedFg),
                 ),

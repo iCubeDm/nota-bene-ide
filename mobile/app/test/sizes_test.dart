@@ -450,9 +450,13 @@ void main() {
 
       testWidgets('the window sheet', (t) async {
         await chat(t);
+        r.ch.onHttp = (_, _, _) async => answer(200, '{"supervised":true}');
+        r.event({'kind': 'restart-pending', 'pending': true});
+        await t.pumpAndSettle();
         await t.tap(find.text('Spec work'));
         await t.pumpAndSettle();
         expect(find.byType(WindowSheet), findsOneWidget);
+        expect(find.text('Restart the server now'), findsOneWidget);
       });
     });
   });
