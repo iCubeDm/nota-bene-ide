@@ -53,6 +53,8 @@ export const WEB_KEYS: readonly string[] = [
   'allow', 'deny', 'allowSession', 'allowTurn', 'allowAlways', 'sendAnswers', 'codexPermissions', 'nativeMcpRequest',
   'answerSent', 'profAskNew', 'voicePlay', 'voicePause', 'voiceTranscribing', 'voiceOff', 'voiceEmpty', 'voiceFailed',
   'aboutVersion',
+  // the app's own update
+  'aboutCheck', 'aboutChecking', 'aboutUpToDate', 'aboutCheckFail', 'updateNow', 'updateFailed',
   // the profile sheet: the window's login and the profile's accounts, their states and a switch's refusal
   'profMenu', 'loginDefault', 'loginDefaultCodex', 'h5', 'week', 'accUse', 'accInUse', 'accSignedOut', 'switchFail',
   'vcsSwitchBusy', 'codexBusy', 'codexKeyring', 'codexSignedOut', 'serverLogDetail',
@@ -97,6 +99,8 @@ const TEMPLATE_KEYS: Record<string, ('n' | 'list')[]> = {
   profAskFrom: ['n'], profMoveTo: ['n'], profAskCopy: ['n'],
   // the sessions sheet's question, what closing an agent does
   openQ: ['n'], agentCloseBody: ['n'], projStopFail: ['n'],
+  // the app's own update: a build's number
+  aboutNewer: ['n'], updateInstalling: ['n'], updateReady: ['n'],
   // the list's tree
   projSessionsOf: ['n'], projMore: ['n'],
   // an account with no room left, until when

@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED"/>
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
+    <!-- the app's own update, handed to Android's installer (Updates.kt) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <application
         android:label="Nota Bene"
         android:allowBackup="false"
@@ -47,7 +49,8 @@
             android:exported="false"
             android:stopWithTask="true"
             android:foregroundServiceType="remoteMessaging"/>
-        <!-- Serves the one photo the camera app writes into our cache (cache/pick) -->
+        <!-- Serves the one photo the camera app writes into our cache (cache/pick), and the downloaded update to
+             Android's installer (cache/update) -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.pick"

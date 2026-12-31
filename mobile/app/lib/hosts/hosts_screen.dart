@@ -23,6 +23,7 @@ class HostsList extends StatelessWidget {
   const HostsList({
     super.key,
     required this.links,
+    this.head,
     required this.unread,
     required this.icons,
     required this.folds,
@@ -35,6 +36,9 @@ class HostsList extends StatelessWidget {
   });
 
   final Iterable<HostLink> links;
+
+  /// Over the computers.
+  final Widget? head;
 
   /// The badges: the windows' unread counts, none for a chat just read here.
   final Unread unread;
@@ -100,7 +104,7 @@ class HostsList extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final c = Theme.of(context).extension<NbColors>()!;
-    final rows = [for (final l in links) _hostCard(t, c, l)];
+    final rows = [?head, for (final l in links) _hostCard(t, c, l)];
     final list = ListView(
       // an empty or short list can still be pulled
       physics: const AlwaysScrollableScrollPhysics(),

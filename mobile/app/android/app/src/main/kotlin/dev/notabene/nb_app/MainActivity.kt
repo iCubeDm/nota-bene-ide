@@ -288,6 +288,7 @@ class MainActivity : FlutterFragmentActivity() {
             it.launch = BackgroundChannel.placeOf(intent)
             channel = it.channel
         }
+        Updates(this).configure(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nb/frame").setMethodCallHandler { call, result ->
             if (call.method != "frameAt") {
                 result.notImplemented()
