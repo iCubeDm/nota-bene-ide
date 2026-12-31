@@ -84,6 +84,8 @@ enum BatchKey {
   openQ,
   agentCloseBody,
   projStopFail,
+  projSessionsOf,
+  projMore,
   accLimit,
   srcToolBare,
   srcAgentReplyBare,
@@ -2794,6 +2796,22 @@ const _json = r'''
    "es": "No se pudo detener: {0}",
    "pt": "Não foi possível parar: {0}",
    "de": "Konnte nicht gestoppt werden: {0}"
+  },
+  "projSessionsOf": {
+   "en": "Sessions of {0}",
+   "ru": "Сессии {0}",
+   "zh": "{0} 的会话",
+   "es": "Sesiones de {0}",
+   "pt": "Sessões de {0}",
+   "de": "Sitzungen von {0}"
+  },
+  "projMore": {
+   "en": "Show all ({0})",
+   "ru": "Показать все ({0})",
+   "zh": "显示全部（{0}）",
+   "es": "Mostrar todas ({0})",
+   "pt": "Mostrar todas ({0})",
+   "de": "Alle zeigen ({0})"
   },
   "accLimit": {
    "en": "Limit until {0}",

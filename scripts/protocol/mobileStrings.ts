@@ -97,6 +97,8 @@ const TEMPLATE_KEYS: Record<string, ('n' | 'list')[]> = {
   profAskFrom: ['n'], profMoveTo: ['n'], profAskCopy: ['n'],
   // the sessions sheet's question, what closing an agent does
   openQ: ['n'], agentCloseBody: ['n'], projStopFail: ['n'],
+  // the list's tree
+  projSessionsOf: ['n'], projMore: ['n'],
   // an account with no room left, until when
   accLimit: ['n'],
 };

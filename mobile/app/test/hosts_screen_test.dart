@@ -11,6 +11,7 @@ import 'package:nb_app/notify/visible.dart';
 import 'package:nb_app/hosts/hosts_screen.dart' show rowTime;
 import 'package:nb_app/hosts/host_link.dart';
 import 'package:nb_app/main.dart';
+import 'package:nb_app/store/folds.dart';
 import 'package:nb_app/store/hosts.dart';
 import 'package:nb_app/theme.dart';
 import 'package:nb_app/store/unread.dart';
@@ -35,6 +36,7 @@ void main() {
   late Hosts hosts;
   late FakeFactory f;
   late Unread unread;
+  late Folds folds;
   final now = DateTime(2026, 11, 9, 15, 30);
 
   setUpAll(() => initializeDateFormatting('en'));
@@ -44,6 +46,7 @@ void main() {
     final v = MemoryVault();
     id = await Identity.load(v);
     hosts = await Hosts.load(v);
+    folds = await Folds.load(v);
     f = FakeFactory();
   });
 
@@ -63,6 +66,7 @@ void main() {
         home: Home(
           hosts: hosts,
           icons: ProjectIcons(),
+          folds: folds,
           unread: unread,
           clock: () => now,
           links: links,
@@ -127,22 +131,240 @@ void main() {
     },
   );
 
-  testWidgets('a folder\'s agents stay together (epic 383)', (t) async {
-    await hosts.add(paired(a, 'laptop'));
-    f.results.add(
-      FakeChannel([
-        window(4791, '/home/u/notes', title: 'Lead'),
-        window(4791, '/home/u/site', title: 'Site', agent: 'claude-s2s2s2'),
-        window(4791, '/home/u/notes', title: 'Second', agent: 'codex-c2c2c2'),
-      ]),
+  group('a project and its sessions (issue 951)', () {
+    const root = '/home/u/notes';
+    final lead = window(
+      4791,
+      root,
+      id: 'k',
+      title: 'Lead',
+      session: 's1',
+      agent: 'claude-aaaaaa',
     );
-    final links = await pump(t);
-    // the second agent of notes comes right after its first, before site
-    final lead = t.getTopLeft(find.text('Lead')).dy;
-    final second = t.getTopLeft(find.text('Second')).dy;
-    final site = t.getTopLeft(find.text('Site')).dy;
-    expect(lead < second && second < site, isTrue);
-    links.dispose();
+    final second = window(
+      4791,
+      root,
+      id: 'k:b',
+      title: 'Second',
+      session: 's2',
+      agent: 'claude-bbbbbb',
+    );
+    final site = window(
+      4791,
+      '/home/u/site',
+      id: 's',
+      title: 'Site',
+      session: 's9',
+      agent: 'claude-cccccc',
+    );
+    Map<String, Object?> row(
+      String id,
+      String title,
+      int hours, {
+      bool? archived,
+    }) => {
+      'id': id,
+      'title': title,
+      'at': now.subtract(Duration(hours: hours)).millisecondsSinceEpoch,
+      'size': 1,
+      'cwd': root,
+      'archived': ?archived,
+    };
+    late List<Map<String, Object?>> rows;
+    late FakeChannel ch;
+    setUp(
+      () => rows = [
+        row('s1', 'Lead', 1),
+        row('s2', 'Second', 2),
+        row('s3', 'Third', 3),
+        row('s4', 'Hidden', 4, archived: true),
+        {...row('s5', 'Elsewhere', 4), 'cwd': '/home/u/other'},
+      ],
+    );
+
+    Future<Links> tree(
+      WidgetTester t,
+      List<HostWindow> ws, {
+      num? protocol = 47,
+      List<String>? opened,
+    }) async {
+      await hosts.add(paired(a, 'laptop'));
+      ch = FakeChannel(ws)
+        ..protocol = protocol
+        ..onHttp = (_, _, path) async => path.endsWith('/sessions')
+            ? answer(
+                200,
+                jsonEncode({'current': 's1', 'root': root, 'sessions': rows}),
+              )
+            : answer(404, '');
+      f.results.add(ch);
+      return pump(t, opened: opened);
+    }
+
+    final arrow = find.byTooltip('Sessions of notes');
+
+    testWidgets('one chat: the row opens it, the arrow shows the sessions', (
+      t,
+    ) async {
+      final opened = <String>[];
+      final links = await tree(t, [lead, site], opened: opened);
+      expect(find.text('+ New session'), findsNothing);
+      expect(ch.requests, isEmpty, reason: 'read only once unfolded');
+      await t.tap(arrow);
+      await t.pumpAndSettle();
+      expect(find.text('Third'), findsOneWidget);
+      expect(find.text('12:30'), findsOneWidget);
+      expect(find.text('Hidden'), findsNothing);
+      expect(find.text('Elsewhere'), findsNothing);
+      expect(find.text('Lead'), findsOneWidget, reason: 'the open chat, once');
+      expect(find.text(root), findsOneWidget);
+      double y(String s) => t.getTopLeft(find.text(s)).dy;
+      expect(
+        [y('notes'), y('Lead'), y('Third'), y('+ New session'), y('site')],
+        [y('notes'), y('Lead'), y('Third'), y('+ New session'), y('site')]
+          ..sort(),
+      );
+      await t.tap(arrow);
+      await t.pumpAndSettle();
+      expect(find.text('Third'), findsNothing);
+      await t.tap(find.text('notes'));
+      await t.pumpAndSettle();
+      expect(opened, ['$a 4791']);
+      links.dispose();
+    });
+
+    testWidgets('several chats are unfolded; folded, the row sums them up', (
+      t,
+    ) async {
+      HostWindow with_(HostWindow w, int unseen, int hours, String said) =>
+          HostWindow(
+            id: w.id,
+            port: w.port,
+            provider: w.provider,
+            root: w.root,
+            title: w.title,
+            session: w.session,
+            agent: w.agent,
+            replies: 9,
+            unseen: unseen,
+            last: LastMessage(
+              role: LastMessageRole.assistant,
+              text: said,
+              at: now.subtract(Duration(hours: hours)).millisecondsSinceEpoch,
+            ),
+          );
+      final opened = <String>[];
+      // site lies between them: they stay together all the same
+      final links = await tree(t, [
+        with_(lead, 2, 5, 'older'),
+        site,
+        with_(second, 1, 1, 'newest'),
+      ], opened: opened);
+      expect(find.text('older'), findsOneWidget);
+      expect(find.text('newest'), findsOneWidget);
+      expect(find.text('3'), findsNothing);
+      await t.tap(find.text('notes'));
+      await t.pumpAndSettle();
+      expect(opened, isEmpty, reason: 'which one is not said');
+      expect(find.text('Second: newest'), findsOneWidget);
+      expect(find.text('3'), findsOneWidget);
+      expect(find.text('older'), findsNothing);
+      await t.tap(find.text('notes'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Second'));
+      await t.pumpAndSettle();
+      expect(hosts.lastChat, '$a k:b');
+      links.dispose();
+    });
+
+    testWidgets('an earlier session opens as a chat of its own', (t) async {
+      final links = await tree(t, [lead]);
+      await t.tap(arrow);
+      await t.pumpAndSettle();
+      final gate = Completer<AgentAddress>();
+      ch.onOpenBeside = (_, _) => gate.future;
+      await t.tap(find.text('Third'));
+      await t.pump();
+      expect(find.text('Starting…'), findsOneWidget);
+      await t.tap(find.text('+ New session'));
+      await t.pump();
+      expect(ch.besides.map((b) => b.$2), ['s3'], reason: 'one at a time');
+      ch.push([
+        lead,
+        window(4791, root, id: 'k:b', session: 's3', agent: 'claude-bbbbbb'),
+      ]);
+      gate.complete(const AgentAddress(4791, 'claude-bbbbbb'));
+      await t.pumpAndSettle();
+      expect(hosts.lastChat, '$a k:b');
+      links.dispose();
+    });
+
+    testWidgets('a new one that does not open says so and can be tried again', (
+      t,
+    ) async {
+      final links = await tree(t, [lead]);
+      await t.tap(arrow);
+      await t.pumpAndSettle();
+      await t.tap(find.text('+ New session'));
+      await t.pumpAndSettle();
+      expect(ch.besides.map((b) => b.$2), [null]);
+      expect(
+        find.text('Could not open notes on the computer.'),
+        findsOneWidget,
+      );
+      expect(find.text('Starting…'), findsNothing);
+      links.dispose();
+    });
+
+    testWidgets('three earlier ones, then all', (t) async {
+      rows = [for (var i = 1; i < 10; i++) row('s$i', 'Topic $i', i)];
+      final links = await tree(t, [lead]);
+      await t.tap(arrow);
+      await t.pumpAndSettle();
+      expect(find.text('Topic 4'), findsOneWidget);
+      expect(find.text('Topic 5'), findsNothing);
+      await t.tap(find.text('Show all (8)'));
+      await t.pumpAndSettle();
+      expect(find.text('Topic 9'), findsOneWidget);
+      links.dispose();
+    });
+
+    testWidgets('sessions that cannot be read say so; a tap reads them again', (
+      t,
+    ) async {
+      final links = await tree(t, [lead]);
+      final good = ch.onHttp;
+      ch.onHttp = (_, _, _) async => answer(500, '');
+      await t.tap(arrow);
+      await t.pumpAndSettle();
+      ch.onHttp = good;
+      await t.tap(find.text('Could not load sessions'));
+      await t.pumpAndSettle();
+      expect(find.text('Third'), findsOneWidget);
+      expect(find.text('Could not load sessions'), findsNothing);
+      links.dispose();
+    });
+
+    testWidgets('an older computer: only its open chats unfold', (t) async {
+      final links = await tree(t, [lead, second, site], protocol: null);
+      expect(arrow, findsOneWidget);
+      expect(find.byTooltip('Sessions of site'), findsNothing);
+      expect(find.text('Second'), findsOneWidget);
+      expect(find.text('+ New session'), findsNothing);
+      expect(ch.requests, isEmpty);
+      links.dispose();
+    });
+
+    testWidgets('what was folded stays so for the next start', (t) async {
+      final v = MemoryVault();
+      folds = await Folds.load(v);
+      final links = await tree(t, [lead, second]);
+      await t.tap(arrow);
+      await t.pumpAndSettle();
+      expect(find.text('Second'), findsNothing);
+      expect((await Folds.load(v)).open('$a $root', orElse: true), isFalse);
+      links.dispose();
+    });
   });
 
   // the web's paper card (.nb-card), one per computer: its name and its windows on it, the paper between
@@ -336,12 +558,12 @@ void main() {
   }
 
   testWidgets(
-    'a row shows title, time, the folder before the last text, count',
+    'a row shows the folder, time, the session before the last text, count',
     (t) async {
       final links = await pumpOne(t, full());
-      expect(find.text('Plan'), findsOneWidget);
+      expect(find.text('notes'), findsOneWidget);
       expect(find.text('15:30'), findsOneWidget);
-      expect(find.text('notes: Done, see the diff'), findsOneWidget);
+      expect(find.text('Plan: Done, see the diff'), findsOneWidget);
       expect(find.text('3'), findsOneWidget);
       expect(find.text('!'), findsNothing);
       expect(find.text('C'), findsOneWidget);
@@ -365,7 +587,7 @@ void main() {
       ),
       const Size.square(54),
     );
-    expect(t.widget<Text>(find.text('Plan')).style?.fontSize, 17);
+    expect(t.widget<Text>(find.text('notes')).style?.fontSize, 17);
     links.dispose();
   });
 
@@ -383,7 +605,7 @@ void main() {
       ),
     );
     final links = await pumpOne(t, w);
-    expect(find.text('notes: Restored reply'), findsOneWidget);
+    expect(find.text('Plan: Restored reply'), findsOneWidget);
     expect(find.textContaining('1970'), findsNothing);
     expect(find.text('01.01'), findsNothing);
     expect(find.text('1.01'), findsNothing);
@@ -399,7 +621,7 @@ void main() {
 
   testWidgets('a user message is prefixed with You', (t) async {
     final links = await pumpOne(t, full(role: LastMessageRole.user));
-    expect(find.text('notes: You: Done, see the diff'), findsOneWidget);
+    expect(find.text('Plan: You: Done, see the diff'), findsOneWidget);
     links.dispose();
   });
 
@@ -443,7 +665,7 @@ void main() {
       f.results.add(ch);
       final links = await pump(t);
       expect(find.text('3'), findsOneWidget);
-      await t.longPress(find.text('Plan'));
+      await t.longPress(find.text('notes'));
       await t.pumpAndSettle();
       expect(find.text('Open'), findsOneWidget);
       await t.tap(find.text('Mark read'));
@@ -467,7 +689,7 @@ void main() {
     f.results.add(FakeChannel([full()]));
     final opened = <String>[];
     final links = await pump(t, opened: opened);
-    await t.longPress(find.text('Plan'));
+    await t.longPress(find.text('notes'));
     await t.pumpAndSettle();
     await t.tap(find.text('Open'));
     await t.pumpAndSettle();
@@ -548,6 +770,7 @@ void main() {
         home: Home(
           hosts: hosts,
           icons: ProjectIcons(),
+          folds: folds,
           unread: unread,
           clock: () => now,
           links: links,
@@ -566,7 +789,7 @@ void main() {
     await t.pumpAndSettle();
     expect(t.widget<Opacity>(find.byKey(key)).opacity, 0.5);
     expect(find.textContaining('Offline · seen'), findsOneWidget);
-    expect(find.text('Plan'), findsOneWidget);
+    expect(find.text('notes'), findsOneWidget);
     links.dispose();
   });
 

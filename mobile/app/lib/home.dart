@@ -8,7 +8,9 @@ import 'package:nb_channel/nb_channel.dart';
 
 import 'hosts/host_link.dart';
 import 'hosts/icon_flow.dart';
+import 'store/folds.dart';
 import 'store/project_icons.dart';
+import 'hosts/project_node.dart' show ProjectActions;
 import 'hosts/hosts_screen.dart';
 import 'hosts/project_icon.dart' show providerName;
 import 'hosts/rename_host.dart';
@@ -27,6 +29,7 @@ class Home extends StatefulWidget {
     required this.hosts,
     required this.unread,
     required this.icons,
+    required this.folds,
     required this.links,
     required this.onPair,
     required this.chat,
@@ -38,6 +41,7 @@ class Home extends StatefulWidget {
   final Hosts hosts;
   final Unread unread;
   final ProjectIcons icons;
+  final Folds folds;
   final DateTime Function() clock;
   final Links links;
   final VoidCallback onPair;
@@ -128,25 +132,26 @@ class _HomeState extends State<Home> {
       );
   }
 
-  /// A recent folder: the computer opens it, then its chat opens as a tapped window's does, unless another
-  /// screen came up meanwhile.
-  void _openRecent(HostLink link, HostRecent r) {
+  /// A recent folder: the computer opens it.
+  void _openRecent(HostLink link, HostRecent r) =>
+      unawaited(_opening(link, r.root, link.open(r)));
+
+  /// A chat the computer is asked to open: shown as a tapped window's is, unless another screen came up meanwhile.
+  Future<void> _opening(HostLink link, String root, Future<HostWindow> asked) {
     final t = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    link
-        .open(r)
-        .then(
-          (w) {
-            if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
-              _open(link, w);
-            }
-          },
-          onError: (Object _) {
-            messenger.showSnackBar(
-              SnackBar(content: Text(t.openFailed(folderOf(r.root)))),
-            );
-          },
+    return asked.then(
+      (w) {
+        if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
+          _open(link, w);
+        }
+      },
+      onError: (Object _) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(t.openFailed(folderOf(root)))),
         );
+      },
+    );
   }
 
   /// Close this agent: asked first, as on the desktop; its session stays.
@@ -246,16 +251,21 @@ class _HomeState extends State<Home> {
                 unread: widget.unread,
                 icons: widget.icons,
                 clock: widget.clock,
-                onOpen: _open,
+                folds: widget.folds,
+                actions: ProjectActions(
+                  open: _open,
+                  markRead: _markRead,
+                  beside: (l, w, session) =>
+                      _opening(l, w.root, l.openBeside(w, session)),
+                  close: _closeAgent,
+                  setIcon: (l, w) => setProjectIconFlow(context, l, w),
+                  removeIcon: (l, w) => removeProjectIconFlow(context, l, w),
+                ),
                 onForget: (l) => widget.hosts.forget(l.host.id),
-                onMarkRead: _markRead,
-                onClose: _closeAgent,
                 onOpenRecent: _openRecent,
                 onRename: (l) =>
                     renameHostDialog(context, widget.hosts, l.host),
                 onRefresh: widget.links.refresh,
-                onSetIcon: (l, w) => setProjectIconFlow(context, l, w),
-                onRemoveIcon: (l, w) => removeProjectIconFlow(context, l, w),
               ),
       ),
     );

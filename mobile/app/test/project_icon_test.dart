@@ -15,6 +15,7 @@ import 'package:nb_app/main.dart';
 import 'package:nb_app/media/attach.dart' show Prepared, UnsupportedImage;
 import 'package:nb_app/media/gallery.dart';
 import 'package:nb_app/media/picker.dart';
+import 'package:nb_app/store/folds.dart';
 import 'package:nb_app/store/hosts.dart';
 import 'package:nb_app/store/unread.dart';
 import 'package:nb_app/store/vault.dart';
@@ -239,6 +240,7 @@ void main() {
           home: Home(
             hosts: hosts,
             icons: ProjectIcons(),
+            folds: await Folds.load(MemoryVault()),
             unread: Unread(),
             links: links,
             onPair: () {},

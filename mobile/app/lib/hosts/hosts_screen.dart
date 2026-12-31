@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:nb_channel/nb_channel.dart';
-import 'package:nb_protocol/nb_protocol.dart' show Feature, ProfileTag;
+import 'package:nb_protocol/nb_protocol.dart' show ProfileTag;
 
 import '../l10n/app_localizations.dart';
 import '../comments/strings.g.dart';
-import '../chat/chat_header.dart' show providerLetter;
+import '../store/folds.dart';
 import '../store/project_icons.dart';
 import '../store/unread.dart';
 import '../theme.dart';
@@ -14,22 +13,10 @@ import '../ui/paper.dart';
 import '../ui/time.dart';
 import 'host_link.dart';
 import 'profiles.dart';
+import 'project_node.dart';
 import 'project_icon.dart';
 
-String folderOf(String root) {
-  final parts = root.split(RegExp(r'[\\/]')).where((p) => p.isNotEmpty);
-  return parts.isEmpty ? root : parts.last;
-}
-
-/// The time of a row: `HH:mm` today, the short weekday within the last week, else day and month (`d.MM`).
-String rowTime(DateTime at, DateTime now, String locale) {
-  final day = DateTime(at.year, at.month, at.day);
-  final today = DateTime(now.year, now.month, now.day);
-  final days = today.difference(day).inDays;
-  if (days == 0) return DateFormat.Hm(locale).format(at);
-  if (days > 0 && days < 7) return DateFormat.E(locale).format(at);
-  return DateFormat('d.MM', locale).format(at);
-}
+export 'project_node.dart' show folderOf, rowTime;
 
 /// One card per paired host, its windows as rows; a host with two or more profiles groups them by profile inside its card.
 class HostsList extends StatelessWidget {
@@ -38,15 +25,12 @@ class HostsList extends StatelessWidget {
     required this.links,
     required this.unread,
     required this.icons,
-    required this.onOpen,
+    required this.folds,
+    required this.actions,
     required this.onForget,
-    required this.onMarkRead,
-    this.onClose,
     this.onOpenRecent,
     this.onRename,
     this.onRefresh,
-    this.onSetIcon,
-    this.onRemoveIcon,
     this.clock = DateTime.now,
   });
 
@@ -57,14 +41,13 @@ class HostsList extends StatelessWidget {
 
   /// The project pictures fetched so far.
   final ProjectIcons icons;
-  final void Function(HostLink link, HostWindow w) onOpen;
+
+  /// Which projects are unfolded.
+  final Folds folds;
+
+  /// What a project's rows do.
+  final ProjectActions actions;
   final void Function(HostLink link) onForget;
-
-  /// Mark read in a row's menu.
-  final void Function(HostLink link, HostWindow w) onMarkRead;
-
-  /// Close this agent in a row's menu, offered where the host closes one for a phone.
-  final void Function(HostLink link, HostWindow w)? onClose;
 
   /// A tap on a recent folder with no window.
   final void Function(HostLink link, HostRecent r)? onOpenRecent;
@@ -74,10 +57,6 @@ class HostsList extends StatelessWidget {
 
   /// Pull to refresh; the indicator stays until this completes.
   final Future<void> Function()? onRefresh;
-
-  /// Set icon / Remove icon in a row's menu; the first is offered for a host that knows project pictures, the second
-  /// for a window that has one.
-  final void Function(HostLink link, HostWindow w)? onSetIcon, onRemoveIcon;
   final DateTime Function() clock;
 
   (Color, String?) _state(AppLocalizations t, NbColors c, HostLink l) =>
@@ -93,30 +72,18 @@ class HostsList extends StatelessWidget {
         LinkState.unpaired => (c.destructive, t.unpaired),
       };
 
-  Widget _session(
-    HostLink l,
-    HostWindow w, {
-    bool nested = false,
-    bool strips = false,
-  }) => _SessionRow(
-    icons: icons,
-    link: l,
-    window: w,
-    nested: nested,
-    strip: strips ? w.profile?.colour : null,
-    online: l.state == LinkState.online,
-    unread: unread.of(l.host.id, w),
-    now: clock(),
-    onOpen: () => onOpen(l, w),
-    onSetIcon: onSetIcon == null ? null : () => onSetIcon!(l, w),
-    onRemoveIcon: onRemoveIcon == null || w.icon == null
-        ? null
-        : () => onRemoveIcon!(l, w),
-    onMarkRead: () => onMarkRead(l, w),
-    onClose: onClose == null || w.agent == null || !l.has(Feature.sideBySide)
-        ? null
-        : () => onClose!(l, w),
-  );
+  Widget _project(HostLink l, List<HostWindow> ws, {bool strips = false}) =>
+      ProjectNode(
+        key: ValueKey('project-${l.host.id}-${ws.first.root}'),
+        link: l,
+        windows: ws,
+        icons: icons,
+        unread: unread,
+        folds: folds,
+        strip: strips ? ws.first.profile?.colour : null,
+        clock: clock,
+        actions: actions,
+      );
 
   Widget _recent(HostLink l, HostRecent r, {bool strips = false}) => _RecentRow(
     icons: icons,
@@ -170,10 +137,9 @@ class HostsList extends StatelessWidget {
     if (l.state != LinkState.unpaired) {
       group.addAll(_noWindows(t, c, l));
       final entries = <_Entry>[
-        for (final e in groupWindows(l.windows))
-          (link: l, window: e.window, recent: null, nested: e.nested),
-        for (final r in l.recent)
-          (link: l, window: null, recent: r, nested: false),
+        for (final ws in groupWindows(l.windows))
+          (link: l, windows: ws, recent: null),
+        for (final r in l.recent) (link: l, windows: const [], recent: r),
       ];
       // profiles are per computer: they group inside its card, and only when it has two or more
       final byProfile = profileCount([l]) >= 2;
@@ -181,7 +147,7 @@ class HostsList extends StatelessWidget {
           in byProfile
               ? groupByProfile(
                   entries,
-                  (e) => e.window?.profile ?? e.recent?.profile,
+                  (e) => e.windows.firstOrNull?.profile ?? e.recent?.profile,
                 )
               : [(profile: null, rows: entries)]) {
         group.add(
@@ -194,10 +160,10 @@ class HostsList extends StatelessWidget {
             children: [
               if (g.profile case final p?) _groupHead(c, p, g.rows),
               for (final e in g.rows)
-                if (e.window case final w?)
-                  _session(l, w, nested: e.nested, strips: byProfile)
+                if (e.recent case final r?)
+                  _recent(l, r, strips: byProfile)
                 else
-                  _recent(l, e.recent!, strips: byProfile),
+                  _project(l, e.windows, strips: byProfile),
             ],
           ),
         );
@@ -225,8 +191,10 @@ class HostsList extends StatelessWidget {
 
   /// A group's head: the profile's mark (its picture from the first window that has one) and name.
   Widget _groupHead(NbColors c, ProfileTag p, List<_Entry> rows) {
-    final from = rows.where((e) => e.window?.profile?.icon != null).firstOrNull;
-    final tag = from?.window?.profile ?? p;
+    final from = rows
+        .where((e) => e.windows.firstOrNull?.profile?.icon != null)
+        .firstOrNull;
+    final tag = from?.windows.first.profile ?? p;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
       child: Row(
@@ -236,7 +204,7 @@ class HostsList extends StatelessWidget {
             size: 20,
             icons: icons,
             link: from?.link,
-            address: from?.window?.address,
+            address: from?.windows.first.address,
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -253,33 +221,12 @@ class HostsList extends StatelessWidget {
   }
 }
 
-/// A row of the profile list: a window, or a recent folder with none.
+/// A row of the profile list: a project with its windows, or a recent folder with none.
 typedef _Entry = ({
   HostLink link,
-  HostWindow? window,
+  List<HostWindow> windows,
   HostRecent? recent,
-  bool nested,
 });
-
-/// A host's row as the list shows it: `nested` for a folder's later agents, kept under its first.
-typedef WindowEntry = ({HostWindow window, bool nested});
-
-/// A folder's agents together, in the order the first of each came.
-List<WindowEntry> groupWindows(List<HostWindow> ws) {
-  final placed = <HostWindow>{};
-  final out = <WindowEntry>[];
-  for (final w in ws) {
-    if (placed.contains(w)) continue;
-    final same = ws
-        .where((x) => x.root == w.root && !placed.contains(x))
-        .toList();
-    for (final (i, x) in same.indexed) {
-      placed.add(x);
-      out.add((window: x, nested: i > 0));
-    }
-  }
-  return out;
-}
 
 /// A grey placeholder for a window of a host that is still connecting.
 class _SkeletonRow extends StatelessWidget {
@@ -320,43 +267,6 @@ class _SkeletonRow extends StatelessWidget {
     );
   }
 }
-
-/// A row's picture: the folder's when there is one, else the agent's letter. [address] fetches it; none (a folder with no
-/// window): only a picture this phone already has.
-Widget _avatar(
-  NbColors c,
-  HostLink link,
-  ProjectIcons icons,
-  AgentAddress? address,
-  String? icon,
-  AgentProvider provider,
-) => ProjectIconAvatar(
-  icons: icons,
-  link: link,
-  address: address,
-  icon: icon,
-  size: 54,
-  semanticLabel: providerName(provider),
-  badge: ProviderBadge(
-    letter: providerLetter(provider),
-    size: 20,
-    fill: c.muted,
-    fg: c.foreground,
-    ring: c.paneBg,
-  ),
-  fallback: Container(
-    alignment: Alignment.center,
-    decoration: BoxDecoration(color: c.muted, shape: BoxShape.circle),
-    child: Text(
-      providerLetter(provider),
-      style: TextStyle(
-        fontSize: 21,
-        fontWeight: FontWeight.w600,
-        color: c.foreground,
-      ),
-    ),
-  ),
-);
 
 /// A recent folder with no window, dimmed under the host's windows: a tap asks the computer to open it.
 class _RecentRow extends StatelessWidget {
@@ -400,7 +310,10 @@ class _RecentRow extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             child: Row(
               children: [
-                _avatar(c, link, icons, null, r.icon, r.provider),
+                SizedBox.square(
+                  dimension: 54,
+                  child: rowAvatar(c, link, icons, null, r.icon, r.provider),
+                ),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -461,227 +374,4 @@ class _RecentRow extends StatelessWidget {
       ),
     );
   }
-}
-
-class _SessionRow extends StatelessWidget {
-  const _SessionRow({
-    required this.link,
-    required this.icons,
-    required this.window,
-    required this.online,
-    required this.unread,
-    required this.now,
-    required this.onOpen,
-    required this.onMarkRead,
-    this.nested = false,
-    this.strip,
-    this.onSetIcon,
-    this.onRemoveIcon,
-    this.onClose,
-  });
-
-  /// The profile colour of the strip (two or more profiles on the computer).
-  final String? strip;
-  final HostLink link;
-  final ProjectIcons icons;
-  final HostWindow window;
-  final bool online;
-
-  /// a folder's later agent, under its first
-  final bool nested;
-  final int unread;
-  final DateTime now;
-  final VoidCallback onOpen, onMarkRead;
-  final VoidCallback? onSetIcon, onRemoveIcon, onClose;
-
-  Future<void> _menu(BuildContext context) {
-    final t = AppLocalizations.of(context);
-    return showModalBottomSheet<void>(
-      context: context,
-      builder: (sheet) => SafeArea(
-        // a phone on its side is lower than the entries
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (online)
-                ListTile(
-                  title: Text(t.openSession),
-                  onTap: () {
-                    Navigator.pop(sheet);
-                    onOpen();
-                  },
-                ),
-              ListTile(
-                title: Text(t.markRead),
-                onTap: () {
-                  Navigator.pop(sheet);
-                  onMarkRead();
-                },
-              ),
-              if (online && onSetIcon != null)
-                ListTile(
-                  title: Text(t.setIcon),
-                  onTap: () {
-                    Navigator.pop(sheet);
-                    onSetIcon!();
-                  },
-                ),
-              if (online && onRemoveIcon != null)
-                ListTile(
-                  title: Text(t.removeIcon),
-                  onTap: () {
-                    Navigator.pop(sheet);
-                    onRemoveIcon!();
-                  },
-                ),
-              if (online && onClose != null)
-                ListTile(
-                  title: Text(webString(WebKey.agentClose, t.localeName)),
-                  onTap: () {
-                    Navigator.pop(sheet);
-                    onClose!();
-                  },
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = AppLocalizations.of(context);
-    final c = Theme.of(context).extension<NbColors>()!;
-    final lang = Localizations.localeOf(context).languageCode;
-    final w = window;
-    final last = w.last;
-    final folder = folderOf(w.root);
-    return Opacity(
-      key: ValueKey('dim-${w.port}'),
-      opacity: online ? 1 : 0.5,
-      child: InkWell(
-        onTap: online ? onOpen : null,
-        onLongPress: () => _menu(context),
-        child: ProfileStrip(
-          colour: strip,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(nested ? 40 : 16, 10, 16, 10),
-            child: Row(
-              children: [
-                SizedBox.square(
-                  dimension: 54,
-                  child: Stack(
-                    children: [
-                      _avatar(c, link, icons, w.address, w.icon, w.provider),
-                      if (w.busy == true)
-                        Positioned(
-                          right: 0,
-                          bottom: 0,
-                          child: Container(
-                            width: 14,
-                            height: 14,
-                            decoration: BoxDecoration(
-                              color: c.accent,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: c.paneBg, width: 2),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              w.title ?? t.untitled,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                          if (last?.time case final at?) ...[
-                            const SizedBox(width: 8),
-                            Text(
-                              rowTime(at, now, lang),
-                              style: TextStyle(fontSize: 13, color: c.mutedFg),
-                            ),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 3),
-                      // the folder names the window, as a messenger names the sender in a group
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text.rich(
-                              TextSpan(
-                                children: [
-                                  TextSpan(
-                                    text: last == null ? folder : '$folder: ',
-                                    style: TextStyle(color: c.primary),
-                                  ),
-                                  if (last != null)
-                                    TextSpan(
-                                      text: last.role == LastMessageRole.user
-                                          ? '${t.youPrefix}${last.text}'
-                                          : last.text,
-                                    ),
-                                ],
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 15, color: c.mutedFg),
-                            ),
-                          ),
-                          if (w.pending == true)
-                            _Badge('!', c.accent, c.background)
-                          else if (unread > 0)
-                            _Badge('$unread', c.primary, c.primaryFg),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Badge extends StatelessWidget {
-  const _Badge(this.text, this.fill, this.fg);
-
-  final String text;
-  final Color fill, fg;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(left: 8),
-    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-    constraints: const BoxConstraints(minWidth: 22),
-    decoration: BoxDecoration(
-      color: fill,
-      borderRadius: BorderRadius.circular(11),
-    ),
-    child: Text(
-      text,
-      textAlign: TextAlign.center,
-      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: fg),
-    ),
-  );
 }

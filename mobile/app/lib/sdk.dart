@@ -4,6 +4,7 @@
 import 'comments/queue.dart';
 import 'hosts/host_link.dart';
 import 'hosts/link_life.dart';
+import 'store/folds.dart';
 import 'store/project_icons.dart';
 import 'notify/background.dart';
 import 'store/hosts.dart';
@@ -16,7 +17,7 @@ import 'voice/files.dart';
 import 'voice/outbox.dart';
 
 /// The app's stores, built on its [Storage]: what the vault keeps (the pairings, what was notified, the notification
-/// choice, what Changes compare), the voice outboxes and comment queues in its files, and in memory the project pictures fetched so far and
+/// choice, what Changes compare, the unfolded projects), the voice outboxes and comment queues in its files, and in memory the project pictures fetched so far and
 /// the chats read here.
 class AppStores {
   AppStores({
@@ -28,6 +29,7 @@ class AppStores {
     required this.icons,
     required this.unread,
     required this.wholeBranch,
+    required this.folds,
   });
 
   /// The stores kept in [s], the outboxes caching what they send in [sounds] (the player).
@@ -41,6 +43,7 @@ class AppStores {
         icons: ProjectIcons(),
         unread: Unread(),
         wholeBranch: await WholeBranch.load(s.vault),
+        folds: await Folds.load(s.vault),
       );
 
   final Hosts hosts;
@@ -51,6 +54,7 @@ class AppStores {
   final ProjectIcons icons;
   final Unread unread;
   final WholeBranch wholeBranch;
+  final Folds folds;
 }
 
 class Sdk {
