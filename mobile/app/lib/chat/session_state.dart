@@ -104,6 +104,7 @@ String sessionLine(
   }
   final f = tab.windowState.feed;
   if (tab.connection.state == TabState.open) {
+    if (tab.windowState.switching) return webString(WebKey.switching, locale);
     if (awaitsAnswer(f)) return t.stateWaitingAnswer;
     if (f.compacting) return t.stateCompacting;
     if (tab.windowState.busy) {

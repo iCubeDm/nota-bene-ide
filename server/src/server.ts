@@ -332,10 +332,15 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
         : { ...(o.resume ? { resume: o.resume } : {}), ...(o.fork ? { fork: true } : {}) };
       await openAgent({ provider: agent.provider, cwd: o.cwd, backend, ...target, ...(o.id ? { id: o.id } : {}) });
     };
-    /** an agent back under its id on its session (or the folder's last; `fresh`: a new one), under the folder's profile of now */
-    const resume = async (k: { id: string; provider: AgentProvider; root: string; session?: string | null; fresh?: boolean }) => {
+    type Back = { id: string; provider: AgentProvider; root: string; session?: string | null };
+    /**
+     * An agent back under its id on its session (or the folder's last; `fresh`: a new one), under the folder's profile
+     * of now. One with no session yet beside another of `all` on its folder starts a new one: the last is the other's.
+     */
+    const resume = async (k: Back & { fresh?: boolean }, all: readonly Back[]) => {
+      const beside = !k.session && all.some((x) => x.id !== k.id && x.provider === k.provider && samePath(realpathOr(x.root), realpathOr(k.root)));
       const backend = o.backends(k.provider, k.root);
-      const target = await launchTarget({ dir: k.root, ...(k.fresh ? { new: true } : k.session ? { resume: k.session } : {}) }, agentContext(k.provider).stateDir, backend);
+      const target = await launchTarget({ dir: k.root, ...(k.fresh || beside ? { new: true } : k.session ? { resume: k.session } : {}) }, agentContext(k.provider).stateDir, backend);
       await openAgent({ provider: k.provider, cwd: k.root, backend, id: k.id, ...target });
     };
     /** the opens one at a time (s.controlOpen), and the stops of a profile change in the same line */
@@ -374,7 +379,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
         for (const { was, ...k } of kept) {
           try {
             // only Claude's conversations move: another agent's stays in the profile it left, so it comes back on a new one
-            if (again) await resume({ ...k, fresh: profileOr(realpathOr(k.root)) !== was && k.provider !== 'claude' });
+            if (again) await resume({ ...k, fresh: profileOr(realpathOr(k.root)) !== was && k.provider !== 'claude' }, kept);
           } catch (e) {
             report('agents', e);
           } finally {
@@ -602,7 +607,7 @@ export async function startServer(o: ServerOptions): Promise<{ url: string; clos
         const provider = parseProvider(k.provider);
         if (!AGENT_ID.test(k.id) || !k.id.startsWith(`${provider}-`)) throw new Error(`not an agent id: ${k.id}`);
         if (!fs.statSync(k.root, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`the folder of agent ${k.id} is gone: ${k.root}`);
-        await resume({ ...k, provider });
+        await resume({ ...k, provider }, reopen);
       } catch (e) {
         report('agents', e); // that one is dropped: its folder is gone, or its backend would not start
       } finally {

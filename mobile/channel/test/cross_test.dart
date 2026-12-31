@@ -317,6 +317,33 @@ void main() {
     },
   );
 
+  test(
+    'issue 949: one more agent opens on a listed folder beside the first, and closes',
+    () async {
+      final ch = await Channel.connect(
+        relay: relay,
+        hostPub: hostPub,
+        key: key,
+      );
+      final first = (await ch.windows.first).firstWhere((w) => w.root == root);
+      expect(has(ch.protocol, Feature.sideBySide), isTrue);
+      final at = await ch.openBeside(first, null);
+      expect((at.port, at.agent == first.agent), (port, false));
+      final both = await ch.windows
+          .firstWhere((l) => l.any((w) => w.agent == at.agent))
+          .timeout(const Duration(seconds: 20));
+      final made = both.firstWhere((w) => w.agent == at.agent);
+      expect(made.key, '${first.key}:${at.agent}');
+      await ch.closeAgent(made);
+      final left = await ch.windows
+          .firstWhere((l) => !l.any((w) => w.agent == at.agent))
+          .timeout(const Duration(seconds: 20));
+      expect(left.map((w) => w.agent), contains(first.agent));
+      await expectLater(ch.closeAgent(made), throwsA(isA<StreamClosed>()));
+      await ch.close();
+    },
+  );
+
   test('a revoked phone gets 4403', () async {
     final ch = await Channel.connect(relay: relay, hostPub: hostPub, key: key);
     host.send({'op': 'revoke', 'id': deviceId});

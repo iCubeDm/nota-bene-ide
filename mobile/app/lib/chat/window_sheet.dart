@@ -4,7 +4,8 @@
 // (web/src/plugins/controls/ModePill.tsx); restart is always there.
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:nb_protocol/nb_protocol.dart';
+import 'package:nb_channel/nb_channel.dart' show HostWindow;
+import 'package:nb_protocol/nb_protocol.dart' hide HostWindow;
 
 import '../comments/strings.g.dart';
 import '../hosts/icon_flow.dart';
@@ -13,9 +14,15 @@ import '../theme.dart';
 import '../ui/nb_icon.dart';
 import 'chat_header.dart';
 import 'controls.dart';
+import 'sessions_sheet.dart';
 import 'window_tab.dart';
 
-Future<void> showWindowSheet(BuildContext context, WindowTab tab) {
+/// [onOpen] goes to another window's chat.
+Future<void> showWindowSheet(
+  BuildContext context,
+  WindowTab tab, {
+  void Function(HostWindow w)? onOpen,
+}) {
   final c = Theme.of(context).extension<NbColors>()!;
   return showModalBottomSheet<void>(
     context: context,
@@ -25,7 +32,7 @@ Future<void> showWindowSheet(BuildContext context, WindowTab tab) {
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
     ),
-    builder: (_) => WindowSheet(tab: tab, outer: context),
+    builder: (_) => WindowSheet(tab: tab, outer: context, onOpen: onOpen),
   );
 }
 
@@ -59,8 +66,14 @@ String? resetWhen(String? iso, DateTime now, String locale) {
 }
 
 class WindowSheet extends StatelessWidget {
-  const WindowSheet({super.key, required this.tab, required this.outer});
+  const WindowSheet({
+    super.key,
+    required this.tab,
+    required this.outer,
+    this.onOpen,
+  });
   final WindowTab tab;
+  final void Function(HostWindow w)? onOpen;
 
   /// The chat's context: what the sheet opens after it closes (the stats screen, a note) goes through it.
   final BuildContext outer;
@@ -113,6 +126,24 @@ class WindowSheet extends StatelessWidget {
               Text(
                 tab.windowState.feed.root ?? tab.connection.root,
                 style: TextStyle(fontSize: 12, color: c.mutedFg),
+              ),
+              gap,
+              _SheetRow(
+                key: const ValueKey('sessions'),
+                onTap: open
+                    ? () {
+                        Navigator.pop(context);
+                        showSessionsSheet(outer, tab, onOpen: onOpen);
+                      }
+                    : null,
+                child: Text(
+                  webString(WebKey.sessions, lang),
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: c.foreground,
+                  ),
+                ),
               ),
               if (modelSwitchable(tab)) ...[
                 gap,
@@ -264,6 +295,38 @@ class _ModeRow extends StatelessWidget {
   }
 }
 
+/// A row that opens another sheet.
+class _SheetRow extends StatelessWidget {
+  const _SheetRow({super.key, required this.child, required this.onTap});
+  final Widget child;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).extension<NbColors>()!;
+    return Opacity(
+      opacity: onTap == null ? 0.4 : 1,
+      child: Material(
+        color: c.card,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                Expanded(child: child),
+                Icon(Icons.chevron_right, color: c.mutedFg),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ModelRow extends StatelessWidget {
   const _ModelRow({required this.tab});
   final WindowTab tab;
@@ -280,42 +343,25 @@ class _ModelRow extends StatelessWidget {
             ?.name ??
         value;
     final effort = tab.windowState.effort;
-    return Material(
-      color: c.card,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => showModelSheet(context, tab),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      webString(WebKey.modelTip, t.localeName),
-                      style: TextStyle(fontSize: 12, color: c.mutedFg),
-                    ),
-                    if (name != null)
-                      Text(
-                        effort == null
-                            ? name
-                            : '$name · ${effortLabel(t, effort)}',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: c.foreground,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              Icon(Icons.chevron_right, color: c.mutedFg),
-            ],
+    return _SheetRow(
+      onTap: () => showModelSheet(context, tab),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            webString(WebKey.modelTip, t.localeName),
+            style: TextStyle(fontSize: 12, color: c.mutedFg),
           ),
-        ),
+          if (name != null)
+            Text(
+              effort == null ? name : '$name · ${effortLabel(t, effort)}',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: c.foreground,
+              ),
+            ),
+        ],
       ),
     );
   }

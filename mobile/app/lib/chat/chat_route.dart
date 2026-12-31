@@ -33,6 +33,7 @@ class ChatRoute extends StatefulWidget {
     required this.stores,
     this.visible,
     this.links,
+    this.onOpen,
     this.onTab,
     this.retry,
   });
@@ -45,6 +46,9 @@ class ChatRoute extends StatefulWidget {
 
   /// The app's links, for the profile chip.
   final Links? links;
+
+  /// Goes to another window's chat; none (as in tests): sessions open in this chat only.
+  final void Function(HostWindow w)? onOpen;
 
   /// Whether the app is on screen: the window is told the person looks only while it is (none, as in tests: not told).
   final AppVisible? visible;
@@ -171,7 +175,7 @@ class _ChatRouteState extends State<ChatRoute> {
       depth: _depth,
       header: ChatHeader(
         tab: _tab,
-        onTapTitle: () => showWindowSheet(context, _tab),
+        onTapTitle: () => showWindowSheet(context, _tab, onOpen: widget.onOpen),
         onTapRing: () => showContextSheet(context, _tab),
       ),
       chat: (wide, top) => ChatScreen(
@@ -180,7 +184,7 @@ class _ChatRouteState extends State<ChatRoute> {
         extraTop: top,
         focus: _focus_,
         onBand: (h) => _band.value = h,
-        onTapTitle: () => showWindowSheet(context, _tab),
+        onTapTitle: () => showWindowSheet(context, _tab, onOpen: widget.onOpen),
         onTapRing: () => showContextSheet(context, _tab),
         bottom: Column(
           mainAxisSize: MainAxisSize.min,

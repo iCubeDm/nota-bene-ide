@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:nb_channel/nb_channel.dart';
+import 'package:nb_protocol/nb_protocol.dart' as nb show Feature, has;
 
 import '../pairing/pair_flow.dart';
 import '../store/hosts.dart';
@@ -69,6 +70,11 @@ class HostLink extends ChangeNotifier {
   /// The recent folders with no window the host listed last; kept while offline.
   List<HostRecent> get recent => _recent;
 
+  num? _protocol;
+
+  /// Whether the host itself (not one window) speaks [f], by its latest list.
+  bool has(nb.Feature f) => nb.has(_protocol, f);
+
   bool starting(HostRecent r) => _starting.contains(r.root);
 
   /// Asks the host to open [r]'s window and completes with it once the host lists it. Fails when the host is
@@ -82,6 +88,35 @@ class HostLink extends ChangeNotifier {
     if (ch == null) throw ChannelError('offline');
     _starting.add(r.root);
     _notify();
+    try {
+      return await _listed(ch.open(r), wait);
+    } finally {
+      _starting.remove(r.root);
+      _notify();
+    }
+  }
+
+  /// Asks the host for one more agent on [w]'s folder, on [session] or (null) a new one, and completes with its
+  /// window once listed; an agent that has the session already is that window. Fails as [open].
+  Future<HostWindow> openBeside(
+    HostWindow w,
+    String? session, {
+    Duration wait = const Duration(seconds: 90),
+  }) async {
+    final ch = _channel;
+    if (ch == null) throw ChannelError('offline');
+    return _listed(ch.openBeside(w, session), wait);
+  }
+
+  /// Asks the host to close [w]'s agent; its session stays.
+  Future<void> closeAgent(HostWindow w) async {
+    final ch = _channel;
+    if (ch == null) throw ChannelError('offline');
+    await ch.closeAgent(w);
+  }
+
+  /// The window the host lists where [asked] says its agent opened.
+  Future<HostWindow> _listed(Future<AgentAddress> asked, Duration wait) async {
     final found = Completer<HostWindow>();
     AgentAddress? at;
     void look() {
@@ -99,23 +134,19 @@ class HostLink extends ChangeNotifier {
     }
 
     addListener(look);
-    ch
-        .open(r)
-        .then(
-          (a) {
-            at = a;
-            look();
-          },
-          onError: (Object e) {
-            if (!found.isCompleted) found.completeError(e);
-          },
-        );
+    asked.then(
+      (a) {
+        at = a;
+        look();
+      },
+      onError: (Object e) {
+        if (!found.isCompleted) found.completeError(e);
+      },
+    );
     try {
       return await found.future.timeout(wait);
     } finally {
       removeListener(look);
-      _starting.remove(r.root);
-      _notify();
     }
   }
 
@@ -151,6 +182,7 @@ class HostLink extends ChangeNotifier {
         if (identical(_channel, ch)) {
           _windows = list;
           _recent = ch.recent;
+          _protocol = ch.protocol;
           _notify();
         }
       } on Object {
@@ -243,6 +275,7 @@ class HostLink extends ChangeNotifier {
       final sub = ch.windows.listen((l) {
         _windows = l;
         _recent = ch.recent;
+        _protocol = ch.protocol;
         _lists++;
         _notify();
       });

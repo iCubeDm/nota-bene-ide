@@ -184,6 +184,8 @@
   "showAll": "Alle anzeigen ({count})",
   "projectFolder": "Projekt",
   "searchFiles": "Dateien suchen",
+  "inThisChat": "In diesem Chat",
+  "inNewChat": "In neuem Chat",
   "noMatches": "Nichts gefunden.",
   "emptyFolder": "Dieser Ordner ist leer.",
   "folderUp": "Einen Ordner hoch",

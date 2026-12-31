@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import type { RequestListener } from 'node:http';
-import { isSessionId } from '@nota-bene/shared';
+import { isSessionId, type SessionsView } from '@nota-bene/shared';
 import { SessionNotFoundError, type ProviderBackend as AgentBackend } from './agent/types.ts';
 import { reportError } from './errors.ts';
 import { ProfileStore } from './profiles.ts';
@@ -15,13 +15,6 @@ type Titled = { customTitle?: string; summary?: string; firstPrompt?: string };
 /** The first of customTitle, summary, firstPrompt that is non-empty and not a slash command. */
 export const titleOf = (x: Titled | null | undefined): string | null =>
   [x?.customTitle, x?.summary, x?.firstPrompt].find((t): t is string => !!t && !t.startsWith('/')) ?? null;
-
-export type SessionsView = {
-  current: string | null;
-  root: string;
-  /** `archived`: hidden by the menu's archive (archivedSessions.ts) */
-  sessions: { id: string; title: string; at: number; size: number; cwd: string; archived?: true }[];
-};
 
 /** The native realpath (case, firmlinks, symlinks), the raw value when it cannot be resolved. */
 function realOr(p: string): string {

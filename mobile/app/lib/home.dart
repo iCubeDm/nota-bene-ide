@@ -10,6 +10,7 @@ import 'hosts/host_link.dart';
 import 'hosts/icon_flow.dart';
 import 'store/project_icons.dart';
 import 'hosts/hosts_screen.dart';
+import 'hosts/project_icon.dart' show providerName;
 import 'hosts/rename_host.dart';
 import 'l10n/app_localizations.dart';
 import 'comments/strings.g.dart';
@@ -43,7 +44,7 @@ class Home extends StatefulWidget {
   final VoidCallback? onSettings;
   final ChatBuilder chat;
 
-  /// The chats of tapped notifications: each opens, over whatever chat is open.
+  /// The chats to go to (a tapped notification, a session opened beside): each opens, over whatever chat is open.
   final Stream<ChatPlace>? opened;
 
   @override
@@ -148,6 +149,41 @@ class _HomeState extends State<Home> {
         );
   }
 
+  /// Close this agent: asked first, as on the desktop; its session stays.
+  Future<void> _closeAgent(HostLink link, HostWindow w) async {
+    final lang = Localizations.localeOf(context).languageCode;
+    final messenger = ScaffoldMessenger.of(context);
+    final name = [providerName(w.provider), ?w.title].join(' · ');
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(webString(WebKey.agentCloseQ, lang)),
+        content: Text(batchTemplate(BatchKey.agentCloseBody, lang, [name])),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(webString(WebKey.cancel, lang)),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(webString(WebKey.agentClose, lang)),
+          ),
+        ],
+      ),
+    );
+    if (yes != true) return;
+    try {
+      await link.closeAgent(w);
+    } on Object catch (e) {
+      final why = e is StreamClosed ? e.reason ?? '${e.code}' : '$e';
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(batchTemplate(BatchKey.projStopFail, lang, [why])),
+        ),
+      );
+    }
+  }
+
   /// Mark read: the window marks its session read for every client; the row shows none at once, held until
   /// a list after it says so (an older computer has no such route: the phone alone holds it).
   void _markRead(HostLink link, HostWindow w) {
@@ -213,6 +249,7 @@ class _HomeState extends State<Home> {
                 onOpen: _open,
                 onForget: (l) => widget.hosts.forget(l.host.id),
                 onMarkRead: _markRead,
+                onClose: _closeAgent,
                 onOpenRecent: _openRecent,
                 onRename: (l) =>
                     renameHostDialog(context, widget.hosts, l.host),

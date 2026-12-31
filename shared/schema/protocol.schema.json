@@ -887,7 +887,7 @@
       "type": "object"
     },
     "HostOpenAnswer": {
-      "description": "The answer of the `open` stream, the agent the folder opened as (its row of the host stream).",
+      "description": "The answer of the `open` stream, the agent that opened (its row of the host stream).",
       "properties": {
         "agent": {
           "type": "string"
@@ -938,6 +938,10 @@
     "HostStreamMessage": {
       "description": "What the host stream sends: the whole list on open and on every change, one row per agent of every server. `recent`: the recent folders with no window, newest first, one per folder; absent from an older host.",
       "properties": {
+        "protocol": {
+          "description": "The host's protocol, for what is asked of the host itself (`has`); absent from an older host.",
+          "type": "integer"
+        },
         "recent": {
           "items": {
             "$ref": "#/definitions/HostRecent"
@@ -979,7 +983,7 @@
           ]
         },
         "id": {
-          "description": "The window's stable id: `provider:sha1(root)[0..16]`, the same across restarts and port changes; for a second window of the same folder and agent, `<id>:<port>`. Opaque to clients. Absent from an older host.",
+          "description": "The window's stable id: `provider:sha1(root)[0..16]`, the same across restarts and port changes; for a second window of the same folder and agent, `<id>:<port>`, or `<id>:<agent>` on the same port. Opaque to clients. Absent from an older host.",
           "type": "string"
         },
         "last": {
@@ -2636,6 +2640,66 @@
           "type": "object"
         }
       ]
+    },
+    "SessionRow": {
+      "description": "One session of GET /sessions.",
+      "properties": {
+        "archived": {
+          "const": true,
+          "description": "hidden by the menu's archive (server/src/archivedSessions.ts)",
+          "type": "boolean"
+        },
+        "at": {
+          "description": "ms since the epoch of its last change",
+          "type": "number"
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "size": {
+          "type": "number"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "at",
+        "size",
+        "cwd"
+      ],
+      "type": "object"
+    },
+    "SessionsView": {
+      "description": "GET /sessions: the sessions of the agent's profile, of every folder.",
+      "properties": {
+        "current": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "root": {
+          "type": "string"
+        },
+        "sessions": {
+          "items": {
+            "$ref": "#/definitions/SessionRow"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "current",
+        "root",
+        "sessions"
+      ],
+      "type": "object"
     },
     "ShellStop": {
       "enum": [
@@ -4330,7 +4394,8 @@
   },
   "x-features": {
     "looking": 41,
-    "pageMedia": 43
+    "pageMedia": 43,
+    "sideBySide": 47
   },
-  "x-protocol": 46
+  "x-protocol": 47
 }

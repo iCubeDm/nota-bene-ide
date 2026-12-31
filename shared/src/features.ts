@@ -20,6 +20,8 @@ export const FEATURES = {
    * page and marks up its pictures only on a host that has it
    */
   pageMedia: 43,
+  /** a paired phone opens one more agent on a listed folder and closes one (the channel's `open` with `session`, `close`) */
+  sideBySide: 47,
 } as const;
 
 export type Feature = keyof typeof FEATURES;
