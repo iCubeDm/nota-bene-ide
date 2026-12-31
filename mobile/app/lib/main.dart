@@ -3,6 +3,7 @@ import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/material.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:nb_channel/nb_channel.dart' show HostWindowKey;
 
 import 'chat/chat_route.dart';
 import 'chat/mermaid.dart';
@@ -92,7 +93,7 @@ class _AppRootState extends State<AppRoot> {
   final _visible = AppVisible();
   final _platform = ChannelBackground();
 
-  /// The chats of tapped notifications: the one that started the app, then each tapped while it runs. Kept until the
+  /// The chats to go to: a tapped notification's (the one that started the app first), a session's opened beside. Kept until the
   /// start screen listens (a launch is known before it is built).
   final _opened = StreamController<ChatPlace>();
   late final Future<Sdk> _load = () async {
@@ -238,6 +239,7 @@ class _AppRootState extends State<AppRoot> {
                   stores: d.stores,
                   links: d.links,
                   visible: _visible,
+                  onOpen: (w) => _opened.add((hostId: hostId, window: w.key)),
                 );
         },
       );

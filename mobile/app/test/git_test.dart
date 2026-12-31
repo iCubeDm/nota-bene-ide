@@ -739,7 +739,7 @@ void main() {
         await t.pumpAndSettle();
         expect(find.text('Switch this folder to main?'), findsOneWidget);
         expect(r.ch.requests, isNot(contains('POST /git-switch')));
-        await t.tap(find.text('Cancel'));
+        await t.tap(find.byTooltip('Cancel'));
         await t.pumpAndSettle();
         expect(find.text('Switch this folder to main?'), findsNothing);
         await t.tap(find.text('Switch'));

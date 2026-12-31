@@ -45,6 +45,8 @@ export const WEB_KEYS: readonly string[] = [
   'agentSignInClaude', 'agentSignInTip', 'agentSignInCode', 'agentSignInSend',
   // a turn the server's stop cut off: the line under the resumed notice, its Continue and what Continue sends
   'turnCut', 'turnCutContinue', 'turnCutMessage',
+  // the sessions sheet, and an agent closed from the list
+  'sessions', 'newQ', 'sessFail', 'sessFilter', 'switching', 'openNow', 'projNewSess', 'agentClose', 'agentCloseQ',
   // words the phone says where the desktop says them
   'cancel', 'save', 'send', 'remove', 'del', 'settings', 'justNow', 'connecting', 'files', 'chat', 'comments',
   'themesDark', 'themesLight', 'remoteHostFp', 'remoteForget', 'modelTip', 'markUp', 'sourceView', 'commentChangedElsewhere',
@@ -93,6 +95,8 @@ const TEMPLATE_KEYS: Record<string, ('n' | 'list')[]> = {
   taskGroupDone: ['n', 'n'], taskTokens: ['n'], taskWorkflow: ['n'], shellEarlier: ['n'], shellFailed: ['n'], shellStale: ['n'], agentFailed: ['n'],
   // the /nb question about a conversation of another profile (MoveSessionAsk.ts)
   profAskFrom: ['n'], profMoveTo: ['n'], profAskCopy: ['n'],
+  // the sessions sheet's question, what closing an agent does
+  openQ: ['n'], agentCloseBody: ['n'], projStopFail: ['n'],
   // an account with no room left, until when
   accLimit: ['n'],
 };

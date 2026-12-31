@@ -51,6 +51,7 @@ void main() {
       'VcsBranch': VcsBranch.fromJson,
       'Source': Source.fromJson,
       'TreeEntry': TreeEntry.fromJson,
+      'SessionsView': SessionsView.fromJson,
       'ProjectIconAnswer': ProjectIconAnswer.fromJson,
       'HostOpenAnswer': HostOpenAnswer.fromJson,
       'LoginRow': LoginRow.fromJson,

@@ -475,6 +475,57 @@ void main() {
     links.dispose();
   });
 
+  group('Close this agent (issue 949)', () {
+    HostWindow agent() => window(
+      4791,
+      '/p',
+      title: 'Plan',
+      session: 's1',
+      agent: 'claude-aaaaaa',
+    );
+    Future<Links> menu(WidgetTester t, FakeChannel ch) async {
+      await hosts.add(paired(a, 'laptop'));
+      f.results.add(ch);
+      final links = await pump(t);
+      await t.longPress(find.text('Plan'));
+      await t.pumpAndSettle();
+      return links;
+    }
+
+    testWidgets('asked first, then the computer closes it; a refusal is said', (
+      t,
+    ) async {
+      final ch = FakeChannel([agent()])..protocol = 47;
+      final links = await menu(t, ch);
+      await t.tap(find.text('Close this agent'));
+      await t.pumpAndSettle();
+      expect(
+        find.text('Claude · Plan stops; its session stays in Sessions.'),
+        findsOneWidget,
+      );
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+      expect(ch.closes, isEmpty);
+      ch.closeFails = true;
+      await t.longPress(find.text('Plan'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Close this agent'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Close this agent'));
+      await t.pumpAndSettle();
+      expect(ch.closes.single.agent, 'claude-aaaaaa');
+      expect(find.text('Could not stop: window not answering'), findsOneWidget);
+      links.dispose();
+    });
+
+    testWidgets('an older computer cannot: not offered', (t) async {
+      final links = await menu(t, FakeChannel([agent()]));
+      expect(find.text('Mark read'), findsOneWidget);
+      expect(find.text('Close this agent'), findsNothing);
+      links.dispose();
+    });
+  });
+
   testWidgets('an offline host keeps its rows, dimmed, with when it was seen', (
     t,
   ) async {

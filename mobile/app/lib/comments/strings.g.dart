@@ -81,6 +81,9 @@ enum BatchKey {
   profAskFrom,
   profMoveTo,
   profAskCopy,
+  openQ,
+  agentCloseBody,
+  projStopFail,
   accLimit,
   srcToolBare,
   srcAgentReplyBare,
@@ -163,6 +166,15 @@ enum WebKey {
   turnCut,
   turnCutContinue,
   turnCutMessage,
+  sessions,
+  newQ,
+  sessFail,
+  sessFilter,
+  switching,
+  openNow,
+  projNewSess,
+  agentClose,
+  agentCloseQ,
   cancel,
   save,
   send,
@@ -1731,6 +1743,78 @@ const _json = r'''
    "pt": "O servidor reiniciou durante o seu último turno e o interrompeu. Por favor, continue de onde parou.",
    "de": "Der Server wurde während deiner letzten Runde neu gestartet und hat sie abgebrochen. Bitte mach dort weiter, wo du aufgehört hast."
   },
+  "sessions": {
+   "en": "Sessions",
+   "ru": "Сессии",
+   "zh": "会话",
+   "es": "Sesiones",
+   "pt": "Sessões",
+   "de": "Sitzungen"
+  },
+  "newQ": {
+   "en": "Start a new session?",
+   "ru": "Начать новую сессию?",
+   "zh": "开始新会话？",
+   "es": "¿Empezar una sesión nueva?",
+   "pt": "Iniciar uma nova sessão?",
+   "de": "Neue Sitzung starten?"
+  },
+  "sessFail": {
+   "en": "Could not load sessions: ",
+   "ru": "Не удалось загрузить сессии: ",
+   "zh": "无法加载会话：",
+   "es": "No se pudieron cargar las sesiones: ",
+   "pt": "Não foi possível carregar as sessões: ",
+   "de": "Sitzungen konnten nicht geladen werden: "
+  },
+  "sessFilter": {
+   "en": "Search by title…",
+   "ru": "Поиск по названию…",
+   "zh": "按标题搜索…",
+   "es": "Buscar por título…",
+   "pt": "Buscar por título…",
+   "de": "Nach Titel suchen…"
+  },
+  "switching": {
+   "en": "switching…",
+   "ru": "переключение…",
+   "zh": "正在切换…",
+   "es": "cambiando…",
+   "pt": "trocando…",
+   "de": "wechsle…"
+  },
+  "openNow": {
+   "en": " · open now",
+   "ru": " · открыта сейчас",
+   "zh": " · 当前已打开",
+   "es": " · abierta ahora",
+   "pt": " · aberta agora",
+   "de": " · jetzt geöffnet"
+  },
+  "projNewSess": {
+   "en": "+ New session",
+   "ru": "+ Новая сессия",
+   "zh": "+ 新会话",
+   "es": "+ Nueva sesión",
+   "pt": "+ Nova sessão",
+   "de": "+ Neue Sitzung"
+  },
+  "agentClose": {
+   "en": "Close this agent",
+   "ru": "Закрыть агента",
+   "zh": "关闭此智能体",
+   "es": "Cerrar este agente",
+   "pt": "Fechar este agente",
+   "de": "Diesen Agenten schließen"
+  },
+  "agentCloseQ": {
+   "en": "Close this agent?",
+   "ru": "Закрыть этого агента?",
+   "zh": "关闭此智能体？",
+   "es": "¿Cerrar este agente?",
+   "pt": "Fechar este agente?",
+   "de": "Diesen Agenten schließen?"
+  },
   "cancel": {
    "en": "Cancel",
    "ru": "Отменить",
@@ -2686,6 +2770,30 @@ const _json = r'''
    "es": "Copiar a «{0}»",
    "pt": "Copiar para “{0}”",
    "de": "Nach „{0}“ kopieren"
+  },
+  "openQ": {
+   "en": "Open session “{0}”?",
+   "ru": "Открыть сессию «{0}»?",
+   "zh": "打开会话“{0}”？",
+   "es": "¿Abrir la sesión «{0}»?",
+   "pt": "Abrir a sessão “{0}”?",
+   "de": "Sitzung „{0}“ öffnen?"
+  },
+  "agentCloseBody": {
+   "en": "{0} stops; its session stays in Sessions.",
+   "ru": "{0} остановится; его сессия останется в Сессиях.",
+   "zh": "{0} 将停止；其会话保留在“会话”中。",
+   "es": "{0} se detiene; su sesión queda en Sesiones.",
+   "pt": "{0} para; a sessão dele fica em Sessões.",
+   "de": "{0} wird beendet; seine Sitzung bleibt unter Sitzungen."
+  },
+  "projStopFail": {
+   "en": "Could not stop: {0}",
+   "ru": "Не удалось остановить: {0}",
+   "zh": "无法停止：{0}",
+   "es": "No se pudo detener: {0}",
+   "pt": "Não foi possível parar: {0}",
+   "de": "Konnte nicht gestoppt werden: {0}"
   },
   "accLimit": {
    "en": "Limit until {0}",

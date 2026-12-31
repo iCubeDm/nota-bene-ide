@@ -2,8 +2,8 @@
 // routes the screens read, `GET /tree?path=<dir>` (a list of `TreeEntry`), `/complete?q=` (`CompleteAnswer`: up to 30
 // project-relative paths, folders ending in `/`), `/file?path=` (raw bytes, Range supported) and git's read-only views
 // as the desktop's panel reads them (server/src/vcs.ts, shared/src/vcs.ts): `/git-status` (null outside a repository),
-// `/vcs-diff`, `/vcs-file`, `/vcs-log`, `/vcs-commit` and `/vcs-commit-file`, the host's `/usage` and the window's
-// `/dictation`, a subagent's `/subagent` and a shell task's `/task-output`, their answers the generated protocol classes where there are any. Requests for the same route in flight share one answer, and none goes while the host is offline. Nothing
+// `/vcs-diff`, `/vcs-file`, `/vcs-log`, `/vcs-commit` and `/vcs-commit-file`, the host's `/usage`, the window's
+// `/sessions` and `/dictation`, a subagent's `/subagent` and a shell task's `/task-output`, their answers the generated protocol classes where there are any. Requests for the same route in flight share one answer, and none goes while the host is offline. Nothing
 // is kept once answered (the web keeps the last answer for its watchers; the phone has none, its screens hold what
 // they show).
 import 'dart:convert';
@@ -223,6 +223,10 @@ class Repository {
       return null;
     }
   }
+
+  /// The sessions of the window's profile, of every folder, newest first.
+  Future<SessionsView> sessions() async =>
+      SessionsView.fromJson(await _json('/sessions') as Map<String, Object?>);
 
   /// Where changes are read from: this folder first, then the worktrees and the local branches.
   Future<List<Source>> sources() async => [

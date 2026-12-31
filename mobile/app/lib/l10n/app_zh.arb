@@ -184,6 +184,8 @@
   "showAll": "显示全部（{count}）",
   "projectFolder": "项目",
   "searchFiles": "搜索文件",
+  "inThisChat": "在此聊天中",
+  "inNewChat": "在新聊天中",
   "noMatches": "没有找到。",
   "emptyFolder": "这个文件夹是空的。",
   "folderUp": "上一级文件夹",

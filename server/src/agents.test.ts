@@ -13,6 +13,7 @@ import { readKeptAgents } from './windows.ts';
 import { startServer } from './server.ts';
 import { launchServer } from './testing.ts';
 import { quiet } from './quiet.ts';
+import { agentContext, saveSession } from './state.ts';
 
 // Several agents in one server: each its own folder, session and sockets, under /a/<id>/;
 // the top is the server's home.
@@ -430,6 +431,26 @@ describe('kept agents (2c-2, issue 639): a relaunch of the same launch reopens e
     });
     closers.push(again.close);
     expect(shared.starts.map((x) => x.resume).filter(Boolean).sort()).toEqual([S1, S2]);
+  });
+
+  it('an agent with no message yet beside another comes back on a new session, not the other\'s (issue 949)', async () => {
+    const S1 = '11111111-1111-4111-8111-111111111111';
+    const s = await start(0, N1, 111);
+    const port = Number(new URL(s.url).port);
+    const b = path.join(tmp, 'b');
+    await s.open({ provider: 'codex', cwd: b, backend: fakeBackend([]), resume: S1 });
+    const empty = await s.open({ provider: 'codex', cwd: b, backend: fakeBackend([]) });
+    await until(() => readKeptAgents(port)?.agents.some((k) => k.session === S1) === true);
+    saveSession(agentContext('codex').stateDir, b, S1); // the folder's last
+    await s.close();
+    const shared = fakeBackend([], { provider: 'codex' });
+    const again = await launchServer({
+      insecureNoAuth: true, cwd: path.join(tmp, 'a'), port, backend: fakeBackend([]), webDist: path.join(tmp, 'dist'),
+      nonce: N1, keep: { launcherPid: 111 }, backends: () => shared,
+    });
+    closers.push(again.close);
+    expect(await agents(again.url)).toContain(empty);
+    expect(shared.starts.map((x) => x.resume).filter(Boolean)).toEqual([S1]);
   });
 
   it('a kept agent whose folder is gone is dropped, not kept for good', async () => {

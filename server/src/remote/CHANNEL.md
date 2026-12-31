@@ -129,7 +129,7 @@ The `OPEN` body names what the stream is:
   switcher's Recent folders with no row. What the type cannot say:
   - `id` is opaque: the phone keys a window by it (`port:<n>` when a host sends none), stable across restarts and
     port changes. A second window of the same folder and agent gets `<id>:<port>`, the lowest port keeping the
-    bare id. A folder that moves into another server keeps its `id`.
+    bare id; on the same port, `<id>:<agent>`. A folder that moves into another server keeps its `id`.
   - `port` only addresses the `ws`, `http` and `public` streams below, under `/a/<agent>` when the row has an
     `agent` (a host before agents sends none: its one agent answers at the top).
   - `last` is one plain line of at most 120 characters plus `…`; `at` is left out when the event has no time (a
@@ -140,6 +140,7 @@ The `OPEN` body names what the stream is:
   - `recent`: newest first, one per folder, at most 10, none the person removed from the list, never the home
     folder or a file system root, and none while no server runs (nothing could open them). Its `root` is in the
     form the launch stored (native: `C:\Users\x\proj` on Windows), not the wire form of the rows.
+  - `protocol` (47) is the host's, for what is asked of the host itself: `open` with `session`, and `close`.
   - `profile`, on rows and on `recent`, is the folder's profile; absent when it cannot be resolved.
 
   The phone ignores fields it does not know and treats every field but `port`, `provider` and `root` as optional;
@@ -182,6 +183,14 @@ The `OPEN` body names what the stream is:
   row together). Nothing else of the
   switcher is reachable: no other folder, no new folder, no other window's login.
   A host that does not know the kind closes it with 4900.
+  With `"session":"<id>"|"new"` (protocol 47, issue 949) it opens one more agent on a
+  folder that is open: the root and provider are a row of the latest `windows`, and the
+  agent starts on that session or a new one, live beside the others. A session an agent
+  of the folder has open already answers with that agent. Anything else in `session` is
+  refused with 4900.
+- `{"kind":"close","port":n,"agent":"<id>"}` (protocol 47, issue 949): close an agent, a row of
+  the latest `windows`; its session stays. The phone sends `END` and nothing else; the host answers with
+  `END` alone. Refused with `CLOSE` 4900: any other port or agent; 4902: the server could not close it.
 
 Path rule, for `http`, `public` and `ws` alike (`device.ts` `goodPath`). Refused with
 `CLOSE` 4900: a path longer than 8192 bytes, one that does not start with `/`
@@ -193,7 +202,7 @@ prefixes (case-insensitive):
 - `/remote`: pairing, revoking and switching access stay on the computer.
 - `/system/projects`, `/system/folders`, `/system/agents`: the project
   switcher starts windows, creates folders and hands out other windows' logins
-  (a recent folder opens through the `open` stream instead).
+  (the `open` and `close` streams do what a phone may).
 - `/system/remote`: reaches the computers this one is paired with as a device.
 - `/os`, `/system/shortcut`: Show in Finder, Open and the app's desktop shortcut act on this computer's desktop.
 - `/system/profiles/save`, `move`, `delete`, `logins/remove`, `codex/remove`, `omp/logout`: a profile's

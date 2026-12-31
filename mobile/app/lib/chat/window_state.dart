@@ -84,6 +84,32 @@ class WindowState extends ChangeNotifier {
 
   bool get busy => feed.busy;
 
+  /// The session switch asked for here: completed when the window is on the session, or with why it is not.
+  Completer<String?>? _switch;
+
+  /// The window let go of the old session: the next `session` is the new one's.
+  bool _left = false;
+
+  /// The window goes to another session, asked for here.
+  bool get switching => _switch != null;
+
+  /// Opens session [id] of folder [dir] in this window, or (null) a new one. Null once it is open, else why not in the
+  /// server's words; '' when it did not go.
+  Future<String?> switchSession(String? id, String dir) {
+    if (switching || !_send(ClientMessageSwitch(id: id, dir: dir))) {
+      return Future.value('');
+    }
+    _left = false;
+    final done = _switch = Completer();
+    _notify();
+    return done.future;
+  }
+
+  void _switched([String? refused]) {
+    _switch?.complete(refused);
+    _switch = null;
+  }
+
   bool _disposed = false;
 
   void _notify() {
@@ -95,12 +121,14 @@ class WindowState extends ChangeNotifier {
     whisperOn = null;
     compactPending = restartPending = signIn = false;
     held = const [];
+    _switched(); // the new socket's replay shows where the window is
   }
 
   /// Takes event [e] of the window's socket.
   void apply(ServerEvent e) {
     final wasBusy = feed.busy;
     _apply(e);
+    _switching(e);
     if (feed.busy && !wasBusy) busySince = clock();
     if (!feed.busy) busySince = null;
     if (wasBusy &&
@@ -110,6 +138,23 @@ class WindowState extends ChangeNotifier {
       lastDoneAt = clock();
     }
     _notify();
+  }
+
+  /// Follows a switch as the web's controls slice does: the old session's feed is emptied, then the new one is named.
+  void _switching(ServerEvent e) {
+    if (!switching) return;
+    switch (e) {
+      case ServerEventReplay(:final events):
+        final named = events.any(
+          (e) => e is ServerEventSession && (e.id != null || e.root.isNotEmpty),
+        );
+        named ? _switched() : _left = true;
+      case ServerEventSession() when _left:
+        _switched();
+      case ServerEventServerError(where: 'switch', :final message):
+        _switched(message);
+      default:
+    }
   }
 
   void _apply(ServerEvent e) {
@@ -237,6 +282,7 @@ class WindowState extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _switched();
     _refusals.close();
     _errors.close();
     super.dispose();

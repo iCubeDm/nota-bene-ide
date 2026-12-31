@@ -61,18 +61,31 @@ class AgentConnection extends ChangeNotifier {
   final AgentProvider provider;
   AgentAddress _address;
 
-  /// The window as its host lists it now; null while it is not listed. The one on the tab's port first: a second
-  /// window of the folder and agent on a lower port takes the bare id, and the chat must not move to it.
+  /// The agents listed beside this window on its folder: other conversations, which the chat never moves to.
+  final _others = <String>{};
+
+  /// The window as its host lists it now; null while it is not listed. Its own agent first, then the one on the tab's
+  /// port: a second window of the folder and agent on a lower port takes the bare id, and the chat must not move to it.
   /// By key only once that port is gone (a restart on another port). The folder and its agent too: a host before ids
   /// keys by port, and one server may hold the folder under two agents on that port.
   HostWindow? get window {
-    final same = link.windows.where(
-      (w) => w.root == root && w.provider == provider,
-    );
+    final same = [
+      for (final w in link.windows)
+        if (w.root == root &&
+            w.provider == provider &&
+            !_others.contains(w.agent))
+          w,
+    ];
+    final onPort = same.where((w) => w.port == _address.port);
     final w =
-        same.where((w) => w.port == _address.port).firstOrNull ??
+        onPort.where((w) => w.agent == _address.agent).firstOrNull ??
+        onPort.firstOrNull ??
         same.where((w) => w.key == _key).firstOrNull;
     if (w != null) {
+      _others.addAll([
+        for (final o in same)
+          if (!identical(o, w)) ?o.agent,
+      ]);
       _address = w.address;
       _key = w.key;
     }
@@ -134,6 +147,7 @@ class AgentConnection extends ChangeNotifier {
 
   void _linkChanged() {
     if (_disposed) return;
+    window; // each list may name another agent of the folder
     final ch = link.channel;
     if (link.state != LinkState.online || ch == null) {
       _set(TabState.offline);

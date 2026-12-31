@@ -24,7 +24,8 @@ export const PALETTE: readonly string[] = ['#4f7cff', '#2fa37a', '#d9822b', '#c7
 export type HostWindow = {
   /**
    * The window's stable id: `provider:sha1(root)[0..16]`, the same across restarts and port changes; for a
-   * second window of the same folder and agent, `<id>:<port>`. Opaque to clients. Absent from an older host.
+   * second window of the same folder and agent, `<id>:<port>`, or `<id>:<agent>` on the same port. Opaque to clients.
+   * Absent from an older host.
    */
   id?: string;
   /**
@@ -80,9 +81,18 @@ export type HostRecent = {
  * What the host stream sends: the whole list on open and on every change, one row per agent of every server.
  * `recent`: the recent folders with no window, newest first, one per folder; absent from an older host.
  */
-export type HostStreamMessage = { t: 'windows'; windows: HostWindow[]; recent?: HostRecent[] };
+export type HostStreamMessage = {
+  t: 'windows';
+  windows: HostWindow[];
+  recent?: HostRecent[];
+  /**
+   * The host's protocol, for what is asked of the host itself (`has`); absent from an older host.
+   * @asType integer
+   */
+  protocol?: number;
+};
 
-/** The answer of the `open` stream, the agent the folder opened as (its row of the host stream). */
+/** The answer of the `open` stream, the agent that opened (its row of the host stream). */
 export type HostOpenAnswer = {
   /** @asType integer */
   port: number;

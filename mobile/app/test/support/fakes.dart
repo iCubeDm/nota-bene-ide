@@ -91,6 +91,33 @@ class FakeChannel implements Channel {
     return f(r);
   }
 
+  @override
+  num? protocol;
+
+  /// Answers [openBeside]; none set: the host refuses it.
+  Future<AgentAddress> Function(HostWindow w, String? session)? onOpenBeside;
+
+  /// Every agent the phone asked for on a listed folder: the folder's window and the session.
+  final besides = <(HostWindow, String?)>[];
+
+  @override
+  Future<AgentAddress> openBeside(HostWindow w, String? session) async {
+    besides.add((w, session));
+    final f = onOpenBeside;
+    if (f == null) throw StreamClosed(4900, 'bad session');
+    return f(w, session);
+  }
+
+  /// Every window whose agent the phone asked to close; [closeFails] refuses it.
+  final closes = <HostWindow>[];
+  bool closeFails = false;
+
+  @override
+  Future<void> closeAgent(HostWindow w) async {
+    closes.add(w);
+    if (closeFails) throw StreamClosed(4902, 'window not answering');
+  }
+
   /// The relay or the network went away.
   void drop([int code = 1006]) {
     mux.closeAll(unreachable);
@@ -237,6 +264,7 @@ HostWindow window(
   AgentProvider provider = AgentProvider.claude,
   bool busy = false,
   String? title,
+  String? session,
   String? model,
   String? icon,
   String? agent,
@@ -248,6 +276,7 @@ HostWindow window(
   root: root,
   busy: busy,
   title: title,
+  session: session,
   model: model,
   icon: icon,
   agent: agent,

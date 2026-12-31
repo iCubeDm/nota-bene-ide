@@ -410,6 +410,8 @@
   },
   "projectFolder": "Project",
   "searchFiles": "Search files",
+  "inThisChat": "In this chat",
+  "inNewChat": "In a new chat",
   "noMatches": "Nothing found.",
   "emptyFolder": "This folder is empty.",
   "folderUp": "Up one folder",

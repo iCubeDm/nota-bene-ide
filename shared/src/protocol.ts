@@ -134,6 +134,19 @@ export type VoiceError = 'off' | 'empty' | 'failed';
 export type TreeEntry = { name: string; dir: boolean };
 /** `GET /complete?q=`: up to 30 project-relative paths, a folder with a trailing `/`. */
 export type CompleteAnswer = string[];
+/** One session of GET /sessions. */
+export type SessionRow = {
+  id: string;
+  title: string;
+  /** ms since the epoch of its last change */
+  at: number;
+  size: number;
+  cwd: string;
+  /** hidden by the menu's archive (server/src/archivedSessions.ts) */
+  archived?: true;
+};
+/** GET /sessions: the sessions of the agent's profile, of every folder. */
+export type SessionsView = { current: string | null; root: string; sessions: SessionRow[] };
 /** `PUT /project-icon`: the stored picture's version. */
 export type ProjectIconAnswer = { icon: string };
 /**
@@ -166,7 +179,7 @@ export { FEATURES, has, MIN_SERVER_PROTOCOL, supportedServer, type Feature } fro
  * The protocol this server speaks, announced in `hello`; `FEATURES` names the additions a client gates on. A managed
  * connector of an older protocol is replaced.
  */
-export const PROTOCOL = 46;
+export const PROTOCOL = 47;
 
 /** The form of an agent id: `<provider>-<6 base32>`, as in `/a/<id>/`. */
 export const AGENT_ID = /^[a-z]+-[a-z2-7]{6}$/;

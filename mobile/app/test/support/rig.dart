@@ -40,6 +40,13 @@ class Rig {
     Map<String, Object?>? hello,
     AppVisible? visible,
     HostWindow? win,
+    // the window the chat was opened on, when its agent matters
+    HostWindow? chat,
+    // the windows beside it, and where the chat goes for one
+    List<HostWindow> others = const [],
+    void Function(HostWindow w)? onOpen,
+    // the host's protocol, as its list names it
+    num? protocol,
     // false when something on screen animates for good (a pulsing dot)
     bool settle = true,
     // the same app run: the voice outboxes and comment queues keep what they have ([stores], when the test put them)
@@ -54,7 +61,8 @@ class Rig {
         ? this.stores ?? await memoryStores()
         : await memoryStores();
     final f = FakeFactory();
-    ch = FakeChannel([win ?? window(4791, '/home/u/notes')]);
+    ch = FakeChannel([win ?? window(4791, '/home/u/notes'), ...others])
+      ..protocol = protocol;
     f.results.add(ch);
     link = HostLink(
       PairedHost(
@@ -76,7 +84,8 @@ class Rig {
           renderer: FakeMermaid(),
           child: ChatRoute(
             link: link,
-            window: window(4791, '/home/u/notes'),
+            window: chat ?? window(4791, '/home/u/notes'),
+            onOpen: onOpen,
             stores: stores,
             visible: visible,
             onTab: (x) => tab = x,

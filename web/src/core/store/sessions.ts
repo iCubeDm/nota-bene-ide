@@ -1,14 +1,8 @@
+import type { SessionsView } from '@nota-bene/shared';
 import { defineResource, send } from '../sdk/repository.ts';
 import { routes } from '../sdk/routes.ts';
 
-/** GET /sessions (server/src/sessions.ts SessionsView): the sessions of this page's agent, of every folder. */
-export type SessionsView = {
-  current: string | null;
-  root: string;
-  /** `archived`: hidden by the menu's archive (the server's list) */
-  sessions: { id: string; title: string; at: number; size: number; cwd: string; archived?: true }[];
-};
-export type SessionRow = SessionsView['sessions'][number];
+export type { SessionRow, SessionsView } from '@nota-bene/shared';
 
 const isView = (v: unknown): v is SessionsView => {
   const o = v as SessionsView;

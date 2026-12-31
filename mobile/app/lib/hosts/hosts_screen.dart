@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:nb_channel/nb_channel.dart';
-import 'package:nb_protocol/nb_protocol.dart' show ProfileTag;
+import 'package:nb_protocol/nb_protocol.dart' show Feature, ProfileTag;
 
 import '../l10n/app_localizations.dart';
 import '../comments/strings.g.dart';
@@ -41,6 +41,7 @@ class HostsList extends StatelessWidget {
     required this.onOpen,
     required this.onForget,
     required this.onMarkRead,
+    this.onClose,
     this.onOpenRecent,
     this.onRename,
     this.onRefresh,
@@ -61,6 +62,9 @@ class HostsList extends StatelessWidget {
 
   /// Mark read in a row's menu.
   final void Function(HostLink link, HostWindow w) onMarkRead;
+
+  /// Close this agent in a row's menu, offered where the host closes one for a phone.
+  final void Function(HostLink link, HostWindow w)? onClose;
 
   /// A tap on a recent folder with no window.
   final void Function(HostLink link, HostRecent r)? onOpenRecent;
@@ -109,6 +113,9 @@ class HostsList extends StatelessWidget {
         ? null
         : () => onRemoveIcon!(l, w),
     onMarkRead: () => onMarkRead(l, w),
+    onClose: onClose == null || w.agent == null || !l.has(Feature.sideBySide)
+        ? null
+        : () => onClose!(l, w),
   );
 
   Widget _recent(HostLink l, HostRecent r, {bool strips = false}) => _RecentRow(
@@ -470,6 +477,7 @@ class _SessionRow extends StatelessWidget {
     this.strip,
     this.onSetIcon,
     this.onRemoveIcon,
+    this.onClose,
   });
 
   /// The profile colour of the strip (two or more profiles on the computer).
@@ -484,7 +492,7 @@ class _SessionRow extends StatelessWidget {
   final int unread;
   final DateTime now;
   final VoidCallback onOpen, onMarkRead;
-  final VoidCallback? onSetIcon, onRemoveIcon;
+  final VoidCallback? onSetIcon, onRemoveIcon, onClose;
 
   Future<void> _menu(BuildContext context) {
     final t = AppLocalizations.of(context);
@@ -525,6 +533,14 @@ class _SessionRow extends StatelessWidget {
                   onTap: () {
                     Navigator.pop(sheet);
                     onRemoveIcon!();
+                  },
+                ),
+              if (online && onClose != null)
+                ListTile(
+                  title: Text(webString(WebKey.agentClose, t.localeName)),
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    onClose!();
                   },
                 ),
             ],

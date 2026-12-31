@@ -333,6 +333,110 @@ void main() {
     );
   });
 
+  test(
+    'two agents of one folder on one port: the chat stays on its own, also once it is gone (issue 949)',
+    () async {
+      const id = 'claude:0123456789abcdef';
+      final first = window(4791, '/p', id: id, agent: 'claude-aaaaaa');
+      final second = window(
+        4791,
+        '/p',
+        id: '$id:claude-bbbbbb',
+        agent: 'claude-bbbbbb',
+      );
+      ch.push([first, second]);
+      await settle();
+      final own = WindowTab(link, second, stores: stores, retry: (_) async {});
+      await settle();
+      expect(ch.wsOpens.last['path'], startsWith('/a/claude-bbbbbb/'));
+      expect(own.connection.key, second.key);
+      // its agent closes: the other conversation is not this chat's
+      ch.push([first]);
+      ch.host(Close(ch.lastWsId, 4904));
+      await settle();
+      final opens = ch.wsOpens.length;
+      ch.push([window(4791, '/p', id: id, agent: 'claude-aaaaaa', busy: true)]);
+      await settle();
+      expect(own.connection.state, TabState.gone);
+      expect(own.connection.window, isNull);
+      expect(ch.wsOpens, hasLength(opens));
+      // the first closed instead: the second takes the bare id, and the chat follows it
+      ch.push([window(4791, '/p', id: id, agent: 'claude-bbbbbb')]);
+      await settle();
+      expect(own.connection.key, id);
+      expect(ch.wsOpens.last['path'], startsWith('/a/claude-bbbbbb/'));
+      own.dispose();
+    },
+  );
+
+  group('a switch asked for here (issue 949)', () {
+    Map<String, Object?> session(String? id) => {
+      'kind': 'session',
+      'id': id,
+      'root': '/p',
+      'title': null,
+      'model': null,
+    };
+    late List<String?> ended;
+    Future<void> ask() async {
+      ch.event(ch.lastWsId, replay([session('s1')]));
+      await settle();
+      ended = [];
+      unawaited(tab.windowState.switchSession('s2', '/p').then(ended.add));
+      await settle();
+      expect(ch.sentOn(ch.lastWsId).last, {
+        'type': 'switch',
+        'id': 's2',
+        'dir': '/p',
+      });
+      expect(tab.windowState.switching, isTrue);
+      expect(ended, isEmpty);
+    }
+
+    test('it ends when the emptied window names the new session', () async {
+      await ask();
+      ch.event(ch.lastWsId, session('s1')); // a title refresh of the old one
+      ch.event(ch.lastWsId, replay([]));
+      await settle();
+      expect(tab.windowState.switching, isTrue);
+      expect(ended, isEmpty);
+      ch.event(ch.lastWsId, session('s2'));
+      await settle();
+      expect(tab.windowState.switching, isFalse);
+      expect(ended, [null]);
+    });
+
+    test('a refusal ends it with why; another error does not', () async {
+      await ask();
+      ch.event(ch.lastWsId, {
+        'kind': 'server-error',
+        'where': 'stats',
+        'message': 'x',
+      });
+      await settle();
+      expect(ended, isEmpty);
+      ch.event(ch.lastWsId, {
+        'kind': 'server-error',
+        'where': 'switch',
+        'message': 'the agent is busy',
+      });
+      await settle();
+      expect(ended, ['the agent is busy']);
+      expect(tab.windowState.switching, isFalse);
+    });
+
+    test(
+      'a dropped socket ends it; closed or offline it does not go',
+      () async {
+        await ask();
+        ch.host(Close(ch.lastWsId, 1006));
+        await settle();
+        expect(tab.windowState.switching, isFalse);
+        expect(await tab.windowState.switchSession(null, '/p'), '');
+      },
+    );
+  });
+
   test('send writes JSON on the stream only while open', () async {
     tab.connection.send(const ClientMessageInterrupt());
     await settle();

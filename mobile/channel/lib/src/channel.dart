@@ -225,6 +225,7 @@ class Channel {
   final _windows = StreamController<List<HostWindow>>.broadcast();
   List<HostWindow>? _last;
   List<HostRecent> _recent = const [];
+  num? _protocol;
 
   /// What the host's computer calls itself (the welcome's `host`); null when the host sent none (an older host).
   final String? hostName;
@@ -363,6 +364,7 @@ class Channel {
         final list = parseWindows(raw, _last);
         _last = list;
         _recent = parseRecent(j['recent']);
+        _protocol = j['protocol'] is num ? j['protocol'] as num : null;
         _windows.add(list);
       }
     });
@@ -420,17 +422,29 @@ class Channel {
   /// The recent folders with no window, as the latest list named them.
   List<HostRecent> get recent => _recent;
 
+  /// The host's protocol, as the latest list named it; null from an older host.
+  num? get protocol => _protocol;
+
   /// Asks the host to open a recent folder's window (the `open` stream): where its agent opened, a row of the
   /// host stream's next list. Fails with [StreamClosed] when the host refuses it or could not open it.
-  Future<AgentAddress> open(HostRecent r) async {
-    final s = _mux.open({
+  Future<AgentAddress> open(HostRecent r) => _open(r.root, r.provider);
+
+  /// Asks the host for one more agent on [w]'s folder, on [session] or (null) a new one: where it opened, or where
+  /// the agent that has that session already is. Fails as [open]; a host that knows it speaks [Feature.sideBySide].
+  Future<AgentAddress> openBeside(HostWindow w, String? session) =>
+      _open(w.root, w.provider, session ?? 'new');
+
+  Future<AgentAddress> _open(
+    String root,
+    AgentProvider provider, [
+    String? session,
+  ]) async {
+    final (m, c) = await _ask({
       'kind': 'open',
-      'root': r.root,
-      'provider': r.provider.toJson(),
+      'root': root,
+      'provider': provider.toJson(),
+      'session': ?session,
     });
-    s.end();
-    final m = await s.messages.toList();
-    final c = await s.closed;
     if (c.code != normalClose || m.isEmpty) {
       throw StreamClosed(c.code, c.reason);
     }
@@ -438,6 +452,25 @@ class Channel {
       (jsonDecode(utf8.decode(m.first.data)) as Map).cast<String, Object?>(),
     );
     return AgentAddress(a.port, a.agent);
+  }
+
+  /// Asks the host to close [w]'s agent (its session stays). Fails with [StreamClosed] when it did not.
+  Future<void> closeAgent(HostWindow w) async {
+    final (_, c) = await _ask({
+      'kind': 'close',
+      'port': w.port,
+      'agent': w.agent,
+    });
+    if (c.code != normalClose) throw StreamClosed(c.code, c.reason);
+  }
+
+  /// A stream that asks once: what the host answered and how it closed.
+  Future<(List<Message>, ({int code, String? reason}))> _ask(
+    Map<String, Object?> ask,
+  ) async {
+    final s = _mux.open(ask)..end();
+    final m = await s.messages.toList();
+    return (m, await s.closed);
   }
 
   /// Completes with the relay's close code (0 when there was none) once the channel is gone.

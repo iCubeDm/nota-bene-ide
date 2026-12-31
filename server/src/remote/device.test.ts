@@ -12,7 +12,7 @@ import { CONTROL_HEADER, controlToken } from '../system.ts';
 import { HOST_WINDOW_INFO } from '@nota-bene/shared';
 import { registerWindow, windowKey } from '../windows.ts';
 import { cleanName, computerName, DeviceChannel, goodPath, type DeviceOptions } from './device.ts';
-import { OpenRefused, type Attached } from '../attach.ts';
+import { OpenRefused, type Attached, type AttachAsk } from '../attach.ts';
 import { Windows, type ProvedWindow } from './discover.ts';
 import { CONN_WINDOW } from './mux.ts';
 import { generateKeyPair, type KeyPair } from './noise.ts';
@@ -634,6 +634,69 @@ describe('recent folders (issue 750)', () => {
     expect(await phone.ask({ kind: 'open', root: other, provider: 'claude' })).toEqual({ code: 4902, reason: 'no such folder' });
     fail = new Error(`EACCES: permission denied, open '${tmp}/private'`);
     expect(await phone.ask({ kind: 'open', root: other, provider: 'claude' })).toEqual({ code: 4902, reason: 'the folder did not open' });
+  });
+});
+
+describe('agents side by side (issue 949)', () => {
+  const S1 = '11111111-1111-4111-8111-111111111111', S2 = '22222222-2222-4222-8222-222222222222';
+  const agents = (h: ReturnType<Phone['host']>) => h.lists.at(-1)!.map((w) => w.agent);
+
+  it('one more agent opens on a listed folder, with an id of its own, and closes; the first one stays', async () => {
+    const a = await window();
+    const root = path.join(tmp, 'proj');
+    const { phone } = await paired(await windows());
+    const h = phone.host();
+    await until(() => h.lists.length > 0);
+    const first = h.lists[0]![0]!;
+    const r = await phone.ask({ kind: 'open', root: first.root, provider: 'claude', session: 'new' });
+    expect(r).toMatchObject({ code: 1000, body: { port: a.port, agent: expect.stringMatching(/^claude-/) } });
+    const agent = (r.body as { agent: string }).agent;
+    expect(agent).not.toBe(a.agent);
+    await until(() => agents(h).length === 2, 2000);
+    const id = windowKey('claude', fs.realpathSync.native(root));
+    expect(h.lists.at(-1)!.map((w) => [w.id, w.agent])).toEqual([[id, a.agent], [`${id}:${agent}`, agent]]);
+    expect(await phone.ask({ kind: 'close', port: a.port, agent })).toEqual({ code: 1000 });
+    await until(() => agents(h).length === 1, 2000);
+    expect(agents(h)).toEqual([a.agent]);
+    // it is no longer listed: nothing to close
+    expect(await phone.ask({ kind: 'close', port: a.port, agent })).toMatchObject({ code: 4900 });
+  });
+
+  it('a session opens in an agent of its own; asked for again, the one that has it answers', async () => {
+    await window();
+    const { phone } = await paired(await windows());
+    const h = phone.host();
+    await until(() => h.lists.length > 0);
+    const ask = (session: string) => phone.ask({ kind: 'open', root: h.lists[0]![0]!.root, provider: 'claude', session });
+    const one = await ask(S1), two = await ask(S2);
+    expect([one.code, two.code]).toEqual([1000, 1000]);
+    expect(two.body).not.toEqual(one.body);
+    expect((await ask(S1)).body).toEqual(one.body);
+    await until(() => agents(h).length === 3, 2000);
+  });
+
+  it('only a listed folder and agent, and a real session: anything else is refused before it is asked for', async () => {
+    const a = await window();
+    recordRecent(process.env.NOTA_BENE_HOME!, tmp, 'claude', 1);
+    const asked: AttachAsk[] = [];
+    const { phone } = await paired(await windows(), async (x) => { asked.push(x); return null; });
+    const h = phone.host();
+    await until(() => h.lists.length > 0);
+    const root = h.lists[0]![0]!.root;
+    for (const ask of [
+      { root: tmp, provider: 'claude', session: 'new' }, // recent, not open
+      { root, provider: 'codex', session: 'new' },
+      { root, provider: 'claude', session: '../x' },
+      { root, provider: 'claude', session: 1 },
+      { root, provider: 'claude', session: null },
+      { root, provider: 'claude' }, // open already: not a recent folder
+    ]) expect(await phone.ask({ kind: 'open', ...ask }), JSON.stringify(ask)).toMatchObject({ code: 4900 });
+    expect(asked).toEqual([]);
+    for (const ask of [{ port: a.port }, { port: a.port, agent: 'claude-aaaaaa' }, { port: a.port + 1, agent: a.agent }, {}]) {
+      expect(await phone.ask({ kind: 'close', ...ask }), JSON.stringify(ask)).toMatchObject({ code: 4900 });
+    }
+    expect(await phone.ask({ kind: 'open', root, provider: 'claude', session: S1 })).toMatchObject({ code: 4902 });
+    expect(asked).toEqual([{ root, provider: 'claude', mode: 'resume', show: false, session: S1 }]);
   });
 });
 

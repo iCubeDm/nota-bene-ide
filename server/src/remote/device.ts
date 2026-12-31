@@ -5,7 +5,7 @@ import { timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { HOST_WINDOW_INFO, type AgentProvider, type HostOpenAnswer, type HostRecent, type HostStreamMessage, type HostWindow } from '@nota-bene/shared';
+import { HOST_WINDOW_INFO, isSessionId, PROTOCOL, type AgentProvider, type HostOpenAnswer, type HostRecent, type HostStreamMessage, type HostWindow } from '@nota-bene/shared';
 import WebSocket from 'ws';
 import { rememberAgent } from '../agent/choice.ts';
 import { attachAgent, OpenRefused } from '../attach.ts';
@@ -13,6 +13,7 @@ import { agentPrefix } from '../http.ts';
 import { notAProject, realpathNative } from '../platform.ts';
 import { ProjectIconStore } from '../projectIcon.ts';
 import { ProfileStore } from '../profiles.ts';
+import { stopAt } from '../projects.ts';
 import { readRecent, recordRecent } from '../recent.ts';
 import { stateBaseDir } from '../state.ts';
 import { wirePath } from '../wirePath.ts';
@@ -63,15 +64,21 @@ export function computerName(raw: string = os.hostname()): string | undefined {
 }
 
 /**
- * The ids of a list of windows: `windowKey(provider, root)`. One window per folder and agent is the launcher's
- * rule, not an invariant (an unlocked or inner launch, a dev server), so among windows of one key the lowest port keeps
- * the bare id and the others get `<id>:<port>`: every phone sees the same ids.
+ * The ids of a list of windows: `windowKey(provider, root)`. A folder may have several agents of one kind, on one
+ * server or two: the first of the lowest port keeps the bare id, the first of another port gets `<id>:<port>`, any
+ * later one of a port `<id>:<agent>`. Every phone sees the same ids.
  */
-function windowIds(list: readonly Pick<HostWindow, 'port' | 'provider' | 'root'>[]): string[] {
+function windowIds(list: readonly Pick<HostWindow, 'port' | 'provider' | 'root' | 'agent'>[]): string[] {
   const keys = list.map((w) => windowKey(w.provider, w.root));
   const lowest = new Map<string, number>();
   list.forEach((w, i) => lowest.set(keys[i]!, Math.min(w.port, lowest.get(keys[i]!) ?? Infinity)));
-  return list.map((w, i) => (lowest.get(keys[i]!) === w.port ? keys[i]! : `${keys[i]}:${w.port}`));
+  const seen = new Set<string>();
+  return list.map((w, i) => {
+    const key = keys[i]!, at = `${key}:${w.port}`;
+    if (seen.has(at) && w.agent) return `${key}:${w.agent}`;
+    seen.add(at);
+    return lowest.get(key) === w.port ? key : at;
+  });
 }
 
 /** A folder a project can be: not the home folder or a file system root, which the launcher and the switcher refuse. */
@@ -121,6 +128,8 @@ export type DeviceOptions = {
   hostName?: string;
   /** the way into a running server that the `open` stream takes (default: attach.ts `attachAgent`) */
   attach?: typeof attachAgent;
+  /** how the `close` stream closes an agent (default: projects.ts `stopAt`) */
+  stop?: typeof stopAt;
   /** for tests: BEAT_MS */
   beatMs?: number;
 };
@@ -146,8 +155,9 @@ export class DeviceChannel {
   #cleanups = new Set<() => void>();
   /** the host streams' looks, for a change the windows do not announce (an agent opened in a running server) */
   #looks = new Set<() => void>();
-  /** the recent folders the host stream listed last, the only ones `open` opens */
+  /** what the host stream listed last: all that `open` opens and `close` closes */
   #recent: HostRecent[] = [];
+  #shown: HostWindow[] = [];
 
   constructor(o: DeviceOptions) {
     this.#o = o;
@@ -242,9 +252,10 @@ export class DeviceChannel {
   }
 
   #openKind(s: Stream, open: unknown): void {
-    const o = (open && typeof open === 'object' ? open : {}) as { kind?: unknown; port?: unknown; path?: unknown; method?: unknown; headers?: unknown; root?: unknown; provider?: unknown };
+    const o = (open && typeof open === 'object' ? open : {}) as { kind?: unknown; port?: unknown; path?: unknown; method?: unknown; headers?: unknown; root?: unknown; provider?: unknown; session?: unknown; agent?: unknown };
     if (o.kind === 'host') return this.#hostStream(s);
-    if (o.kind === 'open') return this.#openStream(s, o.root, o.provider);
+    if (o.kind === 'open') return this.#openStream(s, o.root, o.provider, o.session);
+    if (o.kind === 'close') return this.#closeStream(s, o.port, o.agent);
     if (o.kind !== 'ws' && o.kind !== 'http' && o.kind !== 'public') return s.close(BAD_FRAME, 'unknown stream kind');
     if (!goodPath(o.path)) return s.close(BAD_FRAME, 'bad path');
     const w = typeof o.port === 'number' ? this.#o.windows.get(o.port) : undefined;
@@ -287,10 +298,10 @@ export class DeviceChannel {
         return Array.isArray(tops[i]?.agents) && !(tops[i]!.agents as unknown[]).length ? [] : [{ port: w.port, provider: SERVER_PROVIDER, root: w.root }];
       });
       const ids = windowIds(shown);
-      const windows = shown.map(({ info, ...w }, i): HostWindow => ({ id: ids[i]!, ...w, ...(info ? fields(info) : {}) }));
+      const windows = (this.#shown = shown.map(({ info, ...w }, i): HostWindow => ({ id: ids[i]!, ...w, ...(info ? fields(info) : {}) })));
       // with no server, nothing could open a recent folder: none is listed
       const recent = (this.#recent = list.length ? recentRows(shown) : []);
-      const m = JSON.stringify({ t: 'windows', windows, recent } satisfies HostStreamMessage);
+      const m = JSON.stringify({ t: 'windows', windows, recent, protocol: PROTOCOL } satisfies HostStreamMessage);
       if (m === last) return;
       last = m;
       s.write(Buffer.from(m));
@@ -311,14 +322,18 @@ export class DeviceChannel {
   /**
    * A folder of the host stream's `recent` opens as an agent of the first running server, the way the launcher
    * and the switcher open one (attach.ts, the server's /control/open), and goes on the Recent list again as their launch
-   * does. Only a folder and agent the host stream listed last: what the phone can open is what it was shown; any other
-   * ask is refused before anything starts.
+   * does. With `session` (a session's id, or `new`), one more agent of a folder that is open, on that session: the
+   * agent that has it already answers instead. Only a folder and agent the host stream listed last: what the phone can
+   * open is what it was shown; any other ask is refused before anything starts.
    */
-  #openStream(s: Stream, root: unknown, provider: unknown): void {
+  #openStream(s: Stream, root: unknown, provider: unknown, session: unknown): void {
     s.ondata = () => {}; // the ask is the OPEN alone
-    const e = this.#recent.find((x) => x.root === root && x.provider === provider);
-    if (!e) return s.close(BAD_FRAME, 'not a recent folder');
-    (this.#o.attach ?? attachAgent)({ root: e.root, provider: e.provider, mode: 'resume', show: false }).then((a) => {
+    if (session !== undefined && session !== 'new' && !isSessionId(session)) return s.close(BAD_FRAME, 'bad session');
+    const listed: readonly { root: string; provider: AgentProvider }[] = session === undefined ? this.#recent : this.#shown;
+    const e = listed.find((x) => x.root === root && x.provider === provider);
+    if (!e) return s.close(BAD_FRAME, 'not a listed folder');
+    const how = session === undefined || session === 'new' ? {} : { session };
+    (this.#o.attach ?? attachAgent)({ root: e.root, provider: e.provider, mode: session === 'new' ? 'new' : 'resume', show: false, ...how }).then((a) => {
       if (this.#dead || s.closed) return; // the phone went: nothing of it is recorded
       if (!a) return s.close(UNREACHABLE, 'no running server');
       const base = stateBaseDir();
@@ -329,6 +344,18 @@ export class DeviceChannel {
       s.end();
       // only the server's own refusal: an error here could name this computer's files
     }, (err: unknown) => s.close(UNREACHABLE, err instanceof OpenRefused ? err.message : 'the folder did not open'));
+  }
+
+  /** An agent the host stream listed last closes, as with ✕ in the switcher; its session stays. */
+  #closeStream(s: Stream, port: unknown, agent: unknown): void {
+    s.ondata = () => {}; // the ask is the OPEN alone
+    const w = this.#shown.find((x) => x.agent !== undefined && x.port === port && x.agent === agent);
+    if (!w) return s.close(BAD_FRAME, 'not a listed agent');
+    (this.#o.stop ?? stopAt)({ provider: w.provider, port: w.port, root: w.root, agent: w.agent! }).then((r) => {
+      if ('error' in r) return s.close(UNREACHABLE, r.error);
+      for (const look of this.#looks) look();
+      s.end();
+    }, () => s.close(UNREACHABLE, 'the agent did not close'));
   }
 
   #wsStream(s: Stream, w: ProvedWindow, path: string): void {

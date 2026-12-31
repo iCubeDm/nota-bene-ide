@@ -184,6 +184,8 @@
   "showAll": "Показать все ({count})",
   "projectFolder": "Проект",
   "searchFiles": "Поиск файлов",
+  "inThisChat": "В этом чате",
+  "inNewChat": "В новом чате",
   "noMatches": "Ничего не найдено.",
   "emptyFolder": "Папка пуста.",
   "folderUp": "На папку выше",
