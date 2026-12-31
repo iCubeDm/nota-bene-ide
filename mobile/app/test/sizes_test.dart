@@ -13,6 +13,7 @@ import 'package:nb_app/home.dart';
 import 'package:nb_app/hosts/host_link.dart';
 import 'package:nb_app/main.dart';
 import 'package:nb_app/settings_screen.dart';
+import 'package:nb_app/store/folds.dart';
 import 'package:nb_app/store/hosts.dart';
 import 'package:nb_app/store/unread.dart';
 import 'package:nb_app/store/sizes.dart';
@@ -318,6 +319,7 @@ void main() {
           home: Home(
             hosts: hosts,
             icons: ProjectIcons(),
+            folds: await Folds.load(MemoryVault()),
             unread: Unread(),
             clock: () => DateTime(2026, 11, 9),
             links: links,

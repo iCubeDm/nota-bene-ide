@@ -208,6 +208,7 @@ class _AppRootState extends State<AppRoot> {
         hosts: d.stores.hosts,
         unread: d.stores.unread,
         icons: d.stores.icons,
+        folds: d.stores.folds,
         links: d.links,
         onPair: pair,
         opened: _opened.stream,
